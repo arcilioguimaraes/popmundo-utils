@@ -53,8 +53,8 @@ export const ModuloResumoPersonagem = (() => {
             }
             #${WRAPPER_ID} .pm-cr-top-row {
                 display: grid;
-                grid-template-columns: minmax(175px, 1.05fr) minmax(150px, 1.02fr) minmax(0, 1.1fr);
-                gap: 8px;
+                grid-template-columns: minmax(148px, 0.95fr) minmax(144px, 0.95fr) minmax(175px, 1.25fr);
+                gap: 6px;
                 align-items: stretch;
             }
             @media (max-width: 620px) {
@@ -64,7 +64,7 @@ export const ModuloResumoPersonagem = (() => {
             }
             #${WRAPPER_ID} .pm-cr-card {
                 margin: 0 !important;
-                padding: 8px 10px !important;
+                padding: 7px 9px !important;
                 background-color: #eeeeee;
                 border: 1px solid #b5b5b5;
                 border-radius: 7px;
@@ -80,7 +80,7 @@ export const ModuloResumoPersonagem = (() => {
             #${WRAPPER_ID} .pm-cr-bar-row {
                 display: flex;
                 align-items: center;
-                gap: 7px;
+                gap: 6px;
             }
             #${WRAPPER_ID} .pm-cr-bar-row img {
                 flex-shrink: 0;
@@ -106,17 +106,17 @@ export const ModuloResumoPersonagem = (() => {
                 display: flex;
                 align-items: center;
                 justify-content: center;
-                gap: 5px;
+                gap: 4px;
                 text-align: center;
-                font-size: 11px;
+                font-size: 10.5px;
                 font-weight: 700;
                 white-space: nowrap;
-                padding: 7px 8px !important;
+                padding: 6px 7px !important;
             }
             #${WRAPPER_ID} .pm-cr-vip-card,
             #${WRAPPER_ID} .pm-cr-auth-card {
                 margin: 0 !important;
-                padding: 5px 8px !important;
+                padding: 5px 7px !important;
                 background-color: #eeeeee;
                 border: 1px solid #b5b5b5;
                 border-radius: 7px;
@@ -125,8 +125,8 @@ export const ModuloResumoPersonagem = (() => {
                 align-items: center;
                 justify-content: center;
                 text-align: center;
-                font-size: 11px;
-                line-height: 1.35;
+                font-size: 10.5px;
+                line-height: 1.3;
                 color: #1f2937;
             }
             #${WRAPPER_ID} .pm-cr-vip-card {
@@ -147,19 +147,17 @@ export const ModuloResumoPersonagem = (() => {
                 flex-direction: column;
                 justify-content: center;
                 gap: 3px;
-                font-size: 11.5px;
-                line-height: 1.4;
+                font-size: 10.5px;
+                line-height: 1.35;
             }
             #${WRAPPER_ID} .pm-cr-info-row {
-                white-space: nowrap;
-                overflow: hidden;
-                text-overflow: ellipsis;
+                word-break: break-word;
             }
             #${WRAPPER_ID} .pm-cr-actions-row {
                 display: flex;
                 flex-wrap: nowrap;
                 gap: 4px;
-                margin-top: 8px;
+                margin-top: 7px;
                 font-family: "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
             }
             @media (max-width: 520px) {
@@ -173,22 +171,24 @@ export const ModuloResumoPersonagem = (() => {
                 display: inline-flex;
                 align-items: center;
                 justify-content: center;
-                gap: 4px;
-                padding: 5px 6px;
+                gap: 3px;
+                padding: 4px 5px;
                 background: #232732;
                 border: 1px solid #3c4459;
-                border-radius: 7px;
+                border-radius: 6px;
                 color: #e5e7eb !important;
-                font-size: 10.5px;
+                font-size: 10px;
                 font-weight: 600;
                 text-decoration: none !important;
                 cursor: pointer;
                 transition: background 0.15s ease, border-color 0.15s ease;
                 white-space: nowrap;
             }
-            #${WRAPPER_ID} .pm-cr-action-btn span {
-                overflow: hidden;
-                text-overflow: ellipsis;
+            #${WRAPPER_ID} .pm-cr-action-btn img {
+                flex-shrink: 0;
+                display: block;
+                max-width: 14px;
+                max-height: 14px;
             }
             #${WRAPPER_ID} a.pm-cr-action-btn:hover,
             #${WRAPPER_ID} button.pm-cr-action-btn:hover {
@@ -207,12 +207,8 @@ export const ModuloResumoPersonagem = (() => {
                 background: #181b22;
                 border-color: #454f69;
                 color: #cbd5e1 !important;
-                font-size: 10.5px;
-                padding: 5px 8px;
-            }
-            #${WRAPPER_ID} .pm-cr-action-btn img {
-                flex-shrink: 0;
-                display: block;
+                font-size: 9.5px;
+                padding: 4px 6px;
             }
             #${ORIGINAL_BAR_ID} {
                 display: flex;
