@@ -12,6 +12,7 @@ Userscript modular para Tampermonkey com utilitários isolados para o jogo Popmu
 - **Banda - Capturador de shows** (`src/modules/banda-capturador-shows.js`)
 - **Banda - Manutenção da banda** (`src/modules/banda-manutencao.js`)
 - **Char - Assistente de viagem** (`src/modules/char-assistente-viagem.js`)
+- **Char - Coletor de autógrafos** (`src/modules/char-coletor-autografos.js`)
 - **Char - Controle do Blog** (`src/modules/char-controle-blog.js`)
 - **Char - Interação** (`src/modules/char-interacao.js`)
 - **Char - Itens trade** (`src/modules/char-itens-trade.js`)
