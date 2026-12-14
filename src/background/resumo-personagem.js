@@ -26,6 +26,7 @@ export const ModuloResumoPersonagem = (() => {
                 font-family: "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
                 color: #e5e7eb;
                 box-sizing: border-box;
+                clear: both;
             }
             #${WRAPPER_ID} * {
                 box-sizing: border-box;
@@ -195,34 +196,97 @@ export const ModuloResumoPersonagem = (() => {
         return clone;
     }
 
-    function encontrarTabelaResumoOriginal() {
+    function encontrarAncestralComum(elementos) {
+        const validos = elementos.filter(Boolean);
+        if (validos.length === 0) return null;
+        let atual = validos[0];
+        while (atual && atual !== document.body && atual !== document.documentElement) {
+            if (validos.every(el => atual.contains(el))) {
+                return atual;
+            }
+            atual = atual.parentElement;
+        }
+        return null;
+    }
+
+    function subirAteFilhoDireto(el, pai) {
+        if (!el || !pai) return null;
+        let atual = el;
+        while (atual && atual.parentElement && atual.parentElement !== pai) {
+            atual = atual.parentElement;
+        }
+        return atual && atual.parentElement === pai ? atual : null;
+    }
+
+    function encontrarBlocosResumoOriginal() {
         const ppmContent = document.getElementById('ppm-content') || document.body;
         if (!ppmContent) return null;
 
         const moodImg = ppmContent.querySelector('img[src*="TinyIcon_Mood"]');
-        if (!moodImg) return null;
+        const cashImg = ppmContent.querySelector('img[src*="TinyIcon_Cash"]');
+        const anchorDir = ppmContent.querySelector('[id$="_lnkAchievementPoints"], [id$="_lnkOnlineStatus"]');
+        const anchorAcao = ppmContent.querySelector('[id$="_lnkAttitude"], [id$="_imgState"]');
 
-        const todasTabelas = Array.from(ppmContent.querySelectorAll('table')).filter(t => {
-            if (t.closest(`#${WRAPPER_ID}, .charPresBox`)) return false;
-            return (
-                t.contains(moodImg) &&
-                Boolean(t.querySelector('img[src*="TinyIcon_Cash"]')) &&
-                Boolean(t.querySelector('[id$="_lnkOnlineStatus"], [id$="_lnkAchievementPoints"]'))
-            );
-        });
+        if (!moodImg || !cashImg || !anchorDir) return null;
 
-        if (!todasTabelas.length) return null;
-        // Menor tabela ancestral comum que contenha os 3 blocos (barras, dinheiro e status online)
-        todasTabelas.sort((a, b) => a.querySelectorAll('table').length - b.querySelectorAll('table').length);
-        return todasTabelas[0];
+        const blocoBarras = encontrarAncestralComum([moodImg, cashImg]) || moodImg.closest('table') || moodImg.closest('div');
+        const blocoDireita = anchorDir.closest('table') || anchorDir.closest('div');
+        const blocoAcoes = anchorAcao ? (anchorAcao.closest('table') || anchorAcao.closest('div')) : null;
+
+        if (!blocoBarras || !blocoDireita) return null;
+
+        const comum = encontrarAncestralComum([blocoAcoes, blocoBarras, blocoDireita]);
+        let containersOcultar = [];
+        let anchorInsercao = null;
+
+        const comumEhDedicado =
+            comum &&
+            comum !== ppmContent &&
+            comum !== document.body &&
+            comum.tagName !== 'FORM' &&
+            !comum.classList.contains('charPresBox') &&
+            !comum.classList.contains('characterPresentation') &&
+            !comum.querySelector('.charPresBox, .characterPresentation, .box, h2');
+
+        if (comumEhDedicado) {
+            containersOcultar = [comum];
+            anchorInsercao = comum;
+        } else if (comum) {
+            const candidatos = [blocoAcoes, blocoBarras, blocoDireita]
+                .map(b => subirAteFilhoDireto(b, comum))
+                .filter(el =>
+                    el &&
+                    !el.classList.contains('charPresBox') &&
+                    !el.classList.contains('characterPresentation') &&
+                    !el.querySelector('.charPresBox, .characterPresentation, .box, h2')
+                );
+            containersOcultar = Array.from(new Set(candidatos));
+            anchorInsercao = containersOcultar[0] || blocoAcoes || blocoBarras;
+        } else {
+            containersOcultar = Array.from(new Set([blocoAcoes, blocoBarras, blocoDireita].filter(Boolean)));
+            anchorInsercao = containersOcultar[0];
+        }
+
+        if (!anchorInsercao || !anchorInsercao.parentNode || containersOcultar.length === 0) {
+            return null;
+        }
+
+        return {
+            blocoAcoes,
+            blocoBarras,
+            blocoDireita,
+            containersOcultar,
+            anchorInsercao
+        };
     }
 
-    function extrairDadosTabela(tabela) {
+    function extrairDadosBlocos(estrutura) {
+        const { blocoAcoes, blocoBarras, blocoDireita } = estrutura;
         const barras = [];
         const iconesBarras = ['TinyIcon_Mood', 'TinyIcon_Health', 'TinyIcon_StarQuality'];
 
         iconesBarras.forEach(icone => {
-            const img = tabela.querySelector(`img[src*="${icone}"]`);
+            const img = blocoBarras.querySelector(`img[src*="${icone}"]`);
             if (!img) return;
             const tr = img.closest('tr');
             if (!tr) return;
@@ -236,7 +300,7 @@ export const ModuloResumoPersonagem = (() => {
 
         // Dinheiro em mãos
         let dinheiro = null;
-        const cashImg = tabela.querySelector('img[src*="TinyIcon_Cash"]');
+        const cashImg = blocoBarras.querySelector('img[src*="TinyIcon_Cash"]');
         if (cashImg) {
             const trCash = cashImg.closest('tr');
             if (trCash) {
@@ -259,7 +323,8 @@ export const ModuloResumoPersonagem = (() => {
 
         // VIP (se o usuário for VIP)
         let vipLink = null;
-        const linkVip = Array.from(tabela.querySelectorAll('a')).find(a =>
+        const escopoVip = blocoBarras.parentElement || blocoBarras;
+        const linkVip = Array.from(escopoVip.querySelectorAll('a')).find(a =>
             /usu[áa]rio\s+vip|vip\s+user|\bvip\b/i.test(limparTexto(a.textContent))
         );
         if (linkVip) {
@@ -268,69 +333,64 @@ export const ModuloResumoPersonagem = (() => {
 
         // Bloco da direita (Jogo, Pontos, Dias na ativa, Status online)
         const infosDireita = [];
-        const celulasColunaDireita = Array.from(tabela.querySelectorAll('tr')).filter(tr => {
+        const linhasDireita = Array.from(blocoDireita.querySelectorAll('tr')).filter(tr => {
             if (tr.querySelector('table')) return false;
-            if (tr.querySelector('img')) return false;
-            const txt = limparTexto(tr.textContent);
-            return /^(?:jogo|game|pontos|achievement points|points|dias na ativa|days played|status online|online status)\s*:/i.test(txt);
+            return Boolean(limparTexto(tr.textContent));
         });
 
-        if (celulasColunaDireita.length > 0) {
-            celulasColunaDireita.forEach(tr => {
-                const tds = Array.from(tr.children).filter(c => c.tagName === 'TD');
-                const container = document.createElement('div');
-                container.className = 'pm-cr-info-row';
-                if (tds.length >= 2) {
-                    tds.forEach((td, idx) => {
-                        if (idx > 0) container.appendChild(document.createTextNode(' '));
-                        const cloneTd = clonarSemIds(td);
-                        while (cloneTd.firstChild) {
-                            container.appendChild(cloneTd.firstChild);
-                        }
-                    });
-                } else {
-                    const cloneTr = clonarSemIds(tr);
-                    container.innerHTML = cloneTr.innerHTML;
-                }
-                if (limparTexto(container.textContent)) {
-                    infosDireita.push(container);
-                }
-            });
-        }
+        linhasDireita.forEach(tr => {
+            const tds = Array.from(tr.children).filter(c => c.tagName === 'TD');
+            const container = document.createElement('div');
+            container.className = 'pm-cr-info-row';
+            if (tds.length >= 2) {
+                tds.forEach((td, idx) => {
+                    if (idx > 0) container.appendChild(document.createTextNode(' '));
+                    const cloneTd = clonarSemIds(td);
+                    while (cloneTd.firstChild) {
+                        container.appendChild(cloneTd.firstChild);
+                    }
+                });
+            } else {
+                const cloneTr = clonarSemIds(tr);
+                container.innerHTML = cloneTr.innerHTML;
+            }
+            if (limparTexto(container.textContent)) {
+                infosDireita.push(container);
+            }
+        });
 
         // Bloco de ações com ícones (Atitude, Condição "Normal", Aprimorar, Foco, Configurações)
         const acoes = [];
-        const linhasAcoes = Array.from(tabela.querySelectorAll('tr')).filter(tr => {
-            if (tr.querySelector('table')) return false;
-            const img = tr.querySelector('img');
-            if (!img) return false;
-            const src = img.getAttribute('src') || '';
-            if (/TinyIcon_(?:Mood|Health|StarQuality|Cash)/i.test(src)) return false;
-            if (tr.querySelector('div[class*="rogressBar"]')) return false;
-            if (/^(?:jogo|game|pontos|achievement points|points|dias na ativa|days played|status online|online status)\s*:/i.test(limparTexto(tr.textContent))) {
-                return false;
-            }
-            return true;
-        });
-
-        linhasAcoes.forEach(tr => {
-            const img = tr.querySelector('img');
-            const tds = Array.from(tr.children).filter(c => c.tagName === 'TD');
-            const tdTexto = tds.find(td => td !== img.closest('td')) || tds[tds.length - 1];
-            if (!tdTexto) return;
-
-            const link = tdTexto.querySelector('a');
-            const texto = limparTexto(link ? link.textContent : tdTexto.textContent);
-            if (!texto) return;
-
-            acoes.push({
-                icon: clonarSemIds(img),
-                texto,
-                href: link ? (link.getAttribute('href') || '') : '',
-                onclick: link ? (link.getAttribute('onclick') || '') : '',
-                title: (link && link.getAttribute('title')) || img.getAttribute('title') || img.getAttribute('alt') || ''
+        if (blocoAcoes) {
+            const linhasAcoes = Array.from(blocoAcoes.querySelectorAll('tr')).filter(tr => {
+                if (tr.querySelector('table')) return false;
+                const img = tr.querySelector('img');
+                if (!img) return false;
+                const src = img.getAttribute('src') || '';
+                if (/TinyIcon_(?:Mood|Health|StarQuality|Cash)/i.test(src)) return false;
+                if (tr.querySelector('div[class*="rogressBar"]')) return false;
+                return true;
             });
-        });
+
+            linhasAcoes.forEach(tr => {
+                const img = tr.querySelector('img');
+                const tds = Array.from(tr.children).filter(c => c.tagName === 'TD');
+                const tdTexto = tds.find(td => td !== img.closest('td')) || tds[tds.length - 1];
+                if (!tdTexto) return;
+
+                const link = tdTexto.querySelector('a');
+                const texto = limparTexto(link ? link.textContent : tdTexto.textContent);
+                if (!texto) return;
+
+                acoes.push({
+                    icon: clonarSemIds(img),
+                    texto,
+                    href: link ? (link.getAttribute('href') || '') : '',
+                    onclick: link ? (link.getAttribute('onclick') || '') : '',
+                    title: (link && link.getAttribute('title')) || img.getAttribute('title') || img.getAttribute('alt') || ''
+                });
+            });
+        }
 
         return { barras, dinheiro, vipLink, infosDireita, acoes };
     }
@@ -436,17 +496,19 @@ export const ModuloResumoPersonagem = (() => {
         if (!estaNaPaginaVisaoGeralPersonagem()) return;
         if (document.getElementById(WRAPPER_ID)) return;
 
-        const tabelaResumo = encontrarTabelaResumoOriginal();
-        if (!tabelaResumo) return;
+        const estrutura = encontrarBlocosResumoOriginal();
+        if (!estrutura) return;
 
-        const dados = extrairDadosTabela(tabelaResumo);
+        const dados = extrairDadosBlocos(estrutura);
         if (dados.barras.length === 0 && !dados.dinheiro) return;
 
         injetarEstilos();
         const visual = construirVisualResumo(dados);
 
-        tabelaResumo.style.display = 'none';
-        tabelaResumo.parentNode.insertBefore(visual, tabelaResumo);
+        estrutura.anchorInsercao.parentNode.insertBefore(visual, estrutura.anchorInsercao);
+        estrutura.containersOcultar.forEach(el => {
+            el.style.setProperty('display', 'none', 'important');
+        });
     }
 
     function init() {
