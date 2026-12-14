@@ -7,6 +7,7 @@
 // =========================================================================
 export const ModuloResumoPersonagem = (() => {
     const WRAPPER_ID = 'pm-char-resumo-grid';
+    const INTRO_WRAPPER_ID = 'pm-char-intro-organizada';
     const PRES_WRAPPER_ID = 'pm-char-pres-organizada';
     const STYLE_ID = 'pm-char-resumo-styles';
     const STORAGE_KEY_VISUAL = 'pm_utils_visual_jogo_v1';
@@ -472,13 +473,15 @@ export const ModuloResumoPersonagem = (() => {
         if (listaPs.length === 0) return null;
 
         const pIntro = listaPs.find(p =>
+            p.id !== INTRO_WRAPPER_ID &&
             /tem\s+\d+\s+anos|is\s+\d+\s+years\s+old|\best[áa]\s+em\b|\bis\s+in\b|usa\s+tamb[ée]m\s+o\s+nome|also\s+goes\s+by/i.test(
                 limparTexto(p.textContent)
             )
-        ) || listaPs[0];
+        ) || listaPs.find(p => p.id !== INTRO_WRAPPER_ID) || null;
 
         const pFocus = listaPs.find(p =>
             p !== pIntro &&
+            p.id !== INTRO_WRAPPER_ID &&
             !p.closest('[class*="bubble"], [class*="quote"]') &&
             !p.querySelector('img') && (
                 /horas vagas|sucesso profissional|durante suas horas|esfor[çc]a para|free time|spare time|career|professional success/i.test(
@@ -487,12 +490,167 @@ export const ModuloResumoPersonagem = (() => {
             )
         ) || null;
 
-        if (!pFocus) return null;
+        if (!pIntro && !pFocus) return null;
 
         return {
             container: presBox,
+            pIntro,
             pFocus
         };
+    }
+
+    function dividirSentencasPreservandoLinks(pEl) {
+        if (!pEl) return [];
+        const sentencas = [];
+        let atualWrap = document.createElement('div');
+        let emAspas = false;
+
+        const finalizarSentenca = () => {
+            const texto = limparTexto(atualWrap.textContent);
+            const html = atualWrap.innerHTML.trim();
+            if (texto && html) {
+                sentencas.push({ html, text: texto });
+            }
+            atualWrap = document.createElement('div');
+        };
+
+        Array.from(pEl.childNodes).forEach(node => {
+            if (node.nodeType === 3) {
+                const str = node.nodeValue || '';
+                let buf = '';
+                for (let i = 0; i < str.length; i++) {
+                    const ch = str[i];
+                    if (ch === '"' || ch === '“' || ch === '”') {
+                        emAspas = ch === '“' ? true : (ch === '”' ? false : !emAspas);
+                        buf += ch;
+                        continue;
+                    }
+                    buf += ch;
+
+                    if (ch === '.' && !emAspas) {
+                        let j = i + 1;
+                        while (j < str.length && (str[j] === '"' || str[j] === '”')) {
+                            buf += str[j];
+                            emAspas = false;
+                            j++;
+                            i++;
+                        }
+                        if (j >= str.length || /\s/.test(str[j])) {
+                            atualWrap.appendChild(document.createTextNode(buf));
+                            finalizarSentenca();
+                            buf = '';
+                            while (i + 1 < str.length && /\s/.test(str[i + 1])) {
+                                i++;
+                            }
+                        }
+                    }
+                }
+                if (buf) {
+                    atualWrap.appendChild(document.createTextNode(buf));
+                }
+            } else if (node.nodeType === 1) {
+                if (node.tagName === 'BR') {
+                    atualWrap.appendChild(document.createTextNode(' '));
+                } else {
+                    atualWrap.appendChild(clonarSemIds(node));
+                }
+            }
+        });
+
+        finalizarSentenca();
+        return sentencas;
+    }
+
+    function construirIntroAdaptada(pIntro) {
+        if (!pIntro) return null;
+        const sentencas = dividirSentencasPreservandoLinks(pIntro);
+        if (sentencas.length === 0) return null;
+
+        const textoGeral = limparTexto(pIntro.textContent);
+        let pronome = null;
+        if (/\bEla\b/i.test(textoGeral)) pronome = 'Ela';
+        else if (/\bEle\b/i.test(textoGeral)) pronome = 'Ele';
+        else if (/\bShe\b/i.test(textoGeral)) pronome = 'She';
+        else if (/\bHe\b/i.test(textoGeral)) pronome = 'He';
+
+        const ehIngles = /\byears\s+old\b|\bis\s+in\b|\bhe\s+is\b|\bshe\s+is\b/i.test(textoGeral);
+        const conjuncaoE = ehIngles ? 'and' : 'e';
+
+        const ehIdade = (s) => /tem\s+\d+\s+anos|is\s+\d+\s+years\s+old/i.test(s.text);
+        const ehBanda = (s) =>
+            /^(?:ele|ela|he|she|they)\s+(?:[ée]|is)\b/i.test(s.text) ||
+            /href=["'][^"']*\/Artist\//i.test(s.html);
+        const ehApelido = (s) =>
+            /usa\s+tamb[ée]m\s+o\s+nome|tamb[ée]m\s+[ée]\s+conhecid|also\s+goes\s+by|also\s+known\s+as/i.test(s.text);
+        const ehLocal = (s) =>
+            /\best[áa]\s+em\b|\bis\s+in\b|zanzando\s+em|hanging\s+out|viajando|traveling|href=["'][^"']*\/(?:City|Locale)\//i.test(s.html);
+
+        const idxIdade = sentencas.findIndex(ehIdade);
+        const idxBanda = sentencas.findIndex((s, i) => i !== idxIdade && ehBanda(s));
+        const idxApelido = sentencas.findIndex((s, i) => i !== idxIdade && i !== idxBanda && ehApelido(s));
+        const idxLocal = sentencas.findIndex((s, i) => i !== idxIdade && i !== idxBanda && i !== idxApelido && ehLocal(s));
+
+        const usadas = new Set();
+        const partesFinais = [];
+
+        if (idxIdade !== -1) {
+            usadas.add(idxIdade);
+            let idadeHtml = sentencas[idxIdade].html;
+
+            if (idxBanda === -1 && idxApelido !== -1) {
+                usadas.add(idxApelido);
+                const apelidoSemNome = sentencas[idxApelido].html.replace(
+                    /^.*?\b(usa\s+tamb[ée]m\s+o\s+nome|tamb[ée]m\s+[ée]\s+conhecid|also\s+goes\s+by|also\s+known\s+as)/i,
+                    '$1'
+                );
+                idadeHtml = `${idadeHtml.replace(/\.\s*$/, '').trim()} ${conjuncaoE} ${apelidoSemNome}`;
+            }
+            partesFinais.push(idadeHtml);
+        }
+
+        if (idxBanda !== -1) {
+            usadas.add(idxBanda);
+            let bandaHtml = sentencas[idxBanda].html;
+            if (idxApelido !== -1) {
+                usadas.add(idxApelido);
+                const apelidoSemNome = sentencas[idxApelido].html.replace(
+                    /^.*?\b(usa\s+tamb[ée]m\s+o\s+nome|tamb[ée]m\s+[ée]\s+conhecid|also\s+goes\s+by|also\s+known\s+as)/i,
+                    '$1'
+                );
+                bandaHtml = `${bandaHtml.replace(/\.\s*$/, '').trim()} ${conjuncaoE} ${apelidoSemNome}`;
+            }
+            partesFinais.push(bandaHtml);
+        }
+
+        if (idxApelido !== -1 && !usadas.has(idxApelido)) {
+            usadas.add(idxApelido);
+            partesFinais.push(sentencas[idxApelido].html);
+        }
+
+        if (idxLocal !== -1) {
+            usadas.add(idxLocal);
+            let localHtml = sentencas[idxLocal].html;
+            if (pronome) {
+                localHtml = localHtml.replace(
+                    /^[^<]*?\b(est[áa]\s+em|est[áa]\s+viajando|is\s+in|is\s+traveling|viajando|traveling)\b/i,
+                    `${pronome} $1`
+                );
+            }
+            localHtml = localHtml.replace(/,\s*(zanzando\s+em|hanging\s+out)/i, ' $1');
+            partesFinais.push(localHtml);
+        }
+
+        sentencas.forEach((s, i) => {
+            if (!usadas.has(i)) {
+                partesFinais.push(s.html);
+            }
+        });
+
+        const pAdaptado = document.createElement('p');
+        pAdaptado.id = INTRO_WRAPPER_ID;
+        pAdaptado.className = 'pm-ba-ignore';
+        pAdaptado.innerHTML = partesFinais.join(' ');
+        return pAdaptado;
     }
 
     function construirFocosBalao(pres) {
@@ -535,21 +693,42 @@ export const ModuloResumoPersonagem = (() => {
     }
 
     function alternarApresentacao(organizado) {
-        if (!presCache || !presCache.pFocus) return;
-        const balaoFocos = document.getElementById(PRES_WRAPPER_ID);
+        if (!presCache) return;
 
-        if (organizado) {
-            if (!balaoFocos) {
-                const novo = construirFocosBalao(presCache);
-                if (!novo) return;
-                presCache.pFocus.parentNode.insertBefore(novo, presCache.pFocus);
+        if (presCache.pIntro) {
+            const introAdaptada = document.getElementById(INTRO_WRAPPER_ID);
+            if (organizado) {
+                if (!introAdaptada) {
+                    const novaIntro = construirIntroAdaptada(presCache.pIntro);
+                    if (novaIntro) {
+                        presCache.pIntro.parentNode.insertBefore(novaIntro, presCache.pIntro);
+                        presCache.pIntro.style.setProperty('display', 'none', 'important');
+                    }
+                } else {
+                    introAdaptada.style.display = '';
+                    presCache.pIntro.style.setProperty('display', 'none', 'important');
+                }
             } else {
-                balaoFocos.style.display = '';
+                if (introAdaptada) introAdaptada.style.display = 'none';
+                presCache.pIntro.style.removeProperty('display');
             }
-            presCache.pFocus.style.setProperty('display', 'none', 'important');
-        } else {
-            if (balaoFocos) balaoFocos.style.display = 'none';
-            presCache.pFocus.style.removeProperty('display');
+        }
+
+        if (presCache.pFocus) {
+            const balaoFocos = document.getElementById(PRES_WRAPPER_ID);
+            if (organizado) {
+                if (!balaoFocos) {
+                    const novo = construirFocosBalao(presCache);
+                    if (!novo) return;
+                    presCache.pFocus.parentNode.insertBefore(novo, presCache.pFocus);
+                } else {
+                    balaoFocos.style.display = '';
+                }
+                presCache.pFocus.style.setProperty('display', 'none', 'important');
+            } else {
+                if (balaoFocos) balaoFocos.style.display = 'none';
+                presCache.pFocus.style.removeProperty('display');
+            }
         }
     }
 
