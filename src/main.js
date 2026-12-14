@@ -11,7 +11,7 @@ import { ModuloTelegramQuests } from './background/telegram-quests.js';
 import { ModuloYouTubeMiniPlayer } from './background/youtube-mini-player.js';
 import { ModuloBestAppearance } from './background/best-appearance.js';
 
-const VERSAO_SCRIPT = '1.3.36';
+const VERSAO_SCRIPT = '1.3.37';
 const STORAGE_KEY_MODULO_ATIVO = 'popmundo_utils_modulo_ativo_v1';
 const STORAGE_KEY_PAINEL_MIN = 'popmundo_utils_painel_min_v1';
 

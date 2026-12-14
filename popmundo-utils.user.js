@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Popmundo Utils
 // @namespace    http://tampermonkey.net/
-// @version      1.3.36
+// @version      1.3.37
 // @description  Janela principal do Popmundo Utils com módulos isolados abrindo no canto inferior direito, suporte a módulos sempre ativos e botão Guias (Quests & Conquistas).
 // @author       Arcilio Guimarães
 // @match        https://*.popmundo.com/*
@@ -13828,12 +13828,17 @@
         btn.title = "Ocultar ou mostrar itens desta tabela";
         btn.style.cssText = [
           "margin-left:8px",
-          "padding:1px 6px",
+          "padding:2px 8px",
+          "background:#232732",
+          "color:#e5e7eb",
+          "border:1px solid #3c4459",
+          "border-radius:6px",
+          'font-family:"Segoe UI",system-ui,-apple-system,Arial,sans-serif',
           "font-size:11px",
-          "font-weight:400",
+          "font-weight:700",
           "line-height:1.3",
           "cursor:pointer",
-          "border-radius:3px"
+          "vertical-align:middle"
         ].join(";");
         btn.addEventListener("click", (e) => {
           e.preventDefault();
@@ -13845,8 +13850,12 @@
           Array.from(tabela.tBodies).forEach((tbody) => {
             tbody.style.display = estavaOculto ? "" : "none";
           });
-          tabela.dataset.pmBaFolded = estavaOculto ? "0" : "1";
-          btn.textContent = estavaOculto ? "Ocultar" : "Mostrar";
+          const agoraOculto = !estavaOculto;
+          tabela.dataset.pmBaFolded = agoraOculto ? "1" : "0";
+          btn.textContent = agoraOculto ? "Mostrar" : "Ocultar";
+          btn.style.background = agoraOculto ? "#2563eb" : "#232732";
+          btn.style.borderColor = agoraOculto ? "#3b82f6" : "#3c4459";
+          btn.style.color = agoraOculto ? "#ffffff" : "#e5e7eb";
         });
         thAlvo.appendChild(btn);
         tabela.dataset.pmBaFoldReady = "1";
@@ -14003,6 +14012,18 @@
         }
       }
     }
+    function calcularTotalColunasTabela(tabela) {
+      let maxCols = 1;
+      const linhas = Array.from(tabela.rows || []).slice(0, 15);
+      linhas.forEach((tr) => {
+        let soma = 0;
+        Array.from(tr.cells || []).forEach((cell) => {
+          soma += Math.max(1, Number(cell.colSpan) || 1);
+        });
+        if (soma > maxCols) maxCols = soma;
+      });
+      return maxCols;
+    }
     function montarFiltroItensLocal() {
       if (!urlCorresponde(/\/World\/Popmundo\.aspx\/Locale\/ItemsEquipment(?:\/|$|[?#])/i)) return;
       const checkedList = document.getElementById("checkedlist");
@@ -14019,53 +14040,97 @@
         thead = document.createElement("thead");
         checkedList.insertBefore(thead, checkedList.firstChild);
       }
-      const primeiraLinhaRef = thead.rows && thead.rows[0] || checkedList.rows && checkedList.rows[0];
-      const totalColunas = Math.max(2, primeiraLinhaRef ? primeiraLinhaRef.cells.length : 3);
-      const colspanConteudo = Math.max(1, totalColunas - 1);
+      const totalColunas = calcularTotalColunasTabela(checkedList);
       const hashInicial = (window.location.hash || "").replace(/^#/, "").trim();
       const valorInicial = /^\d+$/.test(hashInicial) ? hashInicial : "";
-      const trTitulo = document.createElement("tr");
-      trTitulo.id = "pm-ba-items-filter-header";
-      trTitulo.className = "group";
-      const tdFiller1 = document.createElement("td");
-      const tdTitulo = document.createElement("td");
-      tdTitulo.colSpan = colspanConteudo;
-      tdTitulo.textContent = "Filtrar Itens";
-      trTitulo.appendChild(tdFiller1);
-      trTitulo.appendChild(tdTitulo);
       const trControles = document.createElement("tr");
       trControles.id = "pm-ba-items-filter-row";
-      trControles.className = "even hoverable";
-      const tdFiller2 = document.createElement("td");
-      const tdInput = document.createElement("td");
-      tdInput.colSpan = colspanConteudo;
+      const tdBarra = document.createElement("td");
+      tdBarra.colSpan = totalColunas;
+      tdBarra.style.cssText = "padding:6px 4px;background:transparent;border:none;";
+      const barraWrap = document.createElement("div");
+      barraWrap.className = "pm-ba-filter-bar pm-ba-ignore";
+      barraWrap.style.cssText = [
+        "display:flex",
+        "align-items:center",
+        "gap:6px",
+        "flex-wrap:nowrap",
+        "width:100%",
+        "box-sizing:border-box",
+        "padding:6px 10px",
+        "background:#181b22",
+        "color:#ffffff",
+        "border:1px solid #3c4459",
+        "border-radius:8px",
+        'font-family:"Segoe UI",system-ui,-apple-system,Arial,sans-serif',
+        "font-size:11px"
+      ].join(";");
+      const lblFiltro = document.createElement("span");
+      lblFiltro.textContent = "Filtrar Itens:";
+      lblFiltro.style.cssText = "font-size:11px;font-weight:700;color:#e5e7eb;white-space:nowrap;flex-shrink:0;";
       const input = document.createElement("input");
       input.type = "text";
       input.id = "pm-ba-filter-input";
-      input.className = "round";
       input.placeholder = "ID do personagem ou nome/item...";
       input.value = valorInicial;
-      input.style.cssText = "padding:3px 7px;border-radius:7px;min-width:190px;";
-      const btnFiltrar = document.createElement("input");
+      input.style.cssText = [
+        "flex:1 1 160px",
+        "max-width:230px",
+        "min-width:110px",
+        "padding:4px 8px",
+        "background:#232733",
+        "color:#ffffff",
+        "border:1px solid #444c61",
+        "border-radius:6px",
+        'font-family:"Segoe UI",system-ui,-apple-system,Arial,sans-serif',
+        "font-size:11px",
+        "outline:none",
+        "box-sizing:border-box"
+      ].join(";");
+      const btnFiltrar = document.createElement("button");
       btnFiltrar.type = "button";
       btnFiltrar.id = "pm-ba-filter-btn";
-      btnFiltrar.value = "Filtrar";
-      btnFiltrar.style.cssText = "margin-left:6px;cursor:pointer;";
-      const btnLimpar = document.createElement("input");
+      btnFiltrar.textContent = "Filtrar";
+      btnFiltrar.style.cssText = [
+        "padding:4px 10px",
+        "background:#2563eb",
+        "color:#ffffff",
+        "border:1px solid #3b82f6",
+        "border-radius:6px",
+        'font-family:"Segoe UI",system-ui,-apple-system,Arial,sans-serif',
+        "font-size:11px",
+        "font-weight:700",
+        "cursor:pointer",
+        "white-space:nowrap",
+        "flex-shrink:0"
+      ].join(";");
+      const btnLimpar = document.createElement("button");
       btnLimpar.type = "button";
       btnLimpar.id = "pm-ba-filter-clear";
-      btnLimpar.value = "Limpar";
-      btnLimpar.style.cssText = "margin-left:4px;cursor:pointer;";
+      btnLimpar.textContent = "Limpar";
+      btnLimpar.style.cssText = [
+        "padding:4px 10px",
+        "background:#282f40",
+        "color:#e5e7eb",
+        "border:1px solid #454f69",
+        "border-radius:6px",
+        'font-family:"Segoe UI",system-ui,-apple-system,Arial,sans-serif',
+        "font-size:11px",
+        "font-weight:700",
+        "cursor:pointer",
+        "white-space:nowrap",
+        "flex-shrink:0"
+      ].join(";");
       const spanContagem = document.createElement("span");
       spanContagem.id = "pm-ba-filter-count";
-      spanContagem.style.cssText = "margin-left:8px;font-size:11px;color:#485663;";
-      tdInput.appendChild(input);
-      tdInput.appendChild(btnFiltrar);
-      tdInput.appendChild(btnLimpar);
-      tdInput.appendChild(spanContagem);
-      trControles.appendChild(tdFiller2);
-      trControles.appendChild(tdInput);
-      thead.appendChild(trTitulo);
+      spanContagem.style.cssText = "font-size:11px;font-weight:600;color:#9ca3af;white-space:nowrap;flex-shrink:0;margin-left:2px;";
+      barraWrap.appendChild(lblFiltro);
+      barraWrap.appendChild(input);
+      barraWrap.appendChild(btnFiltrar);
+      barraWrap.appendChild(btnLimpar);
+      barraWrap.appendChild(spanContagem);
+      tdBarra.appendChild(barraWrap);
+      trControles.appendChild(tdBarra);
       thead.appendChild(trControles);
       input.addEventListener("input", () => {
         aplicarFiltroItensLocalDOM(checkedList, input.value, true);
@@ -14129,7 +14194,7 @@
   })();
 
   // src/main.js
-  var VERSAO_SCRIPT = "1.3.36";
+  var VERSAO_SCRIPT = "1.3.37";
   var STORAGE_KEY_MODULO_ATIVO = "popmundo_utils_modulo_ativo_v1";
   var STORAGE_KEY_PAINEL_MIN = "popmundo_utils_painel_min_v1";
   var modulos = [
