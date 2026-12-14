@@ -118,9 +118,38 @@ export const ModuloDiarioOrganizador = (() => {
         return limparTexto(texto)
             .replace(/^\d{1,2}\/\d{1,2}\/\d{2,4}[,\s]+\d{1,2}:\d{2}:?\s*/i, '')
             .replace(/^\d{4}-\d{2}-\d{2}[,\s]+\d{1,2}:\d{2}:?\s*/i, '')
+            .replace(/^\d{1,2}:\d{2}:?\s*/i, '')
             .normalize('NFD')
             .replace(/[\u0300-\u036f]/g, '')
             .toLowerCase();
+    }
+
+    function extrairChavesPersonagens(el) {
+        if (!el || !el.querySelectorAll) return [];
+        const chaves = new Set();
+        el.querySelectorAll('a[href*="/Character/"]').forEach(a => {
+            const href = (a.getAttribute('href') || '').trim();
+            const mId = href.match(/\/Character\/(\d+)(?:$|[?#])/i);
+            if (mId && mId[1]) {
+                chaves.add(`id:${mId[1]}`);
+            } else {
+                const nome = normalizarChaveDedup(a.textContent);
+                if (nome) chaves.add(`nome:${nome}`);
+            }
+        });
+        return Array.from(chaves);
+    }
+
+    function extrairCategoriaAcao(texto) {
+        const t = limparTexto(texto);
+        if (!t) return '';
+        if (/\bsms\b|torpedo|text message/i.test(t)) return 'sms';
+        if (/trote|prank call/i.test(t)) return 'trote';
+        if (/agradec|thanked/i.test(t)) return 'agradecer';
+        if (/^(?:e\s+a[íi],|what's\s+up,)|me ligou|ligou para saber|called to check|called me/i.test(t)) {
+            return 'saudacao_chamada';
+        }
+        return '';
     }
 
     function ehTextoInteracao(texto) {
@@ -183,6 +212,8 @@ export const ModuloDiarioOrganizador = (() => {
                 texto,
                 html,
                 chave: normalizarChaveDedup(texto),
+                charKeys: extrairChavesPersonagens(el),
+                categoriaAcao: extrairCategoriaAcao(texto),
                 ehInteracao: tipoForcado === 'atencao' ? true : ehTextoInteracao(texto),
                 origem: tipoForcado || 'overview'
             });
@@ -213,7 +244,7 @@ export const ModuloDiarioOrganizador = (() => {
         const resultados = [];
         const chavesVistas = new Set();
 
-        const adicionarCandidato = (htmlBruto, textoBruto) => {
+        const adicionarCandidato = (htmlBruto, textoBruto, elRef = null) => {
             const texto = limparTexto(textoBruto);
             if (!texto || texto.length < 10 || texto.length > 550) return;
             if (/^(?:«|»|<|>|\d+|anterior|pr[óo]xima|previous|next|\s)+$/i.test(texto)) return;
@@ -227,6 +258,8 @@ export const ModuloDiarioOrganizador = (() => {
                 texto,
                 html: htmlBruto,
                 chave,
+                charKeys: extrairChavesPersonagens(elRef),
+                categoriaAcao: extrairCategoriaAcao(texto),
                 ehInteracao: ehTextoInteracao(texto),
                 origem: 'diary'
             });
@@ -247,7 +280,7 @@ export const ModuloDiarioOrganizador = (() => {
             if (lis.length > 0) {
                 lis.forEach(li => {
                     const clone = sanitizarFragmentoElemento(li);
-                    adicionarCandidato(clone.innerHTML.trim(), clone.textContent);
+                    adicionarCandidato(clone.innerHTML.trim(), clone.textContent, clone);
                 });
                 if (resultados.length >= 20) break;
                 continue;
@@ -272,10 +305,10 @@ export const ModuloDiarioOrganizador = (() => {
                         const msgTxt = limparTexto(cloneMsg.textContent);
                         if (!msgHtml) return;
                         const prefixo = dataTxt ? `<span style="color:#485663;">${dataTxt}:</span> ` : '';
-                        adicionarCandidato(`${prefixo}${msgHtml}`, `${dataTxt ? `${dataTxt}: ` : ''}${msgTxt}`);
+                        adicionarCandidato(`${prefixo}${msgHtml}`, `${dataTxt ? `${dataTxt}: ` : ''}${msgTxt}`, cloneMsg);
                     } else {
                         const clone = sanitizarFragmentoElemento(tds[0]);
-                        adicionarCandidato(clone.innerHTML.trim(), clone.textContent);
+                        adicionarCandidato(clone.innerHTML.trim(), clone.textContent, clone);
                     }
                 });
                 if (resultados.length >= 20) break;
@@ -291,7 +324,7 @@ export const ModuloDiarioOrganizador = (() => {
 
             ps.forEach(p => {
                 const clone = sanitizarFragmentoElemento(p);
-                adicionarCandidato(clone.innerHTML.trim(), clone.textContent);
+                adicionarCandidato(clone.innerHTML.trim(), clone.textContent, clone);
             });
             if (resultados.length >= 20) break;
         }
@@ -333,12 +366,16 @@ export const ModuloDiarioOrganizador = (() => {
         const outrosDiario = [];
         const vistasInteracoes = new Set();
         const vistasOutros = new Set();
+        const vistasDiarioCharAcao = new Set();
 
         for (const item of fonteDiario) {
             if (item.ehInteracao) {
                 if (!vistasInteracoes.has(item.chave)) {
                     vistasInteracoes.add(item.chave);
                     interacoesDiario.push(item);
+                    if (item.categoriaAcao && Array.isArray(item.charKeys)) {
+                        item.charKeys.forEach(ck => vistasDiarioCharAcao.add(`${ck}|${item.categoriaAcao}`));
+                    }
                 }
             } else if (!vistasOutros.has(item.chave)) {
                 vistasOutros.add(item.chave);
@@ -348,10 +385,17 @@ export const ModuloDiarioOrganizador = (() => {
 
         const atencoesUnicas = [];
         for (const item of itensAtencao) {
-            if (!vistasInteracoes.has(item.chave)) {
-                vistasInteracoes.add(item.chave);
-                atencoesUnicas.push(item);
-            }
+            if (vistasInteracoes.has(item.chave)) continue;
+
+            const duplicadoSemanticoNoDiario = Boolean(
+                item.categoriaAcao &&
+                Array.isArray(item.charKeys) &&
+                item.charKeys.some(ck => vistasDiarioCharAcao.has(`${ck}|${item.categoriaAcao}`))
+            );
+            if (duplicadoSemanticoNoDiario) continue;
+
+            vistasInteracoes.add(item.chave);
+            atencoesUnicas.push(item);
         }
 
         // Intercala interações do Diário e Atenção recente de amigos para preservar ambos no limite de 10

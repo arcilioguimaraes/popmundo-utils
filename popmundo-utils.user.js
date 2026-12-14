@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Popmundo Utils
 // @namespace    http://tampermonkey.net/
-// @version      1.3.38
+// @version      1.3.39
 // @description  Janela principal do Popmundo Utils com módulos isolados abrindo no canto inferior direito, suporte a módulos sempre ativos e botão Guias (Quests & Conquistas).
 // @author       Arcilio Guimarães
 // @match        https://*.popmundo.com/*
@@ -14293,7 +14293,33 @@
       return String(str || "").replace(/\s+/g, " ").trim();
     }
     function normalizarChaveDedup(texto) {
-      return limparTexto2(texto).replace(/^\d{1,2}\/\d{1,2}\/\d{2,4}[,\s]+\d{1,2}:\d{2}:?\s*/i, "").replace(/^\d{4}-\d{2}-\d{2}[,\s]+\d{1,2}:\d{2}:?\s*/i, "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+      return limparTexto2(texto).replace(/^\d{1,2}\/\d{1,2}\/\d{2,4}[,\s]+\d{1,2}:\d{2}:?\s*/i, "").replace(/^\d{4}-\d{2}-\d{2}[,\s]+\d{1,2}:\d{2}:?\s*/i, "").replace(/^\d{1,2}:\d{2}:?\s*/i, "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+    }
+    function extrairChavesPersonagens(el) {
+      if (!el || !el.querySelectorAll) return [];
+      const chaves = /* @__PURE__ */ new Set();
+      el.querySelectorAll('a[href*="/Character/"]').forEach((a) => {
+        const href = (a.getAttribute("href") || "").trim();
+        const mId = href.match(/\/Character\/(\d+)(?:$|[?#])/i);
+        if (mId && mId[1]) {
+          chaves.add(`id:${mId[1]}`);
+        } else {
+          const nome = normalizarChaveDedup(a.textContent);
+          if (nome) chaves.add(`nome:${nome}`);
+        }
+      });
+      return Array.from(chaves);
+    }
+    function extrairCategoriaAcao(texto) {
+      const t = limparTexto2(texto);
+      if (!t) return "";
+      if (/\bsms\b|torpedo|text message/i.test(t)) return "sms";
+      if (/trote|prank call/i.test(t)) return "trote";
+      if (/agradec|thanked/i.test(t)) return "agradecer";
+      if (/^(?:e\s+a[íi],|what's\s+up,)|me ligou|ligou para saber|called to check|called me/i.test(t)) {
+        return "saudacao_chamada";
+      }
+      return "";
     }
     function ehTextoInteracao(texto) {
       const limpo = limparTexto2(texto);
@@ -14344,6 +14370,8 @@
           texto,
           html,
           chave: normalizarChaveDedup(texto),
+          charKeys: extrairChavesPersonagens(el),
+          categoriaAcao: extrairCategoriaAcao(texto),
           ehInteracao: tipoForcado === "atencao" ? true : ehTextoInteracao(texto),
           origem: tipoForcado || "overview"
         });
@@ -14369,7 +14397,7 @@
       const boxes = Array.from(scope.querySelectorAll(".box"));
       const resultados = [];
       const chavesVistas = /* @__PURE__ */ new Set();
-      const adicionarCandidato = (htmlBruto, textoBruto) => {
+      const adicionarCandidato = (htmlBruto, textoBruto, elRef = null) => {
         const texto = limparTexto2(textoBruto);
         if (!texto || texto.length < 10 || texto.length > 550) return;
         if (/^(?:«|»|<|>|\d+|anterior|pr[óo]xima|previous|next|\s)+$/i.test(texto)) return;
@@ -14381,6 +14409,8 @@
           texto,
           html: htmlBruto,
           chave,
+          charKeys: extrairChavesPersonagens(elRef),
+          categoriaAcao: extrairCategoriaAcao(texto),
           ehInteracao: ehTextoInteracao(texto),
           origem: "diary"
         });
@@ -14397,7 +14427,7 @@
         if (lis.length > 0) {
           lis.forEach((li) => {
             const clone = sanitizarFragmentoElemento(li);
-            adicionarCandidato(clone.innerHTML.trim(), clone.textContent);
+            adicionarCandidato(clone.innerHTML.trim(), clone.textContent, clone);
           });
           if (resultados.length >= 20) break;
           continue;
@@ -14419,10 +14449,10 @@
               const msgTxt = limparTexto2(cloneMsg.textContent);
               if (!msgHtml) return;
               const prefixo = dataTxt ? `<span style="color:#485663;">${dataTxt}:</span> ` : "";
-              adicionarCandidato(`${prefixo}${msgHtml}`, `${dataTxt ? `${dataTxt}: ` : ""}${msgTxt}`);
+              adicionarCandidato(`${prefixo}${msgHtml}`, `${dataTxt ? `${dataTxt}: ` : ""}${msgTxt}`, cloneMsg);
             } else {
               const clone = sanitizarFragmentoElemento(tds[0]);
-              adicionarCandidato(clone.innerHTML.trim(), clone.textContent);
+              adicionarCandidato(clone.innerHTML.trim(), clone.textContent, clone);
             }
           });
           if (resultados.length >= 20) break;
@@ -14435,7 +14465,7 @@
         });
         ps.forEach((p) => {
           const clone = sanitizarFragmentoElemento(p);
-          adicionarCandidato(clone.innerHTML.trim(), clone.textContent);
+          adicionarCandidato(clone.innerHTML.trim(), clone.textContent, clone);
         });
         if (resultados.length >= 20) break;
       }
@@ -14469,11 +14499,15 @@
       const outrosDiario = [];
       const vistasInteracoes = /* @__PURE__ */ new Set();
       const vistasOutros = /* @__PURE__ */ new Set();
+      const vistasDiarioCharAcao = /* @__PURE__ */ new Set();
       for (const item of fonteDiario) {
         if (item.ehInteracao) {
           if (!vistasInteracoes.has(item.chave)) {
             vistasInteracoes.add(item.chave);
             interacoesDiario.push(item);
+            if (item.categoriaAcao && Array.isArray(item.charKeys)) {
+              item.charKeys.forEach((ck) => vistasDiarioCharAcao.add(`${ck}|${item.categoriaAcao}`));
+            }
           }
         } else if (!vistasOutros.has(item.chave)) {
           vistasOutros.add(item.chave);
@@ -14482,10 +14516,13 @@
       }
       const atencoesUnicas = [];
       for (const item of itensAtencao) {
-        if (!vistasInteracoes.has(item.chave)) {
-          vistasInteracoes.add(item.chave);
-          atencoesUnicas.push(item);
-        }
+        if (vistasInteracoes.has(item.chave)) continue;
+        const duplicadoSemanticoNoDiario = Boolean(
+          item.categoriaAcao && Array.isArray(item.charKeys) && item.charKeys.some((ck) => vistasDiarioCharAcao.has(`${ck}|${item.categoriaAcao}`))
+        );
+        if (duplicadoSemanticoNoDiario) continue;
+        vistasInteracoes.add(item.chave);
+        atencoesUnicas.push(item);
       }
       const interacoesFinais = [];
       let idxD = 0;
@@ -14722,7 +14759,7 @@
   })();
 
   // src/main.js
-  var VERSAO_SCRIPT = "1.3.38";
+  var VERSAO_SCRIPT = "1.3.39";
   var STORAGE_KEY_MODULO_ATIVO = "popmundo_utils_modulo_ativo_v1";
   var STORAGE_KEY_PAINEL_MIN = "popmundo_utils_painel_min_v1";
   var modulos = [
