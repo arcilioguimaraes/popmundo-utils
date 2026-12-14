@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Popmundo Utils
 // @namespace    http://tampermonkey.net/
-// @version      1.3.42
+// @version      1.3.43
 // @description  Janela principal do Popmundo Utils com módulos isolados abrindo no canto inferior direito, suporte a módulos sempre ativos e botão Guias (Quests & Conquistas).
 // @author       Arcilio Guimarães
 // @match        https://*.popmundo.com/*
@@ -14795,12 +14795,29 @@
   // src/background/resumo-personagem.js
   var ModuloResumoPersonagem = /* @__PURE__ */ (() => {
     const WRAPPER_ID = "pm-char-resumo-grid";
+    const ORIGINAL_BAR_ID = "pm-char-resumo-original-bar";
     const STYLE_ID = "pm-char-resumo-styles";
+    const STORAGE_KEY_MODO = "pm_char_resumo_modo_v1";
+    let estruturaCache = null;
     function estaNaPaginaVisaoGeralPersonagem() {
       return /^\/World\/Popmundo\.aspx\/Character(?:\/\d+)?(?:\/)?$/i.test(window.location.pathname || "");
     }
     function limparTexto2(str) {
       return String(str || "").replace(/\s+/g, " ").trim();
+    }
+    function lerModoPreferido() {
+      try {
+        const salvo = localStorage.getItem(STORAGE_KEY_MODO);
+        return salvo === "original" ? "original" : "organizado";
+      } catch (_) {
+        return "organizado";
+      }
+    }
+    function salvarModoPreferido(modo) {
+      try {
+        localStorage.setItem(STORAGE_KEY_MODO, modo === "original" ? "original" : "organizado");
+      } catch (_) {
+      }
     }
     function injetarEstilos() {
       if (document.getElementById(STYLE_ID)) return;
@@ -14809,8 +14826,6 @@
       style.textContent = `
             #${WRAPPER_ID} {
                 margin: 8px 0 10px 0;
-                font-family: "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
-                color: #e5e7eb;
                 box-sizing: border-box;
                 clear: both;
             }
@@ -14819,7 +14834,7 @@
             }
             #${WRAPPER_ID} .pm-cr-top-row {
                 display: grid;
-                grid-template-columns: 1.15fr 0.9fr 1.15fr;
+                grid-template-columns: 1.08fr 0.98fr 1.14fr;
                 gap: 8px;
                 align-items: stretch;
             }
@@ -14829,22 +14844,23 @@
                 }
             }
             #${WRAPPER_ID} .pm-cr-card {
-                background: #181b22;
-                border: 1px solid #3c4459;
-                border-radius: 10px;
-                padding: 9px 11px;
-                box-shadow: 0 3px 10px rgba(0, 0, 0, 0.25);
+                margin: 0 !important;
+                padding: 8px 10px !important;
+                background-color: #eeeeee;
+                border: 1px solid #b5b5b5;
+                border-radius: 7px;
+                color: #1f2937;
             }
             #${WRAPPER_ID} .pm-cr-bars-card {
                 display: flex;
                 flex-direction: column;
                 justify-content: center;
-                gap: 7px;
+                gap: 6px;
             }
             #${WRAPPER_ID} .pm-cr-bar-row {
                 display: flex;
                 align-items: center;
-                gap: 8px;
+                gap: 7px;
             }
             #${WRAPPER_ID} .pm-cr-bar-row img {
                 flex-shrink: 0;
@@ -14862,98 +14878,74 @@
             #${WRAPPER_ID} .pm-cr-center-col {
                 display: flex;
                 flex-direction: column;
-                gap: 8px;
+                gap: 6px;
             }
             #${WRAPPER_ID} .pm-cr-cash-card {
                 flex: 1;
                 display: flex;
                 align-items: center;
                 justify-content: center;
-                gap: 7px;
+                gap: 5px;
                 text-align: center;
-                font-size: 13px;
+                font-size: 11.5px;
                 font-weight: 700;
-                color: #f8fafc;
-            }
-            #${WRAPPER_ID} .pm-cr-cash-card a {
-                color: #93c5fd !important;
-                text-decoration: none;
-            }
-            #${WRAPPER_ID} .pm-cr-cash-card a:hover {
-                text-decoration: underline;
+                white-space: nowrap;
+                padding: 8px 8px !important;
             }
             #${WRAPPER_ID} .pm-cr-vip-card {
-                background: #1f232e;
-                border: 1px solid #78622a;
-                border-radius: 10px;
-                padding: 6px 10px;
+                margin: 0 !important;
+                padding: 5px 8px !important;
+                background-color: #eeeeee;
+                border: 1px solid #b5b5b5;
+                border-radius: 7px;
                 display: flex;
                 align-items: center;
                 justify-content: center;
                 text-align: center;
                 font-size: 11.5px;
                 font-weight: 700;
-                color: #fbbf24;
-            }
-            #${WRAPPER_ID} .pm-cr-vip-card a {
-                color: #fbbf24 !important;
-                text-decoration: none;
-            }
-            #${WRAPPER_ID} .pm-cr-vip-card a:hover {
-                text-decoration: underline;
+                white-space: nowrap;
             }
             #${WRAPPER_ID} .pm-cr-info-card {
                 display: flex;
                 flex-direction: column;
                 justify-content: center;
-                gap: 4px;
+                gap: 3px;
                 font-size: 11.5px;
                 line-height: 1.4;
-                color: #cbd5e1;
             }
             #${WRAPPER_ID} .pm-cr-info-row {
                 white-space: nowrap;
                 overflow: hidden;
                 text-overflow: ellipsis;
             }
-            #${WRAPPER_ID} .pm-cr-info-row b,
-            #${WRAPPER_ID} .pm-cr-info-row strong {
-                color: #ffffff;
-                font-weight: 700;
-            }
-            #${WRAPPER_ID} .pm-cr-info-row a {
-                color: #60a5fa !important;
-                text-decoration: none;
-                font-weight: 600;
-            }
-            #${WRAPPER_ID} .pm-cr-info-row a:hover {
-                text-decoration: underline;
-            }
             #${WRAPPER_ID} .pm-cr-actions-row {
                 display: flex;
                 flex-wrap: wrap;
-                gap: 7px;
+                gap: 5px;
                 margin-top: 8px;
+                font-family: "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
             }
             #${WRAPPER_ID} .pm-cr-action-btn {
                 flex: 1 1 auto;
                 display: inline-flex;
                 align-items: center;
                 justify-content: center;
-                gap: 6px;
-                padding: 6px 10px;
+                gap: 4px;
+                padding: 5px 7px;
                 background: #232732;
                 border: 1px solid #3c4459;
                 border-radius: 7px;
                 color: #e5e7eb !important;
-                font-size: 11.5px;
+                font-size: 11px;
                 font-weight: 600;
                 text-decoration: none !important;
                 cursor: pointer;
                 transition: background 0.15s ease, border-color 0.15s ease;
                 white-space: nowrap;
             }
-            #${WRAPPER_ID} a.pm-cr-action-btn:hover {
+            #${WRAPPER_ID} a.pm-cr-action-btn:hover,
+            #${WRAPPER_ID} button.pm-cr-action-btn:hover {
                 background: #2b3140;
                 border-color: #3b82f6;
                 color: #ffffff !important;
@@ -14964,9 +14956,38 @@
                 color: #9ca3af !important;
                 cursor: default;
             }
+            #${WRAPPER_ID} .pm-cr-action-btn.pm-cr-toggle-btn {
+                flex: 0 0 auto;
+                background: #181b22;
+                border-color: #454f69;
+                color: #cbd5e1 !important;
+                font-size: 10.5px;
+                padding: 5px 8px;
+            }
             #${WRAPPER_ID} .pm-cr-action-btn img {
                 flex-shrink: 0;
                 display: block;
+            }
+            #${ORIGINAL_BAR_ID} {
+                display: flex;
+                justify-content: flex-end;
+                margin: 4px 0 2px 0;
+                font-family: "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
+            }
+            #${ORIGINAL_BAR_ID} button {
+                padding: 3px 9px;
+                background: #232732;
+                color: #e5e7eb;
+                border: 1px solid #3c4459;
+                border-radius: 6px;
+                font-size: 11px;
+                font-weight: 600;
+                cursor: pointer;
+            }
+            #${ORIGINAL_BAR_ID} button:hover {
+                background: #2b3140;
+                border-color: #3b82f6;
+                color: #ffffff;
             }
         `;
       document.head.appendChild(style);
@@ -15140,6 +15161,48 @@
       }
       return { barras, dinheiro, vipLink, infosDireita, acoes };
     }
+    function ativarModoOriginal() {
+      if (!estruturaCache) return;
+      const grid = document.getElementById(WRAPPER_ID);
+      if (grid) grid.style.display = "none";
+      estruturaCache.containersOcultar.forEach((el) => {
+        el.style.removeProperty("display");
+      });
+      let barOrig = document.getElementById(ORIGINAL_BAR_ID);
+      if (!barOrig) {
+        barOrig = document.createElement("div");
+        barOrig.id = ORIGINAL_BAR_ID;
+        barOrig.className = "pm-ba-ignore";
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.textContent = "Organizar painel";
+        btn.title = "Voltar para o resumo organizado em balões e botões";
+        btn.addEventListener("click", (e) => {
+          e.preventDefault();
+          salvarModoPreferido("organizado");
+          ativarModoOrganizado();
+        });
+        barOrig.appendChild(btn);
+        estruturaCache.anchorInsercao.parentNode.insertBefore(barOrig, estruturaCache.anchorInsercao);
+      }
+      barOrig.style.display = "flex";
+    }
+    function ativarModoOrganizado() {
+      if (!estruturaCache) return;
+      const barOrig = document.getElementById(ORIGINAL_BAR_ID);
+      if (barOrig) barOrig.style.display = "none";
+      let grid = document.getElementById(WRAPPER_ID);
+      if (!grid) {
+        const dados = extrairDadosBlocos(estruturaCache);
+        if (dados.barras.length === 0 && !dados.dinheiro) return;
+        grid = construirVisualResumo(dados);
+        estruturaCache.anchorInsercao.parentNode.insertBefore(grid, estruturaCache.anchorInsercao);
+      }
+      grid.style.display = "";
+      estruturaCache.containersOcultar.forEach((el) => {
+        el.style.setProperty("display", "none", "important");
+      });
+    }
     function construirVisualResumo(dados) {
       const wrapper = document.createElement("div");
       wrapper.id = WRAPPER_ID;
@@ -15147,7 +15210,7 @@
       const topRow = document.createElement("div");
       topRow.className = "pm-cr-top-row";
       const cardBarras = document.createElement("div");
-      cardBarras.className = "pm-cr-card pm-cr-bars-card";
+      cardBarras.className = "box pm-cr-card pm-cr-bars-card";
       dados.barras.forEach((item) => {
         const row = document.createElement("div");
         row.className = "pm-cr-bar-row";
@@ -15162,7 +15225,7 @@
       const centerCol = document.createElement("div");
       centerCol.className = "pm-cr-center-col";
       const cardDinheiro = document.createElement("div");
-      cardDinheiro.className = "pm-cr-card pm-cr-cash-card";
+      cardDinheiro.className = "box pm-cr-card pm-cr-cash-card";
       if (dados.dinheiro) {
         if (dados.dinheiro.icon) cardDinheiro.appendChild(dados.dinheiro.icon);
         if (dados.dinheiro.node) {
@@ -15176,57 +15239,64 @@
       centerCol.appendChild(cardDinheiro);
       if (dados.vipLink) {
         const cardVip = document.createElement("div");
-        cardVip.className = "pm-cr-vip-card";
+        cardVip.className = "box pm-cr-vip-card";
         cardVip.appendChild(dados.vipLink);
         centerCol.appendChild(cardVip);
       }
       topRow.appendChild(centerCol);
       const cardInfos = document.createElement("div");
-      cardInfos.className = "pm-cr-card pm-cr-info-card";
+      cardInfos.className = "box pm-cr-card pm-cr-info-card";
       dados.infosDireita.forEach((row) => {
         cardInfos.appendChild(row);
       });
       topRow.appendChild(cardInfos);
       wrapper.appendChild(topRow);
-      if (dados.acoes.length > 0) {
-        const actionsRow = document.createElement("div");
-        actionsRow.className = "pm-cr-actions-row";
-        dados.acoes.forEach((acao) => {
-          const temLink = Boolean(acao.href || acao.onclick);
-          const el = document.createElement(temLink ? "a" : "span");
-          el.className = temLink ? "pm-cr-action-btn" : "pm-cr-action-btn pm-cr-status-readonly";
-          if (temLink) {
-            if (acao.href) el.setAttribute("href", acao.href);
-            if (acao.onclick) el.setAttribute("onclick", acao.onclick);
-          }
-          if (acao.title) {
-            el.setAttribute("title", acao.title);
-          } else if (!temLink) {
-            el.setAttribute("title", "Condição atual do personagem");
-          }
-          if (acao.icon) el.appendChild(acao.icon);
-          const spanTxt = document.createElement("span");
-          spanTxt.textContent = acao.texto;
-          el.appendChild(spanTxt);
-          actionsRow.appendChild(el);
-        });
-        wrapper.appendChild(actionsRow);
-      }
+      const actionsRow = document.createElement("div");
+      actionsRow.className = "pm-cr-actions-row";
+      dados.acoes.forEach((acao) => {
+        const temLink = Boolean(acao.href || acao.onclick);
+        const el = document.createElement(temLink ? "a" : "span");
+        el.className = temLink ? "pm-cr-action-btn" : "pm-cr-action-btn pm-cr-status-readonly";
+        if (temLink) {
+          if (acao.href) el.setAttribute("href", acao.href);
+          if (acao.onclick) el.setAttribute("onclick", acao.onclick);
+        }
+        if (acao.title) {
+          el.setAttribute("title", acao.title);
+        } else if (!temLink) {
+          el.setAttribute("title", "Condição atual do personagem");
+        }
+        if (acao.icon) el.appendChild(acao.icon);
+        const spanTxt = document.createElement("span");
+        spanTxt.textContent = acao.texto;
+        el.appendChild(spanTxt);
+        actionsRow.appendChild(el);
+      });
+      const btnOriginal = document.createElement("button");
+      btnOriginal.type = "button";
+      btnOriginal.className = "pm-cr-action-btn pm-cr-toggle-btn";
+      btnOriginal.textContent = "Ver original";
+      btnOriginal.title = "Alternar para a visualização original do jogo";
+      btnOriginal.addEventListener("click", (e) => {
+        e.preventDefault();
+        salvarModoPreferido("original");
+        ativarModoOriginal();
+      });
+      actionsRow.appendChild(btnOriginal);
+      wrapper.appendChild(actionsRow);
       return wrapper;
     }
     function aplicar() {
       if (!estaNaPaginaVisaoGeralPersonagem()) return;
-      if (document.getElementById(WRAPPER_ID)) return;
       const estrutura = encontrarBlocosResumoOriginal();
       if (!estrutura) return;
-      const dados = extrairDadosBlocos(estrutura);
-      if (dados.barras.length === 0 && !dados.dinheiro) return;
+      estruturaCache = estrutura;
       injetarEstilos();
-      const visual = construirVisualResumo(dados);
-      estrutura.anchorInsercao.parentNode.insertBefore(visual, estrutura.anchorInsercao);
-      estrutura.containersOcultar.forEach((el) => {
-        el.style.setProperty("display", "none", "important");
-      });
+      if (lerModoPreferido() === "original") {
+        ativarModoOriginal();
+      } else {
+        ativarModoOrganizado();
+      }
     }
     function init() {
       if (!document.body) return;
@@ -15240,7 +15310,7 @@
   })();
 
   // src/main.js
-  var VERSAO_SCRIPT = "1.3.42";
+  var VERSAO_SCRIPT = "1.3.43";
   var STORAGE_KEY_MODULO_ATIVO = "popmundo_utils_modulo_ativo_v1";
   var STORAGE_KEY_PAINEL_MIN = "popmundo_utils_painel_min_v1";
   var modulos = [
