@@ -1,0 +1,463 @@
+// =========================================================================
+// MÓDULO ISOLADO 9: Resumo Visual do Personagem (oculto na caixa de seleção;
+// funciona silenciosamente em segundo plano enquanto o Popmundo Utils estiver ativo)
+// Reorganiza as barras (Humor/Saúde/Qualidade), Dinheiro + VIP, dados da conta
+// e botões de ação com ícones no padrão visual do Popmundo Utils.
+// =========================================================================
+export const ModuloResumoPersonagem = (() => {
+    const WRAPPER_ID = 'pm-char-resumo-grid';
+    const STYLE_ID = 'pm-char-resumo-styles';
+
+    function estaNaPaginaVisaoGeralPersonagem() {
+        return /^\/World\/Popmundo\.aspx\/Character(?:\/\d+)?(?:\/)?$/i.test(window.location.pathname || '');
+    }
+
+    function limparTexto(str) {
+        return String(str || '').replace(/\s+/g, ' ').trim();
+    }
+
+    function injetarEstilos() {
+        if (document.getElementById(STYLE_ID)) return;
+        const style = document.createElement('style');
+        style.id = STYLE_ID;
+        style.textContent = `
+            #${WRAPPER_ID} {
+                margin: 8px 0 10px 0;
+                font-family: "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
+                color: #e5e7eb;
+                box-sizing: border-box;
+            }
+            #${WRAPPER_ID} * {
+                box-sizing: border-box;
+            }
+            #${WRAPPER_ID} .pm-cr-top-row {
+                display: grid;
+                grid-template-columns: 1.15fr 0.9fr 1.15fr;
+                gap: 8px;
+                align-items: stretch;
+            }
+            @media (max-width: 620px) {
+                #${WRAPPER_ID} .pm-cr-top-row {
+                    grid-template-columns: 1fr;
+                }
+            }
+            #${WRAPPER_ID} .pm-cr-card {
+                background: #181b22;
+                border: 1px solid #3c4459;
+                border-radius: 10px;
+                padding: 9px 11px;
+                box-shadow: 0 3px 10px rgba(0, 0, 0, 0.25);
+            }
+            #${WRAPPER_ID} .pm-cr-bars-card {
+                display: flex;
+                flex-direction: column;
+                justify-content: center;
+                gap: 7px;
+            }
+            #${WRAPPER_ID} .pm-cr-bar-row {
+                display: flex;
+                align-items: center;
+                gap: 8px;
+            }
+            #${WRAPPER_ID} .pm-cr-bar-row img {
+                flex-shrink: 0;
+                display: block;
+            }
+            #${WRAPPER_ID} .pm-cr-bar-wrap {
+                flex: 1;
+                min-width: 0;
+            }
+            #${WRAPPER_ID} .pm-cr-bar-wrap > div[class*="rogressBar"] {
+                width: 100% !important;
+                max-width: 100%;
+                margin: 0 !important;
+            }
+            #${WRAPPER_ID} .pm-cr-center-col {
+                display: flex;
+                flex-direction: column;
+                gap: 8px;
+            }
+            #${WRAPPER_ID} .pm-cr-cash-card {
+                flex: 1;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                gap: 7px;
+                text-align: center;
+                font-size: 13px;
+                font-weight: 700;
+                color: #f8fafc;
+            }
+            #${WRAPPER_ID} .pm-cr-cash-card a {
+                color: #93c5fd !important;
+                text-decoration: none;
+            }
+            #${WRAPPER_ID} .pm-cr-cash-card a:hover {
+                text-decoration: underline;
+            }
+            #${WRAPPER_ID} .pm-cr-vip-card {
+                background: #1f232e;
+                border: 1px solid #78622a;
+                border-radius: 10px;
+                padding: 6px 10px;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                text-align: center;
+                font-size: 11.5px;
+                font-weight: 700;
+                color: #fbbf24;
+            }
+            #${WRAPPER_ID} .pm-cr-vip-card a {
+                color: #fbbf24 !important;
+                text-decoration: none;
+            }
+            #${WRAPPER_ID} .pm-cr-vip-card a:hover {
+                text-decoration: underline;
+            }
+            #${WRAPPER_ID} .pm-cr-info-card {
+                display: flex;
+                flex-direction: column;
+                justify-content: center;
+                gap: 4px;
+                font-size: 11.5px;
+                line-height: 1.4;
+                color: #cbd5e1;
+            }
+            #${WRAPPER_ID} .pm-cr-info-row {
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+            }
+            #${WRAPPER_ID} .pm-cr-info-row b,
+            #${WRAPPER_ID} .pm-cr-info-row strong {
+                color: #ffffff;
+                font-weight: 700;
+            }
+            #${WRAPPER_ID} .pm-cr-info-row a {
+                color: #60a5fa !important;
+                text-decoration: none;
+                font-weight: 600;
+            }
+            #${WRAPPER_ID} .pm-cr-info-row a:hover {
+                text-decoration: underline;
+            }
+            #${WRAPPER_ID} .pm-cr-actions-row {
+                display: flex;
+                flex-wrap: wrap;
+                gap: 7px;
+                margin-top: 8px;
+            }
+            #${WRAPPER_ID} .pm-cr-action-btn {
+                flex: 1 1 auto;
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                gap: 6px;
+                padding: 6px 10px;
+                background: #232732;
+                border: 1px solid #3c4459;
+                border-radius: 7px;
+                color: #e5e7eb !important;
+                font-size: 11.5px;
+                font-weight: 600;
+                text-decoration: none !important;
+                cursor: pointer;
+                transition: background 0.15s ease, border-color 0.15s ease;
+                white-space: nowrap;
+            }
+            #${WRAPPER_ID} a.pm-cr-action-btn:hover {
+                background: #2b3140;
+                border-color: #3b82f6;
+                color: #ffffff !important;
+            }
+            #${WRAPPER_ID} .pm-cr-action-btn.pm-cr-status-readonly {
+                background: #181b22;
+                border-color: #2e3442;
+                color: #9ca3af !important;
+                cursor: default;
+            }
+            #${WRAPPER_ID} .pm-cr-action-btn img {
+                flex-shrink: 0;
+                display: block;
+            }
+        `;
+        document.head.appendChild(style);
+    }
+
+    function clonarSemIds(el) {
+        if (!el) return null;
+        const clone = el.cloneNode(true);
+        if (clone.removeAttribute) clone.removeAttribute('id');
+        if (clone.querySelectorAll) {
+            clone.querySelectorAll('[id]').forEach(n => n.removeAttribute('id'));
+        }
+        return clone;
+    }
+
+    function encontrarTabelaResumoOriginal() {
+        const ppmContent = document.getElementById('ppm-content') || document.body;
+        if (!ppmContent) return null;
+
+        const moodImg = ppmContent.querySelector('img[src*="TinyIcon_Mood"]');
+        if (!moodImg) return null;
+
+        const todasTabelas = Array.from(ppmContent.querySelectorAll('table')).filter(t => {
+            if (t.closest(`#${WRAPPER_ID}, .charPresBox`)) return false;
+            return (
+                t.contains(moodImg) &&
+                Boolean(t.querySelector('img[src*="TinyIcon_Cash"]')) &&
+                Boolean(t.querySelector('[id$="_lnkOnlineStatus"], [id$="_lnkAchievementPoints"]'))
+            );
+        });
+
+        if (!todasTabelas.length) return null;
+        // Menor tabela ancestral comum que contenha os 3 blocos (barras, dinheiro e status online)
+        todasTabelas.sort((a, b) => a.querySelectorAll('table').length - b.querySelectorAll('table').length);
+        return todasTabelas[0];
+    }
+
+    function extrairDadosTabela(tabela) {
+        const barras = [];
+        const iconesBarras = ['TinyIcon_Mood', 'TinyIcon_Health', 'TinyIcon_StarQuality'];
+
+        iconesBarras.forEach(icone => {
+            const img = tabela.querySelector(`img[src*="${icone}"]`);
+            if (!img) return;
+            const tr = img.closest('tr');
+            if (!tr) return;
+            const bar = tr.querySelector('div[class*="rogressBar"]');
+            if (!bar) return;
+            barras.push({
+                icon: clonarSemIds(img),
+                bar: clonarSemIds(bar)
+            });
+        });
+
+        // Dinheiro em mãos
+        let dinheiro = null;
+        const cashImg = tabela.querySelector('img[src*="TinyIcon_Cash"]');
+        if (cashImg) {
+            const trCash = cashImg.closest('tr');
+            if (trCash) {
+                const tds = Array.from(trCash.children).filter(c => c.tagName === 'TD');
+                const tdValor = tds[tds.length - 1];
+                if (tdValor) {
+                    const linkCash = tdValor.querySelector('a');
+                    const cloneTd = clonarSemIds(tdValor);
+                    if (cloneTd) {
+                        cloneTd.querySelectorAll('img').forEach(im => im.remove());
+                    }
+                    dinheiro = {
+                        icon: clonarSemIds(cashImg),
+                        node: linkCash ? clonarSemIds(linkCash) : null,
+                        texto: limparTexto(cloneTd ? cloneTd.textContent : tdValor.textContent)
+                    };
+                }
+            }
+        }
+
+        // VIP (se o usuário for VIP)
+        let vipLink = null;
+        const linkVip = Array.from(tabela.querySelectorAll('a')).find(a =>
+            /usu[áa]rio\s+vip|vip\s+user|\bvip\b/i.test(limparTexto(a.textContent))
+        );
+        if (linkVip) {
+            vipLink = clonarSemIds(linkVip);
+        }
+
+        // Bloco da direita (Jogo, Pontos, Dias na ativa, Status online)
+        const infosDireita = [];
+        const celulasColunaDireita = Array.from(tabela.querySelectorAll('tr')).filter(tr => {
+            if (tr.querySelector('table')) return false;
+            if (tr.querySelector('img')) return false;
+            const txt = limparTexto(tr.textContent);
+            return /^(?:jogo|game|pontos|achievement points|points|dias na ativa|days played|status online|online status)\s*:/i.test(txt);
+        });
+
+        if (celulasColunaDireita.length > 0) {
+            celulasColunaDireita.forEach(tr => {
+                const tds = Array.from(tr.children).filter(c => c.tagName === 'TD');
+                const container = document.createElement('div');
+                container.className = 'pm-cr-info-row';
+                if (tds.length >= 2) {
+                    tds.forEach((td, idx) => {
+                        if (idx > 0) container.appendChild(document.createTextNode(' '));
+                        const cloneTd = clonarSemIds(td);
+                        while (cloneTd.firstChild) {
+                            container.appendChild(cloneTd.firstChild);
+                        }
+                    });
+                } else {
+                    const cloneTr = clonarSemIds(tr);
+                    container.innerHTML = cloneTr.innerHTML;
+                }
+                if (limparTexto(container.textContent)) {
+                    infosDireita.push(container);
+                }
+            });
+        }
+
+        // Bloco de ações com ícones (Atitude, Condição "Normal", Aprimorar, Foco, Configurações)
+        const acoes = [];
+        const linhasAcoes = Array.from(tabela.querySelectorAll('tr')).filter(tr => {
+            if (tr.querySelector('table')) return false;
+            const img = tr.querySelector('img');
+            if (!img) return false;
+            const src = img.getAttribute('src') || '';
+            if (/TinyIcon_(?:Mood|Health|StarQuality|Cash)/i.test(src)) return false;
+            if (tr.querySelector('div[class*="rogressBar"]')) return false;
+            if (/^(?:jogo|game|pontos|achievement points|points|dias na ativa|days played|status online|online status)\s*:/i.test(limparTexto(tr.textContent))) {
+                return false;
+            }
+            return true;
+        });
+
+        linhasAcoes.forEach(tr => {
+            const img = tr.querySelector('img');
+            const tds = Array.from(tr.children).filter(c => c.tagName === 'TD');
+            const tdTexto = tds.find(td => td !== img.closest('td')) || tds[tds.length - 1];
+            if (!tdTexto) return;
+
+            const link = tdTexto.querySelector('a');
+            const texto = limparTexto(link ? link.textContent : tdTexto.textContent);
+            if (!texto) return;
+
+            acoes.push({
+                icon: clonarSemIds(img),
+                texto,
+                href: link ? (link.getAttribute('href') || '') : '',
+                onclick: link ? (link.getAttribute('onclick') || '') : '',
+                title: (link && link.getAttribute('title')) || img.getAttribute('title') || img.getAttribute('alt') || ''
+            });
+        });
+
+        return { barras, dinheiro, vipLink, infosDireita, acoes };
+    }
+
+    function construirVisualResumo(dados) {
+        const wrapper = document.createElement('div');
+        wrapper.id = WRAPPER_ID;
+        wrapper.className = 'pm-ba-ignore';
+
+        const topRow = document.createElement('div');
+        topRow.className = 'pm-cr-top-row';
+
+        // 1. Esquerda: Balão com barras
+        const cardBarras = document.createElement('div');
+        cardBarras.className = 'pm-cr-card pm-cr-bars-card';
+        dados.barras.forEach(item => {
+            const row = document.createElement('div');
+            row.className = 'pm-cr-bar-row';
+            row.appendChild(item.icon);
+
+            const wrapBar = document.createElement('div');
+            wrapBar.className = 'pm-cr-bar-wrap';
+            wrapBar.appendChild(item.bar);
+
+            row.appendChild(wrapBar);
+            cardBarras.appendChild(row);
+        });
+        topRow.appendChild(cardBarras);
+
+        // 2. Centro: Balão Dinheiro + Balão VIP abaixo (se VIP)
+        const centerCol = document.createElement('div');
+        centerCol.className = 'pm-cr-center-col';
+
+        const cardDinheiro = document.createElement('div');
+        cardDinheiro.className = 'pm-cr-card pm-cr-cash-card';
+        if (dados.dinheiro) {
+            if (dados.dinheiro.icon) cardDinheiro.appendChild(dados.dinheiro.icon);
+            if (dados.dinheiro.node) {
+                cardDinheiro.appendChild(dados.dinheiro.node);
+            } else {
+                const spanCash = document.createElement('span');
+                spanCash.textContent = dados.dinheiro.texto;
+                cardDinheiro.appendChild(spanCash);
+            }
+        }
+        centerCol.appendChild(cardDinheiro);
+
+        if (dados.vipLink) {
+            const cardVip = document.createElement('div');
+            cardVip.className = 'pm-cr-vip-card';
+            cardVip.appendChild(dados.vipLink);
+            centerCol.appendChild(cardVip);
+        }
+        topRow.appendChild(centerCol);
+
+        // 3. Direita: Balão com Jogo, Pontos, Dias na ativa, Status online
+        const cardInfos = document.createElement('div');
+        cardInfos.className = 'pm-cr-card pm-cr-info-card';
+        dados.infosDireita.forEach(row => {
+            cardInfos.appendChild(row);
+        });
+        topRow.appendChild(cardInfos);
+
+        wrapper.appendChild(topRow);
+
+        // 4. Abaixo: Botões com ícones e links (sem link quando for apenas condição do char)
+        if (dados.acoes.length > 0) {
+            const actionsRow = document.createElement('div');
+            actionsRow.className = 'pm-cr-actions-row';
+
+            dados.acoes.forEach(acao => {
+                const temLink = Boolean(acao.href || acao.onclick);
+                const el = document.createElement(temLink ? 'a' : 'span');
+                el.className = temLink
+                    ? 'pm-cr-action-btn'
+                    : 'pm-cr-action-btn pm-cr-status-readonly';
+
+                if (temLink) {
+                    if (acao.href) el.setAttribute('href', acao.href);
+                    if (acao.onclick) el.setAttribute('onclick', acao.onclick);
+                }
+                if (acao.title) {
+                    el.setAttribute('title', acao.title);
+                } else if (!temLink) {
+                    el.setAttribute('title', 'Condição atual do personagem');
+                }
+
+                if (acao.icon) el.appendChild(acao.icon);
+                const spanTxt = document.createElement('span');
+                spanTxt.textContent = acao.texto;
+                el.appendChild(spanTxt);
+
+                actionsRow.appendChild(el);
+            });
+
+            wrapper.appendChild(actionsRow);
+        }
+
+        return wrapper;
+    }
+
+    function aplicar() {
+        if (!estaNaPaginaVisaoGeralPersonagem()) return;
+        if (document.getElementById(WRAPPER_ID)) return;
+
+        const tabelaResumo = encontrarTabelaResumoOriginal();
+        if (!tabelaResumo) return;
+
+        const dados = extrairDadosTabela(tabelaResumo);
+        if (dados.barras.length === 0 && !dados.dinheiro) return;
+
+        injetarEstilos();
+        const visual = construirVisualResumo(dados);
+
+        tabelaResumo.style.display = 'none';
+        tabelaResumo.parentNode.insertBefore(visual, tabelaResumo);
+    }
+
+    function init() {
+        if (!document.body) return;
+        if (window.__PM_CHAR_RESUMO_LOADED__) return;
+        window.__PM_CHAR_RESUMO_LOADED__ = true;
+
+        aplicar();
+    }
+
+    return {
+        init
+    };
+})();
