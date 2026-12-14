@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Popmundo Utils
 // @namespace    http://tampermonkey.net/
-// @version      1.3.48
+// @version      1.3.49
 // @description  Janela principal do Popmundo Utils com módulos isolados abrindo no canto inferior direito, suporte a módulos sempre ativos e botão Guias (Quests & Conquistas).
 // @author       Arcilio Guimarães
 // @match        https://*.popmundo.com/*
@@ -14276,9 +14276,9 @@
     function lerModoPreferido() {
       try {
         const salvo = localStorage.getItem(STORAGE_KEY_VISUAL);
-        return salvo === "original" ? "original" : "adaptada";
+        return salvo === "adaptada" ? "adaptada" : "original";
       } catch (_) {
-        return "adaptada";
+        return "original";
       }
     }
     function limparTexto2(str) {
@@ -14758,9 +14758,9 @@
     function lerModoPreferido() {
       try {
         const salvo = localStorage.getItem(STORAGE_KEY_VISUAL);
-        return salvo === "original" ? "original" : "adaptada";
+        return salvo === "adaptada" ? "adaptada" : "original";
       } catch (_) {
-        return "adaptada";
+        return "original";
       }
     }
     function injetarEstilos() {
@@ -14927,14 +14927,19 @@
                 cursor: default;
             }
             #${PRES_WRAPPER_ID} {
-                margin: 0 0 10px 0;
+                margin: 8px 0;
+                padding: 6px 10px;
+                background-color: #ffffff;
+                border: 1px solid #d0d0d0;
+                border-radius: 7px;
+                text-align: center;
+                font-size: 11px;
                 line-height: 1.45;
+                color: #1f2937;
+                box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
             }
             #${PRES_WRAPPER_ID} .pm-cp-line {
-                margin: 0 0 2px 0;
-            }
-            #${PRES_WRAPPER_ID} .pm-cp-focus-group {
-                margin-top: 10px;
+                margin: 0;
             }
         `;
       document.head.appendChild(style);
@@ -15152,163 +15157,57 @@
           limparTexto2(p.textContent)
         ) || p.querySelectorAll("strong, b").length >= 2)
       ) || null;
+      if (!pFocus) return null;
       return {
         container: presBox,
-        pIntro,
-        pFocus,
-        paragrafosOriginais: [pIntro, pFocus].filter(Boolean)
+        pFocus
       };
     }
-    function dividirSentencasPreservandoLinks(pEl) {
-      if (!pEl) return [];
-      const sentencas = [];
-      let atualWrap = document.createElement("div");
-      let emAspas = false;
-      const finalizarSentenca = () => {
-        const texto = limparTexto2(atualWrap.textContent);
-        const html = atualWrap.innerHTML.trim();
-        if (texto && html) {
-          sentencas.push({ html, text: texto });
-        }
-        atualWrap = document.createElement("div");
-      };
-      Array.from(pEl.childNodes).forEach((node) => {
-        if (node.nodeType === 3) {
-          const str = node.nodeValue || "";
-          let buf = "";
-          for (let i = 0; i < str.length; i++) {
-            const ch = str[i];
-            if (ch === '"' || ch === "“" || ch === "”") {
-              emAspas = ch === "“" ? true : ch === "”" ? false : !emAspas;
-              buf += ch;
-              continue;
-            }
-            buf += ch;
-            if (ch === "." && !emAspas) {
-              let j = i + 1;
-              while (j < str.length && (str[j] === '"' || str[j] === "”")) {
-                buf += str[j];
-                emAspas = false;
-                j++;
-                i++;
-              }
-              if (j >= str.length || /\s/.test(str[j])) {
-                atualWrap.appendChild(document.createTextNode(buf));
-                finalizarSentenca();
-                buf = "";
-                while (i + 1 < str.length && /\s/.test(str[i + 1])) {
-                  i++;
-                }
-              }
-            }
-          }
-          if (buf) {
-            atualWrap.appendChild(document.createTextNode(buf));
-          }
-        } else if (node.nodeType === 1) {
-          if (node.tagName === "BR") {
-            atualWrap.appendChild(document.createTextNode(" "));
-          } else {
-            atualWrap.appendChild(clonarSemIds(node));
-          }
-        }
-      });
-      finalizarSentenca();
-      return sentencas;
-    }
-    function construirApresentacaoOrganizada(pres) {
-      const sentencas = dividirSentencasPreservandoLinks(pres.pIntro);
-      if (sentencas.length === 0) return null;
-      const ehIdade = (s) => /tem\s+\d+\s+anos|is\s+\d+\s+years\s+old/i.test(s.text);
-      const ehBanda = (s) => /^(?:ele|ela|he|she|they)\s+(?:[ée]|is)\b/i.test(s.text) || /href=["'][^"']*\/Artist\//i.test(s.html);
-      const ehApelido = (s) => /usa\s+tamb[ée]m\s+o\s+nome|tamb[ée]m\s+[ée]\s+conhecid|also\s+goes\s+by|also\s+known\s+as/i.test(s.text);
-      const ehLocal = (s) => /\best[áa]\s+em\b|\bis\s+in\b|zanzando\s+em|hanging\s+out|viajando|traveling|href=["'][^"']*\/(?:City|Locale)\//i.test(s.html);
-      const usadas = /* @__PURE__ */ new Set();
-      const linhasIntroHtml = [];
-      const idxIdade = sentencas.findIndex(ehIdade);
-      if (idxIdade !== -1) {
-        usadas.add(idxIdade);
-        let linha1 = sentencas[idxIdade].html;
-        const idxBanda = sentencas.findIndex((s, i) => !usadas.has(i) && ehBanda(s));
-        if (idxBanda !== -1) {
-          usadas.add(idxBanda);
-          linha1 = `${linha1} ${sentencas[idxBanda].html}`;
-        }
-        linhasIntroHtml.push(linha1);
-      }
-      const idxApelido = sentencas.findIndex((s, i) => !usadas.has(i) && ehApelido(s));
-      if (idxApelido !== -1) {
-        usadas.add(idxApelido);
-        linhasIntroHtml.push(sentencas[idxApelido].html);
-      }
-      const idxLocal = sentencas.findIndex((s, i) => !usadas.has(i) && ehLocal(s));
-      if (idxLocal !== -1) {
-        usadas.add(idxLocal);
-        linhasIntroHtml.push(sentencas[idxLocal].html);
-      }
-      sentencas.forEach((s, i) => {
-        if (!usadas.has(i)) {
-          linhasIntroHtml.push(s.html);
-        }
-      });
+    function construirFocosBalao(pres) {
+      if (!pres || !pres.pFocus) return null;
       const wrap = document.createElement("div");
       wrap.id = PRES_WRAPPER_ID;
       wrap.className = "pm-ba-ignore";
-      linhasIntroHtml.forEach((html) => {
-        const linha = document.createElement("div");
-        linha.className = "pm-cp-line";
-        linha.innerHTML = html;
-        wrap.appendChild(linha);
-      });
-      if (pres.pFocus) {
-        const focusGroup = document.createElement("div");
-        focusGroup.className = "pm-cp-focus-group";
-        const strongs = Array.from(pres.pFocus.querySelectorAll("strong, b")).map((el) => limparTexto2(el.textContent)).filter(Boolean);
-        if (strongs.length >= 2) {
-          const linhaLivre = document.createElement("div");
-          linhaLivre.className = "pm-cp-line";
-          const bLivre = document.createElement("strong");
-          bLivre.textContent = "Foco de tempo livre:";
-          linhaLivre.appendChild(bLivre);
-          linhaLivre.appendChild(document.createTextNode(` ${strongs[0]}`));
-          const linhaCarreira = document.createElement("div");
-          linhaCarreira.className = "pm-cp-line";
-          const bCarreira = document.createElement("strong");
-          bCarreira.textContent = "Foco de carreira:";
-          linhaCarreira.appendChild(bCarreira);
-          linhaCarreira.appendChild(document.createTextNode(` ${strongs[1]}`));
-          focusGroup.appendChild(linhaLivre);
-          focusGroup.appendChild(linhaCarreira);
-        } else {
-          const cloneFocus = clonarSemIds(pres.pFocus);
-          const linhaFallback = document.createElement("div");
-          linhaFallback.className = "pm-cp-line";
-          linhaFallback.innerHTML = cloneFocus.innerHTML;
-          focusGroup.appendChild(linhaFallback);
-        }
-        wrap.appendChild(focusGroup);
+      const strongs = Array.from(pres.pFocus.querySelectorAll("strong, b")).map((el) => limparTexto2(el.textContent)).filter(Boolean);
+      if (strongs.length >= 2) {
+        const linhaLivre = document.createElement("div");
+        linhaLivre.className = "pm-cp-line";
+        const bLivre = document.createElement("strong");
+        bLivre.textContent = "Foco de tempo livre:";
+        linhaLivre.appendChild(bLivre);
+        linhaLivre.appendChild(document.createTextNode(` ${strongs[0]}`));
+        const linhaCarreira = document.createElement("div");
+        linhaCarreira.className = "pm-cp-line";
+        const bCarreira = document.createElement("strong");
+        bCarreira.textContent = "Foco de carreira:";
+        linhaCarreira.appendChild(bCarreira);
+        linhaCarreira.appendChild(document.createTextNode(` ${strongs[1]}`));
+        wrap.appendChild(linhaLivre);
+        wrap.appendChild(linhaCarreira);
+      } else {
+        const cloneFocus = clonarSemIds(pres.pFocus);
+        const linhaFallback = document.createElement("div");
+        linhaFallback.className = "pm-cp-line";
+        linhaFallback.innerHTML = cloneFocus.innerHTML;
+        wrap.appendChild(linhaFallback);
       }
       return wrap;
     }
     function alternarApresentacao(organizado) {
-      if (!presCache) return;
-      const presOrganizada = document.getElementById(PRES_WRAPPER_ID);
+      if (!presCache || !presCache.pFocus) return;
+      const balaoFocos = document.getElementById(PRES_WRAPPER_ID);
       if (organizado) {
-        if (!presOrganizada) {
-          const nova = construirApresentacaoOrganizada(presCache);
-          if (!nova) return;
-          presCache.pIntro.parentNode.insertBefore(nova, presCache.pIntro);
+        if (!balaoFocos) {
+          const novo = construirFocosBalao(presCache);
+          if (!novo) return;
+          presCache.pFocus.parentNode.insertBefore(novo, presCache.pFocus);
         } else {
-          presOrganizada.style.display = "";
+          balaoFocos.style.display = "";
         }
-        presCache.paragrafosOriginais.forEach((p) => {
-          p.style.setProperty("display", "none", "important");
-        });
+        presCache.pFocus.style.setProperty("display", "none", "important");
       } else {
-        if (presOrganizada) presOrganizada.style.display = "none";
-        presCache.paragrafosOriginais.forEach((p) => {
-          p.style.removeProperty("display");
-        });
+        if (balaoFocos) balaoFocos.style.display = "none";
+        presCache.pFocus.style.removeProperty("display");
       }
     }
     function ativarModoOriginal() {
@@ -15465,7 +15364,7 @@
   })();
 
   // src/main.js
-  var VERSAO_SCRIPT = "1.3.48";
+  var VERSAO_SCRIPT = "1.3.49";
   var STORAGE_KEY_MODULO_ATIVO = "popmundo_utils_modulo_ativo_v1";
   var STORAGE_KEY_PAINEL_MIN = "popmundo_utils_painel_min_v1";
   var STORAGE_KEY_VISUAL_JOGO = "pm_utils_visual_jogo_v1";
@@ -15696,9 +15595,9 @@
     btnVisualAdaptada.textContent = "Adaptada";
     function lerVisualPreferido() {
       try {
-        return localStorage.getItem(STORAGE_KEY_VISUAL_JOGO) === "original" ? "original" : "adaptada";
+        return localStorage.getItem(STORAGE_KEY_VISUAL_JOGO) === "adaptada" ? "adaptada" : "original";
       } catch (_) {
-        return "adaptada";
+        return "original";
       }
     }
     function aplicarEstiloBotoesVisual(modoAtual) {

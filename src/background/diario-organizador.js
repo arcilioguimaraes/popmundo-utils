@@ -94,9 +94,9 @@ export const ModuloDiarioOrganizador = (() => {
     function lerModoPreferido() {
         try {
             const salvo = localStorage.getItem(STORAGE_KEY_VISUAL);
-            return salvo === 'original' ? 'original' : 'adaptada';
+            return salvo === 'adaptada' ? 'adaptada' : 'original';
         } catch (_) {
-            return 'adaptada';
+            return 'original';
         }
     }
 
