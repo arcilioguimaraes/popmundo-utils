@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Popmundo Utils
 // @namespace    http://tampermonkey.net/
-// @version      1.3.47
+// @version      1.3.48
 // @description  Janela principal do Popmundo Utils com módulos isolados abrindo no canto inferior direito, suporte a módulos sempre ativos e botão Guias (Quests & Conquistas).
 // @author       Arcilio Guimarães
 // @match        https://*.popmundo.com/*
@@ -14195,12 +14195,10 @@
 
   // src/background/diario-organizador.js
   var ModuloDiarioOrganizador = (() => {
-    const STORAGE_KEY_MODO = "pm_diary_org_modo_v1";
+    const STORAGE_KEY_VISUAL = "pm_utils_visual_jogo_v1";
     const LIMITE_POR_CAIXA = 10;
     const BOX_INTERACOES_ID = "pm-diary-box-interacoes";
     const BOX_OUTROS_ID = "pm-diary-box-outros";
-    const BTN_VER_ORIGINAL_ID = "pm-diary-btn-ver-original";
-    const BTN_SEPARAR_ID = "pm-diary-btn-separar";
     const REGEX_TITULO_DIARIO = /entradas recentes no di[áa]rio|recent diary entries/i;
     const REGEX_TITULO_ATENCAO = /aten[çc][ãa]o recente de amigos|recent attention from friends/i;
     const REGEX_IGNORAR_BOX_DIARIO = /^(?:filtrar|filter|pesquisar|search|op[çc][õo]es|options|calend[áa]rio|calendar)$/i;
@@ -14277,16 +14275,10 @@
     }
     function lerModoPreferido() {
       try {
-        const salvo = localStorage.getItem(STORAGE_KEY_MODO);
-        return salvo === "original" ? "original" : "separado";
+        const salvo = localStorage.getItem(STORAGE_KEY_VISUAL);
+        return salvo === "original" ? "original" : "adaptada";
       } catch (_) {
-        return "separado";
-      }
-    }
-    function salvarModoPreferido(modo) {
-      try {
-        localStorage.setItem(STORAGE_KEY_MODO, modo === "original" ? "original" : "separado");
-      } catch (_) {
+        return "adaptada";
       }
     }
     function limparTexto2(str) {
@@ -14543,32 +14535,6 @@
         outros: outrosDiario.slice(0, LIMITE_POR_CAIXA)
       };
     }
-    function criarBotaoAlternancia(id, texto, onClick) {
-      const btn = document.createElement("button");
-      btn.id = id;
-      btn.type = "button";
-      btn.textContent = texto;
-      btn.style.cssText = [
-        "float:right",
-        "margin-top:-1px",
-        "padding:1px 7px",
-        "background:rgba(24,27,34,0.68)",
-        "color:#ffffff",
-        "border:1px solid rgba(255,255,255,0.35)",
-        "border-radius:4px",
-        'font-family:"Segoe UI",system-ui,-apple-system,Arial,sans-serif',
-        "font-size:10px",
-        "font-weight:600",
-        "line-height:1.4",
-        "cursor:pointer"
-      ].join(";");
-      btn.addEventListener("click", (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        onClick();
-      });
-      return btn;
-    }
     function detectarEstruturaLista(boxReferencia) {
       if (!boxReferencia) return "p";
       const divInterna = boxReferencia.querySelector('[id$="_divRecentEvents"], [id$="_divRecentAttention"]');
@@ -14613,14 +14579,6 @@
         spanStatus.textContent = infoCarregando;
         h2.appendChild(spanStatus);
       }
-      if (comBotaoOriginal) {
-        h2.appendChild(
-          criarBotaoAlternancia(BTN_VER_ORIGINAL_ID, "Ver original", () => {
-            salvarModoPreferido("original");
-            aplicarModoOriginal();
-          })
-        );
-      }
       Array.from(box.children).forEach((ch) => {
         if (ch !== h2) ch.remove();
       });
@@ -14653,22 +14611,6 @@
         });
       }
     }
-    function garantirBotaoSepararNoOriginal(boxDiario) {
-      if (!boxDiario) return;
-      const h2 = boxDiario.querySelector(":scope > h2, h2");
-      if (!h2) return;
-      if (document.getElementById(BTN_SEPARAR_ID)) return;
-      h2.appendChild(
-        criarBotaoAlternancia(BTN_SEPARAR_ID, "Separar (10+10)", () => {
-          salvarModoPreferido("separado");
-          organizar();
-        })
-      );
-    }
-    function removerBotaoSepararDoOriginal() {
-      const btn = document.getElementById(BTN_SEPARAR_ID);
-      if (btn) btn.remove();
-    }
     function aplicarModoOriginal() {
       const { boxDiario, boxAtencao } = encontrarCaixasOriginais();
       const boxInter = document.getElementById(BOX_INTERACOES_ID);
@@ -14677,7 +14619,6 @@
       if (boxOutros) boxOutros.style.display = "none";
       if (boxDiario) {
         boxDiario.style.display = "";
-        garantirBotaoSepararNoOriginal(boxDiario);
       }
       if (boxAtencao) {
         boxAtencao.style.display = "";
@@ -14710,7 +14651,6 @@
       }
       emExecucao = true;
       try {
-        removerBotaoSepararDoOriginal();
         const modeloLista = detectarEstruturaLista(boxDiario);
         const { boxInter, boxOutros } = garantirCaixasOrganizadas(boxDiario);
         boxDiario.style.display = "none";
@@ -14742,7 +14682,7 @@
           true
         );
         const itensDiarioCompleto = await buscarDiarioEmSegundoPlano();
-        if (lerModoPreferido() !== "separado") return;
+        if (lerModoPreferido() === "original") return;
         if (Array.isArray(itensDiarioCompleto) && itensDiarioCompleto.length > 0) {
           const completo = montarListaCombinada(itensDiarioCompleto, itensOverview, itensAtencao);
           preencherCaixaNativa(
@@ -14781,6 +14721,14 @@
         emExecucao = false;
       }
     }
+    function setModo(modo) {
+      if (!estaNaPaginaVisaoGeralPersonagem()) return;
+      if (modo === "original") {
+        aplicarModoOriginal();
+      } else {
+        organizar();
+      }
+    }
     function init() {
       if (!document.body) return;
       if (window.__PM_DIARY_ORGANIZER_LOADED__) return;
@@ -14788,7 +14736,8 @@
       organizar();
     }
     return {
-      init
+      init,
+      setModo
     };
   })();
 
@@ -14796,9 +14745,8 @@
   var ModuloResumoPersonagem = /* @__PURE__ */ (() => {
     const WRAPPER_ID = "pm-char-resumo-grid";
     const PRES_WRAPPER_ID = "pm-char-pres-organizada";
-    const ORIGINAL_BAR_ID = "pm-char-resumo-original-bar";
     const STYLE_ID = "pm-char-resumo-styles";
-    const STORAGE_KEY_MODO = "pm_char_resumo_modo_v1";
+    const STORAGE_KEY_VISUAL = "pm_utils_visual_jogo_v1";
     let estruturaCache = null;
     let presCache = null;
     function estaNaPaginaVisaoGeralPersonagem() {
@@ -14809,16 +14757,10 @@
     }
     function lerModoPreferido() {
       try {
-        const salvo = localStorage.getItem(STORAGE_KEY_MODO);
-        return salvo === "original" ? "original" : "organizado";
+        const salvo = localStorage.getItem(STORAGE_KEY_VISUAL);
+        return salvo === "original" ? "original" : "adaptada";
       } catch (_) {
-        return "organizado";
-      }
-    }
-    function salvarModoPreferido(modo) {
-      try {
-        localStorage.setItem(STORAGE_KEY_MODO, modo === "original" ? "original" : "organizado");
-      } catch (_) {
+        return "adaptada";
       }
     }
     function injetarEstilos() {
@@ -14983,43 +14925,6 @@
                 border-color: #c5c5c5;
                 color: #374151 !important;
                 cursor: default;
-            }
-            #${WRAPPER_ID} .pm-cr-action-btn.pm-cr-toggle-btn {
-                flex: 0 0 auto;
-                background: linear-gradient(to bottom, #f4f4f4 0%, #dedede 100%);
-                border-color: #b0b0b0;
-                color: #333333 !important;
-                font-size: 9.5px;
-                padding: 4px 6px;
-            }
-            #${WRAPPER_ID} button.pm-cr-action-btn.pm-cr-toggle-btn:hover {
-                background: linear-gradient(to bottom, #ededed 0%, #d2d2d2 100%);
-                border-color: #8f8f8f;
-                color: #111111 !important;
-            }
-            #${ORIGINAL_BAR_ID} {
-                display: flex;
-                justify-content: flex-start;
-                margin: 6px 0 2px 0;
-                font-family: "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
-            }
-            #${ORIGINAL_BAR_ID}.pm-cr-orig-right {
-                justify-content: flex-end;
-            }
-            #${ORIGINAL_BAR_ID} button {
-                padding: 3px 9px;
-                background: linear-gradient(to bottom, #f4f4f4 0%, #dedede 100%);
-                color: #333333;
-                border: 1px solid #b0b0b0;
-                border-radius: 6px;
-                font-size: 10.5px;
-                font-weight: 600;
-                cursor: pointer;
-            }
-            #${ORIGINAL_BAR_ID} button:hover {
-                background: linear-gradient(to bottom, #ededed 0%, #d2d2d2 100%);
-                border-color: #8f8f8f;
-                color: #111111;
             }
             #${PRES_WRAPPER_ID} {
                 margin: 0 0 10px 0;
@@ -15229,18 +15134,6 @@
       }
       return { barras, dinheiro, vipLink, autoridade, infosDireita, acoes };
     }
-    function inserirBotaoOrganizarNoOriginal(barOrig) {
-      const { blocoDireita, blocoBarras, containersOcultar } = estruturaCache;
-      const paiDir = blocoDireita ? blocoDireita.parentElement : null;
-      if (paiDir && blocoBarras && !paiDir.contains(blocoBarras)) {
-        barOrig.className = "pm-ba-ignore";
-        blocoDireita.insertAdjacentElement("afterend", barOrig);
-        return;
-      }
-      const ultimoContainer = containersOcultar[containersOcultar.length - 1] || estruturaCache.anchorInsercao;
-      barOrig.className = "pm-ba-ignore pm-cr-orig-right";
-      ultimoContainer.insertAdjacentElement("afterend", barOrig);
-    }
     function encontrarApresentacaoOriginal() {
       const ppmContent = document.getElementById("ppm-content") || document.body;
       if (!ppmContent) return null;
@@ -15426,29 +15319,10 @@
       estruturaCache.containersOcultar.forEach((el) => {
         el.style.removeProperty("display");
       });
-      let barOrig = document.getElementById(ORIGINAL_BAR_ID);
-      if (!barOrig) {
-        barOrig = document.createElement("div");
-        barOrig.id = ORIGINAL_BAR_ID;
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.textContent = "Organizar painel";
-        btn.title = "Voltar para o resumo organizado em balões e botões";
-        btn.addEventListener("click", (e) => {
-          e.preventDefault();
-          salvarModoPreferido("organizado");
-          ativarModoOrganizado();
-        });
-        barOrig.appendChild(btn);
-        inserirBotaoOrganizarNoOriginal(barOrig);
-      }
-      barOrig.style.display = "flex";
     }
     function ativarModoOrganizado() {
       alternarApresentacao(true);
       if (!estruturaCache) return;
-      const barOrig = document.getElementById(ORIGINAL_BAR_ID);
-      if (barOrig) barOrig.style.display = "none";
       let grid = document.getElementById(WRAPPER_ID);
       if (!grid) {
         const dados = extrairDadosBlocos(estruturaCache);
@@ -15549,19 +15423,22 @@
         el.appendChild(spanTxt);
         actionsRow.appendChild(el);
       });
-      const btnOriginal = document.createElement("button");
-      btnOriginal.type = "button";
-      btnOriginal.className = "pm-cr-action-btn pm-cr-toggle-btn";
-      btnOriginal.textContent = "Ver original";
-      btnOriginal.title = "Alternar para a visualização original do jogo";
-      btnOriginal.addEventListener("click", (e) => {
-        e.preventDefault();
-        salvarModoPreferido("original");
-        ativarModoOriginal();
-      });
-      actionsRow.appendChild(btnOriginal);
       wrapper.appendChild(actionsRow);
       return wrapper;
+    }
+    function setModo(modo) {
+      if (!estaNaPaginaVisaoGeralPersonagem()) return;
+      if (!estruturaCache && !presCache) {
+        estruturaCache = encontrarBlocosResumoOriginal();
+        presCache = encontrarApresentacaoOriginal();
+      }
+      if (!estruturaCache && !presCache) return;
+      injetarEstilos();
+      if (modo === "original") {
+        ativarModoOriginal();
+      } else {
+        ativarModoOrganizado();
+      }
     }
     function aplicar() {
       if (!estaNaPaginaVisaoGeralPersonagem()) return;
@@ -15582,14 +15459,16 @@
       aplicar();
     }
     return {
-      init
+      init,
+      setModo
     };
   })();
 
   // src/main.js
-  var VERSAO_SCRIPT = "1.3.47";
+  var VERSAO_SCRIPT = "1.3.48";
   var STORAGE_KEY_MODULO_ATIVO = "popmundo_utils_modulo_ativo_v1";
   var STORAGE_KEY_PAINEL_MIN = "popmundo_utils_painel_min_v1";
+  var STORAGE_KEY_VISUAL_JOGO = "pm_utils_visual_jogo_v1";
   var modulos = [
     criarModuloCapturadorShows(),
     criarModuloManutencaoBanda(),
@@ -15758,13 +15637,13 @@
     const selectModulo = document.createElement("select");
     selectModulo.style.cssText = [
       "width:100%",
-      "padding:6px 8px",
+      "padding:5px 8px",
       "background:#232733",
       "color:#ffffff",
       "border:1px solid #444c61",
       "border-radius:7px",
-      "font-size:12px",
-      "font-weight:600",
+      "font-size:11px",
+      "font-weight:500",
       "cursor:pointer",
       "box-sizing:border-box"
     ].join(";");
@@ -15773,6 +15652,7 @@
     optNenhum.textContent = "— Nenhum módulo selecionado —";
     optNenhum.style.backgroundColor = "#232733";
     optNenhum.style.color = "#ffffff";
+    optNenhum.style.fontSize = "11px";
     selectModulo.appendChild(optNenhum);
     modulos.forEach((mod) => {
       const opt = document.createElement("option");
@@ -15780,6 +15660,7 @@
       opt.textContent = mod.nome;
       opt.style.backgroundColor = "#232733";
       opt.style.color = "#ffffff";
+      opt.style.fontSize = "11px";
       selectModulo.appendChild(opt);
     });
     const caixaDescricao = document.createElement("div");
@@ -15794,6 +15675,68 @@
       "line-height:1.4",
       "color:#9ca3af"
     ].join(";");
+    const caixaVisual = document.createElement("div");
+    caixaVisual.style.cssText = [
+      "margin-top:8px",
+      "padding:7px 9px",
+      "background:#1e2330",
+      "border:1px solid #2f364a",
+      "border-radius:7px"
+    ].join(";");
+    const labelVisual = document.createElement("div");
+    labelVisual.textContent = "Escolha o visual do jogo:";
+    labelVisual.style.cssText = "font-size:11px;font-weight:600;color:#cbd5e1;margin-bottom:6px;";
+    const linhaBotoesVisual = document.createElement("div");
+    linhaBotoesVisual.style.cssText = "display:flex;gap:6px;";
+    const btnVisualOriginal = document.createElement("button");
+    btnVisualOriginal.type = "button";
+    btnVisualOriginal.textContent = "Original";
+    const btnVisualAdaptada = document.createElement("button");
+    btnVisualAdaptada.type = "button";
+    btnVisualAdaptada.textContent = "Adaptada";
+    function lerVisualPreferido() {
+      try {
+        return localStorage.getItem(STORAGE_KEY_VISUAL_JOGO) === "original" ? "original" : "adaptada";
+      } catch (_) {
+        return "adaptada";
+      }
+    }
+    function aplicarEstiloBotoesVisual(modoAtual) {
+      const estiloBase = [
+        "flex:1",
+        "padding:4px 8px",
+        "border-radius:5px",
+        "font-size:10.5px",
+        "font-weight:600",
+        "cursor:pointer",
+        "transition:background 0.15s ease,border-color 0.15s ease,color 0.15s ease"
+      ];
+      const estiloInativo = [...estiloBase, "background:#181b22", "border:1px solid #2f364a", "color:#9ca3af"].join(";");
+      const estiloAtivo = [...estiloBase, "background:#26334d", "border:1px solid #3b82f6", "color:#f8fafc"].join(";");
+      btnVisualOriginal.style.cssText = modoAtual === "original" ? estiloAtivo : estiloInativo;
+      btnVisualAdaptada.style.cssText = modoAtual === "adaptada" ? estiloAtivo : estiloInativo;
+    }
+    function alterarVisualJogo(novoModo) {
+      const modo = novoModo === "original" ? "original" : "adaptada";
+      try {
+        localStorage.setItem(STORAGE_KEY_VISUAL_JOGO, modo);
+      } catch (_) {
+      }
+      aplicarEstiloBotoesVisual(modo);
+      if (typeof ModuloResumoPersonagem.setModo === "function") {
+        ModuloResumoPersonagem.setModo(modo);
+      }
+      if (typeof ModuloDiarioOrganizador.setModo === "function") {
+        ModuloDiarioOrganizador.setModo(modo);
+      }
+    }
+    aplicarEstiloBotoesVisual(lerVisualPreferido());
+    btnVisualOriginal.onclick = () => alterarVisualJogo("original");
+    btnVisualAdaptada.onclick = () => alterarVisualJogo("adaptada");
+    linhaBotoesVisual.appendChild(btnVisualOriginal);
+    linhaBotoesVisual.appendChild(btnVisualAdaptada);
+    caixaVisual.appendChild(labelVisual);
+    caixaVisual.appendChild(linhaBotoesVisual);
     const rodape = document.createElement("div");
     rodape.textContent = "Criado por Arcilio";
     rodape.style.cssText = [
@@ -15829,6 +15772,7 @@
     corpo.appendChild(labelModulo);
     corpo.appendChild(selectModulo);
     corpo.appendChild(caixaDescricao);
+    corpo.appendChild(caixaVisual);
     corpo.appendChild(rodape);
     janela.appendChild(cabecalho);
     janela.appendChild(corpo);

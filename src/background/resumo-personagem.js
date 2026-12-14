@@ -8,9 +8,8 @@
 export const ModuloResumoPersonagem = (() => {
     const WRAPPER_ID = 'pm-char-resumo-grid';
     const PRES_WRAPPER_ID = 'pm-char-pres-organizada';
-    const ORIGINAL_BAR_ID = 'pm-char-resumo-original-bar';
     const STYLE_ID = 'pm-char-resumo-styles';
-    const STORAGE_KEY_MODO = 'pm_char_resumo_modo_v1';
+    const STORAGE_KEY_VISUAL = 'pm_utils_visual_jogo_v1';
 
     let estruturaCache = null;
     let presCache = null;
@@ -25,18 +24,10 @@ export const ModuloResumoPersonagem = (() => {
 
     function lerModoPreferido() {
         try {
-            const salvo = localStorage.getItem(STORAGE_KEY_MODO);
-            return salvo === 'original' ? 'original' : 'organizado';
+            const salvo = localStorage.getItem(STORAGE_KEY_VISUAL);
+            return salvo === 'original' ? 'original' : 'adaptada';
         } catch (_) {
-            return 'organizado';
-        }
-    }
-
-    function salvarModoPreferido(modo) {
-        try {
-            localStorage.setItem(STORAGE_KEY_MODO, modo === 'original' ? 'original' : 'organizado');
-        } catch (_) {
-            // Ignora erro de localStorage
+            return 'adaptada';
         }
     }
 
@@ -202,43 +193,6 @@ export const ModuloResumoPersonagem = (() => {
                 border-color: #c5c5c5;
                 color: #374151 !important;
                 cursor: default;
-            }
-            #${WRAPPER_ID} .pm-cr-action-btn.pm-cr-toggle-btn {
-                flex: 0 0 auto;
-                background: linear-gradient(to bottom, #f4f4f4 0%, #dedede 100%);
-                border-color: #b0b0b0;
-                color: #333333 !important;
-                font-size: 9.5px;
-                padding: 4px 6px;
-            }
-            #${WRAPPER_ID} button.pm-cr-action-btn.pm-cr-toggle-btn:hover {
-                background: linear-gradient(to bottom, #ededed 0%, #d2d2d2 100%);
-                border-color: #8f8f8f;
-                color: #111111 !important;
-            }
-            #${ORIGINAL_BAR_ID} {
-                display: flex;
-                justify-content: flex-start;
-                margin: 6px 0 2px 0;
-                font-family: "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
-            }
-            #${ORIGINAL_BAR_ID}.pm-cr-orig-right {
-                justify-content: flex-end;
-            }
-            #${ORIGINAL_BAR_ID} button {
-                padding: 3px 9px;
-                background: linear-gradient(to bottom, #f4f4f4 0%, #dedede 100%);
-                color: #333333;
-                border: 1px solid #b0b0b0;
-                border-radius: 6px;
-                font-size: 10.5px;
-                font-weight: 600;
-                cursor: pointer;
-            }
-            #${ORIGINAL_BAR_ID} button:hover {
-                background: linear-gradient(to bottom, #ededed 0%, #d2d2d2 100%);
-                border-color: #8f8f8f;
-                color: #111111;
             }
             #${PRES_WRAPPER_ID} {
                 margin: 0 0 10px 0;
@@ -491,22 +445,6 @@ export const ModuloResumoPersonagem = (() => {
         return { barras, dinheiro, vipLink, autoridade, infosDireita, acoes };
     }
 
-    function inserirBotaoOrganizarNoOriginal(barOrig) {
-        const { blocoDireita, blocoBarras, containersOcultar } = estruturaCache;
-        // Se blocoDireita fica numa coluna isolada (não contém blocoBarras no pai), insere logo abaixo do blocoDireita (abaixo de Status online)
-        const paiDir = blocoDireita ? blocoDireita.parentElement : null;
-        if (paiDir && blocoBarras && !paiDir.contains(blocoBarras)) {
-            barOrig.className = 'pm-ba-ignore';
-            blocoDireita.insertAdjacentElement('afterend', barOrig);
-            return;
-        }
-
-        // Caso contrário, insere logo abaixo do bloco original alinhado à direita
-        const ultimoContainer = containersOcultar[containersOcultar.length - 1] || estruturaCache.anchorInsercao;
-        barOrig.className = 'pm-ba-ignore pm-cr-orig-right';
-        ultimoContainer.insertAdjacentElement('afterend', barOrig);
-    }
-
     function encontrarApresentacaoOriginal() {
         const ppmContent = document.getElementById('ppm-content') || document.body;
         if (!ppmContent) return null;
@@ -742,34 +680,12 @@ export const ModuloResumoPersonagem = (() => {
         estruturaCache.containersOcultar.forEach(el => {
             el.style.removeProperty('display');
         });
-
-        let barOrig = document.getElementById(ORIGINAL_BAR_ID);
-        if (!barOrig) {
-            barOrig = document.createElement('div');
-            barOrig.id = ORIGINAL_BAR_ID;
-
-            const btn = document.createElement('button');
-            btn.type = 'button';
-            btn.textContent = 'Organizar painel';
-            btn.title = 'Voltar para o resumo organizado em balões e botões';
-            btn.addEventListener('click', (e) => {
-                e.preventDefault();
-                salvarModoPreferido('organizado');
-                ativarModoOrganizado();
-            });
-
-            barOrig.appendChild(btn);
-            inserirBotaoOrganizarNoOriginal(barOrig);
-        }
-        barOrig.style.display = 'flex';
     }
 
     function ativarModoOrganizado() {
         alternarApresentacao(true);
 
         if (!estruturaCache) return;
-        const barOrig = document.getElementById(ORIGINAL_BAR_ID);
-        if (barOrig) barOrig.style.display = 'none';
 
         let grid = document.getElementById(WRAPPER_ID);
         if (!grid) {
@@ -899,21 +815,25 @@ export const ModuloResumoPersonagem = (() => {
             actionsRow.appendChild(el);
         });
 
-        const btnOriginal = document.createElement('button');
-        btnOriginal.type = 'button';
-        btnOriginal.className = 'pm-cr-action-btn pm-cr-toggle-btn';
-        btnOriginal.textContent = 'Ver original';
-        btnOriginal.title = 'Alternar para a visualização original do jogo';
-        btnOriginal.addEventListener('click', (e) => {
-            e.preventDefault();
-            salvarModoPreferido('original');
-            ativarModoOriginal();
-        });
-        actionsRow.appendChild(btnOriginal);
-
         wrapper.appendChild(actionsRow);
 
         return wrapper;
+    }
+
+    function setModo(modo) {
+        if (!estaNaPaginaVisaoGeralPersonagem()) return;
+        if (!estruturaCache && !presCache) {
+            estruturaCache = encontrarBlocosResumoOriginal();
+            presCache = encontrarApresentacaoOriginal();
+        }
+        if (!estruturaCache && !presCache) return;
+        injetarEstilos();
+
+        if (modo === 'original') {
+            ativarModoOriginal();
+        } else {
+            ativarModoOrganizado();
+        }
     }
 
     function aplicar() {
@@ -940,6 +860,7 @@ export const ModuloResumoPersonagem = (() => {
     }
 
     return {
-        init
+        init,
+        setModo
     };
 })();

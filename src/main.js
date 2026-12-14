@@ -13,9 +13,10 @@ import { ModuloBestAppearance } from './background/best-appearance.js';
 import { ModuloDiarioOrganizador } from './background/diario-organizador.js';
 import { ModuloResumoPersonagem } from './background/resumo-personagem.js';
 
-const VERSAO_SCRIPT = '1.3.47';
+const VERSAO_SCRIPT = '1.3.48';
 const STORAGE_KEY_MODULO_ATIVO = 'popmundo_utils_modulo_ativo_v1';
 const STORAGE_KEY_PAINEL_MIN = 'popmundo_utils_painel_min_v1';
+const STORAGE_KEY_VISUAL_JOGO = 'pm_utils_visual_jogo_v1';
 
 // =========================================================================
 // REGISTRO DE MÓDULOS VISÍVEIS NO DROPDOWN (ordem alfabética por nome)
@@ -213,13 +214,13 @@ function montarJanelaPrincipal() {
     const selectModulo = document.createElement('select');
     selectModulo.style.cssText = [
         'width:100%',
-        'padding:6px 8px',
+        'padding:5px 8px',
         'background:#232733',
         'color:#ffffff',
         'border:1px solid #444c61',
         'border-radius:7px',
-        'font-size:12px',
-        'font-weight:600',
+        'font-size:11px',
+        'font-weight:500',
         'cursor:pointer',
         'box-sizing:border-box'
     ].join(';');
@@ -229,6 +230,7 @@ function montarJanelaPrincipal() {
     optNenhum.textContent = '— Nenhum módulo selecionado —';
     optNenhum.style.backgroundColor = '#232733';
     optNenhum.style.color = '#ffffff';
+    optNenhum.style.fontSize = '11px';
     selectModulo.appendChild(optNenhum);
 
     modulos.forEach(mod => {
@@ -237,6 +239,7 @@ function montarJanelaPrincipal() {
         opt.textContent = mod.nome;
         opt.style.backgroundColor = '#232733';
         opt.style.color = '#ffffff';
+        opt.style.fontSize = '11px';
         selectModulo.appendChild(opt);
     });
 
@@ -252,6 +255,80 @@ function montarJanelaPrincipal() {
         'line-height:1.4',
         'color:#9ca3af'
     ].join(';');
+
+    const caixaVisual = document.createElement('div');
+    caixaVisual.style.cssText = [
+        'margin-top:8px',
+        'padding:7px 9px',
+        'background:#1e2330',
+        'border:1px solid #2f364a',
+        'border-radius:7px'
+    ].join(';');
+
+    const labelVisual = document.createElement('div');
+    labelVisual.textContent = 'Escolha o visual do jogo:';
+    labelVisual.style.cssText = 'font-size:11px;font-weight:600;color:#cbd5e1;margin-bottom:6px;';
+
+    const linhaBotoesVisual = document.createElement('div');
+    linhaBotoesVisual.style.cssText = 'display:flex;gap:6px;';
+
+    const btnVisualOriginal = document.createElement('button');
+    btnVisualOriginal.type = 'button';
+    btnVisualOriginal.textContent = 'Original';
+
+    const btnVisualAdaptada = document.createElement('button');
+    btnVisualAdaptada.type = 'button';
+    btnVisualAdaptada.textContent = 'Adaptada';
+
+    function lerVisualPreferido() {
+        try {
+            return localStorage.getItem(STORAGE_KEY_VISUAL_JOGO) === 'original' ? 'original' : 'adaptada';
+        } catch (_) {
+            return 'adaptada';
+        }
+    }
+
+    function aplicarEstiloBotoesVisual(modoAtual) {
+        const estiloBase = [
+            'flex:1',
+            'padding:4px 8px',
+            'border-radius:5px',
+            'font-size:10.5px',
+            'font-weight:600',
+            'cursor:pointer',
+            'transition:background 0.15s ease,border-color 0.15s ease,color 0.15s ease'
+        ];
+        const estiloInativo = [...estiloBase, 'background:#181b22', 'border:1px solid #2f364a', 'color:#9ca3af'].join(';');
+        const estiloAtivo = [...estiloBase, 'background:#26334d', 'border:1px solid #3b82f6', 'color:#f8fafc'].join(';');
+
+        btnVisualOriginal.style.cssText = modoAtual === 'original' ? estiloAtivo : estiloInativo;
+        btnVisualAdaptada.style.cssText = modoAtual === 'adaptada' ? estiloAtivo : estiloInativo;
+    }
+
+    function alterarVisualJogo(novoModo) {
+        const modo = novoModo === 'original' ? 'original' : 'adaptada';
+        try {
+            localStorage.setItem(STORAGE_KEY_VISUAL_JOGO, modo);
+        } catch (_) {
+            // Ignora erro de localStorage
+        }
+        aplicarEstiloBotoesVisual(modo);
+        if (typeof ModuloResumoPersonagem.setModo === 'function') {
+            ModuloResumoPersonagem.setModo(modo);
+        }
+        if (typeof ModuloDiarioOrganizador.setModo === 'function') {
+            ModuloDiarioOrganizador.setModo(modo);
+        }
+    }
+
+    aplicarEstiloBotoesVisual(lerVisualPreferido());
+    btnVisualOriginal.onclick = () => alterarVisualJogo('original');
+    btnVisualAdaptada.onclick = () => alterarVisualJogo('adaptada');
+
+    linhaBotoesVisual.appendChild(btnVisualOriginal);
+    linhaBotoesVisual.appendChild(btnVisualAdaptada);
+    caixaVisual.appendChild(labelVisual);
+    caixaVisual.appendChild(linhaBotoesVisual);
 
     const rodape = document.createElement('div');
     rodape.textContent = 'Criado por Arcilio';
@@ -293,6 +370,7 @@ function montarJanelaPrincipal() {
     corpo.appendChild(labelModulo);
     corpo.appendChild(selectModulo);
     corpo.appendChild(caixaDescricao);
+    corpo.appendChild(caixaVisual);
     corpo.appendChild(rodape);
 
     janela.appendChild(cabecalho);

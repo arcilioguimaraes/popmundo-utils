@@ -6,13 +6,11 @@
 // buscando até 10 entradas recentes de cada tipo via 1 requisição em /Character/Diary.
 // =========================================================================
 export const ModuloDiarioOrganizador = (() => {
-    const STORAGE_KEY_MODO = 'pm_diary_org_modo_v1';
+    const STORAGE_KEY_VISUAL = 'pm_utils_visual_jogo_v1';
     const LIMITE_POR_CAIXA = 10;
 
     const BOX_INTERACOES_ID = 'pm-diary-box-interacoes';
     const BOX_OUTROS_ID = 'pm-diary-box-outros';
-    const BTN_VER_ORIGINAL_ID = 'pm-diary-btn-ver-original';
-    const BTN_SEPARAR_ID = 'pm-diary-btn-separar';
 
     const REGEX_TITULO_DIARIO = /entradas recentes no di[áa]rio|recent diary entries/i;
     const REGEX_TITULO_ATENCAO = /aten[çc][ãa]o recente de amigos|recent attention from friends/i;
@@ -95,18 +93,10 @@ export const ModuloDiarioOrganizador = (() => {
 
     function lerModoPreferido() {
         try {
-            const salvo = localStorage.getItem(STORAGE_KEY_MODO);
-            return salvo === 'original' ? 'original' : 'separado';
+            const salvo = localStorage.getItem(STORAGE_KEY_VISUAL);
+            return salvo === 'original' ? 'original' : 'adaptada';
         } catch (_) {
-            return 'separado';
-        }
-    }
-
-    function salvarModoPreferido(modo) {
-        try {
-            localStorage.setItem(STORAGE_KEY_MODO, modo === 'original' ? 'original' : 'separado');
-        } catch (_) {
-            // Ignora erro de localStorage
+            return 'adaptada';
         }
     }
 
@@ -423,35 +413,6 @@ export const ModuloDiarioOrganizador = (() => {
         };
     }
 
-    function criarBotaoAlternancia(id, texto, onClick) {
-        const btn = document.createElement('button');
-        btn.id = id;
-        btn.type = 'button';
-        btn.textContent = texto;
-        btn.style.cssText = [
-            'float:right',
-            'margin-top:-1px',
-            'padding:1px 7px',
-            'background:rgba(24,27,34,0.68)',
-            'color:#ffffff',
-            'border:1px solid rgba(255,255,255,0.35)',
-            'border-radius:4px',
-            'font-family:"Segoe UI",system-ui,-apple-system,Arial,sans-serif',
-            'font-size:10px',
-            'font-weight:600',
-            'line-height:1.4',
-            'cursor:pointer'
-        ].join(';');
-
-        btn.addEventListener('click', (e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            onClick();
-        });
-
-        return btn;
-    }
-
     function detectarEstruturaLista(boxReferencia) {
         if (!boxReferencia) return 'p';
         const divInterna = boxReferencia.querySelector('[id$="_divRecentEvents"], [id$="_divRecentAttention"]');
@@ -504,15 +465,6 @@ export const ModuloDiarioOrganizador = (() => {
             h2.appendChild(spanStatus);
         }
 
-        if (comBotaoOriginal) {
-            h2.appendChild(
-                criarBotaoAlternancia(BTN_VER_ORIGINAL_ID, 'Ver original', () => {
-                    salvarModoPreferido('original');
-                    aplicarModoOriginal();
-                })
-            );
-        }
-
         Array.from(box.children).forEach(ch => {
             if (ch !== h2) ch.remove();
         });
@@ -550,25 +502,6 @@ export const ModuloDiarioOrganizador = (() => {
         }
     }
 
-    function garantirBotaoSepararNoOriginal(boxDiario) {
-        if (!boxDiario) return;
-        const h2 = boxDiario.querySelector(':scope > h2, h2');
-        if (!h2) return;
-        if (document.getElementById(BTN_SEPARAR_ID)) return;
-
-        h2.appendChild(
-            criarBotaoAlternancia(BTN_SEPARAR_ID, 'Separar (10+10)', () => {
-                salvarModoPreferido('separado');
-                organizar();
-            })
-        );
-    }
-
-    function removerBotaoSepararDoOriginal() {
-        const btn = document.getElementById(BTN_SEPARAR_ID);
-        if (btn) btn.remove();
-    }
-
     function aplicarModoOriginal() {
         const { boxDiario, boxAtencao } = encontrarCaixasOriginais();
         const boxInter = document.getElementById(BOX_INTERACOES_ID);
@@ -579,7 +512,6 @@ export const ModuloDiarioOrganizador = (() => {
 
         if (boxDiario) {
             boxDiario.style.display = '';
-            garantirBotaoSepararNoOriginal(boxDiario);
         }
         if (boxAtencao) {
             boxAtencao.style.display = '';
@@ -619,7 +551,6 @@ export const ModuloDiarioOrganizador = (() => {
 
         emExecucao = true;
         try {
-            removerBotaoSepararDoOriginal();
             const modeloLista = detectarEstruturaLista(boxDiario);
             const { boxInter, boxOutros } = garantirCaixasOrganizadas(boxDiario);
 
@@ -657,7 +588,7 @@ export const ModuloDiarioOrganizador = (() => {
 
             // 1 única requisição em /Character/Diary para completar até 10 de cada tipo
             const itensDiarioCompleto = await buscarDiarioEmSegundoPlano();
-            if (lerModoPreferido() !== 'separado') return;
+            if (lerModoPreferido() === 'original') return;
 
             if (Array.isArray(itensDiarioCompleto) && itensDiarioCompleto.length > 0) {
                 const completo = montarListaCombinada(itensDiarioCompleto, itensOverview, itensAtencao);
@@ -699,6 +630,15 @@ export const ModuloDiarioOrganizador = (() => {
         }
     }
 
+    function setModo(modo) {
+        if (!estaNaPaginaVisaoGeralPersonagem()) return;
+        if (modo === 'original') {
+            aplicarModoOriginal();
+        } else {
+            organizar();
+        }
+    }
+
     function init() {
         if (!document.body) return;
         if (window.__PM_DIARY_ORGANIZER_LOADED__) return;
@@ -708,6 +648,7 @@ export const ModuloDiarioOrganizador = (() => {
     }
 
     return {
-        init
+        init,
+        setModo
     };
 })();
