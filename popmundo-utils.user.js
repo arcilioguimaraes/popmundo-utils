@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Popmundo Utils
 // @namespace    http://tampermonkey.net/
-// @version      1.3.50
+// @version      1.3.51
 // @description  Janela principal do Popmundo Utils com módulos isolados abrindo no canto inferior direito, suporte a módulos sempre ativos e botão Guias (Quests & Conquistas).
 // @author       Arcilio Guimarães
 // @match        https://*.popmundo.com/*
@@ -14942,14 +14942,10 @@
             #${PRES_WRAPPER_ID} .pm-cp-line {
                 margin: 0;
             }
-            body.${BODY_CLASS_ADAPTADO} #ppm-content .box {
-                box-sizing: border-box;
-                border: 1px solid #b5b5b5 !important;
-                box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
-            }
-            body.${BODY_CLASS_ADAPTADO} #ppm-sidemenu .box {
-                border: none !important;
-                box-shadow: none !important;
+            body.${BODY_CLASS_ADAPTADO} #ppm-content .box:not(.pm-cr-card):not(.pm-cr-vip-card):not(.pm-cr-auth-card),
+            body.${BODY_CLASS_ADAPTADO} #ppm-sidemenu .box:not(.pm-cr-card):not(.pm-cr-vip-card):not(.pm-cr-auth-card),
+            body.${BODY_CLASS_ADAPTADO} #ppm-wrapper .box:not(.pm-cr-card):not(.pm-cr-vip-card):not(.pm-cr-auth-card) {
+                box-shadow: 0 0 0 1px #b5b5b5, 0 1px 2px rgba(0, 0, 0, 0.06) !important;
             }
         `;
       document.head.appendChild(style);
@@ -15387,7 +15383,7 @@
   })();
 
   // src/main.js
-  var VERSAO_SCRIPT = "1.3.50";
+  var VERSAO_SCRIPT = "1.3.51";
   var STORAGE_KEY_MODULO_ATIVO = "popmundo_utils_modulo_ativo_v1";
   var STORAGE_KEY_PAINEL_MIN = "popmundo_utils_painel_min_v1";
   var STORAGE_KEY_VISUAL_JOGO = "pm_utils_visual_jogo_v1";

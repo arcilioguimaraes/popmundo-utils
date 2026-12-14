@@ -210,14 +210,10 @@ export const ModuloResumoPersonagem = (() => {
             #${PRES_WRAPPER_ID} .pm-cp-line {
                 margin: 0;
             }
-            body.${BODY_CLASS_ADAPTADO} #ppm-content .box {
-                box-sizing: border-box;
-                border: 1px solid #b5b5b5 !important;
-                box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
-            }
-            body.${BODY_CLASS_ADAPTADO} #ppm-sidemenu .box {
-                border: none !important;
-                box-shadow: none !important;
+            body.${BODY_CLASS_ADAPTADO} #ppm-content .box:not(.pm-cr-card):not(.pm-cr-vip-card):not(.pm-cr-auth-card),
+            body.${BODY_CLASS_ADAPTADO} #ppm-sidemenu .box:not(.pm-cr-card):not(.pm-cr-vip-card):not(.pm-cr-auth-card),
+            body.${BODY_CLASS_ADAPTADO} #ppm-wrapper .box:not(.pm-cr-card):not(.pm-cr-vip-card):not(.pm-cr-auth-card) {
+                box-shadow: 0 0 0 1px #b5b5b5, 0 1px 2px rgba(0, 0, 0, 0.06) !important;
             }
         `;
         document.head.appendChild(style);
