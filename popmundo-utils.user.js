@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Popmundo Utils
 // @namespace    http://tampermonkey.net/
-// @version      1.3.49
+// @version      1.3.50
 // @description  Janela principal do Popmundo Utils com módulos isolados abrindo no canto inferior direito, suporte a módulos sempre ativos e botão Guias (Quests & Conquistas).
 // @author       Arcilio Guimarães
 // @match        https://*.popmundo.com/*
@@ -14747,6 +14747,7 @@
     const PRES_WRAPPER_ID = "pm-char-pres-organizada";
     const STYLE_ID = "pm-char-resumo-styles";
     const STORAGE_KEY_VISUAL = "pm_utils_visual_jogo_v1";
+    const BODY_CLASS_ADAPTADO = "pm-utils-modo-adaptado";
     let estruturaCache = null;
     let presCache = null;
     function estaNaPaginaVisaoGeralPersonagem() {
@@ -14940,6 +14941,15 @@
             }
             #${PRES_WRAPPER_ID} .pm-cp-line {
                 margin: 0;
+            }
+            body.${BODY_CLASS_ADAPTADO} #ppm-content .box {
+                box-sizing: border-box;
+                border: 1px solid #b5b5b5 !important;
+                box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+            }
+            body.${BODY_CLASS_ADAPTADO} #ppm-sidemenu .box {
+                border: none !important;
+                box-shadow: none !important;
             }
         `;
       document.head.appendChild(style);
@@ -15210,7 +15220,16 @@
         presCache.pFocus.style.removeProperty("display");
       }
     }
+    function aplicarClasseVisualGlobal(modo) {
+      if (!document.body) return;
+      if (modo === "adaptada") {
+        document.body.classList.add(BODY_CLASS_ADAPTADO);
+      } else {
+        document.body.classList.remove(BODY_CLASS_ADAPTADO);
+      }
+    }
     function ativarModoOriginal() {
+      aplicarClasseVisualGlobal("original");
       alternarApresentacao(false);
       if (!estruturaCache) return;
       const grid = document.getElementById(WRAPPER_ID);
@@ -15220,6 +15239,7 @@
       });
     }
     function ativarModoOrganizado() {
+      aplicarClasseVisualGlobal("adaptada");
       alternarApresentacao(true);
       if (!estruturaCache) return;
       let grid = document.getElementById(WRAPPER_ID);
@@ -15326,13 +15346,14 @@
       return wrapper;
     }
     function setModo(modo) {
+      injetarEstilos();
+      aplicarClasseVisualGlobal(modo);
       if (!estaNaPaginaVisaoGeralPersonagem()) return;
       if (!estruturaCache && !presCache) {
         estruturaCache = encontrarBlocosResumoOriginal();
         presCache = encontrarApresentacaoOriginal();
       }
       if (!estruturaCache && !presCache) return;
-      injetarEstilos();
       if (modo === "original") {
         ativarModoOriginal();
       } else {
@@ -15340,12 +15361,14 @@
       }
     }
     function aplicar() {
+      const modoAtual = lerModoPreferido();
+      injetarEstilos();
+      aplicarClasseVisualGlobal(modoAtual);
       if (!estaNaPaginaVisaoGeralPersonagem()) return;
       estruturaCache = encontrarBlocosResumoOriginal();
       presCache = encontrarApresentacaoOriginal();
       if (!estruturaCache && !presCache) return;
-      injetarEstilos();
-      if (lerModoPreferido() === "original") {
+      if (modoAtual === "original") {
         ativarModoOriginal();
       } else {
         ativarModoOrganizado();
@@ -15364,7 +15387,7 @@
   })();
 
   // src/main.js
-  var VERSAO_SCRIPT = "1.3.49";
+  var VERSAO_SCRIPT = "1.3.50";
   var STORAGE_KEY_MODULO_ATIVO = "popmundo_utils_modulo_ativo_v1";
   var STORAGE_KEY_PAINEL_MIN = "popmundo_utils_painel_min_v1";
   var STORAGE_KEY_VISUAL_JOGO = "pm_utils_visual_jogo_v1";

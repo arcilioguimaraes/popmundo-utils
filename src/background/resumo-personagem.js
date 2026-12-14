@@ -10,6 +10,7 @@ export const ModuloResumoPersonagem = (() => {
     const PRES_WRAPPER_ID = 'pm-char-pres-organizada';
     const STYLE_ID = 'pm-char-resumo-styles';
     const STORAGE_KEY_VISUAL = 'pm_utils_visual_jogo_v1';
+    const BODY_CLASS_ADAPTADO = 'pm-utils-modo-adaptado';
 
     let estruturaCache = null;
     let presCache = null;
@@ -208,6 +209,15 @@ export const ModuloResumoPersonagem = (() => {
             }
             #${PRES_WRAPPER_ID} .pm-cp-line {
                 margin: 0;
+            }
+            body.${BODY_CLASS_ADAPTADO} #ppm-content .box {
+                box-sizing: border-box;
+                border: 1px solid #b5b5b5 !important;
+                box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+            }
+            body.${BODY_CLASS_ADAPTADO} #ppm-sidemenu .box {
+                border: none !important;
+                box-shadow: none !important;
             }
         `;
         document.head.appendChild(style);
@@ -547,7 +557,17 @@ export const ModuloResumoPersonagem = (() => {
         }
     }
 
+    function aplicarClasseVisualGlobal(modo) {
+        if (!document.body) return;
+        if (modo === 'adaptada') {
+            document.body.classList.add(BODY_CLASS_ADAPTADO);
+        } else {
+            document.body.classList.remove(BODY_CLASS_ADAPTADO);
+        }
+    }
+
     function ativarModoOriginal() {
+        aplicarClasseVisualGlobal('original');
         alternarApresentacao(false);
 
         if (!estruturaCache) return;
@@ -560,6 +580,7 @@ export const ModuloResumoPersonagem = (() => {
     }
 
     function ativarModoOrganizado() {
+        aplicarClasseVisualGlobal('adaptada');
         alternarApresentacao(true);
 
         if (!estruturaCache) return;
@@ -698,13 +719,15 @@ export const ModuloResumoPersonagem = (() => {
     }
 
     function setModo(modo) {
+        injetarEstilos();
+        aplicarClasseVisualGlobal(modo);
+
         if (!estaNaPaginaVisaoGeralPersonagem()) return;
         if (!estruturaCache && !presCache) {
             estruturaCache = encontrarBlocosResumoOriginal();
             presCache = encontrarApresentacaoOriginal();
         }
         if (!estruturaCache && !presCache) return;
-        injetarEstilos();
 
         if (modo === 'original') {
             ativarModoOriginal();
@@ -714,14 +737,16 @@ export const ModuloResumoPersonagem = (() => {
     }
 
     function aplicar() {
+        const modoAtual = lerModoPreferido();
+        injetarEstilos();
+        aplicarClasseVisualGlobal(modoAtual);
+
         if (!estaNaPaginaVisaoGeralPersonagem()) return;
         estruturaCache = encontrarBlocosResumoOriginal();
         presCache = encontrarApresentacaoOriginal();
         if (!estruturaCache && !presCache) return;
 
-        injetarEstilos();
-
-        if (lerModoPreferido() === 'original') {
+        if (modoAtual === 'original') {
             ativarModoOriginal();
         } else {
             ativarModoOrganizado();
