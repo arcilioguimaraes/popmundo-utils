@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Popmundo Utils
 // @namespace    http://tampermonkey.net/
-// @version      1.3.32
+// @version      1.3.33
 // @description  Janela principal do Popmundo Utils com módulos isolados abrindo no canto inferior direito, suporte a módulos sempre ativos e botão Guias (Quests & Conquistas).
 // @author       Arcilio Guimarães
 // @match        https://*.popmundo.com/*
@@ -5130,12 +5130,55 @@
 `;
       logArea.scrollTop = logArea.scrollHeight;
     }
+    const PAGE_LOAD_TOKEN = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
     const REGEX_NOTIF_COLETOR_VERMELHA = /(?:este item foi usado muito recentemente|this item was used too recently)/i;
-    const REGEX_NOTIF_COLETOR_VERDE = /(?:você pode assinar isso aqui pra mim,\s*por favor\??|could you sign this for me,\s*please\??|can you sign this for me,\s*please\??|essa foi de chamar a atenção!\s*você utilizou|that was quite an entrance!|você fez uma curta caminhada até|você pegou um táxi|você utilizou .* para ir até|para se encontrar com|to meet up with|you walked to|you took a .* to|oba!\s*consegui um autógrafo de|(?:yay!\s*)?i got an autograph from)/i;
+    const REGEX_NOTIF_COLETOR_VERDE = /(?:você pode assinar isso aqui pra mim,\s*por favor\??|could you sign this for me,\s*please\??|can you sign this for me,\s*please\??|essa foi de chamar a atenção!\s*você utilizou|that was quite an entrance!|você fez uma curta caminhada até|você pegou um táxi|você utilizou .* para ir até|para se encontrar com|to meet up with|you walked to|you took a .* to)/i;
+    const SELETORES_CANDIDATOS_NOTIF_COLETOR = [
+      "#ppm-notifications .notification",
+      '#ppm-notifications [class*="notification"]',
+      "#ppm-notifications div",
+      "#ppm-notifications li",
+      "#ppm-notifications p",
+      "#notifications .notification",
+      '#notifications [class*="notification"]',
+      "#notifications div",
+      "#notifications li",
+      "#notifications p",
+      ".notifications .notification",
+      ".notifications li",
+      ".notifications div",
+      ".notifications p",
+      "#ctl00_cphTopColumn_ctl00_divNotifications div",
+      "#ctl00_cphTopColumn_ctl00_divNotifications p",
+      "#ctl00_cphTopColumn_ctl00_pnlMessage",
+      "#ctl00_cphTopColumn_pnlMessage",
+      ".notification",
+      ".notification-success",
+      ".notification-info",
+      ".notification-warning",
+      ".notification-error",
+      ".notificationSuccess",
+      ".notificationError",
+      ".notificationBox",
+      'div[class*="notification"]',
+      'div[class*="Notification"]'
+    ].join(", ");
+    const SELETORES_EXCLUSAO_NOTIF_COLETOR = [
+      "#char-coletor-autografos-painel",
+      "#popmundo-utils-janela-principal",
+      "#char-coletor-autografos-conquistas-toasts",
+      ".box",
+      ".boxcontent",
+      "#ppm-sidemenu",
+      "#ppm-footer",
+      "#checkedlist",
+      "table"
+    ].join(", ");
     function salvarResumoAutografosSessao(qtd) {
       try {
         sessionStorage.setItem(KEY_SESSION_RESUMO_AUTOGRAFOS, JSON.stringify({
           qtd: Math.max(0, parseInt(qtd, 10) || 0),
+          sourcePageToken: PAGE_LOAD_TOKEN,
           expiresAt: Date.now() + 6e5
         }));
       } catch (_) {
@@ -5164,21 +5207,76 @@
     function ehNotificacaoColetor(texto) {
       return REGEX_NOTIF_COLETOR_VERMELHA.test(texto) || REGEX_NOTIF_COLETOR_VERDE.test(texto);
     }
+    function ehElementoNotificacaoColetorValido(el) {
+      if (!el || el.nodeType !== 1) return false;
+      if (el.id === "pm-autografo-resumo-topo") return false;
+      if (el.dataset && el.dataset.pmAutografoCompactado === "1") return false;
+      if (el.matches("#ppm-notifications, #notifications, .notifications, #ctl00_cphTopColumn_ctl00_divNotifications, #ppm-content")) {
+        return false;
+      }
+      if (el.closest(SELETORES_EXCLUSAO_NOTIF_COLETOR)) return false;
+      const texto = limparTexto2(el);
+      if (!texto || texto.length > 320) return false;
+      return ehNotificacaoColetor(texto);
+    }
     function coletarBarrasNotificacaoColetorDOM(rootDoc) {
       const doc = rootDoc || document;
       const raiz = doc.body || doc.documentElement;
       if (!raiz) return [];
-      return Array.from(raiz.querySelectorAll("div, p, li, span, td")).filter((el) => {
-        if (el.closest("#char-coletor-autografos-painel")) return false;
-        if (el.dataset && el.dataset.pmAutografoCompactado === "1") return false;
-        const texto = limparTexto2(el);
-        if (!texto || texto.length > 320) return false;
-        if (!ehNotificacaoColetor(texto)) return false;
-        const temFilhoMaisEspecifico = Array.from(el.querySelectorAll("div, p, li, span, td")).some(
+      return Array.from(raiz.querySelectorAll(SELETORES_CANDIDATOS_NOTIF_COLETOR)).filter((el) => {
+        if (!ehElementoNotificacaoColetorValido(el)) return false;
+        const temFilhoMaisEspecifico = Array.from(el.querySelectorAll("div, p, li, span")).some(
           (child) => child !== el && ehNotificacaoColetor(limparTexto2(child))
         );
         return !temFilhoMaisEspecifico;
       });
+    }
+    function criarOuAtualizarBarraResumoTopoDOM(doc, textoResumo) {
+      const existente = doc.getElementById("pm-autografo-resumo-topo");
+      if (existente) {
+        existente.textContent = textoResumo;
+        existente.style.setProperty("display", "block", "important");
+        return existente;
+      }
+      const barra = doc.createElement("div");
+      barra.id = "pm-autografo-resumo-topo";
+      barra.className = "notification notificationSuccess notification-success";
+      barra.dataset.pmAutografoCompactado = "1";
+      barra.textContent = textoResumo;
+      barra.style.cssText = [
+        "display:block",
+        "width:100%",
+        "box-sizing:border-box",
+        "background:linear-gradient(to bottom, #6bbf36 0%, #489d19 100%)",
+        "background-color:#56ab26",
+        "border:1px solid #3f8a16",
+        "border-radius:4px",
+        "color:#ffffff",
+        "text-align:center",
+        "padding:6px 10px",
+        "margin:0 0 6px 0",
+        "font-size:12px",
+        "line-height:1.4",
+        "font-family:Arial, Helvetica, sans-serif"
+      ].join(";");
+      const anchorNotif = doc.querySelector("#ppm-notifications, #notifications, .notifications, #ctl00_cphTopColumn_ctl00_divNotifications");
+      if (anchorNotif && anchorNotif.parentNode && !anchorNotif.closest(SELETORES_EXCLUSAO_NOTIF_COLETOR)) {
+        anchorNotif.parentNode.insertBefore(barra, anchorNotif);
+        return barra;
+      }
+      const ppmContent = doc.querySelector("#ppm-content, #content, main");
+      if (ppmContent) {
+        const primeiroBloco = Array.from(ppmContent.children).find(
+          (ch) => ch.id !== "pm-autografo-resumo-topo" && ch.id !== "char-coletor-autografos-painel" && ch.id !== "popmundo-utils-janela-principal"
+        );
+        if (primeiroBloco) {
+          ppmContent.insertBefore(barra, primeiroBloco);
+        } else {
+          ppmContent.prepend(barra);
+        }
+        return barra;
+      }
+      return null;
     }
     function compactarNotificacoesAutografosDOM(rootDoc) {
       const doc = rootDoc || document;
@@ -5189,42 +5287,34 @@
       if (!resumo && !jaExisteResumo) return;
       const barras = coletarBarrasNotificacaoColetorDOM(doc);
       const visiveis = barras.filter((el) => el.style.display !== "none");
-      if (!visiveis.length) return;
       const qtd = resumo ? parseInt(resumo.qtd, 10) || 0 : 0;
+      const veioDeOutraPagina = Boolean(resumo && resumo.sourcePageToken && resumo.sourcePageToken !== PAGE_LOAD_TOKEN);
       if (jaExisteResumo) {
-        if (qtd > 0) {
+        if (qtd > 0 && veioDeOutraPagina) {
           jaExisteResumo.textContent = qtd === 1 ? "Você pegou 1 autógrafo com sucesso!" : `Você pegou ${qtd} autógrafos com sucesso!`;
         }
         visiveis.forEach((el) => {
           el.style.setProperty("display", "none", "important");
         });
-        if (!continuaColeta) limparResumoAutografosSessao();
+        if (veioDeOutraPagina && !continuaColeta) limparResumoAutografosSessao();
         return;
       }
-      if (qtd <= 0) {
+      if (!veioDeOutraPagina) {
         visiveis.forEach((el) => {
           el.style.setProperty("display", "none", "important");
         });
+        return;
+      }
+      visiveis.forEach((el) => {
+        el.style.setProperty("display", "none", "important");
+      });
+      if (qtd <= 0) {
         if (!continuaColeta) limparResumoAutografosSessao();
         return;
       }
       const textoResumo = qtd === 1 ? "Você pegou 1 autógrafo com sucesso!" : `Você pegou ${qtd} autógrafos com sucesso!`;
-      const barraVerde = visiveis.find((el) => !REGEX_NOTIF_COLETOR_VERMELHA.test(limparTexto2(el)));
-      const barraPrincipal = barraVerde || visiveis[0];
-      if (!barraVerde) {
-        barraPrincipal.style.setProperty("background", "#47a447", "important");
-        barraPrincipal.style.setProperty("background-color", "#47a447", "important");
-        barraPrincipal.style.setProperty("border-color", "#398439", "important");
-        barraPrincipal.style.setProperty("color", "#ffffff", "important");
-      }
-      barraPrincipal.dataset.pmAutografoCompactado = "1";
-      barraPrincipal.textContent = textoResumo;
-      visiveis.forEach((el) => {
-        if (el !== barraPrincipal) {
-          el.style.setProperty("display", "none", "important");
-        }
-      });
-      if (!continuaColeta) limparResumoAutografosSessao();
+      const barraCriada = criarOuAtualizarBarraResumoTopoDOM(doc, textoResumo);
+      if (barraCriada && !continuaColeta) limparResumoAutografosSessao();
     }
     function iniciarObservadorNotificacoesAutografos() {
       const alvo = document.body || document.documentElement;
@@ -13602,7 +13692,7 @@
   })();
 
   // src/main.js
-  var VERSAO_SCRIPT = "1.3.32";
+  var VERSAO_SCRIPT = "1.3.33";
   var STORAGE_KEY_MODULO_ATIVO = "popmundo_utils_modulo_ativo_v1";
   var STORAGE_KEY_PAINEL_MIN = "popmundo_utils_painel_min_v1";
   var modulos = [
