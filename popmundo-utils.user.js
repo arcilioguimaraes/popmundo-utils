@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Popmundo Utils
 // @namespace    http://tampermonkey.net/
-// @version      1.3.39
+// @version      1.3.40
 // @description  Janela principal do Popmundo Utils com módulos isolados abrindo no canto inferior direito, suporte a módulos sempre ativos e botão Guias (Quests & Conquistas).
 // @author       Arcilio Guimarães
 // @match        https://*.popmundo.com/*
@@ -14416,6 +14416,9 @@
         });
       };
       for (const box of boxes) {
+        if (box.classList.contains("charPresBox") || box.querySelector(".characterPresentation, .idHolder")) {
+          continue;
+        }
         const h2 = box.querySelector(":scope > h2, h2");
         const tituloBox = limparTexto2(h2 ? h2.textContent : "");
         if (tituloBox && REGEX_IGNORAR_BOX_DIARIO.test(tituloBox)) continue;
@@ -14459,7 +14462,7 @@
           continue;
         }
         const ps = Array.from(box.querySelectorAll("p")).filter((p) => {
-          if (p.closest('.pager, .pagination, [id*="Pager"]')) return false;
+          if (p.closest('.pager, .pagination, [id*="Pager"], .charPresBox, .characterPresentation')) return false;
           if (p.querySelector("input, select, textarea, button, form")) return false;
           return true;
         });
@@ -14575,7 +14578,28 @@
         classeDiv: divInterna ? divInterna.className : ""
       };
     }
-    function preencherCaixaNativa(box, titulo, itens, modeloLista, textoVazio, comBotaoOriginal = false, infoCarregando = "") {
+    function removerPrefixoHoraHtml(html) {
+      const tmp = document.createElement("div");
+      tmp.innerHTML = String(html || "");
+      const primeiro = tmp.firstChild;
+      if (primeiro && primeiro.nodeType === 1 && primeiro.tagName === "SPAN") {
+        const txtSpan = limparTexto2(primeiro.textContent);
+        if (/^(?:\d{1,2}\/\d{1,2}\/\d{2,4}[,\s]+)?\d{1,2}:\d{2}:?$/i.test(txtSpan)) {
+          primeiro.remove();
+        }
+      }
+      while (tmp.firstChild && tmp.firstChild.nodeType === 3) {
+        const atualizado = tmp.firstChild.nodeValue.replace(/^\s*(?:\d{1,2}\/\d{1,2}\/\d{2,4}[,\s]+)?\d{1,2}:\d{2}\s*:?\s*/i, "");
+        tmp.firstChild.nodeValue = atualizado;
+        if (!atualizado) {
+          tmp.firstChild.remove();
+        } else {
+          break;
+        }
+      }
+      return tmp.innerHTML.trim();
+    }
+    function preencherCaixaNativa(box, titulo, itens, modeloLista, textoVazio, comBotaoOriginal = false, infoCarregando = "", ocultarHora = false) {
       let h2 = box.querySelector(":scope > h2");
       if (!h2) {
         h2 = document.createElement("h2");
@@ -14612,18 +14636,19 @@
         container.appendChild(pVazio);
         return;
       }
+      const renderHtmlItem = (item) => ocultarHora ? removerPrefixoHoraHtml(item.html) : item.html;
       if (modeloLista.usaUl) {
         const ul = document.createElement("ul");
         itens.forEach((item) => {
           const li = document.createElement("li");
-          li.innerHTML = item.html;
+          li.innerHTML = renderHtmlItem(item);
           ul.appendChild(li);
         });
         container.appendChild(ul);
       } else {
         itens.forEach((item) => {
           const p = document.createElement("p");
-          p.innerHTML = item.html;
+          p.innerHTML = renderHtmlItem(item);
           container.appendChild(p);
         });
       }
@@ -14659,19 +14684,19 @@
       }
     }
     function garantirCaixasOrganizadas(boxDiario) {
-      let boxInter = document.getElementById(BOX_INTERACOES_ID);
       let boxOutros = document.getElementById(BOX_OUTROS_ID);
-      if (!boxInter) {
-        boxInter = document.createElement("div");
-        boxInter.id = BOX_INTERACOES_ID;
-        boxInter.className = "box";
-        boxDiario.parentNode.insertBefore(boxInter, boxDiario);
-      }
+      let boxInter = document.getElementById(BOX_INTERACOES_ID);
       if (!boxOutros) {
         boxOutros = document.createElement("div");
         boxOutros.id = BOX_OUTROS_ID;
         boxOutros.className = "box";
         boxDiario.parentNode.insertBefore(boxOutros, boxDiario);
+      }
+      if (!boxInter) {
+        boxInter = document.createElement("div");
+        boxInter.id = BOX_INTERACOES_ID;
+        boxInter.className = "box";
+        boxDiario.parentNode.insertBefore(boxInter, boxDiario);
       }
       return { boxInter, boxOutros };
     }
@@ -14690,57 +14715,66 @@
         const { boxInter, boxOutros } = garantirCaixasOrganizadas(boxDiario);
         boxDiario.style.display = "none";
         if (boxAtencao) boxAtencao.style.display = "none";
-        boxInter.style.display = "";
         boxOutros.style.display = "";
+        boxInter.style.display = "";
         const itensOverview = extrairItensDeCaixaOverview(boxDiario);
         const itensAtencao = extrairItensDeCaixaOverview(boxAtencao, "atencao");
         const inicial = montarListaCombinada(null, itensOverview, itensAtencao);
         const precisandoDiario = !(urlJaBuscadaDiary === descobrirUrlDiario() && cacheDiaryHtml);
+        preencherCaixaNativa(
+          boxOutros,
+          "Registros do diário",
+          inicial.outros,
+          modeloLista,
+          "Nenhum registro recente no diário.",
+          true,
+          precisandoDiario ? "(carregando...)" : "",
+          false
+        );
         preencherCaixaNativa(
           boxInter,
           "Interações e atenção recente",
           inicial.interacoes,
           modeloLista,
           "Nenhuma interação recente encontrada.",
-          true,
-          precisandoDiario ? "(carregando...)" : ""
-        );
-        preencherCaixaNativa(
-          boxOutros,
-          "Outros registros do diário",
-          inicial.outros,
-          modeloLista,
-          "Nenhum outro registro recente no diário.",
-          false
+          false,
+          "",
+          true
         );
         const itensDiarioCompleto = await buscarDiarioEmSegundoPlano();
         if (lerModoPreferido() !== "separado") return;
         if (Array.isArray(itensDiarioCompleto) && itensDiarioCompleto.length > 0) {
           const completo = montarListaCombinada(itensDiarioCompleto, itensOverview, itensAtencao);
           preencherCaixaNativa(
+            boxOutros,
+            "Registros do diário",
+            completo.outros,
+            modeloLista,
+            "Nenhum registro recente no diário.",
+            true,
+            "",
+            false
+          );
+          preencherCaixaNativa(
             boxInter,
             "Interações e atenção recente",
             completo.interacoes,
             modeloLista,
             "Nenhuma interação recente encontrada.",
+            false,
+            "",
             true
-          );
-          preencherCaixaNativa(
-            boxOutros,
-            "Outros registros do diário",
-            completo.outros,
-            modeloLista,
-            "Nenhum outro registro recente no diário.",
-            false
           );
         } else {
           preencherCaixaNativa(
-            boxInter,
-            "Interações e atenção recente",
-            inicial.interacoes,
+            boxOutros,
+            "Registros do diário",
+            inicial.outros,
             modeloLista,
-            "Nenhuma interação recente encontrada.",
-            true
+            "Nenhum registro recente no diário.",
+            true,
+            "",
+            false
           );
         }
       } finally {
@@ -14759,7 +14793,7 @@
   })();
 
   // src/main.js
-  var VERSAO_SCRIPT = "1.3.39";
+  var VERSAO_SCRIPT = "1.3.40";
   var STORAGE_KEY_MODULO_ATIVO = "popmundo_utils_modulo_ativo_v1";
   var STORAGE_KEY_PAINEL_MIN = "popmundo_utils_painel_min_v1";
   var modulos = [
