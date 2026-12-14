@@ -10,8 +10,9 @@ import { criarModuloManutencaoCompanhia } from './modules/cia-manutencao.js';
 import { ModuloTelegramQuests } from './background/telegram-quests.js';
 import { ModuloYouTubeMiniPlayer } from './background/youtube-mini-player.js';
 import { ModuloBestAppearance } from './background/best-appearance.js';
+import { ModuloDiarioOrganizador } from './background/diario-organizador.js';
 
-const VERSAO_SCRIPT = '1.3.37';
+const VERSAO_SCRIPT = '1.3.38';
 const STORAGE_KEY_MODULO_ATIVO = 'popmundo_utils_modulo_ativo_v1';
 const STORAGE_KEY_PAINEL_MIN = 'popmundo_utils_painel_min_v1';
 
@@ -107,6 +108,7 @@ function montarJanelaPrincipal() {
     ModuloTelegramQuests.init();
     ModuloYouTubeMiniPlayer.init();
     ModuloBestAppearance.init();
+    ModuloDiarioOrganizador.init();
 
     const janela = document.createElement('div');
     janela.id = 'popmundo-utils-janela-principal';
