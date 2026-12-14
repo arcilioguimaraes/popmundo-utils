@@ -2097,7 +2097,7 @@ export function criarModuloCharColetorAutografos() {
     return {
         id: 'char-coletor-autografos',
         nome: 'Char - Coletor de autógrafos',
-        descricao: 'Coleta autógrafos automaticamente em segundo plano via fetch, controlando cooldown individual por livro e exibindo marcos de conquistas.',
+        descricao: 'Coleta autógrafos automaticamente em segundo plano, controlando cooldown individual por livro e exibindo marcos de conquistas.',
         corDestaque: '#a78bfa',
         iniciarSegundoPlano,
         montar,

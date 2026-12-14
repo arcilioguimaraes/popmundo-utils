@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Popmundo Utils
 // @namespace    http://tampermonkey.net/
-// @version      1.3.34
+// @version      1.3.35
 // @description  Janela principal do Popmundo Utils com módulos isolados abrindo no canto inferior direito, suporte a módulos sempre ativos e botão Guias (Quests & Conquistas).
 // @author       Arcilio Guimarães
 // @match        https://*.popmundo.com/*
@@ -6596,7 +6596,7 @@
     return {
       id: "char-coletor-autografos",
       nome: "Char - Coletor de autógrafos",
-      descricao: "Coleta autógrafos automaticamente em segundo plano via fetch, controlando cooldown individual por livro e exibindo marcos de conquistas.",
+      descricao: "Coleta autógrafos automaticamente em segundo plano, controlando cooldown individual por livro e exibindo marcos de conquistas.",
       corDestaque: "#a78bfa",
       iniciarSegundoPlano,
       montar,
@@ -13703,7 +13703,7 @@
   })();
 
   // src/main.js
-  var VERSAO_SCRIPT = "1.3.34";
+  var VERSAO_SCRIPT = "1.3.35";
   var STORAGE_KEY_MODULO_ATIVO = "popmundo_utils_modulo_ativo_v1";
   var STORAGE_KEY_PAINEL_MIN = "popmundo_utils_painel_min_v1";
   var modulos = [
