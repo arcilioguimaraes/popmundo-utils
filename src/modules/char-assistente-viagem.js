@@ -1,0 +1,1624 @@
+// =========================================================================
+// MÓDULO ISOLADO 8: Char - Assistente de viagem (integralmente isolado)
+// =========================================================================
+export function criarModuloAssistenteViagem() {
+    let onFecharCallback = null;
+    let instanciaAtiva = null;
+
+
+const DELAY_COMPANHIA_MS = 350;
+
+const HORARIOS_VOO_PADRAO = [
+    '06:00',
+    '09:00',
+    '12:00',
+    '15:00',
+    '18:00',
+    '21:00'
+];
+
+const CIDADES_PADRAO_POPMUNDO = [
+    'Amsterdã',
+    'Antuérpia',
+    'Atenas',
+    'Barcelona',
+    'Belgrado',
+    'Berlim',
+    'Brasília',
+    'Bruxelas',
+    'Bucareste',
+    'Budapeste',
+    'Buenos Aires',
+    'Chicago',
+    'Copenhague',
+    'Dublin',
+    'Edimburgo',
+    'Estocolmo',
+    'Glasgow',
+    'Hamburgo',
+    'Helsinque',
+    'Istambul',
+    'Joanesburgo',
+    'Lisboa',
+    'Londres',
+    'Los Angeles',
+    'Madri',
+    'Melbourne',
+    'Cidade do México',
+    'Milão',
+    'Montreal',
+    'Moscou',
+    'Munique',
+    'Nashville',
+    'Nova York',
+    'Oslo',
+    'Paris',
+    'Praga',
+    'Reykjavík',
+    'Rio de Janeiro',
+    'Roma',
+    'São Paulo',
+    'Seul',
+    'Sydney',
+    'Tóquio',
+    'Toronto',
+    'Varsóvia',
+    'Viena',
+    'Zurique'
+];
+
+let viagemRodando = false;
+
+function sleep(ms) {
+    return new Promise(resolve => setTimeout(resolve, ms));
+}
+
+function parseHTML(html) {
+    return new DOMParser().parseFromString(html, 'text/html');
+}
+
+function limparTexto(el) {
+    return el ? el.textContent.replace(/\s+/g, ' ').trim() : '';
+}
+
+function normalizarTextoComparacao(str) {
+    return String(str || '')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, ' ')
+        .trim();
+}
+
+function coletarDadosFormulario(doc, form) {
+    const body = new URLSearchParams();
+    const campos = form.querySelectorAll('input, select, textarea');
+    campos.forEach(el => {
+        const nome = el.getAttribute('name');
+        if (!nome) return;
+        const tipo = String(el.getAttribute('type') || '').toLowerCase();
+        if ((tipo === 'checkbox' || tipo === 'radio') && !el.checked) return;
+        if (tipo === 'submit' || tipo === 'button' || tipo === 'image') return;
+        body.set(nome, el.value || '');
+    });
+
+    const camposOcultos = [
+        '__VIEWSTATE',
+        '__VIEWSTATEGENERATOR',
+        '__EVENTVALIDATION',
+        '__PREVIOUSPAGE'
+    ];
+    camposOcultos.forEach(nome => {
+        const el = doc.querySelector(`input[name="${nome}"]`);
+        if (el) {
+            body.set(nome, el.value || '');
+        }
+    });
+    return body;
+}
+
+async function buscarPaginaBackground(url) {
+    const res = await fetch(url, { credentials: 'include' });
+    if (!res.ok) {
+        throw new Error(`Falha ao abrir página (HTTP ${res.status})`);
+    }
+    return await res.text();
+}
+
+async function enviarFormularioBackground(url, body) {
+    const res = await fetch(url, {
+        method: 'POST',
+        credentials: 'include',
+        headers: {
+            'Content-Type': 'application/x-www-form-urlencoded'
+        },
+        body: body.toString()
+    });
+    if (!res.ok) {
+        throw new Error(`Falha ao enviar ação (HTTP ${res.status})`);
+    }
+    return await res.text();
+}
+
+function encontrarElementoMaisEspecificoPorTexto(doc, regex) {
+    const candidatos = Array.from(doc.querySelectorAll('*')).filter(el => {
+        const tag = el.tagName ? el.tagName.toLowerCase() : '';
+        if (['script', 'style', 'html', 'body', 'form'].includes(tag)) return false;
+        return regex.test(limparTexto(el));
+    });
+    candidatos.sort((a, b) => a.querySelectorAll('*').length - b.querySelectorAll('*').length);
+    return candidatos[0] || null;
+}
+
+function encontrarLinkCidadeMenu(doc) {
+    const root = doc || document;
+    const links = Array.from(root.querySelectorAll('a[href]'));
+    const porTexto = links.find(a => /^cidade$/i.test(limparTexto(a)) || /\/World\/Popmundo\.aspx\/City/i.test(a.getAttribute('href') || ''));
+    if (porTexto && porTexto.href) return porTexto.href;
+    return `${window.location.origin}/World/Popmundo.aspx/City`;
+}
+
+function detectarCidadeAtual(doc) {
+    const root = doc || document;
+    const seletoresCandidatos = [
+        '#ctl00_cphLeftColumn_ctl01_lnkCity',
+        '#ctl00_cphLeftColumn_ctl01_lblCity',
+        'a[href*="/World/Popmundo.aspx/City/"]',
+        '.cityName'
+    ];
+
+    for (const sel of seletoresCandidatos) {
+        const el = root.querySelector(sel);
+        const txt = limparTexto(el);
+        if (txt && txt.length > 1 && txt.length < 60 && !/selecione/i.test(txt)) {
+            return txt;
+        }
+    }
+
+    const selectOrigem = root.querySelector('select[id*="DepartureCity"], select[id*="OriginCity"], select[id*="FromCity"]');
+    if (selectOrigem && selectOrigem.selectedOptions && selectOrigem.selectedOptions[0]) {
+        const optTxt = limparTexto(selectOrigem.selectedOptions[0]);
+        if (optTxt && !/selecione/i.test(optTxt)) return optTxt;
+    }
+
+    return 'Cidade atual';
+}
+
+function encontrarSelectCidadeDireito(doc) {
+    const root = doc || document;
+    const rotulo = encontrarElementoMaisEspecificoPorTexto(root, /selecione a cidade/i);
+    if (rotulo) {
+        let pai = rotulo.parentElement;
+        while (pai && pai !== root.body) {
+            const sel = pai.querySelector('select');
+            if (sel && sel.options && sel.options.length > 1) return sel;
+            pai = pai.parentElement;
+        }
+    }
+
+    return Array.from(root.querySelectorAll('select')).find(
+        s => /city|cidade|dest|travel/i.test(`${s.id || ''} ${s.name || ''}`) || s.options.length >= 15
+    ) || null;
+}
+
+function extrairCidadesDaPagina(doc) {
+    const root = doc || document;
+    const cidades = [];
+    const vistos = new Set();
+
+    root.querySelectorAll('select').forEach(sel => {
+        const idOuNome = `${sel.id || ''} ${sel.name || ''}`.toLowerCase();
+        const ehSelectCidade = /city|cidade|dest|travel/i.test(idOuNome) || sel.options.length >= 15;
+        if (!ehSelectCidade) return;
+
+        Array.from(sel.options).forEach(opt => {
+            const texto = limparTexto(opt);
+            const val = (opt.value || '').trim();
+            if (!texto || !val || val === '-1' || val === '0') return;
+            if (/^(selecione a cidade|selecione|select|choose|--)/i.test(texto)) return;
+            const chave = texto.toLowerCase();
+            if (!vistos.has(chave)) {
+                vistos.add(chave);
+                cidades.push(texto);
+            }
+        });
+    });
+
+    if (cidades.length === 0) {
+        CIDADES_PADRAO_POPMUNDO.forEach(c => {
+            const chave = c.toLowerCase();
+            if (!vistos.has(chave)) {
+                vistos.add(chave);
+                cidades.push(c);
+            }
+        });
+    }
+
+    return cidades;
+}
+
+function preencherSelectDestinoPorNome(selectEl, cidadeNome) {
+    if (!selectEl || !cidadeNome) return false;
+    const alvo = cidadeNome.trim().toLowerCase();
+    for (const opt of Array.from(selectEl.options)) {
+        if (limparTexto(opt).toLowerCase() === alvo) {
+            selectEl.value = opt.value;
+            selectEl.dispatchEvent(new Event('change', { bubbles: true }));
+            return true;
+        }
+    }
+    for (const opt of Array.from(selectEl.options)) {
+        if (limparTexto(opt).toLowerCase().includes(alvo)) {
+            selectEl.value = opt.value;
+            selectEl.dispatchEvent(new Event('change', { bubbles: true }));
+            return true;
+        }
+    }
+    return false;
+}
+
+function encontrarBotaoPorTextoOuPadrao(doc, padroesTexto, padroesAtributo) {
+    const candidatos = Array.from(doc.querySelectorAll('input[type="submit"], input[type="button"], button'));
+    for (const el of candidatos) {
+        const texto = `${el.value || ''} ${el.textContent || ''}`.trim().toLowerCase();
+        if (padroesTexto.some(p => texto.includes(p.toLowerCase()))) {
+            return el;
+        }
+    }
+    for (const el of candidatos) {
+        const attr = `${el.id || ''} ${el.name || ''}`.toLowerCase();
+        if (padroesAtributo.some(p => attr.includes(p.toLowerCase()))) {
+            return el;
+        }
+    }
+    return null;
+}
+
+function encontrarLinkVooPadrao(doc) {
+    const root = doc || document;
+    const links = Array.from(root.querySelectorAll('a[href]'));
+    const encontrado = links.find(a => {
+        const txt = limparTexto(a).toLowerCase();
+        const href = (a.getAttribute('href') || '').toLowerCase();
+        return txt.includes('marcar voo padrão') || txt.includes('marcar voo padrao') || href.includes('flight');
+    });
+    return encontrado && encontrado.href ? encontrado.href : null;
+}
+
+function encontrarLinkJatoVip(doc) {
+    const root = doc || document;
+    const links = Array.from(root.querySelectorAll('a[href]'));
+    const encontrado = links.find(a => {
+        const txt = limparTexto(a).toLowerCase();
+        const href = (a.getAttribute('href') || '').toLowerCase();
+        return (
+            txt.includes('alugar jato vip') ||
+            txt.includes('jato vip') ||
+            txt.includes('jato privado') ||
+            txt.includes('fretar jato') ||
+            txt.includes('charter') ||
+            txt.includes('private jet') ||
+            href.includes('charter') ||
+            href.includes('privatejet') ||
+            href.includes('jet')
+        );
+    });
+    return encontrado && encontrado.href ? encontrado.href : null;
+}
+
+function encontrarLinkOutrosVeiculos(doc) {
+    const root = doc || document;
+    const links = Array.from(root.querySelectorAll('a[href]'));
+    const encontrado = links.find(a => {
+        const txt = limparTexto(a).toLowerCase();
+        const href = (a.getAttribute('href') || '').toLowerCase();
+        return (
+            txt.includes('outros veículos') ||
+            txt.includes('outros veiculos') ||
+            txt.includes('outros meios de transporte') ||
+            txt.includes('other vehicles') ||
+            href.includes('othervehicle') ||
+            href.includes('vehicle')
+        );
+    });
+    return encontrado && encontrado.href ? encontrado.href : null;
+}
+
+function obterTextoAssociadoCheckbox(doc, chk) {
+    if (!chk) return '';
+    if (chk.id) {
+        const labelFor = doc.querySelector(`label[for="${CSS.escape(chk.id)}"]`);
+        if (labelFor) return limparTexto(labelFor);
+    }
+    const labelPai = chk.closest('label');
+    if (labelPai) return limparTexto(labelPai);
+
+    const textoApos = [];
+    let node = chk.nextSibling;
+    while (node) {
+        if (node.nodeType === 1) {
+            const tag = node.tagName.toLowerCase();
+            if (tag === 'input' || tag === 'br') break;
+        }
+        const txt = limparTexto(node);
+        if (txt) textoApos.push(txt);
+        node = node.nextSibling;
+    }
+    if (textoApos.length > 0) {
+        return textoApos.join(' ').trim();
+    }
+
+    const linha = chk.closest('tr, p, li, div') || chk.parentElement;
+    if (linha && linha.querySelectorAll('input[type="checkbox"]').length === 1) {
+        const clone = linha.cloneNode(true);
+        clone.querySelectorAll('input, select, textarea, script, style').forEach(el => el.remove());
+        const txtLinha = limparTexto(clone);
+        if (txtLinha) return txtLinha;
+    }
+
+    return '';
+}
+
+function obterAssinaturaOpcaoJato(textoOpcao) {
+    const norm = normalizarTextoComparacao(textoOpcao);
+    if (/membros da banda|band members|members of the band/.test(norm)) return 'banda';
+    if (/criancas|children|kids|passageiros deste voo/.test(norm)) return 'criancas';
+    if (/groupies|conversando com fas|fans/.test(norm)) return 'groupies';
+    if (/dormir um pouco|sleep|nap/.test(norm)) return 'dormir';
+    if (/comissario|comissaria|flight attendant|attendant|crew/.test(norm)) return 'comissario';
+    if (/filminho|filme|movie|film/.test(norm)) return 'filminho';
+    return norm;
+}
+
+function aplicarOpcoesJatoVipNoDocumento(doc, form, opcoesSelecionadas) {
+    if (!doc || !Array.isArray(opcoesSelecionadas) || !opcoesSelecionadas.length) return;
+    const escopo = form || doc;
+    const todosChecks = Array.from(escopo.querySelectorAll('input[type="checkbox"]')).filter(chk => {
+        const idOuNome = `${chk.id || ''} ${chk.name || ''}`.toLowerCase();
+        return !/viewstate|eventvalidation/.test(idOuNome);
+    });
+    if (!todosChecks.length) return;
+
+    todosChecks.forEach(chk => {
+        chk.checked = false;
+    });
+
+    const marcados = new Set();
+
+    opcoesSelecionadas.forEach(item => {
+        const assinaturaAlvo = item.signature || obterAssinaturaOpcaoJato(item.text || '');
+        let casou = false;
+
+        for (const chk of todosChecks) {
+            if (marcados.has(chk)) continue;
+            const textoChk = obterTextoAssociadoCheckbox(doc, chk);
+            const assinaturaChk = obterAssinaturaOpcaoJato(textoChk);
+            if (assinaturaAlvo && assinaturaChk === assinaturaAlvo) {
+                chk.checked = true;
+                chk.dispatchEvent(new Event('change', { bubbles: true }));
+                marcados.add(chk);
+                casou = true;
+                break;
+            }
+        }
+
+        if (!casou && item.text) {
+            const alvoNorm = normalizarTextoComparacao(item.text);
+            for (const chk of todosChecks) {
+                if (marcados.has(chk)) continue;
+                const chkNorm = normalizarTextoComparacao(obterTextoAssociadoCheckbox(doc, chk));
+                if (chkNorm && (chkNorm.includes(alvoNorm) || alvoNorm.includes(chkNorm))) {
+                    chk.checked = true;
+                    chk.dispatchEvent(new Event('change', { bubbles: true }));
+                    marcados.add(chk);
+                    casou = true;
+                    break;
+                }
+            }
+        }
+
+        if (!casou && typeof item.index === 'number' && todosChecks[item.index] && !marcados.has(todosChecks[item.index])) {
+            todosChecks[item.index].checked = true;
+            todosChecks[item.index].dispatchEvent(new Event('change', { bubbles: true }));
+            marcados.add(todosChecks[item.index]);
+        }
+    });
+}
+
+function gerarVariacoesData(dataValor) {
+    const variacoes = new Set();
+    if (!dataValor) return [];
+    const limpa = String(dataValor).trim().toLowerCase();
+    variacoes.add(limpa);
+
+    const matchBr = limpa.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+    if (matchBr) {
+        const diaPad = matchBr[1].padStart(2, '0');
+        const mesPad = matchBr[2].padStart(2, '0');
+        const ano = matchBr[3];
+        const diaSemZero = String(parseInt(matchBr[1], 10));
+        const mesSemZero = String(parseInt(matchBr[2], 10));
+
+        variacoes.add(`${diaPad}/${mesPad}/${ano}`);
+        variacoes.add(`${diaSemZero}/${mesSemZero}/${ano}`);
+        variacoes.add(`${ano}-${mesPad}-${diaPad}`);
+    }
+
+    const matchIso = limpa.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (matchIso) {
+        const [, ano, mes, dia] = matchIso;
+        const diaSemZero = String(parseInt(dia, 10));
+        const mesSemZero = String(parseInt(mes, 10));
+
+        variacoes.add(`${dia}/${mes}/${ano}`);
+        variacoes.add(`${diaSemZero}/${mesSemZero}/${ano}`);
+        variacoes.add(`${dia}/${mes}`);
+        variacoes.add(`${diaSemZero}/${mesSemZero}`);
+        variacoes.add(`${mes}/${dia}/${ano}`);
+        variacoes.add(`${mesSemZero}/${diaSemZero}/${ano}`);
+        variacoes.add(`${ano}-${mesSemZero}-${diaSemZero}`);
+    }
+    return [...variacoes].filter(Boolean);
+}
+
+function gerarVariacoesHora(horaStr) {
+    const variacoes = new Set();
+    if (!horaStr) return [];
+    const limpa = horaStr.trim().toLowerCase();
+    variacoes.add(limpa);
+
+    const match = limpa.match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?$/);
+    if (match) {
+        const h24 = parseInt(match[1], 10);
+        const min = match[2];
+        const hPad = String(h24).padStart(2, '0');
+        const hSemZero = String(h24);
+
+        variacoes.add(`${hPad}:${min}`);
+        variacoes.add(`${hSemZero}:${min}`);
+        variacoes.add(`${hPad}:${min}:00`);
+        variacoes.add(`${hSemZero}:${min}:00`);
+    }
+    return [...variacoes].filter(Boolean);
+}
+
+function selecionarPorVariacoes(selectEl, variacoes) {
+    if (!selectEl || !variacoes || !variacoes.length) return false;
+    const opcoes = Array.from(selectEl.options);
+
+    for (const v of variacoes) {
+        const exata = opcoes.find(opt => limparTexto(opt).toLowerCase() === v || (opt.value || '').trim().toLowerCase() === v);
+        if (exata) {
+            selectEl.value = exata.value;
+            selectEl.dispatchEvent(new Event('change', { bubbles: true }));
+            return true;
+        }
+    }
+
+    for (const v of variacoes) {
+        const parcial = opcoes.find(opt => limparTexto(opt).toLowerCase().includes(v) || (opt.value || '').trim().toLowerCase().includes(v));
+        if (parcial) {
+            selectEl.value = parcial.value;
+            selectEl.dispatchEvent(new Event('change', { bubbles: true }));
+            return true;
+        }
+    }
+
+    return false;
+}
+
+function obterCamposFormularioVoo(doc, cidadeAtualFallback) {
+    const selects = Array.from(doc.querySelectorAll('select'));
+    let selectCidadePartida = null;
+    let selectDataPartida = null;
+    let selectHoraPartida = null;
+    let selectDestino = null;
+
+    const rotuloPartida = encontrarElementoMaisEspecificoPorTexto(doc, /selecione o local e hora da partida/i);
+    if (rotuloPartida) {
+        let pai = rotuloPartida.parentElement;
+        while (pai && pai !== doc.body) {
+            const selNoPai = Array.from(pai.querySelectorAll('select'));
+            if (selNoPai.length >= 3) {
+                selectCidadePartida = selNoPai[0];
+                selectDataPartida = selNoPai[1];
+                selectHoraPartida = selNoPai[2];
+                break;
+            }
+            pai = pai.parentElement;
+        }
+    }
+
+    const rotuloDestino = encontrarElementoMaisEspecificoPorTexto(doc, /selecione o destino/i);
+    if (rotuloDestino) {
+        let pai = rotuloDestino.parentElement;
+        while (pai && pai !== doc.body) {
+            const selNoPai = Array.from(pai.querySelectorAll('select')).filter(
+                s => s !== selectCidadePartida && s !== selectDataPartida && s !== selectHoraPartida
+            );
+            if (selNoPai.length >= 1) {
+                selectDestino = selNoPai[0];
+                break;
+            }
+            pai = pai.parentElement;
+        }
+    }
+
+    if (!selectCidadePartida || !selectDataPartida || !selectHoraPartida) {
+        const selectsHora = selects.filter(s =>
+            Array.from(s.options).some(opt => /\b\d{1,2}:\d{2}\b/.test(limparTexto(opt)))
+        );
+        const selectsData = selects.filter(s =>
+            !selectsHora.includes(s) &&
+            Array.from(s.options).some(opt => /\b\d{1,2}\/\d{1,2}(?:\/\d{2,4})?\b|\b\d{4}-\d{2}-\d{2}\b/.test(limparTexto(opt)))
+        );
+
+        selectHoraPartida = selectHoraPartida || selectsHora[0] || null;
+        selectDataPartida = selectDataPartida || selectsData[0] || null;
+
+        const idxHora = selectHoraPartida ? selects.indexOf(selectHoraPartida) : -1;
+        const idxData = selectDataPartida ? selects.indexOf(selectDataPartida) : -1;
+        const anchorIdx = Math.min(...[idxHora, idxData].filter(i => i >= 0));
+
+        if (anchorIdx > 0) {
+            selectCidadePartida = selectCidadePartida || selects[anchorIdx - 1];
+        }
+    }
+
+    if (!selectDestino) {
+        const usados = new Set([selectCidadePartida, selectDataPartida, selectHoraPartida].filter(Boolean));
+        const restantes = selects.filter(s => !usados.has(s));
+        selectDestino = restantes.find(s => /dest|to|arrival|destino/i.test(`${s.id || ''} ${s.name || ''}`)) || restantes[0] || null;
+    }
+
+    let cidadeAtual = cidadeAtualFallback;
+    if ((!cidadeAtual || /cidade atual/i.test(cidadeAtual)) && selectCidadePartida && selectCidadePartida.selectedOptions && selectCidadePartida.selectedOptions[0]) {
+        const txtOpt = limparTexto(selectCidadePartida.selectedOptions[0]);
+        if (txtOpt && !/selecione/i.test(txtOpt)) {
+            cidadeAtual = txtOpt;
+        }
+    }
+
+    return {
+        selectCidadePartida,
+        selectDataPartida,
+        selectHoraPartida,
+        selectDestino,
+        cidadeAtual
+    };
+}
+
+function extrairDatasDaTelaVoo(doc) {
+    const campos = obterCamposFormularioVoo(doc, '');
+    const selData = campos.selectDataPartida;
+    if (!selData) return [];
+    const lista = [];
+    const vistos = new Set();
+
+    Array.from(selData.options).forEach(opt => {
+        const txt = limparTexto(opt);
+        const val = (opt.value || '').trim();
+        if (!txt || !val || val === '-1' || val === '0') return;
+        if (/^(selecione|select|--)/i.test(txt)) return;
+        const chave = txt.toLowerCase();
+        if (!vistos.has(chave)) {
+            vistos.add(chave);
+            lista.push({ value: txt, label: txt });
+        }
+    });
+    return lista;
+}
+
+function extrairHorariosDaTelaVoo(doc) {
+    const campos = obterCamposFormularioVoo(doc, '');
+    const selHora = campos.selectHoraPartida;
+    if (!selHora) return [];
+    const lista = [];
+    const vistos = new Set();
+
+    Array.from(selHora.options).forEach(opt => {
+        const txt = limparTexto(opt);
+        const val = (opt.value || '').trim();
+        if (!txt || !val || val === '-1' || val === '0') return;
+        if (/^(selecione|select|--)/i.test(txt)) return;
+        const match = txt.match(/\b(\d{1,2}:\d{2})\b/);
+        const horaExibida = match
+            ? (match[1].length === 4 ? `0${match[1]}` : match[1])
+            : txt;
+        const chave = horaExibida.toLowerCase();
+        if (!vistos.has(chave)) {
+            vistos.add(chave);
+            lista.push(horaExibida);
+        }
+    });
+    return lista;
+}
+
+async function dispararPostbackSelectSeNecessario(url, doc, form, selectEl) {
+    if (!selectEl || !form) return { html: null, doc };
+    const onchangeAttr = selectEl.getAttribute('onchange') || '';
+    const matchPostback = onchangeAttr.match(/__doPostBack\(['"]([^'"]+)['"]\s*,\s*['"]([^'"]*)['"]\)/i);
+    const target = matchPostback ? matchPostback[1] : (selectEl.getAttribute('name') || selectEl.id);
+    const arg = matchPostback ? matchPostback[2] : '';
+
+    if (!onchangeAttr && !/postback/i.test(onchangeAttr)) {
+        return { html: null, doc };
+    }
+
+    const body = coletarDadosFormulario(doc, form);
+    body.set(selectEl.getAttribute('name') || selectEl.id, selectEl.value);
+    if (target) body.set('__EVENTTARGET', target);
+    body.set('__EVENTARGUMENT', arg);
+
+    await sleep(DELAY_COMPANHIA_MS);
+    const novoHtml = await enviarFormularioBackground(url, body);
+    return { html: novoHtml, doc: parseHTML(novoHtml) };
+}
+
+async function sincronizarDadosVooEmBackground(docReferencia, cidadeDestino, dataEscolhida, cidadeOrigemFallback) {
+    const urlVoo = encontrarLinkVooPadrao(docReferencia) || encontrarLinkVooPadrao(document);
+    if (!urlVoo) {
+        return {
+            urlVoo: null,
+            htmlVoo: null,
+            docVoo: null,
+            datas: [],
+            horarios: []
+        };
+    }
+
+    let htmlVoo = await buscarPaginaBackground(urlVoo);
+    let docVoo = parseHTML(htmlVoo);
+    let formVoo = docVoo.querySelector('form');
+    let camposVoo = obterCamposFormularioVoo(docVoo, cidadeOrigemFallback);
+
+    if (formVoo && cidadeDestino && camposVoo.selectDestino) {
+        const mudouDestino = preencherSelectDestinoPorNome(camposVoo.selectDestino, cidadeDestino);
+        if (mudouDestino) {
+            const pbDest = await dispararPostbackSelectSeNecessario(urlVoo, docVoo, formVoo, camposVoo.selectDestino);
+            if (pbDest.html) {
+                htmlVoo = pbDest.html;
+                docVoo = pbDest.doc;
+                formVoo = docVoo.querySelector('form') || formVoo;
+                camposVoo = obterCamposFormularioVoo(docVoo, cidadeOrigemFallback);
+            }
+        }
+    }
+
+    if (formVoo && dataEscolhida && camposVoo.selectDataPartida) {
+        const selecionouData = selecionarPorVariacoes(camposVoo.selectDataPartida, gerarVariacoesData(dataEscolhida));
+        if (selecionouData) {
+            const pbData = await dispararPostbackSelectSeNecessario(urlVoo, docVoo, formVoo, camposVoo.selectDataPartida);
+            if (pbData.html) {
+                htmlVoo = pbData.html;
+                docVoo = pbData.doc;
+                formVoo = docVoo.querySelector('form') || formVoo;
+                camposVoo = obterCamposFormularioVoo(docVoo, cidadeOrigemFallback);
+            }
+        }
+    }
+
+    const datas = extrairDatasDaTelaVoo(docVoo);
+    const horarios = extrairHorariosDaTelaVoo(docVoo);
+
+    return {
+        urlVoo,
+        htmlVoo,
+        docVoo,
+        datas,
+        horarios
+    };
+}
+
+function criarPainelViagem(alvoMontagem) {
+    if (document.getElementById('char-assistente-viagem-painel')) return true;
+
+    const cidadeAtual = detectarCidadeAtual(document);
+    let cidadesDisponiveis = extrairCidadesDaPagina(document);
+    const datasPadrao = [];
+    for (let i = 0; i < 30; i++) {
+        const d = new Date(Date.now() + i * 86400000);
+        const br = d.toLocaleDateString('pt-BR');
+        datasPadrao.push({ value: br, label: br });
+    }
+
+    const painel = document.createElement('div');
+    painel.id = 'char-assistente-viagem-painel';
+    painel.style.cssText = [
+        'position:fixed',
+        'bottom:16px',
+        'right:16px',
+        'z-index:2147483647',
+        'width:328px',
+        'max-width:calc(100vw - 32px)',
+        'max-height:calc(100vh - 32px)',
+        'overflow-y:auto',
+        'background:#181b22',
+        'color:#ffffff',
+        'border:1px solid #3c4459',
+        'border-radius:12px',
+        'padding:12px 13px',
+        'font-family:"Segoe UI",Arial,sans-serif',
+        'font-size:12px',
+        'box-shadow:0 10px 24px rgba(0,0,0,0.5)',
+        'box-sizing:border-box'
+    ].join(';');
+
+    const cabecalho = document.createElement('div');
+    cabecalho.style.cssText = [
+        'display:flex',
+        'align-items:center',
+        'justify-content:space-between',
+        'gap:8px',
+        'padding-bottom:8px',
+        'margin-bottom:10px',
+        'border-bottom:1px solid #2e3547'
+    ].join(';');
+
+    const tituloWrap = document.createElement('div');
+    tituloWrap.style.cssText = 'display:flex;align-items:center;gap:7px;';
+
+    const dot = document.createElement('span');
+    dot.style.cssText = [
+        'width:9px',
+        'height:9px',
+        'border-radius:50%',
+        'background:#38bdf8',
+        'flex-shrink:0'
+    ].join(';');
+
+    const titulo = document.createElement('span');
+    titulo.textContent = 'Char - Assistente de viagem';
+    titulo.style.cssText = 'font-size:14px;font-weight:700;color:#ffffff;';
+
+    const btnMin = document.createElement('button');
+    btnMin.type = 'button';
+    btnMin.textContent = '−';
+    btnMin.title = 'Minimizar ou expandir painel';
+    btnMin.style.cssText = [
+        'background:#252b3a',
+        'color:#ffffff',
+        'border:1px solid #414a61',
+        'border-radius:6px',
+        'padding:2px 8px',
+        'font-size:12px',
+        'font-weight:700',
+        'cursor:pointer'
+    ].join(';');
+
+    const btnFechar = document.createElement('button');
+    btnFechar.type = 'button';
+    btnFechar.textContent = '×';
+    btnFechar.title = 'Fechar módulo';
+    btnFechar.style.cssText = [
+        'background:#3a1f24',
+        'color:#fecdd3',
+        'border:1px solid #7c3541',
+        'border-radius:6px',
+        'padding:2px 8px',
+        'font-size:12px',
+        'font-weight:700',
+        'cursor:pointer'
+    ].join(';');
+
+    btnFechar.onclick = () => {
+        if (instanciaAtiva && typeof instanciaAtiva.desmontar === 'function') {
+            instanciaAtiva.desmontar();
+        } else {
+            desmontar();
+        }
+        if (typeof onFecharCallback === 'function') {
+            onFecharCallback();
+        }
+    };
+
+    const dirControles = document.createElement('div');
+    dirControles.style.cssText = 'display:flex;align-items:center;gap:5px;flex-shrink:0;';
+    dirControles.appendChild(btnMin);
+    dirControles.appendChild(btnFechar);
+
+    tituloWrap.appendChild(dot);
+    tituloWrap.appendChild(titulo);
+    cabecalho.appendChild(tituloWrap);
+    cabecalho.appendChild(dirControles);
+
+    const corpo = document.createElement('div');
+
+    let minimizado = false;
+    btnMin.onclick = () => {
+        minimizado = !minimizado;
+        corpo.style.display = minimizado ? 'none' : 'block';
+        btnMin.textContent = minimizado ? '+' : '−';
+    };
+
+    const lblCidade = document.createElement('div');
+    lblCidade.textContent = 'Escolha a cidade para onde quer viajar:';
+    lblCidade.style.cssText = 'font-size:11px;font-weight:600;color:#f3f4f6;margin-bottom:6px;';
+
+    const selectCidade = document.createElement('select');
+    selectCidade.style.cssText = [
+        'width:100%',
+        'padding:6px 8px',
+        'background:#232733',
+        'background-color:#232733',
+        'color:#ffffff',
+        'border:1px solid #4a536b',
+        'border-radius:7px',
+        'font-size:11px',
+        'box-sizing:border-box'
+    ].join(';');
+
+    function popularSelectCidades(listaCidades) {
+        const valorAnterior = selectCidade.value;
+        selectCidade.innerHTML = '';
+
+        const optTopo = document.createElement('option');
+        optTopo.value = '';
+        optTopo.textContent = 'Selecione a cidade';
+        optTopo.style.backgroundColor = '#232733';
+        optTopo.style.color = '#ffffff';
+        selectCidade.appendChild(optTopo);
+
+        listaCidades.forEach(cidade => {
+            const opt = document.createElement('option');
+            opt.value = cidade;
+            opt.textContent = cidade;
+            opt.style.backgroundColor = '#232733';
+            opt.style.color = '#ffffff';
+            selectCidade.appendChild(opt);
+        });
+
+        if (valorAnterior && listaCidades.includes(valorAnterior)) {
+            selectCidade.value = valorAnterior;
+        }
+    }
+
+    popularSelectCidades(cidadesDisponiveis);
+
+    function obterUrlBaseViagem() {
+        return encontrarLinkCidadeMenu(document);
+    }
+
+    const temSelectCidadeNaPaginaAtual = Array.from(document.querySelectorAll('select')).some(
+        sel => /city|cidade|dest|travel/i.test(`${sel.id || ''} ${sel.name || ''}`) || sel.options.length >= 15
+    );
+
+    if (!temSelectCidadeNaPaginaAtual) {
+        buscarPaginaBackground(obterUrlBaseViagem())
+            .then(html => {
+                const doc = parseHTML(html);
+                const cidadesBg = extrairCidadesDaPagina(doc);
+                if (cidadesBg.length > 0) {
+                    cidadesDisponiveis = cidadesBg;
+                    popularSelectCidades(cidadesDisponiveis);
+                }
+            })
+            .catch(() => {});
+    }
+
+    const espaco = document.createElement('div');
+    espaco.style.cssText = 'height:12px;';
+
+    const lblForma = document.createElement('div');
+    lblForma.textContent = 'Escolha a forma da viagem:';
+    lblForma.style.cssText = 'font-size:11px;font-weight:600;color:#f3f4f6;margin-bottom:6px;';
+
+    const selectForma = document.createElement('select');
+    selectForma.style.cssText = [
+        'width:100%',
+        'padding:6px 8px',
+        'background:#232733',
+        'background-color:#232733',
+        'color:#ffffff',
+        'border:1px solid #4a536b',
+        'border-radius:7px',
+        'font-size:11px',
+        'margin-bottom:10px',
+        'box-sizing:border-box'
+    ].join(';');
+
+    const opcoesForma = [
+        { value: '', label: '— Selecione a forma de viagem —' },
+        { value: 'jato_vip', label: 'Alugar Jato VIP' },
+        { value: 'voo_padrao', label: 'Marcar voo padrão' },
+        { value: 'outros_veiculos', label: 'Outros veículos' }
+    ];
+
+    opcoesForma.forEach(item => {
+        const opt = document.createElement('option');
+        opt.value = item.value;
+        opt.textContent = item.label;
+        opt.style.backgroundColor = '#232733';
+        opt.style.color = '#ffffff';
+        selectForma.appendChild(opt);
+    });
+
+    const boxOpcoesDinamicas = document.createElement('div');
+    boxOpcoesDinamicas.style.cssText = [
+        'display:none',
+        'background:#1e2330',
+        'border:1px solid #2f364a',
+        'border-radius:9px',
+        'padding:9px 10px',
+        'margin-bottom:10px'
+    ].join(';');
+
+    const statusBox = document.createElement('div');
+    statusBox.textContent = `Cidade atual detectada: ${cidadeAtual}`;
+    statusBox.style.cssText = [
+        'background:#232836',
+        'border:1px solid #394157',
+        'border-left:3px solid #38bdf8',
+        'border-radius:7px',
+        'padding:6px 9px',
+        'font-size:11px',
+        'font-weight:600',
+        'color:#ffffff'
+    ].join(';');
+
+    const rodapeAssinatura = document.createElement('div');
+    rodapeAssinatura.textContent = 'Criado por Arcilio';
+    rodapeAssinatura.style.cssText = [
+        'margin-top:8px',
+        'text-align:center',
+        'font-size:10px',
+        'font-weight:600',
+        'color:#9ca3af',
+        'letter-spacing:0.3px'
+    ].join(';');
+
+    function criarBotaoViajar(textoBotao = 'Viajar') {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.textContent = textoBotao;
+        btn.style.cssText = [
+            'width:100%',
+            'margin-top:10px',
+            'padding:7px 10px',
+            'cursor:pointer',
+            'background:#2563eb',
+            'color:#ffffff',
+            'border:1px solid #3b82f6',
+            'border-radius:7px',
+            'font-size:12px',
+            'font-weight:700'
+        ].join(';');
+        return btn;
+    }
+
+    let atualizarHorariosVooAtivo = null;
+
+    function renderizarConteudoForma(forma) {
+        boxOpcoesDinamicas.innerHTML = '';
+        atualizarHorariosVooAtivo = null;
+
+        if (!forma) {
+            boxOpcoesDinamicas.style.display = 'none';
+            return;
+        }
+
+        boxOpcoesDinamicas.style.display = 'block';
+
+        if (forma === 'jato_vip') {
+            const tituloJato = document.createElement('div');
+            tituloJato.style.cssText = 'font-size:11px;font-weight:700;color:#7dd3fc;margin-bottom:8px;';
+
+            const spanTituloJato = document.createElement('span');
+            spanTituloJato.textContent = 'Opções do Jato VIP: ';
+
+            const spanAvisoDuasOpcoes = document.createElement('span');
+            spanAvisoDuasOpcoes.textContent = '(Escolher somente duas opções)';
+            spanAvisoDuasOpcoes.style.cssText = 'color:#f87171;font-weight:700;';
+
+            tituloJato.appendChild(spanTituloJato);
+            tituloJato.appendChild(spanAvisoDuasOpcoes);
+            boxOpcoesDinamicas.appendChild(tituloJato);
+
+            const opcoesJato = [
+                {
+                    text: `Trazer junto os membros da banda que estiverem em ${cidadeAtual}`,
+                    signature: 'banda'
+                },
+                {
+                    text: `Trazer junto as crianças que estiverem em ${cidadeAtual} e seguindo os passageiros deste voo`,
+                    signature: 'criancas'
+                },
+                {
+                    text: 'Convidar groupies/passar tempo conversando com fãs',
+                    signature: 'groupies'
+                },
+                {
+                    text: 'Dormir um pouco durante o voo',
+                    signature: 'dormir'
+                },
+                {
+                    text: 'Fraternizar com o(a) comissário(a) de bordo',
+                    signature: 'comissario'
+                },
+                {
+                    text: 'Aproveitar um filminho bacana',
+                    signature: 'filminho'
+                }
+            ];
+
+            const itensCheckbox = [];
+
+            opcoesJato.forEach((opcaoObj, idx) => {
+                const label = document.createElement('label');
+                label.style.cssText = [
+                    'display:flex',
+                    'align-items:flex-start',
+                    'gap:7px',
+                    'margin-bottom:6px',
+                    'font-size:11px',
+                    'line-height:1.35',
+                    'color:#f3f4f6',
+                    'cursor:pointer'
+                ].join(';');
+
+                const chk = document.createElement('input');
+                chk.type = 'checkbox';
+                chk.dataset.opcaoIndex = String(idx);
+                chk.style.cssText = 'margin-top:2px;flex-shrink:0;cursor:pointer;';
+
+                const span = document.createElement('span');
+                span.textContent = opcaoObj.text;
+
+                label.appendChild(chk);
+                label.appendChild(span);
+                boxOpcoesDinamicas.appendChild(label);
+                itensCheckbox.push({
+                    chk,
+                    index: idx,
+                    text: opcaoObj.text,
+                    signature: opcaoObj.signature
+                });
+            });
+
+            const btnViajar = criarBotaoViajar('Viajar');
+            btnViajar.onclick = async () => {
+                if (viagemRodando) return;
+                const cidadeDestino = selectCidade.value;
+                if (!cidadeDestino) {
+                    statusBox.textContent = 'Selecione a cidade de destino.';
+                    return;
+                }
+
+                const opcoesSelecionadas = itensCheckbox
+                    .filter(item => item.chk.checked)
+                    .map(item => ({
+                        index: item.index,
+                        text: item.text,
+                        signature: item.signature
+                    }));
+
+                viagemRodando = true;
+                btnViajar.disabled = true;
+                btnViajar.textContent = 'Fretando em plano de fundo...';
+                statusBox.textContent = `Abrindo Cidade para ${cidadeDestino}...`;
+
+                try {
+                    const urlCidade = encontrarLinkCidadeMenu(document);
+                    let htmlCidade = await buscarPaginaBackground(urlCidade);
+                    let docCidade = parseHTML(htmlCidade);
+
+                    const selectCidadeDireito = encontrarSelectCidadeDireito(docCidade) || encontrarSelectCidadeDireito(document);
+                    if (selectCidadeDireito && preencherSelectDestinoPorNome(selectCidadeDireito, cidadeDestino)) {
+                        const formCidade = selectCidadeDireito.closest('form') || docCidade.querySelector('form');
+                        if (formCidade) {
+                            const pbCidade = await dispararPostbackSelectSeNecessario(urlCidade, docCidade, formCidade, selectCidadeDireito);
+                            if (pbCidade.html) {
+                                htmlCidade = pbCidade.html;
+                                docCidade = pbCidade.doc;
+                            } else {
+                                const bodyCidade = coletarDadosFormulario(docCidade, formCidade);
+                                bodyCidade.set(selectCidadeDireito.getAttribute('name') || selectCidadeDireito.id, selectCidadeDireito.value);
+                                const triggerCidade = formCidade.querySelector('input[type="submit"], button[type="submit"]') || encontrarBotaoPorTextoOuPadrao(
+                                    docCidade,
+                                    ['ir', 'go', 'selecionar', 'select', 'viajar', 'travel'],
+                                    ['btnGo', 'btnSelect', 'btnTravel']
+                                );
+                                if (triggerCidade && triggerCidade.getAttribute('name')) {
+                                    bodyCidade.set(triggerCidade.getAttribute('name'), triggerCidade.getAttribute('value') || 'Go');
+                                }
+                                await sleep(DELAY_COMPANHIA_MS);
+                                htmlCidade = await enviarFormularioBackground(urlCidade, bodyCidade);
+                                docCidade = parseHTML(htmlCidade);
+                            }
+                        }
+                    }
+
+                    statusBox.textContent = `Indo para Alugar Jato VIP (${cidadeDestino})...`;
+                    const urlJato = encontrarLinkJatoVip(docCidade) || encontrarLinkJatoVip(document);
+                    if (!urlJato) {
+                        throw new Error('Link "Alugar Jato VIP" não encontrado no menu.');
+                    }
+
+                    await sleep(DELAY_COMPANHIA_MS);
+                    const htmlJato = await buscarPaginaBackground(urlJato);
+                    const docJato = parseHTML(htmlJato);
+                    const formJato = docJato.querySelector('form');
+                    if (!formJato) {
+                        throw new Error('Formulário "Fretar Jato privado" não encontrado.');
+                    }
+
+                    aplicarOpcoesJatoVipNoDocumento(docJato, formJato, opcoesSelecionadas);
+
+                    const btnFretar = encontrarBotaoPorTextoOuPadrao(
+                        docJato,
+                        ['fretar jato privado', 'fretar jato vip', 'fretar', 'charter', 'private jet', 'jato'],
+                        ['btnCharter', 'btnJet', 'btnPrivateJet']
+                    );
+
+                    const bodyJato = coletarDadosFormulario(docJato, formJato);
+                    if (btnFretar && btnFretar.getAttribute('name')) {
+                        bodyJato.set(btnFretar.getAttribute('name'), btnFretar.getAttribute('value') || 'Fretar Jato privado');
+                    }
+
+                    await sleep(DELAY_COMPANHIA_MS);
+                    await enviarFormularioBackground(urlJato, bodyJato);
+
+                    statusBox.textContent = `Jato VIP fretado para ${cidadeDestino}.`;
+                    alert('Fretou com sucesso um Jato VIP');
+                } catch (err) {
+                    statusBox.textContent = `Erro ao fretar Jato VIP: ${err.message}`;
+                } finally {
+                    viagemRodando = false;
+                    btnViajar.disabled = false;
+                    btnViajar.textContent = 'Viajar';
+                }
+            };
+
+            boxOpcoesDinamicas.appendChild(btnViajar);
+            return;
+        }
+
+        if (forma === 'voo_padrao') {
+            const tituloVoo = document.createElement('div');
+            tituloVoo.textContent = `Marcar voo padrão (Origem: ${cidadeAtual}):`;
+            tituloVoo.style.cssText = 'font-size:11px;font-weight:700;color:#c4b5fd;margin-bottom:8px;';
+            boxOpcoesDinamicas.appendChild(tituloVoo);
+
+            const lblData = document.createElement('div');
+            lblData.textContent = 'Data:';
+            lblData.style.cssText = 'font-size:11px;font-weight:600;color:#f3f4f6;margin-bottom:4px;';
+
+            const selectData = document.createElement('select');
+            selectData.style.cssText = [
+                'width:100%',
+                'padding:5px 7px',
+                'background:#232733',
+                'background-color:#232733',
+                'color:#ffffff',
+                'border:1px solid #4a536b',
+                'border-radius:7px',
+                'font-size:11px',
+                'margin-bottom:8px',
+                'box-sizing:border-box'
+            ].join(';');
+
+            function popularSelectDatas(listaDatas) {
+                const valorAnterior = selectData.value;
+                selectData.innerHTML = '';
+                listaDatas.forEach(d => {
+                    const opt = document.createElement('option');
+                    opt.value = d.value;
+                    opt.textContent = d.label;
+                    opt.style.backgroundColor = '#232733';
+                    opt.style.color = '#ffffff';
+                    selectData.appendChild(opt);
+                });
+                if (valorAnterior && listaDatas.some(item => item.value === valorAnterior)) {
+                    selectData.value = valorAnterior;
+                }
+            }
+
+            const lblHora = document.createElement('div');
+            lblHora.textContent = 'Horário:';
+            lblHora.style.cssText = 'font-size:11px;font-weight:600;color:#f3f4f6;margin-bottom:4px;';
+
+            const selectHora = document.createElement('select');
+            selectHora.style.cssText = [
+                'width:100%',
+                'padding:5px 7px',
+                'background:#232733',
+                'background-color:#232733',
+                'color:#ffffff',
+                'border:1px solid #4a536b',
+                'border-radius:7px',
+                'font-size:11px',
+                'box-sizing:border-box'
+            ].join(';');
+
+            function popularSelectHorarios(listaHorarios) {
+                const valorAnterior = selectHora.value;
+                selectHora.innerHTML = '';
+                listaHorarios.forEach(hora => {
+                    const opt = document.createElement('option');
+                    opt.value = hora;
+                    opt.textContent = hora;
+                    opt.style.backgroundColor = '#232733';
+                    opt.style.color = '#ffffff';
+                    selectHora.appendChild(opt);
+                });
+                if (valorAnterior && listaHorarios.includes(valorAnterior)) {
+                    selectHora.value = valorAnterior;
+                }
+            }
+
+            const datasNaTelaAtual = extrairDatasDaTelaVoo(document);
+            const horariosNaTelaAtual = extrairHorariosDaTelaVoo(document);
+            popularSelectDatas(datasNaTelaAtual.length > 0 ? datasNaTelaAtual : datasPadrao);
+            popularSelectHorarios(horariosNaTelaAtual.length > 0 ? horariosNaTelaAtual : HORARIOS_VOO_PADRAO);
+
+            async function lerHorariosAtualizados() {
+                if (viagemRodando) return;
+                const cidadeDestinoAtual = selectCidade.value;
+                const dataAtualEscolhida = selectData.value;
+                statusBox.textContent = cidadeDestinoAtual
+                    ? `Lendo horários de voo para ${cidadeDestinoAtual}...`
+                    : 'Lendo horários disponíveis do voo padrão...';
+
+                try {
+                    const sync = await sincronizarDadosVooEmBackground(
+                        document,
+                        cidadeDestinoAtual,
+                        dataAtualEscolhida,
+                        cidadeAtual
+                    );
+                    if (sync.datas.length > 0) {
+                        popularSelectDatas(sync.datas);
+                    }
+                    if (sync.horarios.length > 0) {
+                        popularSelectHorarios(sync.horarios);
+                        statusBox.textContent = `Horários atualizados (${sync.horarios.join(', ')}).`;
+                    } else {
+                        popularSelectHorarios(HORARIOS_VOO_PADRAO);
+                        statusBox.textContent = `Cidade atual detectada: ${cidadeAtual}`;
+                    }
+                } catch (_) {
+                    popularSelectHorarios(HORARIOS_VOO_PADRAO);
+                    statusBox.textContent = `Cidade atual detectada: ${cidadeAtual}`;
+                }
+            }
+
+            atualizarHorariosVooAtivo = lerHorariosAtualizados;
+            selectData.onchange = () => {
+                lerHorariosAtualizados();
+            };
+            lerHorariosAtualizados();
+
+            const btnViajar = criarBotaoViajar('Viajar');
+            btnViajar.onclick = async () => {
+                if (viagemRodando) return;
+                const cidadeDestino = selectCidade.value;
+                if (!cidadeDestino) {
+                    statusBox.textContent = 'Selecione a cidade de destino.';
+                    return;
+                }
+
+                const dataEscolhida = selectData.value;
+                const horaEscolhida = selectHora.value;
+
+                viagemRodando = true;
+                btnViajar.disabled = true;
+                btnViajar.textContent = 'Comprando passagem...';
+                statusBox.textContent = `Abrindo Cidade (${cidadeDestino}) em plano de fundo...`;
+
+                try {
+                    const urlCidade = encontrarLinkCidadeMenu(document);
+                    let htmlCidade = await buscarPaginaBackground(urlCidade);
+                    let docCidade = parseHTML(htmlCidade);
+
+                    const selectCidadeSidebar = encontrarSelectCidadeDireito(docCidade);
+
+                    if (selectCidadeSidebar && preencherSelectDestinoPorNome(selectCidadeSidebar, cidadeDestino)) {
+                        const formCidade = selectCidadeSidebar.closest('form') || docCidade.querySelector('form');
+                        if (formCidade) {
+                            const pbCidade = await dispararPostbackSelectSeNecessario(urlCidade, docCidade, formCidade, selectCidadeSidebar);
+                            if (pbCidade.html) {
+                                htmlCidade = pbCidade.html;
+                                docCidade = pbCidade.doc;
+                            } else {
+                                const bodyCidade = coletarDadosFormulario(docCidade, formCidade);
+                                bodyCidade.set(selectCidadeSidebar.getAttribute('name') || selectCidadeSidebar.id, selectCidadeSidebar.value);
+                                const triggerCidade = formCidade.querySelector('input[type="submit"], button[type="submit"]') || encontrarBotaoPorTextoOuPadrao(
+                                    docCidade,
+                                    ['ir', 'go', 'selecionar', 'select', 'viajar', 'travel'],
+                                    ['btnGo', 'btnSelect', 'btnTravel']
+                                );
+                                if (triggerCidade && triggerCidade.getAttribute('name')) {
+                                    bodyCidade.set(triggerCidade.getAttribute('name'), triggerCidade.getAttribute('value') || 'Go');
+                                }
+                                await sleep(DELAY_COMPANHIA_MS);
+                                htmlCidade = await enviarFormularioBackground(urlCidade, bodyCidade);
+                                docCidade = parseHTML(htmlCidade);
+                            }
+                        }
+                    }
+
+                    statusBox.textContent = `Indo para Marcar voo padrão (${cidadeDestino})...`;
+                    const urlVooPadrao = encontrarLinkVooPadrao(docCidade) || encontrarLinkVooPadrao(document);
+                    if (!urlVooPadrao) {
+                        throw new Error('Link de "Marcar voo padrão" não encontrado.');
+                    }
+
+                    await sleep(DELAY_COMPANHIA_MS);
+                    let htmlVoo = await buscarPaginaBackground(urlVooPadrao);
+                    let docVoo = parseHTML(htmlVoo);
+                    let formVoo = docVoo.querySelector('form');
+                    if (!formVoo) {
+                        throw new Error('Formulário "Marcar voo" não encontrado.');
+                    }
+
+                    let camposVoo = obterCamposFormularioVoo(docVoo, cidadeAtual);
+                    const cidadePartidaEfetiva = camposVoo.cidadeAtual;
+
+                    if (camposVoo.selectCidadePartida && cidadePartidaEfetiva && !/cidade atual/i.test(cidadePartidaEfetiva)) {
+                        preencherSelectDestinoPorNome(camposVoo.selectCidadePartida, cidadePartidaEfetiva);
+                        const pbCid = await dispararPostbackSelectSeNecessario(urlVooPadrao, docVoo, formVoo, camposVoo.selectCidadePartida);
+                        if (pbCid.html) {
+                            htmlVoo = pbCid.html;
+                            docVoo = pbCid.doc;
+                            formVoo = docVoo.querySelector('form') || formVoo;
+                            camposVoo = obterCamposFormularioVoo(docVoo, cidadePartidaEfetiva);
+                        }
+                    }
+
+                    if (camposVoo.selectDataPartida) {
+                        const okData = selecionarPorVariacoes(camposVoo.selectDataPartida, gerarVariacoesData(dataEscolhida));
+                        if (!okData) {
+                            throw new Error(`Data (${dataEscolhida}) não encontrada na 2ª caixa de partida.`);
+                        }
+                        const pbData = await dispararPostbackSelectSeNecessario(urlVooPadrao, docVoo, formVoo, camposVoo.selectDataPartida);
+                        if (pbData.html) {
+                            htmlVoo = pbData.html;
+                            docVoo = pbData.doc;
+                            formVoo = docVoo.querySelector('form') || formVoo;
+                            camposVoo = obterCamposFormularioVoo(docVoo, cidadePartidaEfetiva);
+                            selecionarPorVariacoes(camposVoo.selectDataPartida, gerarVariacoesData(dataEscolhida));
+                        }
+                    }
+
+                    if (camposVoo.selectHoraPartida) {
+                        const horariosReais = extrairHorariosDaTelaVoo(docVoo);
+                        if (horariosReais.length > 0) {
+                            popularSelectHorarios(horariosReais);
+                        }
+                        const okHora = selecionarPorVariacoes(camposVoo.selectHoraPartida, gerarVariacoesHora(horaEscolhida));
+                        if (!okHora) {
+                            throw new Error(`Hora (${horaEscolhida}) não encontrada na 3ª caixa de partida.`);
+                        }
+                        const pbHora = await dispararPostbackSelectSeNecessario(urlVooPadrao, docVoo, formVoo, camposVoo.selectHoraPartida);
+                        if (pbHora.html) {
+                            htmlVoo = pbHora.html;
+                            docVoo = pbHora.doc;
+                            formVoo = docVoo.querySelector('form') || formVoo;
+                            camposVoo = obterCamposFormularioVoo(docVoo, cidadePartidaEfetiva);
+                            selecionarPorVariacoes(camposVoo.selectHoraPartida, gerarVariacoesHora(horaEscolhida));
+                        }
+                    }
+
+                    if (camposVoo.selectDestino) {
+                        preencherSelectDestinoPorNome(camposVoo.selectDestino, cidadeDestino);
+                    }
+
+                    const btnVerPassagem = encontrarBotaoPorTextoOuPadrao(
+                        docVoo,
+                        ['ver passagem', 'ver passagens', 'buscar', 'search', 'find', 'flight', 'voo'],
+                        ['btnSearch', 'btnFind', 'btnFlight', 'btnShow']
+                    );
+                    if (!btnVerPassagem) {
+                        throw new Error('Botão "Ver passagem" não encontrado.');
+                    }
+
+                    statusBox.textContent = `Buscando passagem para ${cidadeDestino}...`;
+                    const bodyVer = coletarDadosFormulario(docVoo, formVoo);
+                    const nomeVer = btnVerPassagem.getAttribute('name');
+                    if (nomeVer) {
+                        bodyVer.set(nomeVer, btnVerPassagem.getAttribute('value') || 'Ver passagem');
+                    }
+
+                    await sleep(DELAY_COMPANHIA_MS);
+                    const htmlPassagens = await enviarFormularioBackground(urlVooPadrao, bodyVer);
+                    const docPassagens = parseHTML(htmlPassagens);
+                    const formComprar = docPassagens.querySelector('form') || formVoo;
+
+                    const btnComprar = encontrarBotaoPorTextoOuPadrao(
+                        docPassagens,
+                        ['comprar passagem', 'comprar', 'buy', 'purchase', 'book'],
+                        ['btnBuy', 'btnPurchase', 'btnBook']
+                    );
+                    if (!btnComprar) {
+                        throw new Error('Botão "Comprar passagem" não encontrado na janela de passagens.');
+                    }
+
+                    statusBox.textContent = `Comprando passagem para ${cidadeDestino}...`;
+                    const bodyComprar = coletarDadosFormulario(docPassagens, formComprar);
+                    const nomeComprar = btnComprar.getAttribute('name');
+                    if (nomeComprar) {
+                        bodyComprar.set(nomeComprar, btnComprar.getAttribute('value') || 'Comprar passagem');
+                    }
+
+                    await sleep(DELAY_COMPANHIA_MS);
+                    await enviarFormularioBackground(urlVooPadrao, bodyComprar);
+
+                    statusBox.textContent = `Passagem comprada para ${cidadeDestino} (${dataEscolhida} ${horaEscolhida}).`;
+                    alert('Comprou com sucesso uma passagem de voo padrão');
+                } catch (err) {
+                    statusBox.textContent = `Erro no voo padrão: ${err.message}`;
+                } finally {
+                    viagemRodando = false;
+                    btnViajar.disabled = false;
+                    btnViajar.textContent = 'Viajar';
+                }
+            };
+
+            boxOpcoesDinamicas.appendChild(lblData);
+            boxOpcoesDinamicas.appendChild(selectData);
+            boxOpcoesDinamicas.appendChild(lblHora);
+            boxOpcoesDinamicas.appendChild(selectHora);
+            boxOpcoesDinamicas.appendChild(btnViajar);
+            return;
+        }
+
+        if (forma === 'outros_veiculos') {
+            const infoVeiculo = document.createElement('div');
+            infoVeiculo.textContent = 'Modo: Outros veículos (Pé na estrada!).';
+            infoVeiculo.style.cssText = 'font-size:11px;font-weight:700;color:#34d399;margin-bottom:4px;';
+
+            const btnViajar = criarBotaoViajar('Viajar');
+            btnViajar.onclick = async () => {
+                if (viagemRodando) return;
+                const cidadeDestino = selectCidade.value;
+                if (!cidadeDestino) {
+                    statusBox.textContent = 'Selecione a cidade de destino.';
+                    return;
+                }
+
+                viagemRodando = true;
+                btnViajar.disabled = true;
+                btnViajar.textContent = 'Pegando a estrada...';
+                statusBox.textContent = `Abrindo Cidade para ${cidadeDestino}...`;
+
+                try {
+                    const urlCidade = encontrarLinkCidadeMenu(document);
+                    let htmlCidade = await buscarPaginaBackground(urlCidade);
+                    let docCidade = parseHTML(htmlCidade);
+
+                    const selectCidadeDireito = encontrarSelectCidadeDireito(docCidade) || encontrarSelectCidadeDireito(document);
+                    if (selectCidadeDireito && preencherSelectDestinoPorNome(selectCidadeDireito, cidadeDestino)) {
+                        const formCidade = selectCidadeDireito.closest('form') || docCidade.querySelector('form');
+                        if (formCidade) {
+                            const pbCidade = await dispararPostbackSelectSeNecessario(urlCidade, docCidade, formCidade, selectCidadeDireito);
+                            if (pbCidade.html) {
+                                htmlCidade = pbCidade.html;
+                                docCidade = pbCidade.doc;
+                            } else {
+                                const bodyCidade = coletarDadosFormulario(docCidade, formCidade);
+                                bodyCidade.set(selectCidadeDireito.getAttribute('name') || selectCidadeDireito.id, selectCidadeDireito.value);
+                                const triggerCidade = formCidade.querySelector('input[type="submit"], button[type="submit"]') || encontrarBotaoPorTextoOuPadrao(
+                                    docCidade,
+                                    ['ir', 'go', 'selecionar', 'select', 'viajar', 'travel'],
+                                    ['btnGo', 'btnSelect', 'btnTravel']
+                                );
+                                if (triggerCidade && triggerCidade.getAttribute('name')) {
+                                    bodyCidade.set(triggerCidade.getAttribute('name'), triggerCidade.getAttribute('value') || 'Go');
+                                }
+                                await sleep(DELAY_COMPANHIA_MS);
+                                htmlCidade = await enviarFormularioBackground(urlCidade, bodyCidade);
+                                docCidade = parseHTML(htmlCidade);
+                            }
+                        }
+                    }
+
+                    statusBox.textContent = `Indo para Outros veículos (${cidadeDestino})...`;
+                    const urlOutrosVeiculos = encontrarLinkOutrosVeiculos(docCidade) || encontrarLinkOutrosVeiculos(document);
+                    if (!urlOutrosVeiculos) {
+                        throw new Error('Link "Outros veículos" não encontrado no menu.');
+                    }
+
+                    await sleep(DELAY_COMPANHIA_MS);
+                    const htmlVeiculo = await buscarPaginaBackground(urlOutrosVeiculos);
+                    const docVeiculo = parseHTML(htmlVeiculo);
+                    const formVeiculo = docVeiculo.querySelector('form');
+                    if (!formVeiculo) {
+                        throw new Error('Formulário do veículo não encontrado.');
+                    }
+
+                    const btnEstrada = encontrarBotaoPorTextoOuPadrao(
+                        docVeiculo,
+                        ['pé na estrada!', 'pé na estrada', 'pe na estrada', 'road', 'drive', 'travel'],
+                        ['btnRoad', 'btnTravel', 'btnDrive']
+                    );
+                    if (!btnEstrada) {
+                        throw new Error('Botão "Pé na estrada!" não encontrado.');
+                    }
+
+                    const bodyVeiculo = coletarDadosFormulario(docVeiculo, formVeiculo);
+                    if (btnEstrada.getAttribute('name')) {
+                        bodyVeiculo.set(btnEstrada.getAttribute('name'), btnEstrada.getAttribute('value') || 'Pé na estrada!');
+                    }
+
+                    await sleep(DELAY_COMPANHIA_MS);
+                    await enviarFormularioBackground(urlOutrosVeiculos, bodyVeiculo);
+
+                    statusBox.textContent = `Viagem para ${cidadeDestino} iniciada (Pé na estrada!).`;
+                    alert('A viagem será realizada com o veículo selecionado.');
+                } catch (err) {
+                    statusBox.textContent = `Erro em Outros veículos: ${err.message}`;
+                } finally {
+                    viagemRodando = false;
+                    btnViajar.disabled = false;
+                    btnViajar.textContent = 'Viajar';
+                }
+            };
+
+            boxOpcoesDinamicas.appendChild(infoVeiculo);
+            boxOpcoesDinamicas.appendChild(btnViajar);
+        }
+    }
+
+    selectCidade.onchange = () => {
+        if (selectForma.value === 'voo_padrao' && typeof atualizarHorariosVooAtivo === 'function') {
+            atualizarHorariosVooAtivo();
+        }
+    };
+
+    selectForma.onchange = () => {
+        renderizarConteudoForma(selectForma.value);
+    };
+
+    corpo.appendChild(lblCidade);
+    corpo.appendChild(selectCidade);
+    corpo.appendChild(espaco);
+    corpo.appendChild(lblForma);
+    corpo.appendChild(selectForma);
+    corpo.appendChild(boxOpcoesDinamicas);
+    corpo.appendChild(statusBox);
+    corpo.appendChild(rodapeAssinatura);
+
+    painel.appendChild(cabecalho);
+    painel.appendChild(corpo);
+
+    alvoMontagem.appendChild(painel);
+    return true;
+}
+
+    function desmontar() {
+        viagemRodando = false;
+        const painel = document.getElementById('char-assistente-viagem-painel');
+        if (painel && painel.parentNode) {
+            painel.parentNode.removeChild(painel);
+        }
+        instanciaAtiva = null;
+    }
+
+    function montar(opcoes = {}) {
+        desmontar();
+        onFecharCallback = typeof opcoes.onFechar === 'function' ? opcoes.onFechar : null;
+
+        const alvoMontagem = document.body || document.documentElement;
+        if (!alvoMontagem) return null;
+
+        criarPainelViagem(alvoMontagem);
+
+        const controlador = {
+            desmontar() {
+                desmontar();
+            }
+        };
+
+        instanciaAtiva = controlador;
+        return controlador;
+    }
+
+    return {
+        id: 'char-assistente-viagem',
+        nome: 'Char - Assistente de viagem',
+        descricao: 'Automatiza o deslocamento entre cidades em segundo plano via Jato VIP, voo padrão ou outros veículos.',
+        corDestaque: '#38bdf8',
+        montar,
+        desmontar
+    };
+}

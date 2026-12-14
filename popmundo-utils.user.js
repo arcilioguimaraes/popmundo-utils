@@ -1,0 +1,12158 @@
+// ==UserScript==
+// @name         Popmundo Utils
+// @namespace    http://tampermonkey.net/
+// @version      1.3.31
+// @description  Janela principal do Popmundo Utils com módulos isolados abrindo no canto inferior direito, suporte a módulos sempre ativos e botão Guias (Quests & Conquistas).
+// @author       Arcilio Guimarães
+// @match        https://*.popmundo.com/*
+// @match        http://*.popmundo.com/*
+// @grant        GM_getValue
+// @grant        GM_setValue
+// @grant        GM_xmlhttpRequest
+// @connect      t.me
+// @updateURL    https://raw.githubusercontent.com/arcilioguimaraes/popmundo-utils/main/popmundo-utils.user.js
+// @downloadURL  https://raw.githubusercontent.com/arcilioguimaraes/popmundo-utils/main/popmundo-utils.user.js
+// @run-at       document-idle
+// ==/UserScript==
+
+(() => {
+  // src/core/storage.js
+  function lerStorage(chave, padrao) {
+    try {
+      if (typeof GM_getValue === "function") {
+        return GM_getValue(chave, padrao);
+      }
+      const raw = localStorage.getItem(chave);
+      return raw !== null ? JSON.parse(raw) : padrao;
+    } catch (e) {
+      return padrao;
+    }
+  }
+  function salvarStorage(chave, valor) {
+    try {
+      if (typeof GM_setValue === "function") {
+        GM_setValue(chave, valor);
+      } else {
+        localStorage.setItem(chave, JSON.stringify(valor));
+      }
+    } catch (e) {
+    }
+  }
+
+  // src/core/dom.js
+  function sleep(ms) {
+    return new Promise((resolve) => setTimeout(resolve, ms));
+  }
+  function parseHTML(html) {
+    return new DOMParser().parseFromString(html, "text/html");
+  }
+  function limparTexto(el) {
+    return el ? el.textContent.replace(/\s+/g, " ").trim() : "";
+  }
+
+  // src/core/window.js
+  function criarJanelaModuloDireita(idJanela, tituloModulo, corDestaque = "#38bdf8", onFechar = null) {
+    const anterior = document.getElementById(idJanela);
+    if (anterior && anterior.parentNode) {
+      anterior.parentNode.removeChild(anterior);
+    }
+    const alvo = document.body || document.documentElement;
+    if (!alvo) return null;
+    const janelaMod = document.createElement("div");
+    janelaMod.id = idJanela;
+    janelaMod.style.cssText = [
+      "position:fixed",
+      "bottom:16px",
+      "right:16px",
+      "z-index:2147483647",
+      "width:320px",
+      "max-width:calc(100vw - 32px)",
+      "max-height:calc(100vh - 32px)",
+      "overflow-y:auto",
+      "background:#181b22",
+      "color:#ffffff",
+      "border:1px solid #3c4459",
+      "border-radius:12px",
+      'font-family:"Segoe UI",system-ui,-apple-system,Arial,sans-serif',
+      "font-size:12px",
+      "box-shadow:0 12px 28px rgba(0,0,0,0.55)",
+      "box-sizing:border-box"
+    ].join(";");
+    const cabecalho = document.createElement("div");
+    cabecalho.style.cssText = [
+      "display:flex",
+      "align-items:center",
+      "justify-content:space-between",
+      "gap:8px",
+      "padding:10px 12px",
+      "background:#232732",
+      "border-bottom:1px solid #2e3442"
+    ].join(";");
+    const esq = document.createElement("div");
+    esq.style.cssText = "display:flex;align-items:center;gap:7px;min-width:0;";
+    const dot = document.createElement("span");
+    dot.style.cssText = [
+      "width:8px",
+      "height:8px",
+      "border-radius:50%",
+      `background:${corDestaque}`,
+      "flex-shrink:0"
+    ].join(";");
+    const tituloEl = document.createElement("span");
+    tituloEl.textContent = tituloModulo;
+    tituloEl.style.cssText = [
+      "font-size:13px",
+      "font-weight:700",
+      "color:#ffffff",
+      "white-space:nowrap",
+      "overflow:hidden",
+      "text-overflow:ellipsis"
+    ].join(";");
+    const dirControles = document.createElement("div");
+    dirControles.style.cssText = "display:flex;align-items:center;gap:5px;flex-shrink:0;";
+    const btnMin = document.createElement("button");
+    btnMin.type = "button";
+    btnMin.textContent = "−";
+    btnMin.title = "Minimizar ou expandir";
+    btnMin.style.cssText = [
+      "width:26px",
+      "height:24px",
+      "display:inline-flex",
+      "align-items:center",
+      "justify-content:center",
+      "background:#2b303d",
+      "color:#ffffff",
+      "border:1px solid #3c4354",
+      "border-radius:6px",
+      "font-size:12px",
+      "font-weight:700",
+      "cursor:pointer"
+    ].join(";");
+    const btnFechar = document.createElement("button");
+    btnFechar.type = "button";
+    btnFechar.textContent = "×";
+    btnFechar.title = "Fechar módulo";
+    btnFechar.style.cssText = [
+      "width:26px",
+      "height:24px",
+      "display:inline-flex",
+      "align-items:center",
+      "justify-content:center",
+      "background:#3a1f24",
+      "color:#fecdd3",
+      "border:1px solid #7c3541",
+      "border-radius:6px",
+      "font-size:13px",
+      "font-weight:700",
+      "cursor:pointer"
+    ].join(";");
+    const corpo = document.createElement("div");
+    corpo.style.cssText = "padding:11px 12px;";
+    let minimizado = false;
+    btnMin.onclick = () => {
+      minimizado = !minimizado;
+      corpo.style.display = minimizado ? "none" : "block";
+      btnMin.textContent = minimizado ? "+" : "−";
+    };
+    const destruir = () => {
+      if (janelaMod.parentNode) {
+        janelaMod.parentNode.removeChild(janelaMod);
+      }
+    };
+    btnFechar.onclick = () => {
+      if (typeof onFechar === "function") {
+        onFechar();
+      } else {
+        destruir();
+      }
+    };
+    esq.appendChild(dot);
+    esq.appendChild(tituloEl);
+    dirControles.appendChild(btnMin);
+    dirControles.appendChild(btnFechar);
+    cabecalho.appendChild(esq);
+    cabecalho.appendChild(dirControles);
+    janelaMod.appendChild(cabecalho);
+    janelaMod.appendChild(corpo);
+    alvo.appendChild(janelaMod);
+    return {
+      janela: janelaMod,
+      corpo,
+      destruir
+    };
+  }
+
+  // src/modules/banda-capturador-shows.js
+  function criarModuloCapturadorShows() {
+    const ATRASO_MS = 1500;
+    const QTD_MIN = 1;
+    const QTD_MAX = 1e3;
+    const KEY_SHOWS = "popmundo_shows_capturados_v1";
+    const KEY_FILA = "popmundo_fila_captura_v1";
+    const KEY_BLOQUEIO_CAPTURAR = "popmundo_capturar_bloqueado_v1";
+    const ID_JANELA_MODULO = "popmundo-modulo-capturador-shows";
+    const ABA_ID = `aba_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+    let ultimaVersaoFilaVista = null;
+    let instanciaAtiva = null;
+    function lerValor(chave, padrao) {
+      try {
+        if (typeof GM_getValue === "function") {
+          const val = GM_getValue(chave, null);
+          if (val !== null && val !== void 0) return val;
+        }
+      } catch (e) {
+      }
+      try {
+        const ls = localStorage.getItem(chave);
+        if (ls !== null) return ls;
+      } catch (e) {
+      }
+      return padrao;
+    }
+    function gravarValor(chave, valor) {
+      try {
+        if (typeof GM_setValue === "function") {
+          GM_setValue(chave, valor);
+        }
+      } catch (e) {
+      }
+      try {
+        localStorage.setItem(chave, valor);
+      } catch (e) {
+      }
+    }
+    function normalizarQuantidade(valorBruto) {
+      const parsed = parseInt(valorBruto, 10);
+      if (Number.isNaN(parsed)) return 20;
+      return Math.min(QTD_MAX, Math.max(QTD_MIN, parsed));
+    }
+    function isCapturarBloqueado() {
+      const raw = lerValor(KEY_BLOQUEIO_CAPTURAR, "false");
+      return raw === true || String(raw).toLowerCase() === "true";
+    }
+    function definirCapturarBloqueado(bloqueado) {
+      gravarValor(KEY_BLOQUEIO_CAPTURAR, bloqueado ? "true" : "false");
+    }
+    function limparTextoLocal(el) {
+      return el ? el.textContent.replace(/\s+/g, " ").trim() : "";
+    }
+    function obterEstrelas(container) {
+      if (!container) return "";
+      const divEstrelas = container.querySelector('div[title*="estrelas"], div[title*="stars"], [title*="estrelas"], [title*="stars"]');
+      if (divEstrelas && divEstrelas.getAttribute("title")) {
+        return divEstrelas.getAttribute("title").replace(/\s+(?:de\s+5\s+estrelas|of\s+5\s+stars)/i, "").trim();
+      }
+      return limparTextoLocal(container);
+    }
+    function obterValorPorRotulo(containerSeletor, rotuloAlvo) {
+      const root = document.querySelector(containerSeletor);
+      if (!root) return "";
+      const linhas = root.querySelectorAll("tr");
+      for (const tr of linhas) {
+        const tds = tr.querySelectorAll("td");
+        if (tds.length >= 2) {
+          const rotulo = limparTextoLocal(tds[0]).replace(/:$/, "").toLowerCase();
+          if (rotulo === rotuloAlvo.toLowerCase()) {
+            return limparTextoLocal(tds[1]);
+          }
+        }
+      }
+      return "";
+    }
+    function extrairResenhaSetlist() {
+      const boxSetlist = document.querySelector('[id$="_divSetlistRating"], #ctl00_cphLeftColumn_ctl01_divSetlistRating');
+      if (!boxSetlist) return "";
+      const celulaNota = boxSetlist.querySelector("td:last-child");
+      return obterEstrelas(celulaNota);
+    }
+    function extrairCriticaCurta() {
+      let musicasTocadas = "";
+      let notaShow = "";
+      const caixas = document.querySelectorAll("#ppm-content .box, .box");
+      for (const box of caixas) {
+        const h2 = box.querySelector("h2");
+        const tituloBox = h2 ? limparTextoLocal(h2).toLowerCase() : "";
+        if (tituloBox === "crítica curta" || tituloBox === "critica curta" || tituloBox === "short review") {
+          const textoBox = limparTextoLocal(box);
+          const matchMusicas = textoBox.match(/(\d+)\s+(?:músicas?\s+(?:foram\s+)?tocadas|songs?\s+(?:were|was)?\s*played)/i);
+          if (matchMusicas) {
+            musicasTocadas = matchMusicas[1];
+          }
+          const strongGeral = box.querySelector("p strong");
+          if (strongGeral && limparTextoLocal(strongGeral)) {
+            notaShow = limparTextoLocal(strongGeral);
+          } else {
+            const matchGeral = textoBox.match(/(?:No geral,\s+o show de .*?(?:foi|esteve)|Overall,\s+.*?['’]s show (?:was|felt))\s+(.+?)(?:[.;]|$)/i);
+            if (matchGeral && matchGeral[1]) {
+              notaShow = matchGeral[1].trim();
+            }
+          }
+          break;
+        }
+      }
+      return { musicasTocadas, notaShow };
+    }
+    function extrairDadosShow() {
+      const artista = limparTextoLocal(document.querySelector('[id$="_lnkArtist"], #ctl00_cphLeftColumn_ctl01_lnkArtist, #ppm-content h1 a, #ppm-content h2 a'));
+      const local = limparTextoLocal(document.querySelector('[id$="_lnkVenue"], #ctl00_cphLeftColumn_ctl01_lnkVenue'));
+      const cidade = limparTextoLocal(document.querySelector('[id$="_lnkVenueCity"], #ctl00_cphLeftColumn_ctl01_lnkVenueCity'));
+      const horario = obterValorPorRotulo("#ppm-content .box table", "Horário") || obterValorPorRotulo("#ppm-content .box table", "Time") || obterValorPorRotulo(".box table", "Horário") || obterValorPorRotulo(".box table", "Time");
+      const publico = limparTextoLocal(document.querySelector('[id$="_trAudience"] td:last-child, #ctl00_cphLeftColumn_ctl01_trAudience td:last-child'));
+      const lucrosArtista = limparTextoLocal(document.querySelector('[id$="_trArtistProfit"] td:last-child, #ctl00_cphLeftColumn_ctl01_trArtistProfit td:last-child'));
+      const eqContainer = document.querySelector('[id$="_trStageEquipment"] td:last-child, #ctl00_cphLeftColumn_ctl01_trStageEquipment td:last-child');
+      const midiaContainer = document.querySelector('[id$="_trMediaExposure"] td:last-child, #ctl00_cphLeftColumn_ctl01_trMediaExposure td:last-child');
+      const equipamentoPalco = obterEstrelas(eqContainer);
+      const exposicaoMidia = obterEstrelas(midiaContainer);
+      const precoIngresso = obterValorPorRotulo("#ppm-content .box table", "Preço do ingresso") || obterValorPorRotulo("#ppm-content .box", "Preço do ingresso") || obterValorPorRotulo("#ppm-content .box table", "Ticket price") || obterValorPorRotulo("#ppm-content .box", "Ticket price") || obterValorPorRotulo(".box table", "Preço do ingresso") || obterValorPorRotulo(".box table", "Ticket price");
+      const { musicasTocadas, notaShow } = extrairCriticaCurta();
+      const resenhaSetlist = extrairResenhaSetlist();
+      const avaliacoesMembros = [];
+      const tabelasData = document.querySelectorAll("#ppm-content table.data, table.data");
+      for (const tabela of tabelasData) {
+        const primeiroTh = tabela.querySelector("th");
+        const headerTh = primeiroTh ? limparTextoLocal(primeiroTh).toLowerCase() : "";
+        if (headerTh === "integrantes" || headerTh === "members" || headerTh === "band members") {
+          const linhas = tabela.querySelectorAll("tr");
+          for (let i = 1; i < linhas.length; i++) {
+            const cols = linhas[i].querySelectorAll("td");
+            if (cols.length >= 3) {
+              const nome = limparTextoLocal(cols[0]);
+              const funcao = limparTextoLocal(cols[1]);
+              const avaliacao = obterEstrelas(cols[2]);
+              if (nome) {
+                avaliacoesMembros.push(`${nome} (${funcao}): ${avaliacao}`);
+              }
+            }
+          }
+          break;
+        }
+      }
+      return {
+        artista,
+        local,
+        cidade,
+        horario,
+        publico,
+        lucros_artista: lucrosArtista,
+        equipamento_palco: equipamentoPalco,
+        exposicao_midia: exposicaoMidia,
+        preco_ingresso: precoIngresso,
+        musicas_tocadas: musicasTocadas,
+        nota_show: notaShow,
+        resenha_setlist: resenhaSetlist,
+        avaliacao_integrantes: avaliacoesMembros.join(" | "),
+        url: window.location.href
+      };
+    }
+    function normalizarUrlShow(url) {
+      if (!url) return "";
+      try {
+        const u = new URL(url, window.location.origin);
+        return `${u.pathname.replace(/\/+$/, "").toLowerCase()}${u.search.toLowerCase()}`;
+      } catch (e) {
+        return String(url).split("#")[0].replace(/\/+$/, "").trim().toLowerCase();
+      }
+    }
+    function carregarShows() {
+      try {
+        const parsed = JSON.parse(lerValor(KEY_SHOWS, "[]"));
+        return Array.isArray(parsed) ? parsed : [];
+      } catch (e) {
+        return [];
+      }
+    }
+    function salvarShows(lista) {
+      const atual = carregarShows();
+      const mapa = /* @__PURE__ */ new Map();
+      atual.forEach((item) => {
+        if (item && item.url) mapa.set(normalizarUrlShow(item.url), item);
+      });
+      if (Array.isArray(lista)) {
+        if (lista.length === 0) {
+          mapa.clear();
+        } else {
+          lista.forEach((item) => {
+            if (item && item.url) mapa.set(normalizarUrlShow(item.url), item);
+          });
+        }
+      }
+      gravarValor(KEY_SHOWS, JSON.stringify(Array.from(mapa.values())));
+    }
+    function carregarFila() {
+      try {
+        const parsed = JSON.parse(lerValor(KEY_FILA, "null"));
+        if (!parsed || typeof parsed !== "object") return null;
+        return parsed;
+      } catch (e) {
+        return null;
+      }
+    }
+    function salvarFila(estado) {
+      if (!estado || typeof estado !== "object") {
+        limparFila();
+        return;
+      }
+      const agora = Date.now();
+      const payload = {
+        ...estado,
+        donoAbaId: ABA_ID,
+        atualizadoEm: agora,
+        versao: (typeof estado.versao === "number" ? estado.versao : 0) + 1
+      };
+      ultimaVersaoFilaVista = payload.versao;
+      gravarValor(KEY_FILA, JSON.stringify(payload));
+    }
+    function limparFila() {
+      ultimaVersaoFilaVista = null;
+      gravarValor(KEY_FILA, "null");
+    }
+    function verificarConflitoOutraAba(filaAtual) {
+      if (!filaAtual) return false;
+      if (filaAtual.donoAbaId && filaAtual.donoAbaId !== ABA_ID) {
+        if (ultimaVersaoFilaVista !== null && filaAtual.versao !== ultimaVersaoFilaVista) {
+          return true;
+        }
+      }
+      return false;
+    }
+    function capturarShowAtual() {
+      const dados = extrairDadosShow();
+      const lista = carregarShows();
+      const normAtual = normalizarUrlShow(dados.url);
+      const idx = lista.findIndex((item) => normalizarUrlShow(item.url) === normAtual);
+      if (idx >= 0) {
+        lista[idx] = dados;
+      } else {
+        lista.push(dados);
+      }
+      salvarShows(lista);
+    }
+    function obterProximoLinkDetalhes(direcao) {
+      const seletor = direcao === "previous" ? '[id$="_lnkPreviousShow"], #ctl00_cphLeftColumn_ctl01_lnkPreviousShow' : '[id$="_lnkNextShow"], #ctl00_cphLeftColumn_ctl01_lnkNextShow';
+      const link = document.querySelector(seletor);
+      if (!link || !link.href) return null;
+      return link.href;
+    }
+    function extrairIdArtistaDeDocumento(doc, pathnameAtual = "", permitirConteudoPrincipal = false) {
+      if (pathnameAtual) {
+        const matchPath = String(pathnameAtual).match(/\/Artist\/(?:Equipment|Vehicle|Crew|PastPerformances|UpcomingPerformances)?\/?(\d+)(?:$|[?#\/])/i);
+        if (matchPath && matchPath[1]) return matchPath[1];
+      }
+      if (!doc) return "";
+      const seletoresMenu = [
+        '#ppm-sidemenu a[href*="/Artist/"]',
+        '#ctl00_cphRightColumn a[href*="/Artist/"]',
+        '.sidemenu a[href*="/Artist/"]',
+        '.menu a[href*="/Artist/"]'
+      ];
+      for (const sel of seletoresMenu) {
+        const linksMenu = Array.from(doc.querySelectorAll(sel));
+        for (const a of linksMenu) {
+          const href = String(a.getAttribute("href") || a.href || "");
+          const m = href.match(/\/Artist\/(?:Equipment|Vehicle|Crew|PastPerformances|UpcomingPerformances)?\/?(\d+)(?:$|[?#])/i);
+          if (m && m[1]) return m[1];
+        }
+      }
+      if (permitirConteudoPrincipal) {
+        const linksBandaPerfil = Array.from(doc.querySelectorAll('#ctl00_cphLeftColumn a[href*="/Artist/"], #ppm-content a[href*="/Artist/"]'));
+        for (const a of linksBandaPerfil) {
+          const href = String(a.getAttribute("href") || a.href || "");
+          const m = href.match(/\/Artist\/(\d+)(?:$|[?#])/i);
+          if (m && m[1]) return m[1];
+        }
+      }
+      return "";
+    }
+    async function resolverIdArtistaPersonagemAtual() {
+      const artistIdDireto = extrairIdArtistaDeDocumento(document, window.location.pathname, false);
+      if (artistIdDireto) return artistIdDireto;
+      try {
+        const urlChar = new URL("/World/Popmundo.aspx/Character", window.location.origin).href;
+        const res = await fetch(urlChar, { credentials: "include" });
+        if (!res.ok) return "";
+        const html = await res.text();
+        const docChar = parseHTML(html);
+        let pathnameFinal = "";
+        try {
+          pathnameFinal = new URL(res.url || urlChar, window.location.origin).pathname;
+        } catch (_) {
+        }
+        const artistIdChar = extrairIdArtistaDeDocumento(docChar, pathnameFinal, true);
+        if (artistIdChar) return artistIdChar;
+      } catch (_) {
+      }
+      return "";
+    }
+    function obterNomeArquivoShowsCSV(shows) {
+      let nomeBanda = "";
+      const linkArtista = document.querySelector('#ppm-sidemenu a[href*="/Artist/"], .artistName, #ppm-content h1, #ppm-content h2');
+      if (linkArtista) {
+        const txt = limparTextoLocal(linkArtista);
+        if (txt && !/^(shows|performances|detalhes|past|upcoming|próximos|passados)/i.test(txt)) {
+          nomeBanda = txt;
+        }
+      }
+      if (!nomeBanda && Array.isArray(shows) && shows.length > 0 && shows[0].artista) {
+        nomeBanda = shows[0].artista;
+      }
+      const slug = String(nomeBanda || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
+      return slug ? `shows_${slug}.csv` : "shows_banda.csv";
+    }
+    async function obterUrlListaShows(tipo) {
+      const rota = tipo === "upcoming" ? "UpcomingPerformances" : "PastPerformances";
+      const linkMenu = document.querySelector(
+        `#ppm-sidemenu a[href*="/Artist/${rota}/"], #ctl00_cphRightColumn a[href*="/Artist/${rota}/"], .sidemenu a[href*="/Artist/${rota}/"], .menu a[href*="/Artist/${rota}/"]`
+      );
+      if (linkMenu && linkMenu.href) return linkMenu.href;
+      const idArtista = await resolverIdArtistaPersonagemAtual();
+      if (idArtista) {
+        return `${window.location.origin}/World/Popmundo.aspx/Artist/${rota}/${idArtista}`;
+      }
+      return null;
+    }
+    function listarShowsComDataHora() {
+      let linhas = Array.from(document.querySelectorAll("#tableold tbody tr"));
+      if (!linhas.length) {
+        linhas = Array.from(document.querySelectorAll("table.data tbody tr")).filter(
+          (tr) => tr.querySelector('a[href*="PerformanceDetails"]')
+        );
+      }
+      const shows = [];
+      const vistos = /* @__PURE__ */ new Set();
+      for (const tr of linhas) {
+        const tds = tr.querySelectorAll("td");
+        const linkDetalhes = tr.querySelector('a[href*="PerformanceDetails"]');
+        if (tds.length < 2 || !linkDetalhes || !linkDetalhes.href) continue;
+        const normUrl = normalizarUrlShow(linkDetalhes.href);
+        if (vistos.has(normUrl)) continue;
+        vistos.add(normUrl);
+        const dataHora = limparTextoLocal(tds[0]);
+        const cidade = limparTextoLocal(tds[1]);
+        if (!dataHora) continue;
+        shows.push({
+          label: cidade ? `${dataHora} — ${cidade}` : dataHora,
+          url: linkDetalhes.href
+        });
+      }
+      return shows;
+    }
+    function construirIntervaloShows(shows, urlInicio, urlFinal) {
+      if (!shows.length) return [];
+      const normInicio = normalizarUrlShow(urlInicio);
+      const normFinal = normalizarUrlShow(urlFinal);
+      const idxInicio = shows.findIndex((s) => normalizarUrlShow(s.url) === normInicio);
+      const idxFinal = shows.findIndex((s) => normalizarUrlShow(s.url) === normFinal);
+      if (idxInicio < 0 && idxFinal < 0) return shows.map((s) => s.url);
+      if (idxInicio < 0) return [shows[idxFinal].url];
+      if (idxFinal < 0) return [shows[idxInicio].url];
+      const urls = [];
+      if (idxInicio <= idxFinal) {
+        for (let i = idxInicio; i <= idxFinal; i++) {
+          urls.push(shows[i].url);
+        }
+      } else {
+        for (let i = idxInicio; i >= idxFinal; i--) {
+          urls.push(shows[i].url);
+        }
+      }
+      return urls;
+    }
+    function obterLinkPrimeiroShowDaLista() {
+      const shows = listarShowsComDataHora();
+      if (shows.length > 0) return shows[0].url;
+      const links = Array.from(document.querySelectorAll('a[href*="/Artist/PerformanceDetails/"]'));
+      for (const a of links) {
+        if (a.href && !a.id.includes("lnkPreviousShow") && !a.id.includes("lnkNextShow")) {
+          return a.href;
+        }
+      }
+      return null;
+    }
+    function escaparCSV(valor) {
+      const texto = String(valor ?? "").replace(/"/g, '""');
+      return `"${texto}"`;
+    }
+    function exportarCSV(shows) {
+      const cabecalho = [
+        "Artista",
+        "Local",
+        "Cidade",
+        "Horário",
+        "Público",
+        "Lucros do artista",
+        "Equipamento de palco",
+        "Exposição à mídia",
+        "Preço do ingresso",
+        "Músicas tocadas",
+        "Nota do show",
+        "Resenha do setlist",
+        "Avaliação dos integrantes",
+        "URL"
+      ];
+      const campos = [
+        "artista",
+        "local",
+        "cidade",
+        "horario",
+        "publico",
+        "lucros_artista",
+        "equipamento_palco",
+        "exposicao_midia",
+        "preco_ingresso",
+        "musicas_tocadas",
+        "nota_show",
+        "resenha_setlist",
+        "avaliacao_integrantes",
+        "url"
+      ];
+      const linhas = [cabecalho.map(escaparCSV).join(",")];
+      shows.forEach((item) => {
+        linhas.push(campos.map((c) => escaparCSV(item[c])).join(","));
+      });
+      const blob = new Blob(["\uFEFF" + linhas.join("\n")], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = obterNomeArquivoShowsCSV(shows);
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }
+    function criarSeparador() {
+      const sep = document.createElement("div");
+      sep.style.cssText = "height:1px;background:#3a4257;margin:10px 0;";
+      return sep;
+    }
+    function montar(opcoes = {}) {
+      if (instanciaAtiva && typeof instanciaAtiva.desmontar === "function") {
+        instanciaAtiva.desmontar();
+      }
+      const fnConfirmar = typeof opcoes.confirmar === "function" ? opcoes.confirmar : (msg) => window.confirm(msg);
+      const janelaShell = criarJanelaModuloDireita(
+        ID_JANELA_MODULO,
+        "Banda - Capturador de shows",
+        "#38bdf8",
+        () => {
+          if (instanciaAtiva) instanciaAtiva.desmontar();
+          if (typeof opcoes.onFechar === "function") opcoes.onFechar();
+        }
+      );
+      if (!janelaShell) return null;
+      const ehPaginaDetalhes = /\/Artist\/PerformanceDetails\//i.test(window.location.pathname);
+      const ehPaginaPassados = /\/Artist\/PastPerformances\//i.test(window.location.pathname);
+      const ehPaginaProximos = /\/Artist\/UpcomingPerformances\//i.test(window.location.pathname);
+      const ehPaginaListaShows = ehPaginaPassados || ehPaginaProximos;
+      const corpoPainel = document.createElement("div");
+      const linhaInfo = document.createElement("div");
+      linhaInfo.style.cssText = [
+        "display:block",
+        "background:#232836",
+        "border:1px solid #394157",
+        "border-left:3px solid #38bdf8",
+        "border-radius:7px",
+        "padding:6px 9px",
+        "margin-bottom:8px",
+        "font-size:11px",
+        "font-weight:600",
+        "color:#ffffff"
+      ].join(";");
+      const bannerAviso = document.createElement("div");
+      bannerAviso.style.cssText = [
+        "display:none",
+        "border-radius:7px",
+        "padding:6px 9px",
+        "margin-bottom:10px",
+        "font-size:11px",
+        "line-height:1.35",
+        "font-weight:600"
+      ].join(";");
+      let timerAviso = null;
+      function mostrarAviso(mensagem, tipo = "info", duracaoMs = 6e3) {
+        if (timerAviso) {
+          clearTimeout(timerAviso);
+          timerAviso = null;
+        }
+        const paletas = {
+          sucesso: { bg: "#133a2c", border: "#258464", color: "#d1fae5" },
+          alerta: { bg: "#3b2f1e", border: "#926c2d", color: "#fde68a" },
+          erro: { bg: "#3a1f24", border: "#8b3a47", color: "#fecdd3" },
+          info: { bg: "#1e293b", border: "#38bdf8", color: "#e0f2fe" }
+        };
+        const p = paletas[tipo] || paletas.info;
+        bannerAviso.style.background = p.bg;
+        bannerAviso.style.border = `1px solid ${p.border}`;
+        bannerAviso.style.color = p.color;
+        bannerAviso.textContent = mensagem;
+        bannerAviso.style.display = "block";
+        if (duracaoMs > 0) {
+          timerAviso = setTimeout(() => {
+            bannerAviso.style.display = "none";
+            timerAviso = null;
+          }, duracaoMs);
+        }
+      }
+      function criarCardSecao() {
+        const card = document.createElement("div");
+        card.style.cssText = [
+          "background:#1e2330",
+          "border:1px solid #2f364a",
+          "border-radius:9px",
+          "padding:9px 10px"
+        ].join(";");
+        return card;
+      }
+      const cardRapida = criarCardSecao();
+      const fraseCapturaRapida = document.createElement("div");
+      fraseCapturaRapida.textContent = "CAPTURA RÁPIDA";
+      fraseCapturaRapida.style.cssText = [
+        "font-size:11px",
+        "font-weight:700",
+        "letter-spacing:0.5px",
+        "color:#7dd3fc",
+        "margin-bottom:8px"
+      ].join(";");
+      const linhaOpcoes = document.createElement("div");
+      linhaOpcoes.style.cssText = "margin-bottom:8px;display:flex;align-items:center;gap:6px;flex-wrap:wrap;";
+      const labelDir = document.createElement("span");
+      labelDir.textContent = "Sentido:";
+      labelDir.style.cssText = "font-size:11px;font-weight:600;color:#ffffff;";
+      const selectDir = document.createElement("select");
+      selectDir.innerHTML = `
+            <option value="previous" style="background:#232733;color:#ffffff;">Anteriores («)</option>
+            <option value="next" style="background:#232733;color:#ffffff;">Próximos (»)</option>
+        `;
+      selectDir.style.cssText = [
+        "padding:3px 6px",
+        "background:#232733",
+        "color:#ffffff",
+        "border:1px solid #444c61",
+        "border-radius:6px",
+        "font-size:11px"
+      ].join(";");
+      selectDir.value = ehPaginaProximos ? "next" : "previous";
+      const labelQtd = document.createElement("span");
+      labelQtd.textContent = "Qtd:";
+      labelQtd.style.cssText = "font-size:11px;font-weight:600;color:#ffffff;";
+      const inputQtd = document.createElement("input");
+      inputQtd.type = "number";
+      inputQtd.min = String(QTD_MIN);
+      inputQtd.max = String(QTD_MAX);
+      inputQtd.value = "20";
+      inputQtd.style.cssText = [
+        "width:56px",
+        "padding:3px 6px",
+        "background:#232733",
+        "color:#ffffff",
+        "border:1px solid #444c61",
+        "border-radius:6px",
+        "font-size:11px"
+      ].join(";");
+      inputQtd.onchange = () => {
+        inputQtd.value = String(normalizarQuantidade(inputQtd.value));
+      };
+      const notaCapturaRapida = document.createElement("div");
+      notaCapturaRapida.textContent = `Aviso: após iniciar uma captura, se quiser alterar os parâmetros, clique em Parar e depois em Limpar (Qtd: ${QTD_MIN} a ${QTD_MAX}).`;
+      notaCapturaRapida.style.cssText = [
+        "margin-top:7px",
+        "font-size:10px",
+        "line-height:1.35",
+        "color:#cbd5e1"
+      ].join(";");
+      const cardAprofundada = criarCardSecao();
+      const fraseCapturaAprofundada = document.createElement("div");
+      fraseCapturaAprofundada.textContent = "CAPTURA APROFUNDADA";
+      fraseCapturaAprofundada.style.cssText = [
+        "font-size:11px",
+        "font-weight:700",
+        "letter-spacing:0.5px",
+        "color:#c4b5fd",
+        "margin-bottom:8px"
+      ].join(";");
+      function criarRotulo(texto, margemBaixo) {
+        const lbl = document.createElement("div");
+        lbl.textContent = texto;
+        lbl.style.cssText = `font-size:11px;font-weight:600;color:#ffffff;margin-bottom:${margemBaixo};`;
+        return lbl;
+      }
+      const fraseTiposShow = criarRotulo("Clique em quais tipos de show quer capturar:", "6px");
+      const linhaAtalhos = document.createElement("div");
+      linhaAtalhos.style.cssText = "margin-bottom:8px;display:flex;flex-wrap:wrap;gap:6px;";
+      function estilizarBotaoSecundario(btn) {
+        btn.style.cssText = [
+          "padding:5px 9px",
+          "cursor:pointer",
+          "background:#282f40",
+          "color:#ffffff",
+          "border:1px solid #454f69",
+          "border-radius:7px",
+          "font-size:11px",
+          "font-weight:600"
+        ].join(";");
+      }
+      const btnShowsPassados = document.createElement("button");
+      btnShowsPassados.type = "button";
+      btnShowsPassados.textContent = "Shows passados";
+      estilizarBotaoSecundario(btnShowsPassados);
+      const btnProximosShows = document.createElement("button");
+      btnProximosShows.type = "button";
+      btnProximosShows.textContent = "Próximos shows";
+      estilizarBotaoSecundario(btnProximosShows);
+      function criarSelectShow() {
+        const sel = document.createElement("select");
+        sel.style.cssText = [
+          "width:100%",
+          "padding:5px 7px",
+          "background:#232733",
+          "background-color:#232733",
+          "color:#ffffff",
+          "border:1px solid #4a536b",
+          "border-radius:7px",
+          "font-size:10.5px",
+          "margin-bottom:8px",
+          "box-sizing:border-box"
+        ].join(";");
+        return sel;
+      }
+      function criarOpcaoLista(valor, texto) {
+        const opt = document.createElement("option");
+        opt.value = valor;
+        opt.textContent = texto;
+        opt.style.backgroundColor = "#232733";
+        opt.style.color = "#ffffff";
+        opt.style.fontSize = "10.5px";
+        return opt;
+      }
+      const fraseSelecionarShow = criarRotulo("Selecione o show em que a captura iniciará:", "6px");
+      const selectShowInicial = criarSelectShow();
+      const fraseSelecionarShowFinal = criarRotulo("Selecione o show em que a captura terminará:", "6px");
+      const selectShowFinal = criarSelectShow();
+      function preencherSelectComShows(selectEl, shows, indicePadrao) {
+        selectEl.innerHTML = "";
+        if (!ehPaginaListaShows) {
+          selectEl.appendChild(
+            criarOpcaoLista("", 'Abra "Shows passados" ou "Próximos shows"')
+          );
+          selectEl.disabled = true;
+          selectEl.style.opacity = "0.7";
+          selectEl.style.cursor = "not-allowed";
+          return;
+        }
+        if (!shows.length) {
+          selectEl.appendChild(
+            criarOpcaoLista("", "Nenhum show com horário encontrado")
+          );
+          selectEl.disabled = true;
+          selectEl.style.opacity = "0.8";
+          selectEl.style.cursor = "not-allowed";
+          return;
+        }
+        selectEl.disabled = false;
+        selectEl.style.opacity = "1";
+        selectEl.style.cursor = "pointer";
+        shows.forEach((show, indice) => {
+          selectEl.appendChild(
+            criarOpcaoLista(show.url, `${indice + 1}. ${show.label}`)
+          );
+        });
+        if (typeof indicePadrao === "number" && indicePadrao >= 0 && indicePadrao < shows.length) {
+          selectEl.selectedIndex = indicePadrao;
+        }
+      }
+      function atualizarCaixasDataHora() {
+        const shows = ehPaginaListaShows ? listarShowsComDataHora() : [];
+        preencherSelectComShows(selectShowInicial, shows, 0);
+        preencherSelectComShows(selectShowFinal, shows, shows.length > 0 ? shows.length - 1 : 0);
+      }
+      const linhaExportacao = document.createElement("div");
+      linhaExportacao.style.cssText = "display:flex;flex-wrap:wrap;gap:6px;";
+      const btnExportar = document.createElement("button");
+      btnExportar.type = "button";
+      btnExportar.textContent = "Exportar CSV";
+      btnExportar.style.cssText = [
+        "width:100%",
+        "padding:6px 10px",
+        "cursor:pointer",
+        "background:#164e3b",
+        "color:#ffffff",
+        "border:1px solid #258464",
+        "border-radius:7px",
+        "font-size:12px",
+        "font-weight:700"
+      ].join(";");
+      const botoesCapturar = [];
+      const botoesContinuar = [];
+      function atualizarEstadoBotaoCapturar() {
+        const bloqueado = isCapturarBloqueado();
+        botoesCapturar.forEach((btn) => {
+          btn.disabled = bloqueado;
+          if (bloqueado) {
+            btn.style.background = "#1f2937";
+            btn.style.color = "#9ca3af";
+            btn.style.border = "1px solid #374151";
+            btn.style.opacity = "0.65";
+            btn.style.cursor = "not-allowed";
+          } else {
+            btn.style.background = "#2563eb";
+            btn.style.color = "#ffffff";
+            btn.style.border = "1px solid #3b82f6";
+            btn.style.opacity = "1";
+            btn.style.cursor = "pointer";
+          }
+        });
+      }
+      function podeContinuarFila(fila) {
+        if (!fila || fila.ativo || !fila.pausado) return false;
+        if (Array.isArray(fila.urlsAlvo) && fila.urlsAlvo.length > 0) {
+          return (fila.indiceAtual || 0) < fila.urlsAlvo.length;
+        }
+        return (fila.feitos || 0) < (fila.limite || 0) && Boolean(fila.proximaUrl || ehPaginaDetalhes);
+      }
+      function atualizarBotoesContinuar() {
+        const fila = carregarFila();
+        const habilitado = podeContinuarFila(fila);
+        botoesContinuar.forEach((btn) => {
+          btn.disabled = !habilitado;
+          if (habilitado) {
+            btn.style.background = "#0f766e";
+            btn.style.color = "#ffffff";
+            btn.style.border = "1px solid #14b8a6";
+            btn.style.opacity = "1";
+            btn.style.cursor = "pointer";
+          } else {
+            btn.style.background = "#1f2937";
+            btn.style.color = "#9ca3af";
+            btn.style.border = "1px solid #374151";
+            btn.style.opacity = "0.65";
+            btn.style.cursor = "not-allowed";
+          }
+        });
+      }
+      function atualizarInterface(mensagemExtra) {
+        const total = carregarShows().length;
+        const fila = carregarFila();
+        if (fila) {
+          ultimaVersaoFilaVista = fila.versao ?? ultimaVersaoFilaVista;
+        }
+        if (fila && (fila.ativo || fila.pausado)) {
+          const sufixoStatus = fila.pausado ? ` (${mensagemExtra || "pausado"})` : "";
+          if (Array.isArray(fila.urlsAlvo) && fila.urlsAlvo.length > 0) {
+            const atual = Math.min(fila.pausado ? fila.feitos || fila.indiceAtual || 0 : fila.indiceAtual + 1, fila.urlsAlvo.length);
+            linhaInfo.textContent = `Shows salvos: ${total}  |  Intervalo: ${atual}/${fila.urlsAlvo.length}${sufixoStatus}`;
+          } else {
+            linhaInfo.textContent = `Shows salvos: ${total}  |  Auto: ${fila.feitos}/${fila.limite}${sufixoStatus}`;
+          }
+        } else {
+          linhaInfo.textContent = mensagemExtra ? `Shows salvos: ${total} (${mensagemExtra})` : `Shows salvos: ${total}`;
+        }
+        atualizarEstadoBotaoCapturar();
+        atualizarBotoesContinuar();
+      }
+      function concluirCapturaComAviso(statusCurto) {
+        atualizarInterface(statusCurto);
+        mostrarAviso('Captura concluída! Agora clique em "Exportar CSV" para salvar a captura.', "sucesso", 0);
+      }
+      let timerNavegacaoCaptura = null;
+      function cancelarTimerNavegacaoCaptura() {
+        if (timerNavegacaoCaptura) {
+          clearTimeout(timerNavegacaoCaptura);
+          timerNavegacaoCaptura = null;
+        }
+      }
+      function confirmarSubstituicaoFilaSeExistir(novoModoIntervalo) {
+        const filaAtual = carregarFila();
+        if (!filaAtual || !filaAtual.ativo && !filaAtual.pausado) {
+          return true;
+        }
+        const eraIntervalo = Array.isArray(filaAtual.urlsAlvo) && filaAtual.urlsAlvo.length > 0;
+        if (eraIntervalo !== novoModoIntervalo) {
+          const origem = eraIntervalo ? "de intervalo" : "rápida";
+          const destino = novoModoIntervalo ? "de intervalo" : "rápida";
+          return fnConfirmar(`Já existe uma fila ${origem} em andamento ou pausada. Deseja substituir pela captura ${destino}?`);
+        }
+        return true;
+      }
+      function resolverProximoIndiceIntervalo(urlsAlvo, indiceAtual, urlsProcessadasNorm, urlAtualNorm) {
+        const idxExato = urlsAlvo.findIndex((u) => normalizarUrlShow(u) === urlAtualNorm);
+        if (idxExato >= 0) {
+          return idxExato + 1;
+        }
+        const base = Math.min(Math.max(0, indiceAtual || 0), urlsAlvo.length - 1);
+        for (let i = base; i < urlsAlvo.length; i++) {
+          if (!urlsProcessadasNorm.includes(normalizarUrlShow(urlsAlvo[i]))) {
+            return i;
+          }
+        }
+        return urlsAlvo.length;
+      }
+      async function acionarCapturar(usarIntervaloSeDisponivel) {
+        if (isCapturarBloqueado()) return;
+        const filaConcorrente = carregarFila();
+        if (verificarConflitoOutraAba(filaConcorrente)) {
+          if (!fnConfirmar("Outra aba alterou a fila de captura recentemente. Deseja assumir o controle nesta aba?")) {
+            atualizarInterface("conflito em outra aba");
+            mostrarAviso("Captura mantida na outra aba.", "alerta");
+            return;
+          }
+        }
+        const modoIntervalo = Boolean(usarIntervaloSeDisponivel && ehPaginaListaShows && !selectShowInicial.disabled && !selectShowFinal.disabled);
+        if (!confirmarSubstituicaoFilaSeExistir(modoIntervalo)) {
+          return;
+        }
+        cancelarTimerNavegacaoCaptura();
+        definirCapturarBloqueado(true);
+        atualizarEstadoBotaoCapturar();
+        const limite = normalizarQuantidade(inputQtd.value);
+        inputQtd.value = String(limite);
+        const direcao = selectDir.value;
+        if (ehPaginaListaShows) {
+          const shows = listarShowsComDataHora();
+          const inicioEscolhido = !selectShowInicial.disabled && selectShowInicial.value ? selectShowInicial.value : shows[0] ? shows[0].url : "";
+          const finalEscolhido = !selectShowFinal.disabled && selectShowFinal.value ? selectShowFinal.value : shows.length > 0 ? shows[shows.length - 1].url : inicioEscolhido;
+          if (modoIntervalo && shows.length > 0) {
+            const urlsIntervalo = construirIntervaloShows(shows, inicioEscolhido, finalEscolhido);
+            if (!urlsIntervalo.length) {
+              definirCapturarBloqueado(false);
+              atualizarEstadoBotaoCapturar();
+              mostrarAviso("Não encontrei shows dentro do intervalo selecionado.", "erro");
+              return;
+            }
+            salvarFila({
+              ativo: true,
+              pausado: false,
+              direcao,
+              limite: urlsIntervalo.length,
+              feitos: 0,
+              urlsAlvo: urlsIntervalo,
+              urlsProcessadas: [],
+              indiceAtual: 0,
+              proximaUrl: urlsIntervalo[0]
+            });
+            atualizarInterface(`intervalo (${urlsIntervalo.length} shows)...`);
+            window.location.href = urlsIntervalo[0];
+            return;
+          }
+          const primeiroShowUrl = inicioEscolhido || obterLinkPrimeiroShowDaLista();
+          if (!primeiroShowUrl) {
+            definirCapturarBloqueado(false);
+            atualizarEstadoBotaoCapturar();
+            mostrarAviso("Não encontrei links de Detalhes de shows nesta lista.", "erro");
+            return;
+          }
+          salvarFila({ ativo: true, pausado: false, direcao, limite, feitos: 0, urlsAlvo: null, urlsProcessadas: [], indiceAtual: 0, proximaUrl: primeiroShowUrl });
+          atualizarInterface("abrindo show escolhido...");
+          window.location.href = primeiroShowUrl;
+          return;
+        }
+        if (ehPaginaDetalhes) {
+          salvarFila({ ativo: true, pausado: false, direcao, limite, feitos: 0, urlsAlvo: null, urlsProcessadas: [], indiceAtual: 0, proximaUrl: window.location.href });
+          executarPassoDetalhes();
+          return;
+        }
+        const urlDestino = direcao === "next" ? await obterUrlListaShows("upcoming") : await obterUrlListaShows("past");
+        if (urlDestino) {
+          salvarFila({ ativo: true, pausado: false, direcao, limite, feitos: 0, urlsAlvo: null, urlsProcessadas: [], indiceAtual: 0, proximaUrl: null });
+          window.location.href = urlDestino;
+        } else {
+          definirCapturarBloqueado(false);
+          atualizarEstadoBotaoCapturar();
+          mostrarAviso("Não foi possível detectar a banda do personagem. Abra a página da banda/artista e tente novamente.", "alerta");
+        }
+      }
+      function acionarContinuar() {
+        const fila = carregarFila();
+        if (!podeContinuarFila(fila)) return;
+        if (verificarConflitoOutraAba(fila)) {
+          if (!fnConfirmar("Outra aba atualizou esta fila recentemente. Deseja continuar mesmo assim?")) {
+            atualizarInterface("pausado (conflito em outra aba)");
+            return;
+          }
+        }
+        cancelarTimerNavegacaoCaptura();
+        definirCapturarBloqueado(true);
+        fila.ativo = true;
+        fila.pausado = false;
+        fila.urlsProcessadas = Array.isArray(fila.urlsProcessadas) ? fila.urlsProcessadas : [];
+        if (Array.isArray(fila.urlsAlvo) && fila.urlsAlvo.length > 0) {
+          const idx = Math.min(Math.max(0, fila.indiceAtual || 0), fila.urlsAlvo.length - 1);
+          const urlAlvo = fila.urlsAlvo[idx];
+          const urlAtualNorm = normalizarUrlShow(window.location.href);
+          const processadasNorm = fila.urlsProcessadas.map(normalizarUrlShow);
+          if (ehPaginaDetalhes && processadasNorm.includes(urlAtualNorm)) {
+            const proximoIdxPendente = fila.urlsAlvo.findIndex(
+              (u, i) => i >= idx && !processadasNorm.includes(normalizarUrlShow(u))
+            );
+            if (proximoIdxPendente < 0) {
+              limparFila();
+              concluirCapturaComAviso("intervalo concluído");
+              return;
+            }
+            const destinoPendente = fila.urlsAlvo[proximoIdxPendente];
+            fila.indiceAtual = proximoIdxPendente;
+            fila.proximaUrl = destinoPendente;
+            salvarFila(fila);
+            atualizarInterface("continuando...");
+            window.location.href = destinoPendente;
+            return;
+          }
+          fila.indiceAtual = idx;
+          fila.proximaUrl = urlAlvo;
+          salvarFila(fila);
+          atualizarInterface("continuando...");
+          if (ehPaginaDetalhes && urlAtualNorm === normalizarUrlShow(urlAlvo)) {
+            executarPassoDetalhes();
+          } else {
+            window.location.href = urlAlvo;
+          }
+          return;
+        }
+        const destino = fila.proximaUrl || (ehPaginaDetalhes ? obterProximoLinkDetalhes(fila.direcao) : null);
+        if (!destino) {
+          limparFila();
+          concluirCapturaComAviso("fim da lista");
+          return;
+        }
+        fila.proximaUrl = destino;
+        salvarFila(fila);
+        atualizarInterface("continuando...");
+        if (ehPaginaDetalhes && normalizarUrlShow(window.location.href) === normalizarUrlShow(destino)) {
+          executarPassoDetalhes();
+        } else {
+          window.location.href = destino;
+        }
+      }
+      function acionarParar() {
+        cancelarTimerNavegacaoCaptura();
+        definirCapturarBloqueado(true);
+        const fila = carregarFila();
+        if (fila && (fila.ativo || fila.pausado)) {
+          fila.ativo = false;
+          fila.pausado = true;
+          fila.urlsProcessadas = Array.isArray(fila.urlsProcessadas) ? fila.urlsProcessadas : [];
+          if (Array.isArray(fila.urlsAlvo) && fila.urlsAlvo.length > 0) {
+            const idx = Math.min(Math.max(0, fila.indiceAtual || 0), fila.urlsAlvo.length - 1);
+            fila.indiceAtual = idx;
+            fila.proximaUrl = fila.urlsAlvo[idx];
+          } else if (!fila.proximaUrl && ehPaginaDetalhes) {
+            fila.proximaUrl = obterProximoLinkDetalhes(fila.direcao) || window.location.href;
+          }
+          salvarFila(fila);
+          atualizarInterface("pausado");
+          mostrarAviso('Captura pausada. Clique em "Continuar" para retomar ou em "Limpar" para nova busca.', "alerta");
+        } else {
+          limparFila();
+          atualizarInterface("parado");
+        }
+      }
+      function acionarLimpar() {
+        if (fnConfirmar("Apagar todos os shows salvos, parar a coleta automática e liberar o botão Capturar para uma nova busca?")) {
+          cancelarTimerNavegacaoCaptura();
+          limparFila();
+          salvarShows([]);
+          definirCapturarBloqueado(false);
+          atualizarInterface();
+          mostrarAviso("Dados limpos. O botão Capturar foi liberado para uma nova busca.", "info");
+        }
+      }
+      function criarLinhaAcoesCaptura(usarIntervaloSeDisponivel) {
+        const linha = document.createElement("div");
+        linha.style.cssText = "display:flex;flex-wrap:wrap;gap:6px;";
+        const btnCapturar = document.createElement("button");
+        btnCapturar.type = "button";
+        btnCapturar.textContent = "Capturar";
+        btnCapturar.style.cssText = [
+          "padding:5px 9px",
+          "cursor:pointer",
+          "background:#2563eb",
+          "color:#ffffff",
+          "border:1px solid #3b82f6",
+          "border-radius:7px",
+          "font-size:11px",
+          "font-weight:700"
+        ].join(";");
+        btnCapturar.onclick = () => acionarCapturar(usarIntervaloSeDisponivel);
+        botoesCapturar.push(btnCapturar);
+        const btnContinuar = document.createElement("button");
+        btnContinuar.type = "button";
+        btnContinuar.textContent = "Continuar";
+        btnContinuar.disabled = true;
+        btnContinuar.style.cssText = [
+          "padding:5px 8px",
+          "cursor:not-allowed",
+          "background:#1f2937",
+          "color:#9ca3af",
+          "border:1px solid #374151",
+          "border-radius:7px",
+          "font-size:11px",
+          "font-weight:700",
+          "opacity:0.65"
+        ].join(";");
+        btnContinuar.onclick = acionarContinuar;
+        botoesContinuar.push(btnContinuar);
+        const btnParar = document.createElement("button");
+        btnParar.type = "button";
+        btnParar.textContent = "Parar";
+        btnParar.style.cssText = [
+          "padding:5px 8px",
+          "cursor:pointer",
+          "background:#3b2f1e",
+          "color:#fde68a",
+          "border:1px solid #785b2c",
+          "border-radius:7px",
+          "font-size:11px",
+          "font-weight:600"
+        ].join(";");
+        btnParar.onclick = acionarParar;
+        const btnLimpar = document.createElement("button");
+        btnLimpar.type = "button";
+        btnLimpar.textContent = "Limpar";
+        btnLimpar.style.cssText = [
+          "padding:5px 8px",
+          "cursor:pointer",
+          "background:#3a1f24",
+          "color:#fecdd3",
+          "border:1px solid #7c3541",
+          "border-radius:7px",
+          "font-size:11px",
+          "font-weight:600"
+        ].join(";");
+        btnLimpar.onclick = acionarLimpar;
+        linha.appendChild(btnCapturar);
+        linha.appendChild(btnContinuar);
+        linha.appendChild(btnParar);
+        linha.appendChild(btnLimpar);
+        return linha;
+      }
+      const linhaAcoesCapturaTopo = criarLinhaAcoesCaptura(false);
+      const linhaAcoesCapturaBaixo = criarLinhaAcoesCaptura(true);
+      btnShowsPassados.onclick = async () => {
+        btnShowsPassados.disabled = true;
+        try {
+          const urlPassados = await obterUrlListaShows("past");
+          if (urlPassados) {
+            window.location.href = urlPassados;
+          } else {
+            mostrarAviso("Não foi possível detectar a banda do personagem. Abra a página da banda/artista e tente novamente.", "alerta");
+          }
+        } finally {
+          btnShowsPassados.disabled = false;
+        }
+      };
+      btnProximosShows.onclick = async () => {
+        btnProximosShows.disabled = true;
+        try {
+          const urlProximos = await obterUrlListaShows("upcoming");
+          if (urlProximos) {
+            window.location.href = urlProximos;
+          } else {
+            mostrarAviso("Não foi possível detectar a banda do personagem. Abra a página da banda/artista e tente novamente.", "alerta");
+          }
+        } finally {
+          btnProximosShows.disabled = false;
+        }
+      };
+      btnExportar.onclick = () => {
+        const lista = carregarShows();
+        if (!lista.length) {
+          mostrarAviso("Nenhum show salvo ainda para exportar.", "alerta");
+          return;
+        }
+        exportarCSV(lista);
+        mostrarAviso(`Arquivo CSV exportado com ${lista.length} show(s).`, "sucesso");
+      };
+      linhaOpcoes.appendChild(labelDir);
+      linhaOpcoes.appendChild(selectDir);
+      linhaOpcoes.appendChild(labelQtd);
+      linhaOpcoes.appendChild(inputQtd);
+      cardRapida.appendChild(fraseCapturaRapida);
+      cardRapida.appendChild(linhaOpcoes);
+      cardRapida.appendChild(linhaAcoesCapturaTopo);
+      cardRapida.appendChild(notaCapturaRapida);
+      linhaAtalhos.appendChild(btnShowsPassados);
+      linhaAtalhos.appendChild(btnProximosShows);
+      cardAprofundada.appendChild(fraseCapturaAprofundada);
+      cardAprofundada.appendChild(fraseTiposShow);
+      cardAprofundada.appendChild(linhaAtalhos);
+      cardAprofundada.appendChild(fraseSelecionarShow);
+      cardAprofundada.appendChild(selectShowInicial);
+      cardAprofundada.appendChild(fraseSelecionarShowFinal);
+      cardAprofundada.appendChild(selectShowFinal);
+      cardAprofundada.appendChild(linhaAcoesCapturaBaixo);
+      linhaExportacao.appendChild(btnExportar);
+      corpoPainel.appendChild(linhaInfo);
+      corpoPainel.appendChild(bannerAviso);
+      corpoPainel.appendChild(cardRapida);
+      corpoPainel.appendChild(criarSeparador());
+      corpoPainel.appendChild(cardAprofundada);
+      corpoPainel.appendChild(criarSeparador());
+      corpoPainel.appendChild(linhaExportacao);
+      janelaShell.corpo.appendChild(corpoPainel);
+      atualizarCaixasDataHora();
+      let executarPassoDetalhes = () => {
+        atualizarInterface();
+      };
+      executarPassoDetalhes = function() {
+        const fila = carregarFila();
+        if (!fila || !fila.ativo) {
+          atualizarInterface();
+          return;
+        }
+        if (verificarConflitoOutraAba(fila)) {
+          cancelarTimerNavegacaoCaptura();
+          fila.ativo = false;
+          fila.pausado = true;
+          salvarFila(fila);
+          atualizarInterface("pausado: conflito em outra aba");
+          mostrarAviso("Outra aba modificou a fila. Captura pausada nesta aba.", "alerta", 0);
+          return;
+        }
+        fila.urlsProcessadas = Array.isArray(fila.urlsProcessadas) ? fila.urlsProcessadas : [];
+        const processadasNorm = fila.urlsProcessadas.map(normalizarUrlShow);
+        const urlAtualNorm = normalizarUrlShow(window.location.href);
+        if (!processadasNorm.includes(urlAtualNorm)) {
+          capturarShowAtual();
+          fila.urlsProcessadas.push(urlAtualNorm);
+          processadasNorm.push(urlAtualNorm);
+          fila.feitos = fila.urlsProcessadas.length;
+        }
+        if (Array.isArray(fila.urlsAlvo) && fila.urlsAlvo.length > 0) {
+          const proximoIndice = resolverProximoIndiceIntervalo(
+            fila.urlsAlvo,
+            fila.indiceAtual,
+            processadasNorm,
+            urlAtualNorm
+          );
+          if (proximoIndice >= fila.urlsAlvo.length) {
+            limparFila();
+            concluirCapturaComAviso("intervalo concluído");
+            return;
+          }
+          const proximoUrl2 = fila.urlsAlvo[proximoIndice];
+          fila.indiceAtual = proximoIndice;
+          fila.proximaUrl = proximoUrl2;
+          salvarFila(fila);
+          atualizarInterface(`indo em ${ATRASO_MS / 1e3}s...`);
+          cancelarTimerNavegacaoCaptura();
+          timerNavegacaoCaptura = setTimeout(() => {
+            timerNavegacaoCaptura = null;
+            const filaAtualizada = carregarFila();
+            if (filaAtualizada && filaAtualizada.ativo) {
+              window.location.href = proximoUrl2;
+            }
+          }, ATRASO_MS);
+          return;
+        }
+        const limiteNormalizado = normalizarQuantidade(fila.limite);
+        if (fila.feitos >= limiteNormalizado) {
+          limparFila();
+          concluirCapturaComAviso("limite atingido");
+          return;
+        }
+        const proximoUrl = obterProximoLinkDetalhes(fila.direcao);
+        if (!proximoUrl) {
+          limparFila();
+          concluirCapturaComAviso("fim da lista");
+          return;
+        }
+        fila.proximaUrl = proximoUrl;
+        salvarFila(fila);
+        atualizarInterface(`indo em ${ATRASO_MS / 1e3}s...`);
+        cancelarTimerNavegacaoCaptura();
+        timerNavegacaoCaptura = setTimeout(() => {
+          timerNavegacaoCaptura = null;
+          const filaAtualizada = carregarFila();
+          if (filaAtualizada && filaAtualizada.ativo) {
+            window.location.href = proximoUrl;
+          }
+        }, ATRASO_MS);
+      };
+      const filaInicial = carregarFila();
+      if (filaInicial && filaInicial.ativo) {
+        definirCapturarBloqueado(true);
+        selectDir.value = filaInicial.direcao || (ehPaginaProximos ? "next" : "previous");
+        inputQtd.value = String(normalizarQuantidade(filaInicial.limite));
+        if (ehPaginaDetalhes) {
+          executarPassoDetalhes();
+        } else if (ehPaginaListaShows) {
+          if (Array.isArray(filaInicial.urlsAlvo) && filaInicial.urlsAlvo.length > 0) {
+            const idxPendente = Math.min(Math.max(0, filaInicial.indiceAtual || 0), filaInicial.urlsAlvo.length - 1);
+            const jaAvancou = (filaInicial.feitos || 0) > 0 || idxPendente > 0;
+            if (jaAvancou) {
+              filaInicial.ativo = false;
+              filaInicial.pausado = true;
+              filaInicial.indiceAtual = idxPendente;
+              filaInicial.proximaUrl = filaInicial.urlsAlvo[idxPendente];
+              salvarFila(filaInicial);
+              atualizarInterface("pausado ao voltar à lista");
+            } else {
+              window.location.href = filaInicial.urlsAlvo[idxPendente];
+            }
+          } else if ((filaInicial.feitos || 0) > 0) {
+            filaInicial.ativo = false;
+            filaInicial.pausado = true;
+            salvarFila(filaInicial);
+            atualizarInterface("pausado ao voltar à lista");
+          } else {
+            const showEscolhido = !selectShowInicial.disabled && selectShowInicial.value ? selectShowInicial.value : "";
+            const primeiroShowUrl = showEscolhido || obterLinkPrimeiroShowDaLista();
+            if (primeiroShowUrl) {
+              window.location.href = primeiroShowUrl;
+            } else {
+              limparFila();
+              definirCapturarBloqueado(false);
+              atualizarInterface("sem shows na lista");
+            }
+          }
+        } else {
+          atualizarInterface();
+        }
+      } else if (filaInicial && filaInicial.pausado) {
+        definirCapturarBloqueado(true);
+        selectDir.value = filaInicial.direcao || (ehPaginaProximos ? "next" : "previous");
+        inputQtd.value = String(normalizarQuantidade(filaInicial.limite));
+        atualizarInterface("pausado");
+      } else {
+        atualizarInterface();
+      }
+      const controlador = {
+        elemento: janelaShell.janela,
+        desmontar() {
+          cancelarTimerNavegacaoCaptura();
+          if (timerAviso) {
+            clearTimeout(timerAviso);
+            timerAviso = null;
+          }
+          janelaShell.destruir();
+          if (instanciaAtiva === controlador) {
+            instanciaAtiva = null;
+          }
+        }
+      };
+      instanciaAtiva = controlador;
+      return controlador;
+    }
+    function desmontar() {
+      if (instanciaAtiva && typeof instanciaAtiva.desmontar === "function") {
+        instanciaAtiva.desmontar();
+      }
+    }
+    return {
+      id: "banda-capturador-shows",
+      nome: "Banda - Capturador de shows",
+      descricao: "Passa pelos shows da banda (sozinho ou no trecho que você escolher) e anota cidade, horário, público, lucro, ingresso, músicas tocadas e avaliações em um arquivo CSV para abrir no Excel ou Google Sheets.",
+      corDestaque: "#38bdf8",
+      montar,
+      desmontar
+    };
+  }
+
+  // src/modules/banda-manutencao.js
+  function criarModuloManutencaoBanda() {
+    const COOLDOWN_MS = 1500;
+    const ID_JANELA_MODULO = "popmundo-modulo-manutencao-banda";
+    let manutencaoRodando = false;
+    let instanciaAtiva = null;
+    let infoBandaSalva = null;
+    let infoBandaColetando = false;
+    const ACOES_MANUTENCAO = [
+      {
+        label: "Consertar equipamento",
+        linkTexts: ["Equipamento", "Equipment"],
+        routeHints: ["/Equipment/"],
+        fallbackBase: "/World/Popmundo.aspx/Artist/Equipment/",
+        buttonId: "ctl00_cphLeftColumn_ctl01_btnRepairAll",
+        buttonSelectors: [
+          'input[id*="btnRepairEquipment"]',
+          'button[id*="btnRepairEquipment"]',
+          'input[name*="btnRepairEquipment"]',
+          'button[name*="btnRepairEquipment"]',
+          'input[id*="btnRepairAll"]',
+          'button[id*="btnRepairAll"]',
+          'input[name*="btnRepairAll"]',
+          'button[name*="btnRepairAll"]'
+        ],
+        buttonTextPatterns: [
+          /consertar equipamento/i,
+          /repair equipment/i,
+          /repair all/i,
+          /consertar tudo/i,
+          /reparar tudo/i
+        ],
+        registrarValorReparo: true
+      },
+      {
+        label: "Consertar transporte",
+        linkTexts: ["Transporte", "Vehicle"],
+        routeHints: ["/Vehicle/"],
+        fallbackBase: "/World/Popmundo.aspx/Artist/Vehicle/",
+        buttonId: "ctl00_cphLeftColumn_ctl01_btnRepairAll",
+        buttonSelectors: [
+          'input[id*="btnRepairVehicle"]',
+          'button[id*="btnRepairVehicle"]',
+          'input[name*="btnRepairVehicle"]',
+          'button[name*="btnRepairVehicle"]',
+          'input[id*="btnRepairAll"]',
+          'button[id*="btnRepairAll"]',
+          'input[name*="btnRepairAll"]',
+          'button[name*="btnRepairAll"]'
+        ],
+        buttonTextPatterns: [
+          /consertar ve[íi]culo/i,
+          /repair vehicle/i,
+          /repair all/i,
+          /consertar tudo/i,
+          /reparar tudo/i
+        ],
+        registrarValorReparo: true
+      },
+      {
+        label: "Entregar bônus",
+        linkTexts: ["Equipe", "Crew"],
+        routeHints: ["/Crew/"],
+        fallbackBase: "/World/Popmundo.aspx/Artist/Crew/",
+        buttonId: "ctl00_cphLeftColumn_ctl01_btnPayAll",
+        buttonSelectors: [
+          'input[id*="btnGiveBonus"]',
+          'button[id*="btnGiveBonus"]',
+          'input[name*="btnGiveBonus"]',
+          'button[name*="btnGiveBonus"]',
+          'input[id*="btnBonus"]',
+          'button[id*="btnBonus"]',
+          'input[id*="btnPayAll"]',
+          'button[id*="btnPayAll"]',
+          'input[name*="btnPayAll"]',
+          'button[name*="btnPayAll"]'
+        ],
+        buttonTextPatterns: [
+          /entregar b[oô]nus/i,
+          /give bonus/i,
+          /pay all/i,
+          /pagar tudo/i,
+          /pagar equipe/i,
+          /pagar a equipe/i
+        ],
+        selectId: "ctl00_cphLeftColumn_ctl01_ddlPayDays",
+        selectSelectors: [
+          'select[id*="ddlBonus"]',
+          'select[name*="ddlBonus"]',
+          'select[id*="Bonus"]',
+          'select[name*="Bonus"]',
+          'select[id*="ddlPayDays"]',
+          'select[name*="ddlPayDays"]'
+        ],
+        exigirOpcaoSobrenatural: true
+      }
+    ];
+    function limparTextoLocal(el) {
+      return el ? el.textContent.replace(/\s+/g, " ").trim() : "";
+    }
+    function extrairValorReparo(doc, botao) {
+      const box = botao ? botao.closest(".box, .boxcontent, table, form, div") || doc.body : doc.body;
+      const caixas = Array.from(doc.querySelectorAll(".box, .boxcontent"));
+      for (const c of caixas) {
+        const txt = limparTextoLocal(c);
+        if (/consertar este ve[íi]culo/i.test(txt) || /consertos e reparos/i.test(txt) || /consertando equipamento de palco/i.test(txt) || /mandar consertar o equipamento/i.test(txt)) {
+          const matchCusto = txt.match(/ir[áa]\s+custar\s+([0-9.,]+\s*(?:M\$|\$|€|£)?)/i) || txt.match(/([0-9.,]+\s*(?:M\$|\$|€|£))/i);
+          if (matchCusto && matchCusto[1]) {
+            return matchCusto[1].trim();
+          }
+        }
+      }
+      const textoGeral = limparTextoLocal(box);
+      const matchFallback = textoGeral.match(/([0-9.,]+\s*(?:M\$|\$|€|£))/i);
+      return matchFallback && matchFallback[1] ? matchFallback[1].trim() : "";
+    }
+    function extrairIdArtistaDeDocumento(doc, pathnameAtual = "") {
+      if (pathnameAtual) {
+        const matchPath = String(pathnameAtual).match(/\/Artist\/(?:Equipment|Vehicle|Crew|PastPerformances|UpcomingPerformances|PerformanceDetails)?\/?(\d+)(?:$|[?#\/])/i);
+        if (matchPath && matchPath[1]) return matchPath[1];
+      }
+      if (!doc) return "";
+      const seletoresPrioritarios = [
+        '#ppm-sidemenu a[href*="/Artist/"]',
+        '#ctl00_cphRightColumn a[href*="/Artist/"]',
+        '.sidemenu a[href*="/Artist/"]',
+        '.menu a[href*="/Artist/"]'
+      ];
+      for (const sel of seletoresPrioritarios) {
+        const linksMenu = Array.from(doc.querySelectorAll(sel));
+        for (const a of linksMenu) {
+          const href = String(a.getAttribute("href") || a.href || "");
+          const m = href.match(/\/Artist\/(?:Equipment|Vehicle|Crew|PastPerformances|UpcomingPerformances|PerformanceDetails)?\/?(\d+)(?:$|[?#])/i);
+          if (m && m[1]) return m[1];
+        }
+      }
+      const linksBandaPerfil = Array.from(doc.querySelectorAll('#ctl00_cphLeftColumn a[href*="/Artist/"], #ppm-content a[href*="/Artist/"]'));
+      for (const a of linksBandaPerfil) {
+        const href = String(a.getAttribute("href") || a.href || "");
+        const m = href.match(/\/Artist\/(\d+)(?:$|[?#])/i);
+        if (m && m[1]) return m[1];
+      }
+      return "";
+    }
+    function extrairIdPersonagemAtual() {
+      const matchPath = window.location.pathname.match(/\/Character\/(?:Offers|Items|Relationships|Skills|Diary|Economy|Agenda|Attributes|Statistics|Blog|Bookmarks)?\/?(\d+)(?:$|[?#\/])/i);
+      if (matchPath && matchPath[1]) return matchPath[1];
+      const linksMenu = Array.from(document.querySelectorAll('#ppm-sidemenu a[href*="/Character/"], #ctl00_cphRightColumn a[href*="/Character/"], .sidemenu a[href*="/Character/"], .menu a[href*="/Character/"]'));
+      for (const a of linksMenu) {
+        const href = String(a.getAttribute("href") || a.href || "");
+        const m = href.match(/\/Character\/(?:Offers|Items|Relationships|Skills|Diary|Economy|Agenda|Attributes|Statistics|Blog|Bookmarks)?\/?(\d+)(?:$|[?#])/i);
+        if (m && m[1]) return m[1];
+      }
+      return "";
+    }
+    function obterChaveContextoAtual() {
+      const charId = extrairIdPersonagemAtual();
+      const artistIdDireto = extrairIdArtistaDeDocumento(document, window.location.pathname);
+      return `${charId || "sem-char"}:${artistIdDireto || "sem-artista"}`;
+    }
+    async function resolverIdArtistaPersonagemAtual() {
+      const artistIdDireto = extrairIdArtistaDeDocumento(document, window.location.pathname);
+      if (artistIdDireto) return artistIdDireto;
+      const charId = extrairIdPersonagemAtual();
+      const urlChar = charId ? new URL(`/World/Popmundo.aspx/Character/${charId}`, window.location.origin).href : new URL("/World/Popmundo.aspx/Character", window.location.origin).href;
+      try {
+        const { html, urlFinal } = await buscarPaginaBackground(urlChar);
+        const docChar = parseHTML(html);
+        let pathnameFinal = "";
+        try {
+          pathnameFinal = new URL(urlFinal, window.location.origin).pathname;
+        } catch (_) {
+        }
+        const artistIdChar = extrairIdArtistaDeDocumento(docChar, pathnameFinal);
+        if (artistIdChar) return artistIdChar;
+      } catch (_) {
+      }
+      return "";
+    }
+    function encontrarLinkBanda(acao, artistIdResolvido = "") {
+      const alvosTexto = (acao.linkTexts || []).map((t) => String(t).trim().toLowerCase());
+      const hintsRota = (acao.routeHints || []).map((r) => String(r).toLowerCase());
+      const linksMenu = Array.from(document.querySelectorAll("#ppm-sidemenu a[href], #ctl00_cphRightColumn a[href], .sidemenu a[href], .menu a[href]"));
+      const porTexto = linksMenu.find((a) => alvosTexto.includes(limparTextoLocal(a).toLowerCase()));
+      if (porTexto && porTexto.href) {
+        return porTexto.href;
+      }
+      const porRota = linksMenu.find((a) => {
+        const hrefLower = String(a.href || "").toLowerCase();
+        return hintsRota.some((h) => hrefLower.includes(h));
+      });
+      if (porRota && porRota.href) {
+        return porRota.href;
+      }
+      const artistId = artistIdResolvido || extrairIdArtistaDeDocumento(document, window.location.pathname);
+      const rotaComId = artistId ? `${acao.fallbackBase.replace(/\/+$/, "")}/${artistId}` : acao.fallbackBase;
+      return new URL(rotaComId, window.location.origin).href;
+    }
+    function extrairInfoBandaDoDocumento(doc) {
+      if (!doc) {
+        return { dinheiro: null, genero: null, ranking: null };
+      }
+      const scope = doc.querySelector("#ctl00_cphLeftColumn, #ppm-content") || doc.body;
+      const textoEscopo = limparTextoLocal(scope);
+      let dinheiro = null;
+      const spansMoeda = Array.from(scope.querySelectorAll("span, div, td, a, strong, p"));
+      for (const el of spansMoeda) {
+        if (el.children.length > 2) continue;
+        const txt = limparTextoLocal(el);
+        const matchDinheiro = txt.match(/^([0-9]{1,3}(?:[.,][0-9]{3})*(?:,[0-9]{2})?\s*(?:M\$|\$|€|£))$/i);
+        if (matchDinheiro && matchDinheiro[1]) {
+          dinheiro = matchDinheiro[1].trim();
+          break;
+        }
+      }
+      if (!dinheiro) {
+        const matchNoTexto = textoEscopo.match(/([0-9]{1,3}(?:[.,][0-9]{3})*(?:,[0-9]{2})?\s*(?:M\$|\$|€|£))/i);
+        if (matchNoTexto && matchNoTexto[1]) {
+          dinheiro = matchNoTexto[1].trim();
+        }
+      }
+      let ranking = null;
+      let genero = null;
+      const matchParadas = textoEscopo.match(/(?:número\s+)?#(\d+)\s+(?:nas\s+paradas\s+de|in\s+the\s+.*?charts\s+for)\s+([A-Za-zÀ-ÿ0-9\s&/'-]+?)(?:[.,;]|$)/i);
+      if (matchParadas) {
+        if (matchParadas[1]) ranking = `#${matchParadas[1].trim()}`;
+        if (matchParadas[2]) genero = matchParadas[2].trim();
+      }
+      const linksGenero = Array.from(scope.querySelectorAll('a[href*="Chart" i], a[href*="Genre" i]'));
+      for (const link of linksGenero) {
+        const txtLink = limparTextoLocal(link);
+        const parentTxt = limparTextoLocal(link.parentElement);
+        if (txtLink && /paradas|chart/i.test(parentTxt)) {
+          if (!genero) genero = txtLink;
+          const matchRank = parentTxt.match(/#(\d+)/);
+          if (!ranking && matchRank && matchRank[1]) {
+            ranking = `#${matchRank[1].trim()}`;
+          }
+          break;
+        }
+      }
+      if (!ranking) {
+        const matchHash = textoEscopo.match(/#(\d{1,6})\b/);
+        if (matchHash && matchHash[1]) {
+          ranking = `#${matchHash[1].trim()}`;
+        }
+      }
+      return { dinheiro, genero, ranking };
+    }
+    function dinheiroEstaZerado(valorDinheiro) {
+      if (!valorDinheiro) return false;
+      const somenteNumeros = String(valorDinheiro).replace(/M\$|\$|€|£/gi, "").replace(/\./g, "").replace(",", ".").trim();
+      const num = parseFloat(somenteNumeros);
+      return !Number.isNaN(num) && num <= 0;
+    }
+    function coletarDadosFormulario(doc, form, valoresExtras = {}) {
+      const body = new URLSearchParams();
+      const campos = form.querySelectorAll("input, select, textarea");
+      campos.forEach((el) => {
+        const nome = el.getAttribute("name");
+        if (!nome) return;
+        const tipo = String(el.getAttribute("type") || "").toLowerCase();
+        if ((tipo === "checkbox" || tipo === "radio") && !el.checked) return;
+        if (tipo === "submit" || tipo === "button" || tipo === "image") return;
+        body.set(nome, el.value ?? "");
+      });
+      const camposOcultos = [
+        "__EVENTTARGET",
+        "__EVENTARGUMENT",
+        "__VIEWSTATE",
+        "__VIEWSTATEGENERATOR",
+        "__EVENTVALIDATION",
+        "__PREVIOUSPAGE"
+      ];
+      camposOcultos.forEach((nome) => {
+        const el = doc.querySelector(`input[name="${nome}"]`);
+        if (el && !body.has(nome)) {
+          body.set(nome, el.value || "");
+        }
+      });
+      Object.entries(valoresExtras).forEach(([chave, val]) => {
+        if (chave) body.set(chave, val);
+      });
+      return body;
+    }
+    async function buscarPaginaBackground(url) {
+      const res = await fetch(url, { credentials: "include" });
+      if (!res.ok) {
+        throw new Error(`Falha ao abrir página (HTTP ${res.status})`);
+      }
+      const html = await res.text();
+      return { html, urlFinal: res.url || url };
+    }
+    async function enviarFormularioBackground(url, body) {
+      const res = await fetch(url, {
+        method: "POST",
+        credentials: "include",
+        headers: {
+          "Content-Type": "application/x-www-form-urlencoded"
+        },
+        body: body.toString()
+      });
+      if (!res.ok) {
+        throw new Error(`Falha ao enviar ação (HTTP ${res.status})`);
+      }
+      return await res.text();
+    }
+    function verificarErroNaRespostaHtml(htmlResposta) {
+      const docResp = parseHTML(htmlResposta);
+      const validationSummary = docResp.querySelector('.validation-summary-errors, [id*="ValidationSummary"]');
+      if (validationSummary) {
+        const txt = limparTextoLocal(validationSummary);
+        if (txt) return txt;
+      }
+      const alertas = docResp.querySelectorAll(".error, .alert-danger, .validationMessage");
+      for (const el of alertas) {
+        const txt = limparTextoLocal(el);
+        if (txt && txt.length > 2) return txt;
+      }
+      return null;
+    }
+    function encontrarBotaoManutencao(doc, acao) {
+      if (Array.isArray(acao.buttonTextPatterns) && acao.buttonTextPatterns.length) {
+        const candidatos = Array.from(doc.querySelectorAll('input[type="submit"], input[type="button"], button'));
+        const porRotulo = candidatos.find((el) => {
+          const txt = `${el.value || ""} ${el.textContent || ""}`.trim();
+          return acao.buttonTextPatterns.some((rx) => rx.test(txt));
+        });
+        if (porRotulo) return porRotulo;
+      }
+      if (acao.buttonId) {
+        const direto = doc.getElementById(acao.buttonId);
+        if (direto) return direto;
+      }
+      if (Array.isArray(acao.buttonSelectors)) {
+        for (const sel of acao.buttonSelectors) {
+          const el = doc.querySelector(sel);
+          if (el) return el;
+        }
+      }
+      return null;
+    }
+    function encontrarSelectBonus(doc, acao) {
+      const selects = Array.from(doc.querySelectorAll("select"));
+      for (const sel of selects) {
+        const temSobrenatural = Array.from(sel.options || []).some(
+          (o) => /sobrenatural/i.test(`${o.textContent || ""} ${o.value || ""}`)
+        );
+        if (temSobrenatural) {
+          return sel;
+        }
+      }
+      if (Array.isArray(acao.selectSelectors)) {
+        for (const sel of acao.selectSelectors) {
+          const el = doc.querySelector(sel);
+          if (el) return el;
+        }
+      }
+      if (acao.selectId) {
+        const direto = doc.getElementById(acao.selectId);
+        if (direto) return direto;
+      }
+      return null;
+    }
+    function botaoEstaDesabilitado(botao) {
+      if (!botao) return true;
+      if (botao.disabled) return true;
+      const ariaDisabled = String(botao.getAttribute("aria-disabled") || "").toLowerCase();
+      if (ariaDisabled === "true") return true;
+      const cls = String(botao.className || "").toLowerCase();
+      if (/\bdisabled\b/.test(cls)) return true;
+      return false;
+    }
+    function montar(opcoes = {}) {
+      if (instanciaAtiva && typeof instanciaAtiva.desmontar === "function") {
+        instanciaAtiva.desmontar();
+      }
+      const janelaShell = criarJanelaModuloDireita(
+        ID_JANELA_MODULO,
+        "Banda - Manutenção da banda",
+        "#34d399",
+        () => {
+          if (instanciaAtiva) instanciaAtiva.desmontar();
+          if (typeof opcoes.onFechar === "function") opcoes.onFechar();
+        }
+      );
+      if (!janelaShell) return null;
+      const corpo = document.createElement("div");
+      const statusBox = document.createElement("div");
+      statusBox.textContent = "Pronto para rodar em plano de fundo.";
+      statusBox.style.cssText = [
+        "background:#232836",
+        "border:1px solid #394157",
+        "border-left:3px solid #34d399",
+        "border-radius:7px",
+        "padding:6px 9px",
+        "margin-bottom:8px",
+        "font-size:11px",
+        "font-weight:600",
+        "color:#ffffff"
+      ].join(";");
+      const balaoDinheiro = document.createElement("div");
+      balaoDinheiro.style.cssText = [
+        "background:rgba(16, 185, 129, 0.14)",
+        "border:1px solid rgba(52, 211, 153, 0.5)",
+        "border-radius:8px",
+        "padding:7px 9px",
+        "margin-bottom:6px",
+        "text-align:center"
+      ].join(";");
+      const rotuloDinheiro = document.createElement("span");
+      rotuloDinheiro.textContent = "Saldo atual da banda";
+      rotuloDinheiro.style.cssText = [
+        "display:block",
+        "font-size:10px",
+        "font-weight:600",
+        "color:#cbd5e1",
+        "margin-bottom:2px"
+      ].join(";");
+      const valorDinheiroEl = document.createElement("strong");
+      valorDinheiroEl.textContent = "…";
+      valorDinheiroEl.style.cssText = [
+        "display:block",
+        "font-size:14px",
+        "font-weight:700",
+        "color:#34d399",
+        "line-height:1.2"
+      ].join(";");
+      balaoDinheiro.appendChild(rotuloDinheiro);
+      balaoDinheiro.appendChild(valorDinheiroEl);
+      const linhaInfoInferior = document.createElement("div");
+      linhaInfoInferior.style.cssText = [
+        "display:grid",
+        "grid-template-columns:1fr 1fr",
+        "gap:6px",
+        "margin-bottom:10px"
+      ].join(";");
+      function criarBalaoSecundario(rotulo, corBorda, corFundo, corTexto) {
+        const balao = document.createElement("div");
+        balao.style.cssText = [
+          `background:${corFundo}`,
+          `border:1px solid ${corBorda}`,
+          "border-radius:8px",
+          "padding:6px 8px",
+          "text-align:center",
+          "min-width:0"
+        ].join(";");
+        const lbl = document.createElement("span");
+        lbl.textContent = rotulo;
+        lbl.style.cssText = [
+          "display:block",
+          "font-size:10px",
+          "font-weight:600",
+          "color:#cbd5e1",
+          "margin-bottom:2px"
+        ].join(";");
+        const val = document.createElement("strong");
+        val.textContent = "—";
+        val.style.cssText = [
+          "display:block",
+          "font-size:12px",
+          "font-weight:700",
+          `color:${corTexto}`,
+          "white-space:nowrap",
+          "overflow:hidden",
+          "text-overflow:ellipsis"
+        ].join(";");
+        balao.appendChild(lbl);
+        balao.appendChild(val);
+        return { balao, val };
+      }
+      const balaoGenero = criarBalaoSecundario(
+        "Gênero",
+        "rgba(56, 189, 248, 0.5)",
+        "rgba(12, 74, 110, 0.25)",
+        "#7dd3fc"
+      );
+      const balaoRanking = criarBalaoSecundario(
+        "Ranking",
+        "rgba(250, 204, 21, 0.5)",
+        "rgba(113, 63, 18, 0.24)",
+        "#facc15"
+      );
+      linhaInfoInferior.appendChild(balaoGenero.balao);
+      linhaInfoInferior.appendChild(balaoRanking.balao);
+      function aplicarInfoBanda(info) {
+        const dinheiroTexto = info.dinheiro || "Sem informação";
+        valorDinheiroEl.textContent = dinheiroTexto;
+        if (dinheiroEstaZerado(info.dinheiro)) {
+          balaoDinheiro.style.background = "rgba(127, 29, 29, 0.34)";
+          balaoDinheiro.style.borderColor = "rgba(248, 113, 113, 0.75)";
+          valorDinheiroEl.style.color = "#fca5a5";
+        } else {
+          balaoDinheiro.style.background = "rgba(16, 185, 129, 0.14)";
+          balaoDinheiro.style.borderColor = "rgba(52, 211, 153, 0.5)";
+          valorDinheiroEl.style.color = "#34d399";
+        }
+        balaoGenero.val.textContent = info.genero || "—";
+        balaoRanking.val.textContent = info.ranking || "—";
+      }
+      async function carregarInfoBandaNaAbertura() {
+        const contextoAtual = obterChaveContextoAtual();
+        if (infoBandaSalva && infoBandaSalva.contexto === contextoAtual) {
+          aplicarInfoBanda(infoBandaSalva);
+          return;
+        }
+        if (infoBandaColetando) return;
+        infoBandaColetando = true;
+        try {
+          const naPaginaArtista = /^\/World\/Popmundo\.aspx\/Artist\/\d+(?:$|[?#])/i.test(window.location.pathname);
+          const artistIdAtual = await resolverIdArtistaPersonagemAtual();
+          if (naPaginaArtista) {
+            const dados2 = extrairInfoBandaDoDocumento(document);
+            infoBandaSalva = { ...dados2, artistId: artistIdAtual || null, contexto: contextoAtual };
+            aplicarInfoBanda(infoBandaSalva);
+            return;
+          }
+          if (!artistIdAtual) {
+            infoBandaSalva = { dinheiro: null, genero: null, ranking: null, artistId: null, contexto: contextoAtual };
+            aplicarInfoBanda(infoBandaSalva);
+            return;
+          }
+          const urlArtista = new URL(`/World/Popmundo.aspx/Artist/${artistIdAtual}`, window.location.origin).href;
+          const { html } = await buscarPaginaBackground(urlArtista);
+          const dados = extrairInfoBandaDoDocumento(parseHTML(html));
+          infoBandaSalva = { ...dados, artistId: artistIdAtual, contexto: contextoAtual };
+          aplicarInfoBanda(infoBandaSalva);
+        } catch (_) {
+          infoBandaSalva = { dinheiro: null, genero: null, ranking: null, artistId: null, contexto: contextoAtual };
+          aplicarInfoBanda(infoBandaSalva);
+        } finally {
+          infoBandaColetando = false;
+        }
+      }
+      const btnExecutar = document.createElement("button");
+      btnExecutar.type = "button";
+      btnExecutar.textContent = "Executar manutenção";
+      btnExecutar.style.cssText = [
+        "width:100%",
+        "padding:7px 10px",
+        "cursor:pointer",
+        "background:#047857",
+        "color:#ecfdf5",
+        "border:1px solid #10b981",
+        "border-radius:7px",
+        "font-size:12px",
+        "font-weight:700",
+        "margin-bottom:8px"
+      ].join(";");
+      const logArea = document.createElement("textarea");
+      logArea.readOnly = true;
+      logArea.placeholder = "Log das ações em plano de fundo...";
+      logArea.style.cssText = [
+        "width:100%",
+        "height:105px",
+        "background:#232733",
+        "color:#f3f4f6",
+        "border:1px solid #444c61",
+        "border-radius:7px",
+        "padding:6px 8px",
+        "font-size:11px",
+        'font-family:"Segoe UI",Arial,sans-serif',
+        "box-sizing:border-box",
+        "resize:vertical"
+      ].join(";");
+      const rodapeAssinatura = document.createElement("div");
+      rodapeAssinatura.textContent = "Criado por Arcilio";
+      rodapeAssinatura.style.cssText = [
+        "margin-top:8px",
+        "text-align:center",
+        "font-size:10px",
+        "font-weight:600",
+        "color:#cbd5e1",
+        "letter-spacing:0.3px"
+      ].join(";");
+      function registrarLog(texto) {
+        logArea.value += `${texto}
+`;
+        logArea.scrollTop = logArea.scrollHeight;
+      }
+      function limparLog() {
+        logArea.value = "";
+        statusBox.textContent = "Pronto para rodar em plano de fundo.";
+      }
+      async function executarAcao(acao, artistIdResolvido) {
+        const urlInicial = encontrarLinkBanda(acao, artistIdResolvido);
+        statusBox.textContent = `${acao.label}...`;
+        registrarLog(`Abrindo ${acao.label} em segundo plano...`);
+        const { html, urlFinal } = await buscarPaginaBackground(urlInicial);
+        const doc = parseHTML(html);
+        const botao = encontrarBotaoManutencao(doc, acao);
+        if (!botao) {
+          registrarLog(`Ignorado: botão "${acao.label}" não encontrado.`);
+          return false;
+        }
+        if (botaoEstaDesabilitado(botao)) {
+          registrarLog(`Ignorado: botão "${acao.label}" indisponível/desabilitado (verifique o intervalo de 7 dias ou disponibilidade).`);
+          return false;
+        }
+        const form = botao.closest("form") || doc.querySelector("form");
+        if (!form) {
+          registrarLog(`Ignorado: formulário não encontrado para "${acao.label}".`);
+          return false;
+        }
+        const extras = {};
+        let detalheValorLog = "";
+        if (acao.registrarValorReparo) {
+          const valorReparo = extrairValorReparo(doc, botao);
+          if (valorReparo) {
+            detalheValorLog = ` (${valorReparo})`;
+            registrarLog(`Valor do reparo: ${valorReparo}.`);
+          }
+        }
+        if (acao.exigirOpcaoSobrenatural) {
+          const selectBonus = encontrarSelectBonus(doc, acao);
+          if (!selectBonus) {
+            registrarLog("Ignorado: caixa de seleção de bônus não encontrada.");
+            return false;
+          }
+          const opcoes2 = Array.from(selectBonus.options || []);
+          const opcaoSobrenatural = opcoes2.find((o) => {
+            const val = String(o.value ?? "").trim();
+            const txt = limparTextoLocal(o).toLowerCase();
+            return val !== "" && !o.disabled && /sobrenatural/i.test(txt);
+          });
+          if (!opcaoSobrenatural) {
+            registrarLog('Ignorado: opção de bônus "sobrenatural" não encontrada na lista.');
+            return false;
+          }
+          const nomeSelect = selectBonus.getAttribute("name") || selectBonus.getAttribute("id");
+          selectBonus.value = opcaoSobrenatural.value;
+          opcoes2.forEach((o) => {
+            o.selected = o === opcaoSobrenatural;
+          });
+          selectBonus.dispatchEvent(new Event("change", { bubbles: true }));
+          if (nomeSelect) {
+            extras[nomeSelect] = opcaoSobrenatural.value;
+          }
+          const textoOpcao = limparTextoLocal(opcaoSobrenatural);
+          detalheValorLog = ` (${textoOpcao})`;
+          registrarLog(`Selecionado bônus: "${textoOpcao}".`);
+        }
+        const nomeBotao = botao.getAttribute("name") || botao.getAttribute("id");
+        const valorBotao = botao.getAttribute("value") || acao.label;
+        if (!nomeBotao) {
+          registrarLog(`Ignorado: nome do botão ausente para "${acao.label}".`);
+          return false;
+        }
+        extras[nomeBotao] = valorBotao;
+        const body = coletarDadosFormulario(doc, form, extras);
+        await sleep(COOLDOWN_MS);
+        const htmlResposta = await enviarFormularioBackground(urlFinal, body);
+        const erroResposta = verificarErroNaRespostaHtml(htmlResposta);
+        if (erroResposta) {
+          throw new Error(erroResposta);
+        }
+        registrarLog(`Concluído: ${acao.label}${detalheValorLog}.`);
+        return true;
+      }
+      btnExecutar.onclick = async () => {
+        if (manutencaoRodando) {
+          statusBox.textContent = "Manutenção já em andamento...";
+          return;
+        }
+        manutencaoRodando = true;
+        btnExecutar.disabled = true;
+        btnExecutar.textContent = "Executando...";
+        limparLog();
+        let concluidos = 0;
+        let falhas = 0;
+        try {
+          registrarLog("Iniciando manutenção da banda...");
+          const artistIdResolvido = infoBandaSalva && infoBandaSalva.artistId ? infoBandaSalva.artistId : await resolverIdArtistaPersonagemAtual();
+          for (let i = 0; i < ACOES_MANUTENCAO.length; i++) {
+            if (i > 0) {
+              await sleep(COOLDOWN_MS);
+            }
+            const acao = ACOES_MANUTENCAO[i];
+            try {
+              const ok = await executarAcao(acao, artistIdResolvido);
+              if (ok) concluidos++;
+              else falhas++;
+            } catch (err) {
+              falhas++;
+              registrarLog(`Erro em "${acao.label}": ${err.message}`);
+            }
+          }
+          const resumo = `Finalizado. OK: ${concluidos} | Ignorados/Erros: ${falhas}.`;
+          statusBox.textContent = resumo;
+          registrarLog(resumo);
+        } finally {
+          manutencaoRodando = false;
+          btnExecutar.disabled = false;
+          btnExecutar.textContent = "Executar manutenção";
+        }
+      };
+      corpo.appendChild(statusBox);
+      corpo.appendChild(balaoDinheiro);
+      corpo.appendChild(linhaInfoInferior);
+      corpo.appendChild(btnExecutar);
+      corpo.appendChild(logArea);
+      corpo.appendChild(rodapeAssinatura);
+      janelaShell.corpo.appendChild(corpo);
+      carregarInfoBandaNaAbertura();
+      const controlador = {
+        elemento: janelaShell.janela,
+        desmontar() {
+          manutencaoRodando = false;
+          limparLog();
+          janelaShell.destruir();
+          if (instanciaAtiva === controlador) {
+            instanciaAtiva = null;
+          }
+        }
+      };
+      instanciaAtiva = controlador;
+      return controlador;
+    }
+    function desmontar() {
+      if (instanciaAtiva && typeof instanciaAtiva.desmontar === "function") {
+        instanciaAtiva.desmontar();
+      }
+    }
+    return {
+      id: "banda-manutencao-banda",
+      nome: "Banda - Manutenção da banda",
+      descricao: "Mostra saldo, gênero e ranking da banda, além de consertar equipamentos, transporte e escolher o bônus sobrenatural para entregar à equipe em segundo plano.",
+      corDestaque: "#34d399",
+      montar,
+      desmontar
+    };
+  }
+
+  // src/modules/char-controle-blog.js
+  function criarModuloControleBlog() {
+    const ID_JANELA_MODULO = "popmundo-modulo-char-controle-blog";
+    const KEY_BLOG_TAB = "popmundo_utils_blog_tab_v1";
+    const BLOG_PATHS = {
+      followers: "/World/Popmundo.aspx/Character/BlogFollowers",
+      bookmarks: "/World/Popmundo.aspx/Character/Bookmarks",
+      blog(characterId) {
+        return `/World/Popmundo.aspx/Character/Blog/${characterId}`;
+      }
+    };
+    const isBlogPage = /\/World\/Popmundo\.aspx\/Character\/Blog\/\d+/i.test(location.pathname);
+    const blogOwnerId = Number(location.pathname.match(/\/Character\/Blog\/(\d+)/i)?.[1] || 0);
+    let instanciaAtiva = null;
+    let segundoPlanoInicializado = false;
+    const blogState = {
+      followers: /* @__PURE__ */ new Map(),
+      bookmarks: /* @__PURE__ */ new Map(),
+      blogUrlCache: /* @__PURE__ */ new Map(),
+      loaded: false,
+      loading: false,
+      refreshPromise: null,
+      busyCharacterId: 0,
+      activeTab: lerStorage(KEY_BLOG_TAB, "followers") || "followers",
+      search: "",
+      frame: null,
+      popupCharacterId: 0,
+      popupCharacterName: "",
+      popupAnchor: null,
+      observer: null,
+      observerTimer: null,
+      isAnnotating: false,
+      listenersInstalled: false,
+      globalHandlers: null
+    };
+    function escapeHTML(str) {
+      return String(str ?? "").replace(/\s+/g, " ").trim().replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/'/g, "&#39;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    }
+    async function buscarPaginaBackground(url) {
+      const res = await fetch(url, { credentials: "include" });
+      if (!res.ok) {
+        throw new Error(`Falha ao abrir página (HTTP ${res.status})`);
+      }
+      return await res.text();
+    }
+    function normalizarTextoBlog(value) {
+      let text = String(value || "").replace(/İ/g, "I").replace(/ı/g, "i").toLowerCase().trim();
+      try {
+        text = text.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+      } catch (_) {
+      }
+      return text.replace(/ø/g, "o").replace(/[^a-z0-9]+/g, " ").replace(/\s+/g, " ").trim();
+    }
+    function extrairCharacterIdDeHrefBlog(href) {
+      return Number(String(href || "").match(/\/Character\/(\d+)(?:[/?#]|$)/i)?.[1] || 0);
+    }
+    function extrairBlogIdDeHrefBlog(href) {
+      return Number(String(href || "").match(/\/Character\/Blog\/(\d+)(?:[/?#]|$)/i)?.[1] || 0);
+    }
+    function obterEscopoPrincipal(documentObject) {
+      return documentObject.querySelector("#ctl00_cphLeftColumn") || documentObject.querySelector("#ppm-content") || documentObject.body;
+    }
+    function parseFollowersBlog(documentObject) {
+      const followers = /* @__PURE__ */ new Map();
+      const scope = obterEscopoPrincipal(documentObject);
+      let links = Array.from(scope.querySelectorAll('a[id*="repMain"][href*="/World/Popmundo.aspx/Character/"]'));
+      if (!links.length) {
+        links = Array.from(scope.querySelectorAll('table.data a[href*="/World/Popmundo.aspx/Character/"], .box a[href*="/World/Popmundo.aspx/Character/"]')).filter((link) => !/\/Character\/(?:Blog|Relations|Followers|Bookmarks)\//i.test(link.getAttribute("href") || ""));
+      }
+      links.forEach((link) => {
+        if (link.closest("#ppm-sidemenu, #ctl00_cphRightColumn, .rightColumn")) return;
+        const id = extrairCharacterIdDeHrefBlog(link.getAttribute("href"));
+        if (!id) return;
+        const name = limparTexto(link);
+        if (!name) return;
+        followers.set(id, { id, name });
+      });
+      return followers;
+    }
+    function parseBookmarksBlog(documentObject) {
+      const bookmarks = /* @__PURE__ */ new Map();
+      const scope = obterEscopoPrincipal(documentObject);
+      let links = Array.from(scope.querySelectorAll('a[id*="repBlogs"][href*="/World/Popmundo.aspx/Character/Blog/"]'));
+      if (!links.length) {
+        links = Array.from(scope.querySelectorAll('table.data a[href*="/World/Popmundo.aspx/Character/Blog/"], .box a[href*="/World/Popmundo.aspx/Character/Blog/"]'));
+      }
+      links.forEach((link) => {
+        if (link.closest("#ppm-sidemenu, #ctl00_cphRightColumn, .rightColumn")) return;
+        const id = extrairBlogIdDeHrefBlog(link.getAttribute("href"));
+        if (!id) return;
+        const name = limparTexto(link);
+        if (!name) return;
+        bookmarks.set(id, { id, name });
+      });
+      return bookmarks;
+    }
+    function sortedPeopleBlog(map) {
+      return Array.from(map.values()).sort(
+        (first, second) => first.name.localeCompare(second.name, "pt-BR", { sensitivity: "base" })
+      );
+    }
+    function mutualCountBlog() {
+      let count = 0;
+      blogState.followers.forEach((person) => {
+        if (blogState.bookmarks.has(person.id)) count++;
+      });
+      return count;
+    }
+    function notFollowingBackListBlog() {
+      return sortedPeopleBlog(
+        new Map(
+          Array.from(blogState.bookmarks.entries()).filter(
+            ([characterId]) => !blogState.followers.has(characterId)
+          )
+        )
+      );
+    }
+    function setBlogManagerStatus(message, kind = "") {
+      const panel = document.getElementById(ID_JANELA_MODULO);
+      const status = panel?.querySelector("#pmbr-status");
+      if (!status) return;
+      status.textContent = message;
+      status.dataset.kind = kind;
+    }
+    function updateBlogManagerSummary() {
+      const panel = document.getElementById(ID_JANELA_MODULO);
+      if (!panel) return;
+      const fEl = panel.querySelector("#pmbr-followers-count");
+      const mEl = panel.querySelector("#pmbr-mutual-count");
+      const oEl = panel.querySelector("#pmbr-oneway-count");
+      if (fEl) fEl.textContent = String(blogState.followers.size);
+      if (mEl) mEl.textContent = String(mutualCountBlog());
+      if (oEl) oEl.textContent = String(notFollowingBackListBlog().length);
+    }
+    function currentBlogManagerList() {
+      if (blogState.activeTab === "oneway") {
+        return notFollowingBackListBlog();
+      }
+      return sortedPeopleBlog(blogState.followers);
+    }
+    function filteredBlogManagerList() {
+      const search = normalizarTextoBlog(blogState.search);
+      const list = currentBlogManagerList();
+      if (!search) return list;
+      return list.filter((person) => normalizarTextoBlog(person.name).includes(search));
+    }
+    function blogManagerEmptyMessage() {
+      if (blogState.loading) {
+        return "Carregando seguidores e blogs seguidos…";
+      }
+      if (!blogState.loaded) {
+        return "As listas ainda não foram carregadas.";
+      }
+      if (blogState.search) {
+        return "Nenhum nome correspondente encontrado.";
+      }
+      if (blogState.activeTab === "oneway") {
+        return "Todos os blogs que você segue também seguem o seu blog.";
+      }
+      return "A sua lista de seguidores está vazia.";
+    }
+    function renderBlogManagerList() {
+      updateBlogManagerSummary();
+      const panel = document.getElementById(ID_JANELA_MODULO);
+      const container = panel?.querySelector("#pmbr-list");
+      if (!container) return;
+      const people = filteredBlogManagerList();
+      if (!people.length) {
+        container.innerHTML = `<div class="pmbr-empty">${escapeHTML(blogManagerEmptyMessage())}</div>`;
+        return;
+      }
+      container.innerHTML = people.map((person) => {
+        const followsYou = blogState.followers.has(person.id);
+        const youFollow = blogState.bookmarks.has(person.id);
+        const busy = blogState.busyCharacterId === person.id;
+        let statusText = "";
+        if (followsYou && youFollow) {
+          statusText = "✅ Seguem-se mutuamente";
+        } else if (followsYou && !youFollow) {
+          statusText = "➕ Segue você; não segue de volta";
+        } else if (!followsYou && youFollow) {
+          statusText = "➡️ Não te segue";
+        }
+        const safeName = escapeHTML(person.name);
+        return `
+                <div class="pmbr-person" data-character-id="${person.id}">
+                    <div class="pmbr-person-icon">
+                        ${followsYou && youFollow ? "🤝" : followsYou ? "👀" : "➡️"}
+                    </div>
+                    <div class="pmbr-person-info">
+                        <a class="pmbr-person-name" href="${BLOG_PATHS.blog(person.id)}" title="Abrir blog">
+                            ${safeName}
+                        </a>
+                        <div class="pmbr-person-status">${statusText}</div>
+                    </div>
+                    <button
+                        class="pmbr-action ${youFollow ? "pmbr-remove" : "pmbr-start"}"
+                        type="button"
+                        data-open-follow-popup="${person.id}"
+                        data-character-name="${safeName}"
+                        ${busy || blogState.loading ? "disabled" : ""}
+                    >
+                        ${busy ? "⏳ Processando…" : youFollow ? "− Remover" : "＋ Seguir de volta"}
+                    </button>
+                </div>
+            `;
+      }).join("");
+      container.querySelectorAll("[data-open-follow-popup]").forEach((button) => {
+        button.addEventListener("click", (event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          const id = Number(button.dataset.openFollowPopup);
+          const nome = button.dataset.characterName;
+          const youFollow = blogState.bookmarks.has(id);
+          if (youFollow) {
+            removerDiretoEmSegundoPlano(id, nome);
+          } else if (blogState.activeTab === "followers") {
+            seguirDeVoltaDiretoEmSegundoPlano(id, nome);
+          } else {
+            openBlogActionPopup(id, nome, button);
+          }
+        });
+      });
+    }
+    function showBlogManagerTab(tab) {
+      const tabValida = tab === "oneway" ? "oneway" : "followers";
+      blogState.activeTab = tabValida;
+      salvarStorage(KEY_BLOG_TAB, tabValida);
+      const panel = document.getElementById(ID_JANELA_MODULO);
+      if (!panel) return;
+      panel.querySelectorAll(".pmbr-tab").forEach((button) => {
+        const active = button.dataset.tab === tabValida;
+        button.style.background = active ? "#6d28d9" : "#232733";
+        button.style.color = "#ffffff";
+        button.style.borderColor = active ? "#a78bfa" : "#444c61";
+      });
+      renderBlogManagerList();
+    }
+    function updateAllBlogViews() {
+      renderBlogManagerList();
+      if (isBlogPage) {
+        annotateBlogComments();
+        document.querySelectorAll(".pm-blog-comment-indicators").forEach(updateBlogCommentIndicator);
+      }
+      const popup = document.getElementById("pm-blog-action-popup");
+      if (blogState.popupCharacterId && popup && popup.style.display !== "none") {
+        renderBlogActionPopup();
+      }
+    }
+    async function refreshBlogRelationships(announce = true) {
+      if (blogState.refreshPromise) {
+        return blogState.refreshPromise;
+      }
+      if (blogState.busyCharacterId) return;
+      blogState.loading = true;
+      updateAllBlogViews();
+      if (announce) {
+        setBlogManagerStatus("Carregando seguidores e blogs seguidos…", "working");
+      }
+      blogState.refreshPromise = (async () => {
+        try {
+          const [followersHtml, bookmarksHtml] = await Promise.all([
+            buscarPaginaBackground(BLOG_PATHS.followers),
+            buscarPaginaBackground(BLOG_PATHS.bookmarks)
+          ]);
+          blogState.followers = parseFollowersBlog(parseHTML(followersHtml));
+          blogState.bookmarks = parseBookmarksBlog(parseHTML(bookmarksHtml));
+          blogState.loaded = true;
+          setBlogManagerStatus(
+            `${blogState.followers.size} seguidor(es), ${mutualCountBlog()} mútuo(s) e ${notFollowingBackListBlog().length} não te segue.`,
+            "success"
+          );
+        } catch (error) {
+          blogState.loaded = false;
+          setBlogManagerStatus(`Não foi possível carregar as listas: ${error.message}.`, "error");
+        } finally {
+          blogState.loading = false;
+          blogState.refreshPromise = null;
+          updateAllBlogViews();
+        }
+      })();
+      return blogState.refreshPromise;
+    }
+    async function garantirListasCarregadas() {
+      if (blogState.refreshPromise) {
+        await blogState.refreshPromise;
+      }
+      if (!blogState.loaded) {
+        await refreshBlogRelationships(false);
+      }
+    }
+    function destroyBlogHiddenFrame() {
+      const antigo = document.getElementById("pm-blog-relationships-frame");
+      if (antigo) {
+        try {
+          antigo.src = "about:blank";
+        } catch (_) {
+        }
+        antigo.remove();
+      }
+      if (blogState.frame && blogState.frame !== antigo) {
+        try {
+          blogState.frame.remove();
+        } catch (_) {
+        }
+      }
+      blogState.frame = null;
+    }
+    function createFreshBlogHiddenFrame() {
+      destroyBlogHiddenFrame();
+      const iframe = document.createElement("iframe");
+      iframe.id = "pm-blog-relationships-frame";
+      iframe.style.cssText = "position:fixed;left:-10000px;top:-10000px;width:1px;height:1px;border:0;opacity:0;pointer-events:none;";
+      document.body.appendChild(iframe);
+      blogState.frame = iframe;
+      return iframe;
+    }
+    function getBlogHiddenFrame() {
+      if (blogState.frame?.isConnected) return blogState.frame;
+      return createFreshBlogHiddenFrame();
+    }
+    function loadBlogHiddenPageOnce(path, timeout = 16e3) {
+      const iframe = createFreshBlogHiddenFrame();
+      const targetUrl = new URL(path, location.origin);
+      targetUrl.searchParams.set("_pmbr", String(Date.now()));
+      return new Promise((resolve, reject) => {
+        let finished = false;
+        let pollTimer = null;
+        const timer = setTimeout(() => {
+          try {
+            const doc = iframe.contentDocument;
+            if (doc && doc.location && doc.location.href !== "about:blank" && (doc.readyState === "complete" || doc.readyState === "interactive") && doc.body && doc.body.children.length > 0) {
+              complete();
+              return;
+            }
+          } catch (_) {
+          }
+          complete(new Error("O carregamento excedeu o tempo limite."));
+        }, timeout);
+        function cleanup() {
+          clearTimeout(timer);
+          if (pollTimer) {
+            clearInterval(pollTimer);
+            pollTimer = null;
+          }
+          iframe.removeEventListener("load", loaded);
+          iframe.removeEventListener("error", failed);
+        }
+        function complete(error) {
+          if (finished) return;
+          finished = true;
+          cleanup();
+          if (error) {
+            reject(error);
+            return;
+          }
+          setTimeout(() => {
+            try {
+              const doc = iframe.contentDocument;
+              if (!doc || !doc.body) {
+                reject(new Error("Não foi possível acessar a página oculta."));
+                return;
+              }
+              resolve(doc);
+            } catch (_) {
+              reject(new Error("Não foi possível acessar a página oculta."));
+            }
+          }, 100);
+        }
+        function loaded() {
+          try {
+            if (iframe.contentDocument?.location?.href === "about:blank") return;
+          } catch (_) {
+          }
+          complete();
+        }
+        function failed() {
+          complete(new Error("Não foi possível carregar a página oculta."));
+        }
+        pollTimer = setInterval(() => {
+          if (finished) return;
+          try {
+            const doc = iframe.contentDocument;
+            if (doc && (doc.readyState === "complete" || doc.readyState === "interactive") && doc.location && doc.location.href.includes("_pmbr=") && doc.body && doc.body.children.length > 0) {
+              complete();
+            }
+          } catch (_) {
+          }
+        }, 120);
+        iframe.addEventListener("load", loaded);
+        iframe.addEventListener("error", failed);
+        iframe.src = targetUrl.href;
+      });
+    }
+    async function loadBlogHiddenPage(path, timeout = 16e3, maxTentativas = 2) {
+      let ultimoErro = null;
+      for (let tentativa = 1; tentativa <= maxTentativas; tentativa++) {
+        try {
+          return await loadBlogHiddenPageOnce(path, timeout);
+        } catch (erro) {
+          ultimoErro = erro;
+          destroyBlogHiddenFrame();
+          if (tentativa < maxTentativas) {
+            await sleep(250);
+          }
+        }
+      }
+      throw ultimoErro || new Error("O carregamento excedeu o tempo limite.");
+    }
+    function clickAndSettleBlog(element, milliseconds = 1100) {
+      const iframe = getBlogHiddenFrame();
+      return new Promise((resolve) => {
+        let finished = false;
+        function complete() {
+          if (finished) return;
+          finished = true;
+          iframe.removeEventListener("load", complete);
+          setTimeout(resolve, 120);
+        }
+        iframe.addEventListener("load", complete, { once: true });
+        element.click();
+        setTimeout(complete, milliseconds);
+      });
+    }
+    function findBlogBookmarkImage(documentObject, characterId) {
+      return Array.from(documentObject.querySelectorAll('img[onclick*="toggleBookmark"]')).find((image) => {
+        const onclick = image.getAttribute("onclick") || "";
+        return new RegExp(`toggleBookmark\\s*\\(\\s*this\\s*,\\s*5\\s*,\\s*${characterId}\\s*\\)`, "i").test(onclick);
+      }) || documentObject.querySelector(
+        'img[id*="bkmBlog"], img[src*="BkmNOff"], img[src*="BkmNOn"], img[src*="BkmOn"]'
+      );
+    }
+    function blogBookmarkImageState(image) {
+      if (!image) return null;
+      const text = [
+        image.getAttribute("src"),
+        image.getAttribute("title"),
+        image.getAttribute("alt")
+      ].map(normalizarTextoBlog).join(" ");
+      if (/bkmnoff|add bookmark|adicionar marcador|adicionar favorito/.test(text)) {
+        return false;
+      }
+      if (/bkmnon|bkmon|remove bookmark|delete bookmark|remover marcador|remover favorito/.test(text)) {
+        return true;
+      }
+      return null;
+    }
+    async function verifyBlogBookmarks() {
+      const bookmarksHtml = await buscarPaginaBackground(BLOG_PATHS.bookmarks);
+      blogState.bookmarks = parseBookmarksBlog(parseHTML(bookmarksHtml));
+      return blogState.bookmarks;
+    }
+    function encontrarLinkBlogMenuLateral(doc, characterId) {
+      const rightCol = doc.querySelector("#ctl00_cphRightColumn, #cphRightColumn, .rightColumn, #ppm-sidemenu");
+      const scopes = rightCol ? [rightCol, doc] : [doc];
+      for (const scope of scopes) {
+        const links = Array.from(scope.querySelectorAll("a[href]"));
+        const porTextoExato = links.find(
+          (a) => /^blog$/i.test(limparTexto(a)) && /\/Character\/Blog\//i.test(a.getAttribute("href") || "")
+        );
+        if (porTextoExato) {
+          return new URL(porTextoExato.getAttribute("href"), location.origin).href;
+        }
+        const porId = links.find((a) => extrairBlogIdDeHrefBlog(a.getAttribute("href")) === Number(characterId));
+        if (porId) {
+          return new URL(porId.getAttribute("href"), location.origin).href;
+        }
+        const porTextoBlog = links.find((a) => /^blog$/i.test(limparTexto(a)));
+        if (porTextoBlog) {
+          return new URL(porTextoBlog.getAttribute("href"), location.origin).href;
+        }
+      }
+      return new URL(BLOG_PATHS.blog(characterId), location.origin).href;
+    }
+    async function resolverUrlBlogPersonagem(characterId) {
+      if (blogState.blogUrlCache.has(characterId)) {
+        return { url: blogState.blogUrlCache.get(characterId), doc: null };
+      }
+      const direta = new URL(BLOG_PATHS.blog(characterId), location.origin).href;
+      try {
+        const docDireto = await loadBlogHiddenPage(direta);
+        if (encontrarIconeMarcadorTopoBlog(docDireto, characterId)) {
+          blogState.blogUrlCache.set(characterId, direta);
+          return { url: direta, doc: docDireto };
+        }
+      } catch (_) {
+      }
+      const charUrl = new URL(`/World/Popmundo.aspx/Character/${characterId}`, location.origin).href;
+      const charHtml = await buscarPaginaBackground(charUrl);
+      const charDoc = parseHTML(charHtml);
+      const descoberta = encontrarLinkBlogMenuLateral(charDoc, characterId);
+      blogState.blogUrlCache.set(characterId, descoberta);
+      return { url: descoberta, doc: null };
+    }
+    function encontrarIconeMarcadorTopoBlog(doc, characterId) {
+      const heading = Array.from(doc.querySelectorAll("h1, h2, h3, h4, .boxTitle, .title")).find(
+        (el) => /blog\s+(de|of)\b/i.test(limparTexto(el))
+      );
+      if (heading) {
+        const container = heading.closest("div, section, td, th, .box") || heading.parentElement;
+        const candidatas = [
+          ...Array.from(heading.querySelectorAll("img, a, button, span")),
+          ...Array.from(heading.parentElement ? heading.parentElement.querySelectorAll('img[onclick*="toggleBookmark"], img[src*="Bkm"], a[onclick*="toggleBookmark"]') : []),
+          ...Array.from(container ? container.querySelectorAll('img[onclick*="toggleBookmark"], img[src*="Bkm"], a[onclick*="toggleBookmark"]') : [])
+        ];
+        for (const el of candidatas) {
+          const onclick = el.getAttribute("onclick") || "";
+          const src = el.getAttribute("src") || "";
+          const title = el.getAttribute("title") || "";
+          if (onclick.includes("toggleBookmark") || /bkm/i.test(src) || /marcador|bookmark|favorito|seguir|follow/i.test(`${title} ${el.getAttribute("alt") || ""}`)) {
+            return el;
+          }
+        }
+      }
+      return findBlogBookmarkImage(doc, characterId);
+    }
+    async function addBlogBookmark(characterId, characterName = "") {
+      const resolvido = await resolverUrlBlogPersonagem(characterId);
+      const blogDocument = resolvido.doc || await loadBlogHiddenPage(resolvido.url);
+      const bookmarkControl = encontrarIconeMarcadorTopoBlog(blogDocument, characterId);
+      if (!bookmarkControl) {
+        throw new Error('O ícone de marcador ao lado de "Blog de ..." não foi encontrado.');
+      }
+      const imageState = blogBookmarkImageState(bookmarkControl);
+      if (imageState === null) {
+        throw new Error("Não foi possível identificar o estado atual do marcador do blog.");
+      }
+      if (imageState === false) {
+        await clickAndSettleBlog(bookmarkControl);
+      }
+      blogState.bookmarks.set(characterId, {
+        id: characterId,
+        name: characterName || blogState.followers.get(characterId)?.name || `Character ${characterId}`
+      });
+      updateAllBlogViews();
+      await verifyBlogBookmarks();
+      if (!blogState.bookmarks.has(characterId)) {
+        await sleep(300);
+        await verifyBlogBookmarks();
+      }
+      if (!blogState.bookmarks.has(characterId)) {
+        throw new Error("O Popmundo não adicionou o marcador do blog.");
+      }
+    }
+    async function seguirDeVoltaDiretoEmSegundoPlano(characterId, characterName) {
+      if (!characterId || blogState.busyCharacterId) return;
+      await garantirListasCarregadas();
+      blogState.busyCharacterId = Number(characterId);
+      setBlogManagerStatus(`Seguindo de volta ${characterName || `Character ${characterId}`} em segundo plano…`, "working");
+      updateAllBlogViews();
+      try {
+        await addBlogBookmark(Number(characterId), characterName);
+        setBlogManagerStatus(`Agora você segue o blog de ${characterName || `Character ${characterId}`}.`, "success");
+      } catch (error) {
+        await verifyBlogBookmarks().catch(() => {
+        });
+        setBlogManagerStatus(error.message, "error");
+      } finally {
+        blogState.busyCharacterId = 0;
+        updateAllBlogViews();
+      }
+    }
+    async function removeBlogBookmark(characterId) {
+      const resolvido = await resolverUrlBlogPersonagem(characterId);
+      const blogDocument = resolvido.doc || await loadBlogHiddenPage(resolvido.url);
+      const bookmarkControl = encontrarIconeMarcadorTopoBlog(blogDocument, characterId);
+      const state = blogBookmarkImageState(bookmarkControl);
+      if (bookmarkControl && state === true) {
+        await clickAndSettleBlog(bookmarkControl);
+      } else if (bookmarkControl && state === false) {
+      } else {
+        const bookmarksDocument = await loadBlogHiddenPage(BLOG_PATHS.bookmarks);
+        const blogLink = Array.from(bookmarksDocument.querySelectorAll('a[href*="/World/Popmundo.aspx/Character/Blog/"]')).find(
+          (link) => extrairBlogIdDeHrefBlog(link.getAttribute("href")) === characterId
+        );
+        if (!blogLink) {
+          blogState.bookmarks.delete(characterId);
+          updateAllBlogViews();
+          return;
+        }
+        const row = blogLink.closest("tr") || blogLink.parentElement;
+        const deleteButton = row?.querySelector(
+          'input[type="image"][id*="btnDelete"], input[type="image"][name*="btnDelete"], input[type="submit"][id*="btnDelete"], input[type="submit"][name*="btnDelete"], button[id*="btnDelete"], button[name*="btnDelete"]'
+        );
+        if (!deleteButton) {
+          throw new Error("O controle Remover Marcador não foi encontrado.");
+        }
+        await clickAndSettleBlog(deleteButton);
+      }
+      blogState.bookmarks.delete(characterId);
+      updateAllBlogViews();
+      await verifyBlogBookmarks();
+      if (blogState.bookmarks.has(characterId)) {
+        await sleep(300);
+        await verifyBlogBookmarks();
+      }
+      if (blogState.bookmarks.has(characterId)) {
+        throw new Error("O Popmundo não removeu o marcador do blog.");
+      }
+    }
+    async function removerDiretoEmSegundoPlano(characterId, characterName) {
+      if (!characterId || blogState.busyCharacterId) return;
+      await garantirListasCarregadas();
+      blogState.busyCharacterId = Number(characterId);
+      setBlogManagerStatus(`Removendo ${characterName || `Character ${characterId}`} em segundo plano…`, "working");
+      updateAllBlogViews();
+      try {
+        await removeBlogBookmark(Number(characterId));
+        setBlogManagerStatus(`Você deixou de seguir o blog de ${characterName || `Character ${characterId}`}.`, "success");
+      } catch (error) {
+        await verifyBlogBookmarks().catch(() => {
+        });
+        setBlogManagerStatus(error.message, "error");
+      } finally {
+        blogState.busyCharacterId = 0;
+        updateAllBlogViews();
+      }
+    }
+    function setBlogPopupMessage(message, kind = "") {
+      const popup = document.getElementById("pm-blog-action-popup");
+      const messageElement = popup?.querySelector(".pmbr-popup-message");
+      if (!messageElement) return;
+      messageElement.textContent = message;
+      messageElement.dataset.kind = kind;
+    }
+    function setBlogPopupBusy(busy) {
+      const popup = document.getElementById("pm-blog-action-popup");
+      if (!popup) return;
+      popup.querySelector(".pmbr-popup-action").disabled = busy;
+      popup.querySelector(".pmbr-popup-cancel").disabled = busy;
+      popup.querySelector(".pmbr-popup-close").disabled = busy;
+    }
+    function renderBlogActionPopup() {
+      const popup = document.getElementById("pm-blog-action-popup");
+      if (!popup) return;
+      const characterId = blogState.popupCharacterId;
+      if (!characterId) return;
+      const followsYou = blogState.followers.has(characterId);
+      const youFollow = blogState.bookmarks.has(characterId);
+      popup.querySelector(".pmbr-popup-name").textContent = blogState.popupCharacterName || `Character ${characterId}`;
+      popup.querySelector(".pmbr-popup-blog-link").setAttribute("href", BLOG_PATHS.blog(characterId));
+      let status = "Relação desconhecida";
+      if (followsYou && youFollow) status = "✅ Seguem-se mutuamente";
+      else if (followsYou && !youFollow) status = "➕ Segue você; não segue de volta";
+      else if (!followsYou && youFollow) status = "➡️ Não te segue";
+      popup.querySelector(".pmbr-popup-status").textContent = status;
+      const actionButton = popup.querySelector(".pmbr-popup-action");
+      if (youFollow) {
+        actionButton.textContent = "− Remover";
+        actionButton.className = "pmbr-popup-action pmbr-remove";
+        actionButton.dataset.action = "remove";
+      } else {
+        actionButton.textContent = "＋ Seguir de volta";
+        actionButton.className = "pmbr-popup-action pmbr-start";
+        actionButton.dataset.action = "add";
+      }
+    }
+    function positionBlogActionPopup() {
+      const popup = document.getElementById("pm-blog-action-popup");
+      const anchor = blogState.popupAnchor;
+      if (!popup || popup.style.display === "none") return;
+      if (!anchor || !anchor.isConnected) {
+        popup.style.top = "80px";
+        popup.style.left = "80px";
+        return;
+      }
+      const rect = anchor.getBoundingClientRect();
+      const popupRect = popup.getBoundingClientRect();
+      const margin = 10;
+      let left = rect.right - popupRect.width;
+      if (left < margin) left = rect.left;
+      if (left + popupRect.width > window.innerWidth - margin) {
+        left = window.innerWidth - popupRect.width - margin;
+      }
+      if (left < margin) left = margin;
+      let top = rect.bottom + 6;
+      if (top + popupRect.height > window.innerHeight - margin) {
+        top = rect.top - popupRect.height - 6;
+      }
+      if (top < margin) top = margin;
+      popup.style.left = `${Math.round(left)}px`;
+      popup.style.top = `${Math.round(top)}px`;
+    }
+    function openBlogActionPopup(characterId, characterName, anchorElement) {
+      if (!characterId) return;
+      ensureBlogActionPopup();
+      installBlogGlobalListeners();
+      const popup = document.getElementById("pm-blog-action-popup");
+      if (!popup) return;
+      blogState.popupCharacterId = Number(characterId);
+      blogState.popupCharacterName = characterName || `Character ${characterId}`;
+      blogState.popupAnchor = anchorElement || null;
+      setBlogPopupMessage("");
+      setBlogPopupBusy(false);
+      renderBlogActionPopup();
+      popup.style.display = "block";
+      positionBlogActionPopup();
+    }
+    function closeBlogActionPopup() {
+      const popup = document.getElementById("pm-blog-action-popup");
+      if (!popup) return;
+      popup.style.display = "none";
+      blogState.popupCharacterId = 0;
+      blogState.popupCharacterName = "";
+      blogState.popupAnchor = null;
+      setBlogPopupMessage("");
+    }
+    async function runBlogPopupAction() {
+      const popup = document.getElementById("pm-blog-action-popup");
+      const actionButton = popup?.querySelector(".pmbr-popup-action");
+      const characterId = blogState.popupCharacterId;
+      const characterName = blogState.popupCharacterName;
+      const action = actionButton?.dataset.action;
+      if (!characterId || !action || blogState.busyCharacterId) return;
+      await garantirListasCarregadas();
+      blogState.busyCharacterId = characterId;
+      setBlogPopupBusy(true);
+      setBlogPopupMessage(
+        action === "remove" ? "Removendo marcador do blog…" : "Adicionando marcador do blog…",
+        "working"
+      );
+      setBlogManagerStatus(
+        action === "remove" ? `Removendo ${characterName} em segundo plano…` : `Seguindo de volta ${characterName} em segundo plano…`,
+        "working"
+      );
+      updateAllBlogViews();
+      try {
+        if (action === "remove") {
+          await removeBlogBookmark(characterId);
+          setBlogPopupMessage("Marcador removido.", "success");
+          setBlogManagerStatus(`Você deixou de seguir o blog de ${characterName}.`, "success");
+        } else {
+          await addBlogBookmark(characterId, characterName);
+          setBlogPopupMessage("Marcador adicionado.", "success");
+          setBlogManagerStatus(`Agora você segue o blog de ${characterName}.`, "success");
+        }
+        setTimeout(() => {
+          if (blogState.popupCharacterId === characterId) {
+            closeBlogActionPopup();
+          }
+        }, 300);
+      } catch (error) {
+        await verifyBlogBookmarks().catch(() => {
+        });
+        setBlogPopupMessage(error.message, "error");
+        setBlogManagerStatus(error.message, "error");
+      } finally {
+        blogState.busyCharacterId = 0;
+        setBlogPopupBusy(false);
+        updateAllBlogViews();
+      }
+    }
+    function ensureBlogActionPopup() {
+      if (document.getElementById("pm-blog-action-popup")) return;
+      const popup = document.createElement("div");
+      popup.id = "pm-blog-action-popup";
+      popup.style.cssText = 'display:none;position:fixed;z-index:2147483647;background:#181b22;color:#ffffff;border:1px solid #454f69;border-radius:10px;padding:10px 12px;width:245px;box-shadow:0 10px 24px rgba(0,0,0,0.55);font-family:"Segoe UI",Arial,sans-serif;font-size:12px;';
+      popup.innerHTML = `
+            <div class="pmbr-popup-head" style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+                <strong class="pmbr-popup-name" style="color:#ffffff;font-size:12px;"></strong>
+                <button class="pmbr-popup-close" type="button" aria-label="Fechar" style="background:#252b3a;color:#fff;border:1px solid #414a61;border-radius:5px;padding:1px 6px;cursor:pointer;">✕</button>
+            </div>
+            <div class="pmbr-popup-status" style="font-size:11px;color:#d1d5db;margin-bottom:6px;"></div>
+            <div class="pmbr-popup-links" style="margin-bottom:8px;">
+                <a class="pmbr-popup-blog-link" href="#" style="color:#93c5fd;font-size:11px;text-decoration:none;">Abrir blog</a>
+            </div>
+            <div class="pmbr-popup-buttons" style="display:flex;gap:6px;">
+                <button class="pmbr-popup-action" type="button" style="flex:1;padding:5px 8px;border-radius:6px;font-size:11px;font-weight:700;cursor:pointer;background:#047857;color:#ecfdf5;border:1px solid #10b981;"></button>
+                <button class="pmbr-popup-cancel" type="button" style="padding:5px 8px;border-radius:6px;font-size:11px;font-weight:600;cursor:pointer;background:#282f40;color:#e5e7eb;border:1px solid #454f69;">Cancelar</button>
+            </div>
+            <div class="pmbr-popup-message" style="margin-top:6px;font-size:11px;color:#fde68a;"></div>
+        `;
+      popup.querySelector(".pmbr-popup-close").addEventListener("click", closeBlogActionPopup);
+      popup.querySelector(".pmbr-popup-cancel").addEventListener("click", closeBlogActionPopup);
+      popup.querySelector(".pmbr-popup-action").addEventListener("click", runBlogPopupAction);
+      document.body.appendChild(popup);
+    }
+    function updateBlogCommentIndicator(container) {
+      const characterId = Number(container.dataset.characterId);
+      const characterName = container.dataset.characterName;
+      const badge = container.querySelector(".pm-blog-badge");
+      const button = container.querySelector(".pm-blog-quick-btn");
+      if (!badge || !button) return;
+      if (!blogState.loaded) {
+        badge.textContent = blogState.loading ? "Carregando…" : "Não carregado";
+        badge.className = "pm-blog-badge pm-neutral";
+        button.textContent = "⋯";
+        button.title = "Carregar relações para gerenciar marcador";
+        button.className = "pm-blog-quick-btn";
+        button.disabled = blogState.loading;
+        return;
+      }
+      const followsYou = blogState.followers.has(characterId);
+      const youFollow = blogState.bookmarks.has(characterId);
+      const busy = blogState.busyCharacterId === characterId;
+      if (followsYou && youFollow) {
+        badge.textContent = "Mútuo";
+        badge.className = "pm-blog-badge pm-mutual";
+      } else if (followsYou && !youFollow) {
+        badge.textContent = "Segue você";
+        badge.className = "pm-blog-badge pm-follower";
+      } else if (!followsYou && youFollow) {
+        badge.textContent = "Não te segue";
+        badge.className = "pm-blog-badge pm-following";
+      } else {
+        badge.textContent = "Não segue";
+        badge.className = "pm-blog-badge pm-neutral";
+      }
+      button.disabled = busy || blogState.loading;
+      if (busy) {
+        button.textContent = "…";
+        button.title = "Processando…";
+        button.className = "pm-blog-quick-btn";
+      } else if (youFollow) {
+        button.textContent = "−";
+        button.title = `Remover marcador de ${characterName}`;
+        button.className = "pm-blog-quick-btn pm-remove";
+      } else {
+        button.textContent = "＋";
+        button.title = `Seguir de volta ${characterName}`;
+        button.className = "pm-blog-quick-btn pm-add";
+      }
+    }
+    function annotateBlogComments() {
+      if (!isBlogPage || blogState.isAnnotating) return;
+      blogState.isAnnotating = true;
+      try {
+        const scope = obterEscopoPrincipal(document);
+        const links = Array.from(scope.querySelectorAll('a[href*="/World/Popmundo.aspx/Character/"]'));
+        links.forEach((link) => {
+          if (link.closest(`#${ID_JANELA_MODULO}, #pm-blog-action-popup, .pm-blog-comment-indicators, #ppm-sidemenu, #ctl00_cphRightColumn`)) return;
+          if (link.querySelector("img")) return;
+          if (/\/Character\/(?:Blog|Relations|Followers|Bookmarks)\//i.test(link.getAttribute("href") || "")) return;
+          if (link.dataset.pmbrAnnotated === "true") return;
+          const characterId = extrairCharacterIdDeHrefBlog(link.getAttribute("href"));
+          if (!characterId || characterId === blogOwnerId) return;
+          const characterName = limparTexto(link) || `Character ${characterId}`;
+          link.dataset.pmbrAnnotated = "true";
+          let container = link.nextElementSibling;
+          if (!container || !container.classList?.contains("pm-blog-comment-indicators")) {
+            container = document.createElement("span");
+            container.className = "pm-blog-comment-indicators";
+            container.dataset.characterId = String(characterId);
+            container.dataset.characterName = characterName;
+            const badge = document.createElement("span");
+            badge.className = "pm-blog-badge pm-neutral";
+            const button = document.createElement("button");
+            button.type = "button";
+            button.className = "pm-blog-quick-btn";
+            button.addEventListener("click", (event) => {
+              event.preventDefault();
+              event.stopPropagation();
+              if (!blogState.loaded) {
+                refreshBlogRelationships(true);
+                return;
+              }
+              openBlogActionPopup(characterId, characterName, button);
+            });
+            container.append(" ", badge, " ", button);
+            link.after(container);
+          }
+          updateBlogCommentIndicator(container);
+        });
+      } finally {
+        blogState.isAnnotating = false;
+      }
+    }
+    function observeBlogComments() {
+      if (!isBlogPage || blogState.observer) return;
+      const target = obterEscopoPrincipal(document);
+      blogState.observer = new MutationObserver((mutations) => {
+        if (blogState.isAnnotating) return;
+        const relevante = mutations.some(
+          (m) => Array.from(m.addedNodes).some(
+            (node) => node.nodeType === 1 && !node.classList?.contains("pm-blog-comment-indicators")
+          )
+        );
+        if (!relevante) return;
+        clearTimeout(blogState.observerTimer);
+        blogState.observerTimer = setTimeout(annotateBlogComments, 150);
+      });
+      blogState.observer.observe(target, { childList: true, subtree: true });
+    }
+    function installBlogGlobalListeners() {
+      if (blogState.listenersInstalled) return;
+      blogState.listenersInstalled = true;
+      const onDocClick = (event) => {
+        const popup = document.getElementById("pm-blog-action-popup");
+        if (!popup || popup.style.display === "none") return;
+        if (popup.contains(event.target)) return;
+        if (event.target.closest?.("[data-open-follow-popup], .pm-blog-quick-btn")) return;
+        closeBlogActionPopup();
+      };
+      const onKeyDown = (event) => {
+        if (event.key === "Escape") closeBlogActionPopup();
+      };
+      const onReposition = () => positionBlogActionPopup();
+      blogState.globalHandlers = { onDocClick, onKeyDown, onReposition };
+      document.addEventListener("click", onDocClick);
+      document.addEventListener("keydown", onKeyDown);
+      window.addEventListener("resize", onReposition);
+      window.addEventListener("scroll", onReposition, true);
+    }
+    function ensureBlogManagerStyles() {
+      if (document.getElementById("char-controle-blog-estilos")) return;
+      const style = document.createElement("style");
+      style.id = "char-controle-blog-estilos";
+      style.textContent = `
+            #${ID_JANELA_MODULO} .pmbr-summary {
+                display: grid;
+                grid-template-columns: repeat(3, 1fr);
+                gap: 6px;
+                margin-bottom: 8px;
+            }
+            #${ID_JANELA_MODULO} .pmbr-stat {
+                background: #232836;
+                border: 1px solid #394157;
+                border-radius: 7px;
+                padding: 6px 4px;
+                text-align: center;
+            }
+            #${ID_JANELA_MODULO} .pmbr-stat.pmbr-stat-followers {
+                border-color: rgba(250, 204, 21, 0.55);
+                background: rgba(113, 63, 18, 0.22);
+            }
+            #${ID_JANELA_MODULO} .pmbr-stat.pmbr-stat-followers strong {
+                color: #facc15;
+            }
+            #${ID_JANELA_MODULO} .pmbr-stat.pmbr-stat-mutual {
+                border-color: rgba(52, 211, 153, 0.55);
+                background: rgba(6, 78, 59, 0.28);
+            }
+            #${ID_JANELA_MODULO} .pmbr-stat.pmbr-stat-mutual strong {
+                color: #34d399;
+            }
+            #${ID_JANELA_MODULO} .pmbr-stat.pmbr-stat-oneway {
+                border-color: rgba(248, 113, 113, 0.55);
+                background: rgba(127, 29, 29, 0.28);
+            }
+            #${ID_JANELA_MODULO} .pmbr-stat.pmbr-stat-oneway strong {
+                color: #f87171;
+            }
+            #${ID_JANELA_MODULO} .pmbr-stat strong {
+                display: block;
+                font-size: 13px;
+                color: #c4b5fd;
+            }
+            #${ID_JANELA_MODULO} .pmbr-stat span {
+                font-size: 10px;
+                color: #e5e7eb;
+            }
+            #${ID_JANELA_MODULO} .pmbr-tabs {
+                display: flex;
+                gap: 6px;
+                margin-bottom: 8px;
+            }
+            #${ID_JANELA_MODULO} .pmbr-tab {
+                flex: 1;
+                padding: 6px 7px;
+                border-radius: 7px;
+                font-size: 11px;
+                font-weight: 700;
+                cursor: pointer;
+                background: #232733;
+                color: #ffffff;
+                border: 1px solid #444c61;
+            }
+            #${ID_JANELA_MODULO} .pmbr-search {
+                width: 100%;
+                padding: 6px 8px;
+                background: #232733;
+                color: #ffffff;
+                border: 1px solid #444c61;
+                border-radius: 7px;
+                font-size: 11px;
+                margin-bottom: 8px;
+                box-sizing: border-box;
+            }
+            #${ID_JANELA_MODULO} .pmbr-list {
+                max-height: 210px;
+                overflow-y: auto;
+                background: #1e2330;
+                border: 1px solid #2f364a;
+                border-radius: 8px;
+                padding: 4px;
+            }
+            #${ID_JANELA_MODULO} .pmbr-person {
+                display: flex;
+                align-items: center;
+                gap: 7px;
+                padding: 6px;
+                border-bottom: 1px solid #2a3042;
+            }
+            #${ID_JANELA_MODULO} .pmbr-person:last-child {
+                border-bottom: 0;
+            }
+            #${ID_JANELA_MODULO} .pmbr-person-icon {
+                font-size: 13px;
+                flex-shrink: 0;
+            }
+            #${ID_JANELA_MODULO} .pmbr-person-info {
+                flex: 1;
+                min-width: 0;
+            }
+            #${ID_JANELA_MODULO} .pmbr-person-name {
+                display: block;
+                font-size: 11px;
+                font-weight: 700;
+                color: #93c5fd;
+                text-decoration: none;
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+            }
+            #${ID_JANELA_MODULO} .pmbr-person-status {
+                font-size: 10px;
+                color: #d1d5db;
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+            }
+            #${ID_JANELA_MODULO} .pmbr-action {
+                padding: 4px 8px;
+                border-radius: 6px;
+                font-size: 10px;
+                font-weight: 700;
+                cursor: pointer;
+                flex-shrink: 0;
+            }
+            #${ID_JANELA_MODULO} .pmbr-action.pmbr-start {
+                background: #047857;
+                color: #ecfdf5;
+                border: 1px solid #10b981;
+            }
+            #${ID_JANELA_MODULO} .pmbr-action.pmbr-remove {
+                background: #7f1d1d;
+                color: #fef2f2;
+                border: 1px solid #ef4444;
+            }
+            #${ID_JANELA_MODULO} .pmbr-empty {
+                padding: 12px 8px;
+                text-align: center;
+                font-size: 11px;
+                color: #9ca3af;
+            }
+            .pm-blog-comment-indicators {
+                display: inline-flex;
+                align-items: center;
+                gap: 4px;
+                margin-left: 5px;
+                vertical-align: middle;
+            }
+            .pm-blog-badge {
+                font-size: 10px;
+                font-weight: 700;
+                padding: 1px 5px;
+                border-radius: 5px;
+                background: #252b3a;
+                color: #e5e7eb;
+                border: 1px solid #3f485e;
+            }
+            .pm-blog-badge.pm-mutual {
+                background: #064e3b;
+                color: #a7f3d0;
+                border-color: #10b981;
+            }
+            .pm-blog-badge.pm-follower {
+                background: rgba(113, 63, 18, 0.45);
+                color: #fde047;
+                border-color: #eab308;
+            }
+            .pm-blog-badge.pm-following {
+                background: rgba(127, 29, 29, 0.45);
+                color: #fca5a5;
+                border-color: #ef4444;
+            }
+            .pm-blog-quick-btn {
+                padding: 0 5px;
+                font-size: 11px;
+                font-weight: 700;
+                line-height: 15px;
+                border-radius: 4px;
+                cursor: pointer;
+                background: #252b3a;
+                color: #ffffff;
+                border: 1px solid #4b5563;
+            }
+            .pm-blog-quick-btn.pm-add {
+                background: #047857;
+                color: #ecfdf5;
+                border-color: #10b981;
+            }
+            .pm-blog-quick-btn.pm-remove {
+                background: #7f1d1d;
+                color: #fef2f2;
+                border-color: #ef4444;
+            }
+        `;
+      document.head.appendChild(style);
+    }
+    function iniciarSegundoPlano() {
+      if (segundoPlanoInicializado) return;
+      segundoPlanoInicializado = true;
+      ensureBlogManagerStyles();
+      installBlogGlobalListeners();
+      if (isBlogPage) {
+        annotateBlogComments();
+        observeBlogComments();
+      }
+      refreshBlogRelationships(false);
+    }
+    function montar(opcoes = {}) {
+      iniciarSegundoPlano();
+      if (instanciaAtiva && typeof instanciaAtiva.desmontar === "function") {
+        instanciaAtiva.desmontar();
+      }
+      const janelaShell = criarJanelaModuloDireita(
+        ID_JANELA_MODULO,
+        "Char - Controle do Blog",
+        "#a78bfa",
+        () => {
+          if (instanciaAtiva) instanciaAtiva.desmontar();
+          if (typeof opcoes.onFechar === "function") opcoes.onFechar();
+        }
+      );
+      if (!janelaShell) return null;
+      ensureBlogActionPopup();
+      const corpo = document.createElement("div");
+      const statusBox = document.createElement("div");
+      statusBox.id = "pmbr-status";
+      statusBox.textContent = "Pronto para carregar seguidores e marcadores em segundo plano.";
+      statusBox.style.cssText = [
+        "background:#232836",
+        "border:1px solid #394157",
+        "border-left:3px solid #a78bfa",
+        "border-radius:7px",
+        "padding:6px 9px",
+        "margin-bottom:8px",
+        "font-size:11px",
+        "font-weight:600",
+        "color:#ffffff"
+      ].join(";");
+      const summary = document.createElement("div");
+      summary.className = "pmbr-summary";
+      summary.innerHTML = `
+            <div class="pmbr-stat pmbr-stat-followers"><strong id="pmbr-followers-count">0</strong><span>Seguidores</span></div>
+            <div class="pmbr-stat pmbr-stat-mutual"><strong id="pmbr-mutual-count">0</strong><span>Mútuos</span></div>
+            <div class="pmbr-stat pmbr-stat-oneway"><strong id="pmbr-oneway-count">0</strong><span>Não te segue</span></div>
+        `;
+      const tabs = document.createElement("div");
+      tabs.className = "pmbr-tabs";
+      tabs.innerHTML = `
+            <button type="button" class="pmbr-tab" data-tab="followers">Seguidores</button>
+            <button type="button" class="pmbr-tab" data-tab="oneway">Não te segue</button>
+        `;
+      const search = document.createElement("input");
+      search.type = "search";
+      search.className = "pmbr-search";
+      search.placeholder = "Buscar personagem…";
+      search.value = blogState.search;
+      search.addEventListener("input", () => {
+        blogState.search = search.value;
+        renderBlogManagerList();
+      });
+      const btnAtualizar = document.createElement("button");
+      btnAtualizar.type = "button";
+      btnAtualizar.textContent = "↻ Atualizar listas em segundo plano";
+      btnAtualizar.style.cssText = [
+        "width:100%",
+        "padding:6px 10px",
+        "margin-bottom:8px",
+        "cursor:pointer",
+        "background:#4c1d95",
+        "color:#f5f3ff",
+        "border:1px solid #8b5cf6",
+        "border-radius:7px",
+        "font-size:11px",
+        "font-weight:700"
+      ].join(";");
+      btnAtualizar.onclick = () => refreshBlogRelationships(true);
+      const listBox = document.createElement("div");
+      listBox.id = "pmbr-list";
+      listBox.className = "pmbr-list";
+      const rodapeAssinatura = document.createElement("div");
+      rodapeAssinatura.textContent = "Criado por Arcilio";
+      rodapeAssinatura.style.cssText = [
+        "margin-top:8px",
+        "text-align:center",
+        "font-size:10px",
+        "font-weight:600",
+        "color:#9ca3af",
+        "letter-spacing:0.3px"
+      ].join(";");
+      tabs.querySelectorAll(".pmbr-tab").forEach((btn) => {
+        btn.addEventListener("click", () => showBlogManagerTab(btn.dataset.tab));
+      });
+      corpo.appendChild(statusBox);
+      corpo.appendChild(summary);
+      corpo.appendChild(tabs);
+      corpo.appendChild(search);
+      corpo.appendChild(btnAtualizar);
+      corpo.appendChild(listBox);
+      corpo.appendChild(rodapeAssinatura);
+      janelaShell.corpo.appendChild(corpo);
+      showBlogManagerTab(blogState.activeTab);
+      if (!blogState.loaded && !blogState.loading) {
+        refreshBlogRelationships(false);
+      }
+      const controlador = {
+        elemento: janelaShell.janela,
+        desmontar() {
+          closeBlogActionPopup();
+          const popup = document.getElementById("pm-blog-action-popup");
+          if (popup) popup.remove();
+          janelaShell.destruir();
+          if (instanciaAtiva === controlador) {
+            instanciaAtiva = null;
+          }
+        }
+      };
+      instanciaAtiva = controlador;
+      return controlador;
+    }
+    function desmontar() {
+      if (instanciaAtiva && typeof instanciaAtiva.desmontar === "function") {
+        instanciaAtiva.desmontar();
+      }
+    }
+    return {
+      id: "char-controle-blog",
+      nome: "Char - Controle do Blog",
+      descricao: "Exibe seguidores, seguidores mútuos e quem não te segue no blog, permitindo seguir de volta ou remover marcadores em segundo plano.",
+      corDestaque: "#a78bfa",
+      iniciarSegundoPlano,
+      montar,
+      desmontar
+    };
+  }
+
+  // src/modules/char-assistente-viagem.js
+  function criarModuloAssistenteViagem() {
+    let onFecharCallback = null;
+    let instanciaAtiva = null;
+    const DELAY_COMPANHIA_MS = 350;
+    const HORARIOS_VOO_PADRAO = [
+      "06:00",
+      "09:00",
+      "12:00",
+      "15:00",
+      "18:00",
+      "21:00"
+    ];
+    const CIDADES_PADRAO_POPMUNDO = [
+      "Amsterdã",
+      "Antuérpia",
+      "Atenas",
+      "Barcelona",
+      "Belgrado",
+      "Berlim",
+      "Brasília",
+      "Bruxelas",
+      "Bucareste",
+      "Budapeste",
+      "Buenos Aires",
+      "Chicago",
+      "Copenhague",
+      "Dublin",
+      "Edimburgo",
+      "Estocolmo",
+      "Glasgow",
+      "Hamburgo",
+      "Helsinque",
+      "Istambul",
+      "Joanesburgo",
+      "Lisboa",
+      "Londres",
+      "Los Angeles",
+      "Madri",
+      "Melbourne",
+      "Cidade do México",
+      "Milão",
+      "Montreal",
+      "Moscou",
+      "Munique",
+      "Nashville",
+      "Nova York",
+      "Oslo",
+      "Paris",
+      "Praga",
+      "Reykjavík",
+      "Rio de Janeiro",
+      "Roma",
+      "São Paulo",
+      "Seul",
+      "Sydney",
+      "Tóquio",
+      "Toronto",
+      "Varsóvia",
+      "Viena",
+      "Zurique"
+    ];
+    let viagemRodando = false;
+    function sleep2(ms) {
+      return new Promise((resolve) => setTimeout(resolve, ms));
+    }
+    function parseHTML2(html) {
+      return new DOMParser().parseFromString(html, "text/html");
+    }
+    function limparTexto2(el) {
+      return el ? el.textContent.replace(/\s+/g, " ").trim() : "";
+    }
+    function normalizarTextoComparacao(str) {
+      return String(str || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+    }
+    function coletarDadosFormulario(doc, form) {
+      const body = new URLSearchParams();
+      const campos = form.querySelectorAll("input, select, textarea");
+      campos.forEach((el) => {
+        const nome = el.getAttribute("name");
+        if (!nome) return;
+        const tipo = String(el.getAttribute("type") || "").toLowerCase();
+        if ((tipo === "checkbox" || tipo === "radio") && !el.checked) return;
+        if (tipo === "submit" || tipo === "button" || tipo === "image") return;
+        body.set(nome, el.value || "");
+      });
+      const camposOcultos = [
+        "__VIEWSTATE",
+        "__VIEWSTATEGENERATOR",
+        "__EVENTVALIDATION",
+        "__PREVIOUSPAGE"
+      ];
+      camposOcultos.forEach((nome) => {
+        const el = doc.querySelector(`input[name="${nome}"]`);
+        if (el) {
+          body.set(nome, el.value || "");
+        }
+      });
+      return body;
+    }
+    async function buscarPaginaBackground(url) {
+      const res = await fetch(url, { credentials: "include" });
+      if (!res.ok) {
+        throw new Error(`Falha ao abrir página (HTTP ${res.status})`);
+      }
+      return await res.text();
+    }
+    async function enviarFormularioBackground(url, body) {
+      const res = await fetch(url, {
+        method: "POST",
+        credentials: "include",
+        headers: {
+          "Content-Type": "application/x-www-form-urlencoded"
+        },
+        body: body.toString()
+      });
+      if (!res.ok) {
+        throw new Error(`Falha ao enviar ação (HTTP ${res.status})`);
+      }
+      return await res.text();
+    }
+    function encontrarElementoMaisEspecificoPorTexto(doc, regex) {
+      const candidatos = Array.from(doc.querySelectorAll("*")).filter((el) => {
+        const tag = el.tagName ? el.tagName.toLowerCase() : "";
+        if (["script", "style", "html", "body", "form"].includes(tag)) return false;
+        return regex.test(limparTexto2(el));
+      });
+      candidatos.sort((a, b) => a.querySelectorAll("*").length - b.querySelectorAll("*").length);
+      return candidatos[0] || null;
+    }
+    function encontrarLinkCidadeMenu(doc) {
+      const root = doc || document;
+      const links = Array.from(root.querySelectorAll("a[href]"));
+      const porTexto = links.find((a) => /^cidade$/i.test(limparTexto2(a)) || /\/World\/Popmundo\.aspx\/City/i.test(a.getAttribute("href") || ""));
+      if (porTexto && porTexto.href) return porTexto.href;
+      return `${window.location.origin}/World/Popmundo.aspx/City`;
+    }
+    function detectarCidadeAtual(doc) {
+      const root = doc || document;
+      const seletoresCandidatos = [
+        "#ctl00_cphLeftColumn_ctl01_lnkCity",
+        "#ctl00_cphLeftColumn_ctl01_lblCity",
+        'a[href*="/World/Popmundo.aspx/City/"]',
+        ".cityName"
+      ];
+      for (const sel of seletoresCandidatos) {
+        const el = root.querySelector(sel);
+        const txt = limparTexto2(el);
+        if (txt && txt.length > 1 && txt.length < 60 && !/selecione/i.test(txt)) {
+          return txt;
+        }
+      }
+      const selectOrigem = root.querySelector('select[id*="DepartureCity"], select[id*="OriginCity"], select[id*="FromCity"]');
+      if (selectOrigem && selectOrigem.selectedOptions && selectOrigem.selectedOptions[0]) {
+        const optTxt = limparTexto2(selectOrigem.selectedOptions[0]);
+        if (optTxt && !/selecione/i.test(optTxt)) return optTxt;
+      }
+      return "Cidade atual";
+    }
+    function encontrarSelectCidadeDireito(doc) {
+      const root = doc || document;
+      const rotulo = encontrarElementoMaisEspecificoPorTexto(root, /selecione a cidade/i);
+      if (rotulo) {
+        let pai = rotulo.parentElement;
+        while (pai && pai !== root.body) {
+          const sel = pai.querySelector("select");
+          if (sel && sel.options && sel.options.length > 1) return sel;
+          pai = pai.parentElement;
+        }
+      }
+      return Array.from(root.querySelectorAll("select")).find(
+        (s) => /city|cidade|dest|travel/i.test(`${s.id || ""} ${s.name || ""}`) || s.options.length >= 15
+      ) || null;
+    }
+    function extrairCidadesDaPagina(doc) {
+      const root = doc || document;
+      const cidades = [];
+      const vistos = /* @__PURE__ */ new Set();
+      root.querySelectorAll("select").forEach((sel) => {
+        const idOuNome = `${sel.id || ""} ${sel.name || ""}`.toLowerCase();
+        const ehSelectCidade = /city|cidade|dest|travel/i.test(idOuNome) || sel.options.length >= 15;
+        if (!ehSelectCidade) return;
+        Array.from(sel.options).forEach((opt) => {
+          const texto = limparTexto2(opt);
+          const val = (opt.value || "").trim();
+          if (!texto || !val || val === "-1" || val === "0") return;
+          if (/^(selecione a cidade|selecione|select|choose|--)/i.test(texto)) return;
+          const chave = texto.toLowerCase();
+          if (!vistos.has(chave)) {
+            vistos.add(chave);
+            cidades.push(texto);
+          }
+        });
+      });
+      if (cidades.length === 0) {
+        CIDADES_PADRAO_POPMUNDO.forEach((c) => {
+          const chave = c.toLowerCase();
+          if (!vistos.has(chave)) {
+            vistos.add(chave);
+            cidades.push(c);
+          }
+        });
+      }
+      return cidades;
+    }
+    function preencherSelectDestinoPorNome(selectEl, cidadeNome) {
+      if (!selectEl || !cidadeNome) return false;
+      const alvo = cidadeNome.trim().toLowerCase();
+      for (const opt of Array.from(selectEl.options)) {
+        if (limparTexto2(opt).toLowerCase() === alvo) {
+          selectEl.value = opt.value;
+          selectEl.dispatchEvent(new Event("change", { bubbles: true }));
+          return true;
+        }
+      }
+      for (const opt of Array.from(selectEl.options)) {
+        if (limparTexto2(opt).toLowerCase().includes(alvo)) {
+          selectEl.value = opt.value;
+          selectEl.dispatchEvent(new Event("change", { bubbles: true }));
+          return true;
+        }
+      }
+      return false;
+    }
+    function encontrarBotaoPorTextoOuPadrao(doc, padroesTexto, padroesAtributo) {
+      const candidatos = Array.from(doc.querySelectorAll('input[type="submit"], input[type="button"], button'));
+      for (const el of candidatos) {
+        const texto = `${el.value || ""} ${el.textContent || ""}`.trim().toLowerCase();
+        if (padroesTexto.some((p) => texto.includes(p.toLowerCase()))) {
+          return el;
+        }
+      }
+      for (const el of candidatos) {
+        const attr = `${el.id || ""} ${el.name || ""}`.toLowerCase();
+        if (padroesAtributo.some((p) => attr.includes(p.toLowerCase()))) {
+          return el;
+        }
+      }
+      return null;
+    }
+    function encontrarLinkVooPadrao(doc) {
+      const root = doc || document;
+      const links = Array.from(root.querySelectorAll("a[href]"));
+      const encontrado = links.find((a) => {
+        const txt = limparTexto2(a).toLowerCase();
+        const href = (a.getAttribute("href") || "").toLowerCase();
+        return txt.includes("marcar voo padrão") || txt.includes("marcar voo padrao") || href.includes("flight");
+      });
+      return encontrado && encontrado.href ? encontrado.href : null;
+    }
+    function encontrarLinkJatoVip(doc) {
+      const root = doc || document;
+      const links = Array.from(root.querySelectorAll("a[href]"));
+      const encontrado = links.find((a) => {
+        const txt = limparTexto2(a).toLowerCase();
+        const href = (a.getAttribute("href") || "").toLowerCase();
+        return txt.includes("alugar jato vip") || txt.includes("jato vip") || txt.includes("jato privado") || txt.includes("fretar jato") || txt.includes("charter") || txt.includes("private jet") || href.includes("charter") || href.includes("privatejet") || href.includes("jet");
+      });
+      return encontrado && encontrado.href ? encontrado.href : null;
+    }
+    function encontrarLinkOutrosVeiculos(doc) {
+      const root = doc || document;
+      const links = Array.from(root.querySelectorAll("a[href]"));
+      const encontrado = links.find((a) => {
+        const txt = limparTexto2(a).toLowerCase();
+        const href = (a.getAttribute("href") || "").toLowerCase();
+        return txt.includes("outros veículos") || txt.includes("outros veiculos") || txt.includes("outros meios de transporte") || txt.includes("other vehicles") || href.includes("othervehicle") || href.includes("vehicle");
+      });
+      return encontrado && encontrado.href ? encontrado.href : null;
+    }
+    function obterTextoAssociadoCheckbox(doc, chk) {
+      if (!chk) return "";
+      if (chk.id) {
+        const labelFor = doc.querySelector(`label[for="${CSS.escape(chk.id)}"]`);
+        if (labelFor) return limparTexto2(labelFor);
+      }
+      const labelPai = chk.closest("label");
+      if (labelPai) return limparTexto2(labelPai);
+      const textoApos = [];
+      let node = chk.nextSibling;
+      while (node) {
+        if (node.nodeType === 1) {
+          const tag = node.tagName.toLowerCase();
+          if (tag === "input" || tag === "br") break;
+        }
+        const txt = limparTexto2(node);
+        if (txt) textoApos.push(txt);
+        node = node.nextSibling;
+      }
+      if (textoApos.length > 0) {
+        return textoApos.join(" ").trim();
+      }
+      const linha = chk.closest("tr, p, li, div") || chk.parentElement;
+      if (linha && linha.querySelectorAll('input[type="checkbox"]').length === 1) {
+        const clone = linha.cloneNode(true);
+        clone.querySelectorAll("input, select, textarea, script, style").forEach((el) => el.remove());
+        const txtLinha = limparTexto2(clone);
+        if (txtLinha) return txtLinha;
+      }
+      return "";
+    }
+    function obterAssinaturaOpcaoJato(textoOpcao) {
+      const norm = normalizarTextoComparacao(textoOpcao);
+      if (/membros da banda|band members|members of the band/.test(norm)) return "banda";
+      if (/criancas|children|kids|passageiros deste voo/.test(norm)) return "criancas";
+      if (/groupies|conversando com fas|fans/.test(norm)) return "groupies";
+      if (/dormir um pouco|sleep|nap/.test(norm)) return "dormir";
+      if (/comissario|comissaria|flight attendant|attendant|crew/.test(norm)) return "comissario";
+      if (/filminho|filme|movie|film/.test(norm)) return "filminho";
+      return norm;
+    }
+    function aplicarOpcoesJatoVipNoDocumento(doc, form, opcoesSelecionadas) {
+      if (!doc || !Array.isArray(opcoesSelecionadas) || !opcoesSelecionadas.length) return;
+      const escopo = form || doc;
+      const todosChecks = Array.from(escopo.querySelectorAll('input[type="checkbox"]')).filter((chk) => {
+        const idOuNome = `${chk.id || ""} ${chk.name || ""}`.toLowerCase();
+        return !/viewstate|eventvalidation/.test(idOuNome);
+      });
+      if (!todosChecks.length) return;
+      todosChecks.forEach((chk) => {
+        chk.checked = false;
+      });
+      const marcados = /* @__PURE__ */ new Set();
+      opcoesSelecionadas.forEach((item) => {
+        const assinaturaAlvo = item.signature || obterAssinaturaOpcaoJato(item.text || "");
+        let casou = false;
+        for (const chk of todosChecks) {
+          if (marcados.has(chk)) continue;
+          const textoChk = obterTextoAssociadoCheckbox(doc, chk);
+          const assinaturaChk = obterAssinaturaOpcaoJato(textoChk);
+          if (assinaturaAlvo && assinaturaChk === assinaturaAlvo) {
+            chk.checked = true;
+            chk.dispatchEvent(new Event("change", { bubbles: true }));
+            marcados.add(chk);
+            casou = true;
+            break;
+          }
+        }
+        if (!casou && item.text) {
+          const alvoNorm = normalizarTextoComparacao(item.text);
+          for (const chk of todosChecks) {
+            if (marcados.has(chk)) continue;
+            const chkNorm = normalizarTextoComparacao(obterTextoAssociadoCheckbox(doc, chk));
+            if (chkNorm && (chkNorm.includes(alvoNorm) || alvoNorm.includes(chkNorm))) {
+              chk.checked = true;
+              chk.dispatchEvent(new Event("change", { bubbles: true }));
+              marcados.add(chk);
+              casou = true;
+              break;
+            }
+          }
+        }
+        if (!casou && typeof item.index === "number" && todosChecks[item.index] && !marcados.has(todosChecks[item.index])) {
+          todosChecks[item.index].checked = true;
+          todosChecks[item.index].dispatchEvent(new Event("change", { bubbles: true }));
+          marcados.add(todosChecks[item.index]);
+        }
+      });
+    }
+    function gerarVariacoesData(dataValor) {
+      const variacoes = /* @__PURE__ */ new Set();
+      if (!dataValor) return [];
+      const limpa = String(dataValor).trim().toLowerCase();
+      variacoes.add(limpa);
+      const matchBr = limpa.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+      if (matchBr) {
+        const diaPad = matchBr[1].padStart(2, "0");
+        const mesPad = matchBr[2].padStart(2, "0");
+        const ano = matchBr[3];
+        const diaSemZero = String(parseInt(matchBr[1], 10));
+        const mesSemZero = String(parseInt(matchBr[2], 10));
+        variacoes.add(`${diaPad}/${mesPad}/${ano}`);
+        variacoes.add(`${diaSemZero}/${mesSemZero}/${ano}`);
+        variacoes.add(`${ano}-${mesPad}-${diaPad}`);
+      }
+      const matchIso = limpa.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      if (matchIso) {
+        const [, ano, mes, dia] = matchIso;
+        const diaSemZero = String(parseInt(dia, 10));
+        const mesSemZero = String(parseInt(mes, 10));
+        variacoes.add(`${dia}/${mes}/${ano}`);
+        variacoes.add(`${diaSemZero}/${mesSemZero}/${ano}`);
+        variacoes.add(`${dia}/${mes}`);
+        variacoes.add(`${diaSemZero}/${mesSemZero}`);
+        variacoes.add(`${mes}/${dia}/${ano}`);
+        variacoes.add(`${mesSemZero}/${diaSemZero}/${ano}`);
+        variacoes.add(`${ano}-${mesSemZero}-${diaSemZero}`);
+      }
+      return [...variacoes].filter(Boolean);
+    }
+    function gerarVariacoesHora(horaStr) {
+      const variacoes = /* @__PURE__ */ new Set();
+      if (!horaStr) return [];
+      const limpa = horaStr.trim().toLowerCase();
+      variacoes.add(limpa);
+      const match = limpa.match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?$/);
+      if (match) {
+        const h24 = parseInt(match[1], 10);
+        const min = match[2];
+        const hPad = String(h24).padStart(2, "0");
+        const hSemZero = String(h24);
+        variacoes.add(`${hPad}:${min}`);
+        variacoes.add(`${hSemZero}:${min}`);
+        variacoes.add(`${hPad}:${min}:00`);
+        variacoes.add(`${hSemZero}:${min}:00`);
+      }
+      return [...variacoes].filter(Boolean);
+    }
+    function selecionarPorVariacoes(selectEl, variacoes) {
+      if (!selectEl || !variacoes || !variacoes.length) return false;
+      const opcoes = Array.from(selectEl.options);
+      for (const v of variacoes) {
+        const exata = opcoes.find((opt) => limparTexto2(opt).toLowerCase() === v || (opt.value || "").trim().toLowerCase() === v);
+        if (exata) {
+          selectEl.value = exata.value;
+          selectEl.dispatchEvent(new Event("change", { bubbles: true }));
+          return true;
+        }
+      }
+      for (const v of variacoes) {
+        const parcial = opcoes.find((opt) => limparTexto2(opt).toLowerCase().includes(v) || (opt.value || "").trim().toLowerCase().includes(v));
+        if (parcial) {
+          selectEl.value = parcial.value;
+          selectEl.dispatchEvent(new Event("change", { bubbles: true }));
+          return true;
+        }
+      }
+      return false;
+    }
+    function obterCamposFormularioVoo(doc, cidadeAtualFallback) {
+      const selects = Array.from(doc.querySelectorAll("select"));
+      let selectCidadePartida = null;
+      let selectDataPartida = null;
+      let selectHoraPartida = null;
+      let selectDestino = null;
+      const rotuloPartida = encontrarElementoMaisEspecificoPorTexto(doc, /selecione o local e hora da partida/i);
+      if (rotuloPartida) {
+        let pai = rotuloPartida.parentElement;
+        while (pai && pai !== doc.body) {
+          const selNoPai = Array.from(pai.querySelectorAll("select"));
+          if (selNoPai.length >= 3) {
+            selectCidadePartida = selNoPai[0];
+            selectDataPartida = selNoPai[1];
+            selectHoraPartida = selNoPai[2];
+            break;
+          }
+          pai = pai.parentElement;
+        }
+      }
+      const rotuloDestino = encontrarElementoMaisEspecificoPorTexto(doc, /selecione o destino/i);
+      if (rotuloDestino) {
+        let pai = rotuloDestino.parentElement;
+        while (pai && pai !== doc.body) {
+          const selNoPai = Array.from(pai.querySelectorAll("select")).filter(
+            (s) => s !== selectCidadePartida && s !== selectDataPartida && s !== selectHoraPartida
+          );
+          if (selNoPai.length >= 1) {
+            selectDestino = selNoPai[0];
+            break;
+          }
+          pai = pai.parentElement;
+        }
+      }
+      if (!selectCidadePartida || !selectDataPartida || !selectHoraPartida) {
+        const selectsHora = selects.filter(
+          (s) => Array.from(s.options).some((opt) => /\b\d{1,2}:\d{2}\b/.test(limparTexto2(opt)))
+        );
+        const selectsData = selects.filter(
+          (s) => !selectsHora.includes(s) && Array.from(s.options).some((opt) => /\b\d{1,2}\/\d{1,2}(?:\/\d{2,4})?\b|\b\d{4}-\d{2}-\d{2}\b/.test(limparTexto2(opt)))
+        );
+        selectHoraPartida = selectHoraPartida || selectsHora[0] || null;
+        selectDataPartida = selectDataPartida || selectsData[0] || null;
+        const idxHora = selectHoraPartida ? selects.indexOf(selectHoraPartida) : -1;
+        const idxData = selectDataPartida ? selects.indexOf(selectDataPartida) : -1;
+        const anchorIdx = Math.min(...[idxHora, idxData].filter((i) => i >= 0));
+        if (anchorIdx > 0) {
+          selectCidadePartida = selectCidadePartida || selects[anchorIdx - 1];
+        }
+      }
+      if (!selectDestino) {
+        const usados = new Set([selectCidadePartida, selectDataPartida, selectHoraPartida].filter(Boolean));
+        const restantes = selects.filter((s) => !usados.has(s));
+        selectDestino = restantes.find((s) => /dest|to|arrival|destino/i.test(`${s.id || ""} ${s.name || ""}`)) || restantes[0] || null;
+      }
+      let cidadeAtual = cidadeAtualFallback;
+      if ((!cidadeAtual || /cidade atual/i.test(cidadeAtual)) && selectCidadePartida && selectCidadePartida.selectedOptions && selectCidadePartida.selectedOptions[0]) {
+        const txtOpt = limparTexto2(selectCidadePartida.selectedOptions[0]);
+        if (txtOpt && !/selecione/i.test(txtOpt)) {
+          cidadeAtual = txtOpt;
+        }
+      }
+      return {
+        selectCidadePartida,
+        selectDataPartida,
+        selectHoraPartida,
+        selectDestino,
+        cidadeAtual
+      };
+    }
+    function extrairDatasDaTelaVoo(doc) {
+      const campos = obterCamposFormularioVoo(doc, "");
+      const selData = campos.selectDataPartida;
+      if (!selData) return [];
+      const lista = [];
+      const vistos = /* @__PURE__ */ new Set();
+      Array.from(selData.options).forEach((opt) => {
+        const txt = limparTexto2(opt);
+        const val = (opt.value || "").trim();
+        if (!txt || !val || val === "-1" || val === "0") return;
+        if (/^(selecione|select|--)/i.test(txt)) return;
+        const chave = txt.toLowerCase();
+        if (!vistos.has(chave)) {
+          vistos.add(chave);
+          lista.push({ value: txt, label: txt });
+        }
+      });
+      return lista;
+    }
+    function extrairHorariosDaTelaVoo(doc) {
+      const campos = obterCamposFormularioVoo(doc, "");
+      const selHora = campos.selectHoraPartida;
+      if (!selHora) return [];
+      const lista = [];
+      const vistos = /* @__PURE__ */ new Set();
+      Array.from(selHora.options).forEach((opt) => {
+        const txt = limparTexto2(opt);
+        const val = (opt.value || "").trim();
+        if (!txt || !val || val === "-1" || val === "0") return;
+        if (/^(selecione|select|--)/i.test(txt)) return;
+        const match = txt.match(/\b(\d{1,2}:\d{2})\b/);
+        const horaExibida = match ? match[1].length === 4 ? `0${match[1]}` : match[1] : txt;
+        const chave = horaExibida.toLowerCase();
+        if (!vistos.has(chave)) {
+          vistos.add(chave);
+          lista.push(horaExibida);
+        }
+      });
+      return lista;
+    }
+    async function dispararPostbackSelectSeNecessario(url, doc, form, selectEl) {
+      if (!selectEl || !form) return { html: null, doc };
+      const onchangeAttr = selectEl.getAttribute("onchange") || "";
+      const matchPostback = onchangeAttr.match(/__doPostBack\(['"]([^'"]+)['"]\s*,\s*['"]([^'"]*)['"]\)/i);
+      const target = matchPostback ? matchPostback[1] : selectEl.getAttribute("name") || selectEl.id;
+      const arg = matchPostback ? matchPostback[2] : "";
+      if (!onchangeAttr && !/postback/i.test(onchangeAttr)) {
+        return { html: null, doc };
+      }
+      const body = coletarDadosFormulario(doc, form);
+      body.set(selectEl.getAttribute("name") || selectEl.id, selectEl.value);
+      if (target) body.set("__EVENTTARGET", target);
+      body.set("__EVENTARGUMENT", arg);
+      await sleep2(DELAY_COMPANHIA_MS);
+      const novoHtml = await enviarFormularioBackground(url, body);
+      return { html: novoHtml, doc: parseHTML2(novoHtml) };
+    }
+    async function sincronizarDadosVooEmBackground(docReferencia, cidadeDestino, dataEscolhida, cidadeOrigemFallback) {
+      const urlVoo = encontrarLinkVooPadrao(docReferencia) || encontrarLinkVooPadrao(document);
+      if (!urlVoo) {
+        return {
+          urlVoo: null,
+          htmlVoo: null,
+          docVoo: null,
+          datas: [],
+          horarios: []
+        };
+      }
+      let htmlVoo = await buscarPaginaBackground(urlVoo);
+      let docVoo = parseHTML2(htmlVoo);
+      let formVoo = docVoo.querySelector("form");
+      let camposVoo = obterCamposFormularioVoo(docVoo, cidadeOrigemFallback);
+      if (formVoo && cidadeDestino && camposVoo.selectDestino) {
+        const mudouDestino = preencherSelectDestinoPorNome(camposVoo.selectDestino, cidadeDestino);
+        if (mudouDestino) {
+          const pbDest = await dispararPostbackSelectSeNecessario(urlVoo, docVoo, formVoo, camposVoo.selectDestino);
+          if (pbDest.html) {
+            htmlVoo = pbDest.html;
+            docVoo = pbDest.doc;
+            formVoo = docVoo.querySelector("form") || formVoo;
+            camposVoo = obterCamposFormularioVoo(docVoo, cidadeOrigemFallback);
+          }
+        }
+      }
+      if (formVoo && dataEscolhida && camposVoo.selectDataPartida) {
+        const selecionouData = selecionarPorVariacoes(camposVoo.selectDataPartida, gerarVariacoesData(dataEscolhida));
+        if (selecionouData) {
+          const pbData = await dispararPostbackSelectSeNecessario(urlVoo, docVoo, formVoo, camposVoo.selectDataPartida);
+          if (pbData.html) {
+            htmlVoo = pbData.html;
+            docVoo = pbData.doc;
+            formVoo = docVoo.querySelector("form") || formVoo;
+            camposVoo = obterCamposFormularioVoo(docVoo, cidadeOrigemFallback);
+          }
+        }
+      }
+      const datas = extrairDatasDaTelaVoo(docVoo);
+      const horarios = extrairHorariosDaTelaVoo(docVoo);
+      return {
+        urlVoo,
+        htmlVoo,
+        docVoo,
+        datas,
+        horarios
+      };
+    }
+    function criarPainelViagem(alvoMontagem) {
+      if (document.getElementById("char-assistente-viagem-painel")) return true;
+      const cidadeAtual = detectarCidadeAtual(document);
+      let cidadesDisponiveis = extrairCidadesDaPagina(document);
+      const datasPadrao = [];
+      for (let i = 0; i < 30; i++) {
+        const d = new Date(Date.now() + i * 864e5);
+        const br = d.toLocaleDateString("pt-BR");
+        datasPadrao.push({ value: br, label: br });
+      }
+      const painel = document.createElement("div");
+      painel.id = "char-assistente-viagem-painel";
+      painel.style.cssText = [
+        "position:fixed",
+        "bottom:16px",
+        "right:16px",
+        "z-index:2147483647",
+        "width:328px",
+        "max-width:calc(100vw - 32px)",
+        "max-height:calc(100vh - 32px)",
+        "overflow-y:auto",
+        "background:#181b22",
+        "color:#ffffff",
+        "border:1px solid #3c4459",
+        "border-radius:12px",
+        "padding:12px 13px",
+        'font-family:"Segoe UI",Arial,sans-serif',
+        "font-size:12px",
+        "box-shadow:0 10px 24px rgba(0,0,0,0.5)",
+        "box-sizing:border-box"
+      ].join(";");
+      const cabecalho = document.createElement("div");
+      cabecalho.style.cssText = [
+        "display:flex",
+        "align-items:center",
+        "justify-content:space-between",
+        "gap:8px",
+        "padding-bottom:8px",
+        "margin-bottom:10px",
+        "border-bottom:1px solid #2e3547"
+      ].join(";");
+      const tituloWrap = document.createElement("div");
+      tituloWrap.style.cssText = "display:flex;align-items:center;gap:7px;";
+      const dot = document.createElement("span");
+      dot.style.cssText = [
+        "width:9px",
+        "height:9px",
+        "border-radius:50%",
+        "background:#38bdf8",
+        "flex-shrink:0"
+      ].join(";");
+      const titulo = document.createElement("span");
+      titulo.textContent = "Char - Assistente de viagem";
+      titulo.style.cssText = "font-size:14px;font-weight:700;color:#ffffff;";
+      const btnMin = document.createElement("button");
+      btnMin.type = "button";
+      btnMin.textContent = "−";
+      btnMin.title = "Minimizar ou expandir painel";
+      btnMin.style.cssText = [
+        "background:#252b3a",
+        "color:#ffffff",
+        "border:1px solid #414a61",
+        "border-radius:6px",
+        "padding:2px 8px",
+        "font-size:12px",
+        "font-weight:700",
+        "cursor:pointer"
+      ].join(";");
+      const btnFechar = document.createElement("button");
+      btnFechar.type = "button";
+      btnFechar.textContent = "×";
+      btnFechar.title = "Fechar módulo";
+      btnFechar.style.cssText = [
+        "background:#3a1f24",
+        "color:#fecdd3",
+        "border:1px solid #7c3541",
+        "border-radius:6px",
+        "padding:2px 8px",
+        "font-size:12px",
+        "font-weight:700",
+        "cursor:pointer"
+      ].join(";");
+      btnFechar.onclick = () => {
+        if (instanciaAtiva && typeof instanciaAtiva.desmontar === "function") {
+          instanciaAtiva.desmontar();
+        } else {
+          desmontar();
+        }
+        if (typeof onFecharCallback === "function") {
+          onFecharCallback();
+        }
+      };
+      const dirControles = document.createElement("div");
+      dirControles.style.cssText = "display:flex;align-items:center;gap:5px;flex-shrink:0;";
+      dirControles.appendChild(btnMin);
+      dirControles.appendChild(btnFechar);
+      tituloWrap.appendChild(dot);
+      tituloWrap.appendChild(titulo);
+      cabecalho.appendChild(tituloWrap);
+      cabecalho.appendChild(dirControles);
+      const corpo = document.createElement("div");
+      let minimizado = false;
+      btnMin.onclick = () => {
+        minimizado = !minimizado;
+        corpo.style.display = minimizado ? "none" : "block";
+        btnMin.textContent = minimizado ? "+" : "−";
+      };
+      const lblCidade = document.createElement("div");
+      lblCidade.textContent = "Escolha a cidade para onde quer viajar:";
+      lblCidade.style.cssText = "font-size:11px;font-weight:600;color:#f3f4f6;margin-bottom:6px;";
+      const selectCidade = document.createElement("select");
+      selectCidade.style.cssText = [
+        "width:100%",
+        "padding:6px 8px",
+        "background:#232733",
+        "background-color:#232733",
+        "color:#ffffff",
+        "border:1px solid #4a536b",
+        "border-radius:7px",
+        "font-size:11px",
+        "box-sizing:border-box"
+      ].join(";");
+      function popularSelectCidades(listaCidades) {
+        const valorAnterior = selectCidade.value;
+        selectCidade.innerHTML = "";
+        const optTopo = document.createElement("option");
+        optTopo.value = "";
+        optTopo.textContent = "Selecione a cidade";
+        optTopo.style.backgroundColor = "#232733";
+        optTopo.style.color = "#ffffff";
+        selectCidade.appendChild(optTopo);
+        listaCidades.forEach((cidade) => {
+          const opt = document.createElement("option");
+          opt.value = cidade;
+          opt.textContent = cidade;
+          opt.style.backgroundColor = "#232733";
+          opt.style.color = "#ffffff";
+          selectCidade.appendChild(opt);
+        });
+        if (valorAnterior && listaCidades.includes(valorAnterior)) {
+          selectCidade.value = valorAnterior;
+        }
+      }
+      popularSelectCidades(cidadesDisponiveis);
+      function obterUrlBaseViagem() {
+        return encontrarLinkCidadeMenu(document);
+      }
+      const temSelectCidadeNaPaginaAtual = Array.from(document.querySelectorAll("select")).some(
+        (sel) => /city|cidade|dest|travel/i.test(`${sel.id || ""} ${sel.name || ""}`) || sel.options.length >= 15
+      );
+      if (!temSelectCidadeNaPaginaAtual) {
+        buscarPaginaBackground(obterUrlBaseViagem()).then((html) => {
+          const doc = parseHTML2(html);
+          const cidadesBg = extrairCidadesDaPagina(doc);
+          if (cidadesBg.length > 0) {
+            cidadesDisponiveis = cidadesBg;
+            popularSelectCidades(cidadesDisponiveis);
+          }
+        }).catch(() => {
+        });
+      }
+      const espaco = document.createElement("div");
+      espaco.style.cssText = "height:12px;";
+      const lblForma = document.createElement("div");
+      lblForma.textContent = "Escolha a forma da viagem:";
+      lblForma.style.cssText = "font-size:11px;font-weight:600;color:#f3f4f6;margin-bottom:6px;";
+      const selectForma = document.createElement("select");
+      selectForma.style.cssText = [
+        "width:100%",
+        "padding:6px 8px",
+        "background:#232733",
+        "background-color:#232733",
+        "color:#ffffff",
+        "border:1px solid #4a536b",
+        "border-radius:7px",
+        "font-size:11px",
+        "margin-bottom:10px",
+        "box-sizing:border-box"
+      ].join(";");
+      const opcoesForma = [
+        { value: "", label: "— Selecione a forma de viagem —" },
+        { value: "jato_vip", label: "Alugar Jato VIP" },
+        { value: "voo_padrao", label: "Marcar voo padrão" },
+        { value: "outros_veiculos", label: "Outros veículos" }
+      ];
+      opcoesForma.forEach((item) => {
+        const opt = document.createElement("option");
+        opt.value = item.value;
+        opt.textContent = item.label;
+        opt.style.backgroundColor = "#232733";
+        opt.style.color = "#ffffff";
+        selectForma.appendChild(opt);
+      });
+      const boxOpcoesDinamicas = document.createElement("div");
+      boxOpcoesDinamicas.style.cssText = [
+        "display:none",
+        "background:#1e2330",
+        "border:1px solid #2f364a",
+        "border-radius:9px",
+        "padding:9px 10px",
+        "margin-bottom:10px"
+      ].join(";");
+      const statusBox = document.createElement("div");
+      statusBox.textContent = `Cidade atual detectada: ${cidadeAtual}`;
+      statusBox.style.cssText = [
+        "background:#232836",
+        "border:1px solid #394157",
+        "border-left:3px solid #38bdf8",
+        "border-radius:7px",
+        "padding:6px 9px",
+        "font-size:11px",
+        "font-weight:600",
+        "color:#ffffff"
+      ].join(";");
+      const rodapeAssinatura = document.createElement("div");
+      rodapeAssinatura.textContent = "Criado por Arcilio";
+      rodapeAssinatura.style.cssText = [
+        "margin-top:8px",
+        "text-align:center",
+        "font-size:10px",
+        "font-weight:600",
+        "color:#9ca3af",
+        "letter-spacing:0.3px"
+      ].join(";");
+      function criarBotaoViajar(textoBotao = "Viajar") {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.textContent = textoBotao;
+        btn.style.cssText = [
+          "width:100%",
+          "margin-top:10px",
+          "padding:7px 10px",
+          "cursor:pointer",
+          "background:#2563eb",
+          "color:#ffffff",
+          "border:1px solid #3b82f6",
+          "border-radius:7px",
+          "font-size:12px",
+          "font-weight:700"
+        ].join(";");
+        return btn;
+      }
+      let atualizarHorariosVooAtivo = null;
+      function renderizarConteudoForma(forma) {
+        boxOpcoesDinamicas.innerHTML = "";
+        atualizarHorariosVooAtivo = null;
+        if (!forma) {
+          boxOpcoesDinamicas.style.display = "none";
+          return;
+        }
+        boxOpcoesDinamicas.style.display = "block";
+        if (forma === "jato_vip") {
+          const tituloJato = document.createElement("div");
+          tituloJato.style.cssText = "font-size:11px;font-weight:700;color:#7dd3fc;margin-bottom:8px;";
+          const spanTituloJato = document.createElement("span");
+          spanTituloJato.textContent = "Opções do Jato VIP: ";
+          const spanAvisoDuasOpcoes = document.createElement("span");
+          spanAvisoDuasOpcoes.textContent = "(Escolher somente duas opções)";
+          spanAvisoDuasOpcoes.style.cssText = "color:#f87171;font-weight:700;";
+          tituloJato.appendChild(spanTituloJato);
+          tituloJato.appendChild(spanAvisoDuasOpcoes);
+          boxOpcoesDinamicas.appendChild(tituloJato);
+          const opcoesJato = [
+            {
+              text: `Trazer junto os membros da banda que estiverem em ${cidadeAtual}`,
+              signature: "banda"
+            },
+            {
+              text: `Trazer junto as crianças que estiverem em ${cidadeAtual} e seguindo os passageiros deste voo`,
+              signature: "criancas"
+            },
+            {
+              text: "Convidar groupies/passar tempo conversando com fãs",
+              signature: "groupies"
+            },
+            {
+              text: "Dormir um pouco durante o voo",
+              signature: "dormir"
+            },
+            {
+              text: "Fraternizar com o(a) comissário(a) de bordo",
+              signature: "comissario"
+            },
+            {
+              text: "Aproveitar um filminho bacana",
+              signature: "filminho"
+            }
+          ];
+          const itensCheckbox = [];
+          opcoesJato.forEach((opcaoObj, idx) => {
+            const label = document.createElement("label");
+            label.style.cssText = [
+              "display:flex",
+              "align-items:flex-start",
+              "gap:7px",
+              "margin-bottom:6px",
+              "font-size:11px",
+              "line-height:1.35",
+              "color:#f3f4f6",
+              "cursor:pointer"
+            ].join(";");
+            const chk = document.createElement("input");
+            chk.type = "checkbox";
+            chk.dataset.opcaoIndex = String(idx);
+            chk.style.cssText = "margin-top:2px;flex-shrink:0;cursor:pointer;";
+            const span = document.createElement("span");
+            span.textContent = opcaoObj.text;
+            label.appendChild(chk);
+            label.appendChild(span);
+            boxOpcoesDinamicas.appendChild(label);
+            itensCheckbox.push({
+              chk,
+              index: idx,
+              text: opcaoObj.text,
+              signature: opcaoObj.signature
+            });
+          });
+          const btnViajar = criarBotaoViajar("Viajar");
+          btnViajar.onclick = async () => {
+            if (viagemRodando) return;
+            const cidadeDestino = selectCidade.value;
+            if (!cidadeDestino) {
+              statusBox.textContent = "Selecione a cidade de destino.";
+              return;
+            }
+            const opcoesSelecionadas = itensCheckbox.filter((item) => item.chk.checked).map((item) => ({
+              index: item.index,
+              text: item.text,
+              signature: item.signature
+            }));
+            viagemRodando = true;
+            btnViajar.disabled = true;
+            btnViajar.textContent = "Fretando em plano de fundo...";
+            statusBox.textContent = `Abrindo Cidade para ${cidadeDestino}...`;
+            try {
+              const urlCidade = encontrarLinkCidadeMenu(document);
+              let htmlCidade = await buscarPaginaBackground(urlCidade);
+              let docCidade = parseHTML2(htmlCidade);
+              const selectCidadeDireito = encontrarSelectCidadeDireito(docCidade) || encontrarSelectCidadeDireito(document);
+              if (selectCidadeDireito && preencherSelectDestinoPorNome(selectCidadeDireito, cidadeDestino)) {
+                const formCidade = selectCidadeDireito.closest("form") || docCidade.querySelector("form");
+                if (formCidade) {
+                  const pbCidade = await dispararPostbackSelectSeNecessario(urlCidade, docCidade, formCidade, selectCidadeDireito);
+                  if (pbCidade.html) {
+                    htmlCidade = pbCidade.html;
+                    docCidade = pbCidade.doc;
+                  } else {
+                    const bodyCidade = coletarDadosFormulario(docCidade, formCidade);
+                    bodyCidade.set(selectCidadeDireito.getAttribute("name") || selectCidadeDireito.id, selectCidadeDireito.value);
+                    const triggerCidade = formCidade.querySelector('input[type="submit"], button[type="submit"]') || encontrarBotaoPorTextoOuPadrao(
+                      docCidade,
+                      ["ir", "go", "selecionar", "select", "viajar", "travel"],
+                      ["btnGo", "btnSelect", "btnTravel"]
+                    );
+                    if (triggerCidade && triggerCidade.getAttribute("name")) {
+                      bodyCidade.set(triggerCidade.getAttribute("name"), triggerCidade.getAttribute("value") || "Go");
+                    }
+                    await sleep2(DELAY_COMPANHIA_MS);
+                    htmlCidade = await enviarFormularioBackground(urlCidade, bodyCidade);
+                    docCidade = parseHTML2(htmlCidade);
+                  }
+                }
+              }
+              statusBox.textContent = `Indo para Alugar Jato VIP (${cidadeDestino})...`;
+              const urlJato = encontrarLinkJatoVip(docCidade) || encontrarLinkJatoVip(document);
+              if (!urlJato) {
+                throw new Error('Link "Alugar Jato VIP" não encontrado no menu.');
+              }
+              await sleep2(DELAY_COMPANHIA_MS);
+              const htmlJato = await buscarPaginaBackground(urlJato);
+              const docJato = parseHTML2(htmlJato);
+              const formJato = docJato.querySelector("form");
+              if (!formJato) {
+                throw new Error('Formulário "Fretar Jato privado" não encontrado.');
+              }
+              aplicarOpcoesJatoVipNoDocumento(docJato, formJato, opcoesSelecionadas);
+              const btnFretar = encontrarBotaoPorTextoOuPadrao(
+                docJato,
+                ["fretar jato privado", "fretar jato vip", "fretar", "charter", "private jet", "jato"],
+                ["btnCharter", "btnJet", "btnPrivateJet"]
+              );
+              const bodyJato = coletarDadosFormulario(docJato, formJato);
+              if (btnFretar && btnFretar.getAttribute("name")) {
+                bodyJato.set(btnFretar.getAttribute("name"), btnFretar.getAttribute("value") || "Fretar Jato privado");
+              }
+              await sleep2(DELAY_COMPANHIA_MS);
+              await enviarFormularioBackground(urlJato, bodyJato);
+              statusBox.textContent = `Jato VIP fretado para ${cidadeDestino}.`;
+              alert("Fretou com sucesso um Jato VIP");
+            } catch (err) {
+              statusBox.textContent = `Erro ao fretar Jato VIP: ${err.message}`;
+            } finally {
+              viagemRodando = false;
+              btnViajar.disabled = false;
+              btnViajar.textContent = "Viajar";
+            }
+          };
+          boxOpcoesDinamicas.appendChild(btnViajar);
+          return;
+        }
+        if (forma === "voo_padrao") {
+          let popularSelectDatas = function(listaDatas) {
+            const valorAnterior = selectData.value;
+            selectData.innerHTML = "";
+            listaDatas.forEach((d) => {
+              const opt = document.createElement("option");
+              opt.value = d.value;
+              opt.textContent = d.label;
+              opt.style.backgroundColor = "#232733";
+              opt.style.color = "#ffffff";
+              selectData.appendChild(opt);
+            });
+            if (valorAnterior && listaDatas.some((item) => item.value === valorAnterior)) {
+              selectData.value = valorAnterior;
+            }
+          }, popularSelectHorarios = function(listaHorarios) {
+            const valorAnterior = selectHora.value;
+            selectHora.innerHTML = "";
+            listaHorarios.forEach((hora) => {
+              const opt = document.createElement("option");
+              opt.value = hora;
+              opt.textContent = hora;
+              opt.style.backgroundColor = "#232733";
+              opt.style.color = "#ffffff";
+              selectHora.appendChild(opt);
+            });
+            if (valorAnterior && listaHorarios.includes(valorAnterior)) {
+              selectHora.value = valorAnterior;
+            }
+          };
+          const tituloVoo = document.createElement("div");
+          tituloVoo.textContent = `Marcar voo padrão (Origem: ${cidadeAtual}):`;
+          tituloVoo.style.cssText = "font-size:11px;font-weight:700;color:#c4b5fd;margin-bottom:8px;";
+          boxOpcoesDinamicas.appendChild(tituloVoo);
+          const lblData = document.createElement("div");
+          lblData.textContent = "Data:";
+          lblData.style.cssText = "font-size:11px;font-weight:600;color:#f3f4f6;margin-bottom:4px;";
+          const selectData = document.createElement("select");
+          selectData.style.cssText = [
+            "width:100%",
+            "padding:5px 7px",
+            "background:#232733",
+            "background-color:#232733",
+            "color:#ffffff",
+            "border:1px solid #4a536b",
+            "border-radius:7px",
+            "font-size:11px",
+            "margin-bottom:8px",
+            "box-sizing:border-box"
+          ].join(";");
+          const lblHora = document.createElement("div");
+          lblHora.textContent = "Horário:";
+          lblHora.style.cssText = "font-size:11px;font-weight:600;color:#f3f4f6;margin-bottom:4px;";
+          const selectHora = document.createElement("select");
+          selectHora.style.cssText = [
+            "width:100%",
+            "padding:5px 7px",
+            "background:#232733",
+            "background-color:#232733",
+            "color:#ffffff",
+            "border:1px solid #4a536b",
+            "border-radius:7px",
+            "font-size:11px",
+            "box-sizing:border-box"
+          ].join(";");
+          const datasNaTelaAtual = extrairDatasDaTelaVoo(document);
+          const horariosNaTelaAtual = extrairHorariosDaTelaVoo(document);
+          popularSelectDatas(datasNaTelaAtual.length > 0 ? datasNaTelaAtual : datasPadrao);
+          popularSelectHorarios(horariosNaTelaAtual.length > 0 ? horariosNaTelaAtual : HORARIOS_VOO_PADRAO);
+          async function lerHorariosAtualizados() {
+            if (viagemRodando) return;
+            const cidadeDestinoAtual = selectCidade.value;
+            const dataAtualEscolhida = selectData.value;
+            statusBox.textContent = cidadeDestinoAtual ? `Lendo horários de voo para ${cidadeDestinoAtual}...` : "Lendo horários disponíveis do voo padrão...";
+            try {
+              const sync = await sincronizarDadosVooEmBackground(
+                document,
+                cidadeDestinoAtual,
+                dataAtualEscolhida,
+                cidadeAtual
+              );
+              if (sync.datas.length > 0) {
+                popularSelectDatas(sync.datas);
+              }
+              if (sync.horarios.length > 0) {
+                popularSelectHorarios(sync.horarios);
+                statusBox.textContent = `Horários atualizados (${sync.horarios.join(", ")}).`;
+              } else {
+                popularSelectHorarios(HORARIOS_VOO_PADRAO);
+                statusBox.textContent = `Cidade atual detectada: ${cidadeAtual}`;
+              }
+            } catch (_) {
+              popularSelectHorarios(HORARIOS_VOO_PADRAO);
+              statusBox.textContent = `Cidade atual detectada: ${cidadeAtual}`;
+            }
+          }
+          atualizarHorariosVooAtivo = lerHorariosAtualizados;
+          selectData.onchange = () => {
+            lerHorariosAtualizados();
+          };
+          lerHorariosAtualizados();
+          const btnViajar = criarBotaoViajar("Viajar");
+          btnViajar.onclick = async () => {
+            if (viagemRodando) return;
+            const cidadeDestino = selectCidade.value;
+            if (!cidadeDestino) {
+              statusBox.textContent = "Selecione a cidade de destino.";
+              return;
+            }
+            const dataEscolhida = selectData.value;
+            const horaEscolhida = selectHora.value;
+            viagemRodando = true;
+            btnViajar.disabled = true;
+            btnViajar.textContent = "Comprando passagem...";
+            statusBox.textContent = `Abrindo Cidade (${cidadeDestino}) em plano de fundo...`;
+            try {
+              const urlCidade = encontrarLinkCidadeMenu(document);
+              let htmlCidade = await buscarPaginaBackground(urlCidade);
+              let docCidade = parseHTML2(htmlCidade);
+              const selectCidadeSidebar = encontrarSelectCidadeDireito(docCidade);
+              if (selectCidadeSidebar && preencherSelectDestinoPorNome(selectCidadeSidebar, cidadeDestino)) {
+                const formCidade = selectCidadeSidebar.closest("form") || docCidade.querySelector("form");
+                if (formCidade) {
+                  const pbCidade = await dispararPostbackSelectSeNecessario(urlCidade, docCidade, formCidade, selectCidadeSidebar);
+                  if (pbCidade.html) {
+                    htmlCidade = pbCidade.html;
+                    docCidade = pbCidade.doc;
+                  } else {
+                    const bodyCidade = coletarDadosFormulario(docCidade, formCidade);
+                    bodyCidade.set(selectCidadeSidebar.getAttribute("name") || selectCidadeSidebar.id, selectCidadeSidebar.value);
+                    const triggerCidade = formCidade.querySelector('input[type="submit"], button[type="submit"]') || encontrarBotaoPorTextoOuPadrao(
+                      docCidade,
+                      ["ir", "go", "selecionar", "select", "viajar", "travel"],
+                      ["btnGo", "btnSelect", "btnTravel"]
+                    );
+                    if (triggerCidade && triggerCidade.getAttribute("name")) {
+                      bodyCidade.set(triggerCidade.getAttribute("name"), triggerCidade.getAttribute("value") || "Go");
+                    }
+                    await sleep2(DELAY_COMPANHIA_MS);
+                    htmlCidade = await enviarFormularioBackground(urlCidade, bodyCidade);
+                    docCidade = parseHTML2(htmlCidade);
+                  }
+                }
+              }
+              statusBox.textContent = `Indo para Marcar voo padrão (${cidadeDestino})...`;
+              const urlVooPadrao = encontrarLinkVooPadrao(docCidade) || encontrarLinkVooPadrao(document);
+              if (!urlVooPadrao) {
+                throw new Error('Link de "Marcar voo padrão" não encontrado.');
+              }
+              await sleep2(DELAY_COMPANHIA_MS);
+              let htmlVoo = await buscarPaginaBackground(urlVooPadrao);
+              let docVoo = parseHTML2(htmlVoo);
+              let formVoo = docVoo.querySelector("form");
+              if (!formVoo) {
+                throw new Error('Formulário "Marcar voo" não encontrado.');
+              }
+              let camposVoo = obterCamposFormularioVoo(docVoo, cidadeAtual);
+              const cidadePartidaEfetiva = camposVoo.cidadeAtual;
+              if (camposVoo.selectCidadePartida && cidadePartidaEfetiva && !/cidade atual/i.test(cidadePartidaEfetiva)) {
+                preencherSelectDestinoPorNome(camposVoo.selectCidadePartida, cidadePartidaEfetiva);
+                const pbCid = await dispararPostbackSelectSeNecessario(urlVooPadrao, docVoo, formVoo, camposVoo.selectCidadePartida);
+                if (pbCid.html) {
+                  htmlVoo = pbCid.html;
+                  docVoo = pbCid.doc;
+                  formVoo = docVoo.querySelector("form") || formVoo;
+                  camposVoo = obterCamposFormularioVoo(docVoo, cidadePartidaEfetiva);
+                }
+              }
+              if (camposVoo.selectDataPartida) {
+                const okData = selecionarPorVariacoes(camposVoo.selectDataPartida, gerarVariacoesData(dataEscolhida));
+                if (!okData) {
+                  throw new Error(`Data (${dataEscolhida}) não encontrada na 2ª caixa de partida.`);
+                }
+                const pbData = await dispararPostbackSelectSeNecessario(urlVooPadrao, docVoo, formVoo, camposVoo.selectDataPartida);
+                if (pbData.html) {
+                  htmlVoo = pbData.html;
+                  docVoo = pbData.doc;
+                  formVoo = docVoo.querySelector("form") || formVoo;
+                  camposVoo = obterCamposFormularioVoo(docVoo, cidadePartidaEfetiva);
+                  selecionarPorVariacoes(camposVoo.selectDataPartida, gerarVariacoesData(dataEscolhida));
+                }
+              }
+              if (camposVoo.selectHoraPartida) {
+                const horariosReais = extrairHorariosDaTelaVoo(docVoo);
+                if (horariosReais.length > 0) {
+                  popularSelectHorarios(horariosReais);
+                }
+                const okHora = selecionarPorVariacoes(camposVoo.selectHoraPartida, gerarVariacoesHora(horaEscolhida));
+                if (!okHora) {
+                  throw new Error(`Hora (${horaEscolhida}) não encontrada na 3ª caixa de partida.`);
+                }
+                const pbHora = await dispararPostbackSelectSeNecessario(urlVooPadrao, docVoo, formVoo, camposVoo.selectHoraPartida);
+                if (pbHora.html) {
+                  htmlVoo = pbHora.html;
+                  docVoo = pbHora.doc;
+                  formVoo = docVoo.querySelector("form") || formVoo;
+                  camposVoo = obterCamposFormularioVoo(docVoo, cidadePartidaEfetiva);
+                  selecionarPorVariacoes(camposVoo.selectHoraPartida, gerarVariacoesHora(horaEscolhida));
+                }
+              }
+              if (camposVoo.selectDestino) {
+                preencherSelectDestinoPorNome(camposVoo.selectDestino, cidadeDestino);
+              }
+              const btnVerPassagem = encontrarBotaoPorTextoOuPadrao(
+                docVoo,
+                ["ver passagem", "ver passagens", "buscar", "search", "find", "flight", "voo"],
+                ["btnSearch", "btnFind", "btnFlight", "btnShow"]
+              );
+              if (!btnVerPassagem) {
+                throw new Error('Botão "Ver passagem" não encontrado.');
+              }
+              statusBox.textContent = `Buscando passagem para ${cidadeDestino}...`;
+              const bodyVer = coletarDadosFormulario(docVoo, formVoo);
+              const nomeVer = btnVerPassagem.getAttribute("name");
+              if (nomeVer) {
+                bodyVer.set(nomeVer, btnVerPassagem.getAttribute("value") || "Ver passagem");
+              }
+              await sleep2(DELAY_COMPANHIA_MS);
+              const htmlPassagens = await enviarFormularioBackground(urlVooPadrao, bodyVer);
+              const docPassagens = parseHTML2(htmlPassagens);
+              const formComprar = docPassagens.querySelector("form") || formVoo;
+              const btnComprar = encontrarBotaoPorTextoOuPadrao(
+                docPassagens,
+                ["comprar passagem", "comprar", "buy", "purchase", "book"],
+                ["btnBuy", "btnPurchase", "btnBook"]
+              );
+              if (!btnComprar) {
+                throw new Error('Botão "Comprar passagem" não encontrado na janela de passagens.');
+              }
+              statusBox.textContent = `Comprando passagem para ${cidadeDestino}...`;
+              const bodyComprar = coletarDadosFormulario(docPassagens, formComprar);
+              const nomeComprar = btnComprar.getAttribute("name");
+              if (nomeComprar) {
+                bodyComprar.set(nomeComprar, btnComprar.getAttribute("value") || "Comprar passagem");
+              }
+              await sleep2(DELAY_COMPANHIA_MS);
+              await enviarFormularioBackground(urlVooPadrao, bodyComprar);
+              statusBox.textContent = `Passagem comprada para ${cidadeDestino} (${dataEscolhida} ${horaEscolhida}).`;
+              alert("Comprou com sucesso uma passagem de voo padrão");
+            } catch (err) {
+              statusBox.textContent = `Erro no voo padrão: ${err.message}`;
+            } finally {
+              viagemRodando = false;
+              btnViajar.disabled = false;
+              btnViajar.textContent = "Viajar";
+            }
+          };
+          boxOpcoesDinamicas.appendChild(lblData);
+          boxOpcoesDinamicas.appendChild(selectData);
+          boxOpcoesDinamicas.appendChild(lblHora);
+          boxOpcoesDinamicas.appendChild(selectHora);
+          boxOpcoesDinamicas.appendChild(btnViajar);
+          return;
+        }
+        if (forma === "outros_veiculos") {
+          const infoVeiculo = document.createElement("div");
+          infoVeiculo.textContent = "Modo: Outros veículos (Pé na estrada!).";
+          infoVeiculo.style.cssText = "font-size:11px;font-weight:700;color:#34d399;margin-bottom:4px;";
+          const btnViajar = criarBotaoViajar("Viajar");
+          btnViajar.onclick = async () => {
+            if (viagemRodando) return;
+            const cidadeDestino = selectCidade.value;
+            if (!cidadeDestino) {
+              statusBox.textContent = "Selecione a cidade de destino.";
+              return;
+            }
+            viagemRodando = true;
+            btnViajar.disabled = true;
+            btnViajar.textContent = "Pegando a estrada...";
+            statusBox.textContent = `Abrindo Cidade para ${cidadeDestino}...`;
+            try {
+              const urlCidade = encontrarLinkCidadeMenu(document);
+              let htmlCidade = await buscarPaginaBackground(urlCidade);
+              let docCidade = parseHTML2(htmlCidade);
+              const selectCidadeDireito = encontrarSelectCidadeDireito(docCidade) || encontrarSelectCidadeDireito(document);
+              if (selectCidadeDireito && preencherSelectDestinoPorNome(selectCidadeDireito, cidadeDestino)) {
+                const formCidade = selectCidadeDireito.closest("form") || docCidade.querySelector("form");
+                if (formCidade) {
+                  const pbCidade = await dispararPostbackSelectSeNecessario(urlCidade, docCidade, formCidade, selectCidadeDireito);
+                  if (pbCidade.html) {
+                    htmlCidade = pbCidade.html;
+                    docCidade = pbCidade.doc;
+                  } else {
+                    const bodyCidade = coletarDadosFormulario(docCidade, formCidade);
+                    bodyCidade.set(selectCidadeDireito.getAttribute("name") || selectCidadeDireito.id, selectCidadeDireito.value);
+                    const triggerCidade = formCidade.querySelector('input[type="submit"], button[type="submit"]') || encontrarBotaoPorTextoOuPadrao(
+                      docCidade,
+                      ["ir", "go", "selecionar", "select", "viajar", "travel"],
+                      ["btnGo", "btnSelect", "btnTravel"]
+                    );
+                    if (triggerCidade && triggerCidade.getAttribute("name")) {
+                      bodyCidade.set(triggerCidade.getAttribute("name"), triggerCidade.getAttribute("value") || "Go");
+                    }
+                    await sleep2(DELAY_COMPANHIA_MS);
+                    htmlCidade = await enviarFormularioBackground(urlCidade, bodyCidade);
+                    docCidade = parseHTML2(htmlCidade);
+                  }
+                }
+              }
+              statusBox.textContent = `Indo para Outros veículos (${cidadeDestino})...`;
+              const urlOutrosVeiculos = encontrarLinkOutrosVeiculos(docCidade) || encontrarLinkOutrosVeiculos(document);
+              if (!urlOutrosVeiculos) {
+                throw new Error('Link "Outros veículos" não encontrado no menu.');
+              }
+              await sleep2(DELAY_COMPANHIA_MS);
+              const htmlVeiculo = await buscarPaginaBackground(urlOutrosVeiculos);
+              const docVeiculo = parseHTML2(htmlVeiculo);
+              const formVeiculo = docVeiculo.querySelector("form");
+              if (!formVeiculo) {
+                throw new Error("Formulário do veículo não encontrado.");
+              }
+              const btnEstrada = encontrarBotaoPorTextoOuPadrao(
+                docVeiculo,
+                ["pé na estrada!", "pé na estrada", "pe na estrada", "road", "drive", "travel"],
+                ["btnRoad", "btnTravel", "btnDrive"]
+              );
+              if (!btnEstrada) {
+                throw new Error('Botão "Pé na estrada!" não encontrado.');
+              }
+              const bodyVeiculo = coletarDadosFormulario(docVeiculo, formVeiculo);
+              if (btnEstrada.getAttribute("name")) {
+                bodyVeiculo.set(btnEstrada.getAttribute("name"), btnEstrada.getAttribute("value") || "Pé na estrada!");
+              }
+              await sleep2(DELAY_COMPANHIA_MS);
+              await enviarFormularioBackground(urlOutrosVeiculos, bodyVeiculo);
+              statusBox.textContent = `Viagem para ${cidadeDestino} iniciada (Pé na estrada!).`;
+              alert("A viagem será realizada com o veículo selecionado.");
+            } catch (err) {
+              statusBox.textContent = `Erro em Outros veículos: ${err.message}`;
+            } finally {
+              viagemRodando = false;
+              btnViajar.disabled = false;
+              btnViajar.textContent = "Viajar";
+            }
+          };
+          boxOpcoesDinamicas.appendChild(infoVeiculo);
+          boxOpcoesDinamicas.appendChild(btnViajar);
+        }
+      }
+      selectCidade.onchange = () => {
+        if (selectForma.value === "voo_padrao" && typeof atualizarHorariosVooAtivo === "function") {
+          atualizarHorariosVooAtivo();
+        }
+      };
+      selectForma.onchange = () => {
+        renderizarConteudoForma(selectForma.value);
+      };
+      corpo.appendChild(lblCidade);
+      corpo.appendChild(selectCidade);
+      corpo.appendChild(espaco);
+      corpo.appendChild(lblForma);
+      corpo.appendChild(selectForma);
+      corpo.appendChild(boxOpcoesDinamicas);
+      corpo.appendChild(statusBox);
+      corpo.appendChild(rodapeAssinatura);
+      painel.appendChild(cabecalho);
+      painel.appendChild(corpo);
+      alvoMontagem.appendChild(painel);
+      return true;
+    }
+    function desmontar() {
+      viagemRodando = false;
+      const painel = document.getElementById("char-assistente-viagem-painel");
+      if (painel && painel.parentNode) {
+        painel.parentNode.removeChild(painel);
+      }
+      instanciaAtiva = null;
+    }
+    function montar(opcoes = {}) {
+      desmontar();
+      onFecharCallback = typeof opcoes.onFechar === "function" ? opcoes.onFechar : null;
+      const alvoMontagem = document.body || document.documentElement;
+      if (!alvoMontagem) return null;
+      criarPainelViagem(alvoMontagem);
+      const controlador = {
+        desmontar() {
+          desmontar();
+        }
+      };
+      instanciaAtiva = controlador;
+      return controlador;
+    }
+    return {
+      id: "char-assistente-viagem",
+      nome: "Char - Assistente de viagem",
+      descricao: "Automatiza o deslocamento entre cidades em segundo plano via Jato VIP, voo padrão ou outros veículos.",
+      corDestaque: "#38bdf8",
+      montar,
+      desmontar
+    };
+  }
+
+  // src/modules/char-interacao.js
+  function criarModuloCharInteracao() {
+    let onFecharCallback = null;
+    let instanciaAtiva = null;
+    const DELAY_NAVEGACAO_MIN_MS = 950;
+    const DELAY_NAVEGACAO_MAX_MS = 1650;
+    const DELAY_POST_INTERACAO_MIN_MS = 1550;
+    const DELAY_POST_INTERACAO_MAX_MS = 2450;
+    const DELAY_LEITURA_PAGINAS_MIN_MS = 1300;
+    const DELAY_LEITURA_PAGINAS_MAX_MS = 2100;
+    const MAX_INTERACOES_POR_CHAR = 4;
+    const KEY_AUTO_RELACOES = "popmundo_interacao_auto_relacoes_v1";
+    const KEY_FORCAR_SHOW_100 = "popmundo_interacao_forcar_100_v1";
+    const KEY_RESUMO_RELACOES = "popmundo_interacao_resumo_relacoes_v1";
+    const INTERACOES_POPMUNDO = {
+      friendly: [
+        { id: 158, name: "Dançar o fish slapping" },
+        { id: 69, name: "Contar segredos" },
+        { id: 70, name: "Dar uma volta" },
+        { id: 18, name: "Brincar com" },
+        { id: 44, name: "Fazer massagem" },
+        { id: 60, name: "High Five" },
+        { id: 67, name: "Queda de braço" },
+        { id: 66, name: "Trançar o cabelo" },
+        { id: 63, name: "Tapinha nas costas" },
+        { id: 1, name: "Cumprimentar" },
+        { id: 3, name: "Conversar" },
+        { id: 5, name: "Fazer graça" },
+        { id: 65, name: "Fofocar" },
+        { id: 51, name: "Consolar" },
+        { id: 57, name: "Fraternizar" },
+        { id: 68, name: "Dar conselhos" },
+        { id: 62, name: "Dizer o que pensa" },
+        { id: 34, name: "Ter uma discussão profunda" },
+        { id: 55, name: "Aperto de mão" },
+        { id: 59, name: "Passar um tempo junto" },
+        { id: 8, name: "Abraçar" },
+        { id: 56, name: "Beijar o rosto" },
+        { id: 21, name: "Cantar para" },
+        { id: 4, name: "Contar piada" },
+        { id: 24, name: "Ligar para papear" },
+        { id: 171, name: "Ligar para agradecer" },
+        { id: 26, name: "Passar trote" },
+        { id: 121, name: "Fofocar ao telefone" },
+        { id: 58, name: "Mandar foto engraçada por MMS" },
+        { id: 61, name: "Mandar mensagem no celular" },
+        { id: 98, name: "Falar sobre hobbies" },
+        { id: 99, name: "Esconde-esconde" },
+        { id: 93, name: "Pegar no colo" },
+        { id: 95, name: "Trocar as fraldas" },
+        { id: 6, name: "Gugu-dadá" },
+        { id: 96, name: "Cantar uma canção de ninar" },
+        { id: 103, name: "Beijinho na testa" },
+        { id: 91, name: "Olhar" },
+        { id: 90, name: "Balbuciar" },
+        { id: 92, name: "Sorrir alegremente" },
+        { id: 33, name: "Fazer uma mágica divertida" }
+      ],
+      romance: [
+        { id: 10, name: "Beijar apaixonadamente" },
+        { id: 77, name: "Dizer eu amo você" },
+        { id: 20, name: "Dar uns tapinhas..." },
+        { id: 76, name: "Contar piada safada" },
+        { id: 30, name: "Acariciar" },
+        { id: 9, name: "Beijar" },
+        { id: 75, name: "Louvar" },
+        { id: 161, name: "Piscar" },
+        { id: 14, name: "Elogiar" },
+        { id: 71, name: "Você vem sempre aqui?" },
+        { id: 13, name: "Rapidinha" },
+        { id: 64, name: "Envolver" },
+        { id: 12, name: "Fazer cócegas" },
+        { id: 165, name: "Ligação Romântica" },
+        { id: 25, name: "Ligação safadinha" },
+        { id: 74, name: "Flertar por SMS" },
+        { id: 73, name: "Ligar para flertar" },
+        { id: 19, name: "Sexo tântrico" },
+        { id: 11, name: "Fazer amor" },
+        { id: 164, name: "Desfrutar do Kobe Sutra" }
+      ]
+    };
+    function lerValor(chave, padrao) {
+      try {
+        if (typeof GM_getValue === "function") {
+          const val = GM_getValue(chave, null);
+          if (val !== null && val !== void 0) return val;
+        }
+      } catch (e) {
+      }
+      try {
+        const ls = localStorage.getItem(chave);
+        if (ls !== null) return ls;
+      } catch (e) {
+      }
+      return padrao;
+    }
+    function gravarValor(chave, valor) {
+      try {
+        if (typeof GM_setValue === "function") {
+          GM_setValue(chave, valor);
+        }
+      } catch (e) {
+      }
+      try {
+        localStorage.setItem(chave, valor);
+      } catch (e) {
+      }
+    }
+    function sleep2(ms) {
+      return new Promise((resolve) => setTimeout(resolve, ms));
+    }
+    function tempoHumanoAleatorio(minMs, maxMs) {
+      const min = Math.max(300, Number(minMs) || DELAY_NAVEGACAO_MIN_MS);
+      const max = Math.max(min + 100, Number(maxMs) || DELAY_NAVEGACAO_MAX_MS);
+      return Math.floor(min + Math.random() * (max - min + 1));
+    }
+    async function aguardarRitmoHumano(minMs = DELAY_NAVEGACAO_MIN_MS, maxMs = DELAY_NAVEGACAO_MAX_MS) {
+      await sleep2(tempoHumanoAleatorio(minMs, maxMs));
+    }
+    function parseHTML2(html) {
+      return new DOMParser().parseFromString(html, "text/html");
+    }
+    function limparTexto2(el) {
+      return el ? el.textContent.replace(/\s+/g, " ").trim() : "";
+    }
+    function coletarDadosFormulario(doc, form, valoresExtras = {}) {
+      const body = new URLSearchParams();
+      const campos = form.querySelectorAll("input, select, textarea");
+      campos.forEach((el) => {
+        const nome = el.getAttribute("name");
+        if (!nome || el.disabled) return;
+        const tipo = String(el.getAttribute("type") || "").toLowerCase();
+        if ((tipo === "checkbox" || tipo === "radio") && !el.checked) return;
+        if (tipo === "submit" || tipo === "button" || tipo === "image" || tipo === "reset") return;
+        if (el.tagName === "SELECT" && el.multiple) {
+          Array.from(el.selectedOptions || []).forEach((opt) => {
+            body.append(nome, opt.value ?? "");
+          });
+          return;
+        }
+        body.set(nome, el.value ?? "");
+      });
+      const camposOcultos = [
+        "__EVENTTARGET",
+        "__EVENTARGUMENT",
+        "__VIEWSTATE",
+        "__VIEWSTATEGENERATOR",
+        "__EVENTVALIDATION"
+      ];
+      camposOcultos.forEach((nome) => {
+        const el = doc.querySelector(`input[name="${nome}"]`);
+        if (el && !body.has(nome)) {
+          body.set(nome, el.value || "");
+        }
+      });
+      Object.entries(valoresExtras).forEach(([chave, val]) => {
+        if (chave) body.set(chave, val);
+      });
+      return body;
+    }
+    function resolverReferrerValido(referrerUrl) {
+      try {
+        const candidato = referrerUrl || window.location.href;
+        const u = new URL(candidato, window.location.href);
+        if (u.origin === window.location.origin) {
+          return u.href;
+        }
+      } catch (e) {
+      }
+      return window.location.href;
+    }
+    async function buscarPaginaComUrlBackground(url, referrerUrl) {
+      const ref = resolverReferrerValido(referrerUrl);
+      const res = await fetch(url, {
+        method: "GET",
+        credentials: "include",
+        referrer: ref,
+        referrerPolicy: "strict-origin-when-cross-origin",
+        headers: {
+          "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
+        }
+      });
+      if (!res.ok) {
+        throw new Error(`Falha ao abrir página (HTTP ${res.status})`);
+      }
+      const html = await res.text();
+      return { html, urlFinal: res.url || url };
+    }
+    async function enviarFormularioBackground(url, body, referrerUrl) {
+      const ref = resolverReferrerValido(referrerUrl);
+      const res = await fetch(url, {
+        method: "POST",
+        credentials: "include",
+        referrer: ref,
+        referrerPolicy: "strict-origin-when-cross-origin",
+        headers: {
+          "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+          "Content-Type": "application/x-www-form-urlencoded"
+        },
+        body: body.toString()
+      });
+      if (!res.ok) {
+        throw new Error(`Falha ao enviar ação (HTTP ${res.status})`);
+      }
+      const html = await res.text();
+      return { html, urlFinal: res.url || url };
+    }
+    let charAtualInteracao = null;
+    let logInteracaoIdx = 0;
+    let inicializarMotorInteracaoRodou = false;
+    let leituraPreviaEmAndamento = false;
+    let execucaoInteracoesEmAndamento = false;
+    let execucaoAbortada = false;
+    let controleSaidaRelacoesInstalado = false;
+    let veioDaPaginaRelacoes = false;
+    function ehRotaRelacoes(urlOuPath) {
+      const texto = String(urlOuPath || "");
+      return /\/World\/Popmundo\.aspx\/Character\/Relations/i.test(texto) || /\/Character\/Relations(?:\/|$|\?|#)/i.test(texto);
+    }
+    function fecharCharInteracaoStandalone() {
+      execucaoAbortada = true;
+      execucaoInteracoesEmAndamento = false;
+      pararInteracaoFlag();
+      removerPainelCharInteracao();
+    }
+    function verificarSaidaPaginaRelacoes(proximaUrl) {
+      const pathnameAtual = window.location.pathname || "";
+      const estavaEmRelacoes = ehRotaRelacoes(pathnameAtual) || veioDaPaginaRelacoes;
+      if (!estavaEmRelacoes) return false;
+      if (proximaUrl) {
+        try {
+          const urlObj = new URL(proximaUrl, window.location.href);
+          if (!ehRotaRelacoes(urlObj.pathname)) {
+            fecharCharInteracaoStandalone();
+            return true;
+          }
+        } catch (e) {
+          if (!ehRotaRelacoes(proximaUrl)) {
+            fecharCharInteracaoStandalone();
+            return true;
+          }
+        }
+        return false;
+      }
+      if (!ehRotaRelacoes(pathnameAtual)) {
+        fecharCharInteracaoStandalone();
+        return true;
+      }
+      return false;
+    }
+    function instalarControleSaidaRelacoes() {
+      if (controleSaidaRelacoesInstalado) return;
+      controleSaidaRelacoesInstalado = true;
+      if (ehRotaRelacoes(window.location.pathname)) {
+        veioDaPaginaRelacoes = true;
+      }
+      document.addEventListener("click", (evt) => {
+        if (!veioDaPaginaRelacoes && !ehRotaRelacoes(window.location.pathname)) return;
+        const link = evt.target && evt.target.closest ? evt.target.closest("a[href]") : null;
+        if (!link) return;
+        const href = link.getAttribute("href") || "";
+        if (!href || href.startsWith("#") || /^javascript:/i.test(href)) return;
+        verificarSaidaPaginaRelacoes(href);
+      }, true);
+      const originalPushState = history.pushState;
+      history.pushState = function(...args) {
+        const res = originalPushState.apply(this, args);
+        verificarSaidaPaginaRelacoes(args[2] || window.location.href);
+        return res;
+      };
+      const originalReplaceState = history.replaceState;
+      history.replaceState = function(...args) {
+        const res = originalReplaceState.apply(this, args);
+        verificarSaidaPaginaRelacoes(args[2] || window.location.href);
+        return res;
+      };
+      window.addEventListener("popstate", () => {
+        verificarSaidaPaginaRelacoes(window.location.href);
+      });
+      window.addEventListener("hashchange", () => {
+        verificarSaidaPaginaRelacoes(window.location.href);
+      });
+    }
+    function atualizarEstadoBotaoPararInteracoes() {
+      const btn = document.getElementById("char-interacao-btn-parar");
+      if (!btn) return;
+      const ativo = isInteracaoIniciada() || execucaoInteracoesEmAndamento;
+      btn.disabled = !ativo;
+      if (ativo) {
+        btn.style.opacity = "1";
+        btn.style.cursor = "pointer";
+        btn.style.background = "#7f1d1d";
+        btn.style.color = "#fef2f2";
+        btn.style.borderColor = "#ef4444";
+      } else {
+        btn.style.opacity = "0.45";
+        btn.style.cursor = "not-allowed";
+        btn.style.background = "#2a2026";
+        btn.style.color = "#9ca3af";
+        btn.style.borderColor = "#4b363d";
+      }
+    }
+    function atualizarEstadoBotaoIniciarGui(emExecucao) {
+      const btnStart = document.getElementById("interact-script-start");
+      if (!btnStart) return;
+      btnStart.disabled = Boolean(emExecucao);
+      btnStart.textContent = emExecucao ? 'Script em execução, aguarde ou clique em "Parar interações"...' : "Iniciar";
+    }
+    function extrairCharIdDeDocOuUrl(docRoot, urlStr) {
+      const root = docRoot || document;
+      const fonteUrl = urlStr || (root === document ? window.location.href || "" : "");
+      const mUrl = fonteUrl.match(/\/Character\/(?:Relations\/)?(\d+)(?:$|[?#])/i);
+      if (mUrl && mUrl[1]) {
+        return String(mUrl[1]).trim();
+      }
+      const idHolder = root.querySelector(".idHolder");
+      const txtHolder = idHolder ? limparTexto2(idHolder) : "";
+      if (/^\d+$/.test(txtHolder)) {
+        return txtHolder.trim();
+      }
+      const linksRelMenu = Array.from(root.querySelectorAll('a[href*="/World/Popmundo.aspx/Character/Relations/"]'));
+      for (const a of linksRelMenu) {
+        const hrefRel = a.getAttribute("href") || "";
+        const mRel = hrefRel.match(/\/Character\/Relations\/(\d+)(?:$|[?#])/i);
+        if (mRel && mRel[1]) {
+          return String(mRel[1]).trim();
+        }
+      }
+      const linkCharMenu = root.querySelector('#mnuCharacter a[href*="/World/Popmundo.aspx/Character/"], a[href*="/World/Popmundo.aspx/Character/"]');
+      if (linkCharMenu) {
+        const hrefChar = linkCharMenu.getAttribute("href") || "";
+        const mMenu = hrefChar.match(/\/Character\/(\d+)(?:$|[?#])/i);
+        if (mMenu && mMenu[1]) {
+          return String(mMenu[1]).trim();
+        }
+      }
+      return null;
+    }
+    function obterCharAtualInteracao(docRoot, urlStr) {
+      const detectado = extrairCharIdDeDocOuUrl(docRoot, urlStr);
+      if (detectado) {
+        charAtualInteracao = String(detectado).trim();
+        gravarValor("popmundo_interacao_currentCharacterId", charAtualInteracao);
+        return charAtualInteracao;
+      }
+      if (!charAtualInteracao) {
+        const salvo = lerValor("popmundo_interacao_currentCharacterId", null);
+        if (salvo && String(salvo) !== "null") {
+          charAtualInteracao = String(salvo).trim();
+        }
+      }
+      return charAtualInteracao;
+    }
+    function normalizarPrioridade(valor) {
+      const limpo = String(valor || "").trim().toLowerCase();
+      if (limpo === "friendly" || limpo === "amizade") return "friendly";
+      if (limpo === "romance" || limpo === "amor") return "romance";
+      if (limpo === "skip" || limpo === "pular") return "skip";
+      return null;
+    }
+    function rotuloPrioridade(valor) {
+      const norm = normalizarPrioridade(valor);
+      if (norm === "friendly") return "amizade";
+      if (norm === "romance") return "amor";
+      if (norm === "skip") return "pular";
+      return "";
+    }
+    function obterPreferenciaCharInteracao(targetUserId, charIdOverride) {
+      const charId = String(charIdOverride || obterCharAtualInteracao() || "default").trim();
+      const uid = String(targetUserId).trim();
+      const chavesCandidatas = [
+        `${charId}-interact-${uid}`,
+        `default-interact-${uid}`
+      ];
+      for (const chave of chavesCandidatas) {
+        try {
+          if (typeof GM_getValue === "function") {
+            const gmVal = normalizarPrioridade(GM_getValue(chave, null));
+            if (gmVal) {
+              if (chave !== `${charId}-interact-${uid}` && charId !== "default") {
+                gravarPreferenciaCharInteracao(uid, gmVal, charId);
+              }
+              return gmVal;
+            }
+          }
+        } catch (e) {
+        }
+        try {
+          const lsVal = normalizarPrioridade(localStorage.getItem(chave));
+          if (lsVal) {
+            if (chave !== `${charId}-interact-${uid}` && charId !== "default") {
+              gravarPreferenciaCharInteracao(uid, lsVal, charId);
+            }
+            return lsVal;
+          }
+        } catch (e) {
+        }
+        const direto = normalizarPrioridade(lerValor(chave, null));
+        if (direto) {
+          if (chave !== `${charId}-interact-${uid}` && charId !== "default") {
+            gravarPreferenciaCharInteracao(uid, direto, charId);
+          }
+          return direto;
+        }
+      }
+      return null;
+    }
+    function gravarPreferenciaCharInteracao(targetUserId, valor, charIdOverride) {
+      const normalizado = normalizarPrioridade(valor);
+      if (!normalizado) return;
+      const charId = String(charIdOverride || obterCharAtualInteracao() || "default").trim();
+      const uid = String(targetUserId).trim();
+      const chave = `${charId}-interact-${uid}`;
+      gravarValor(chave, normalizado);
+      try {
+        localStorage.setItem(chave, normalizado);
+      } catch (e) {
+      }
+      try {
+        if (typeof GM_setValue === "function") {
+          GM_setValue(chave, normalizado);
+        }
+      } catch (e) {
+      }
+    }
+    function chaveEscopoChar(baseKey, charIdOverride) {
+      const cid = String(charIdOverride || obterCharAtualInteracao() || "default").trim();
+      return `${baseKey}_${cid}`;
+    }
+    function isInteracaoIniciada() {
+      const val = localStorage.getItem("interactScriptStarted");
+      return val === "true" || val === "1";
+    }
+    function iniciarInteracaoFlag(totalGeral, charIdOverride) {
+      const cid = String(charIdOverride || obterCharAtualInteracao() || "default").trim();
+      localStorage.removeItem(chaveEscopoChar("popmundo_interacao_finalizado_msg", cid));
+      localStorage.setItem("interactScriptStarted", "true");
+      localStorage.setItem("popmundo_interacao_processados_acumulado", "0");
+      localStorage.setItem("popmundo_interacao_ultima_pagina_contada", "");
+      if (typeof totalGeral === "number" && totalGeral > 0) {
+        localStorage.setItem(chaveEscopoChar("popmundo_interacao_total_geral", cid), String(totalGeral));
+      }
+      atualizarEstadoBotaoPararInteracoes();
+    }
+    function pararInteracaoFlag(charIdOverride) {
+      const cid = String(charIdOverride || obterCharAtualInteracao() || "default").trim();
+      localStorage.removeItem("interactScriptStarted");
+      localStorage.removeItem("interactScriptPage");
+      localStorage.removeItem("popmundo_interacao_progresso");
+      localStorage.removeItem("popmundo_interacao_processados_acumulado");
+      localStorage.removeItem("popmundo_interacao_total_geral");
+      localStorage.removeItem(chaveEscopoChar("popmundo_interacao_total_geral", cid));
+      localStorage.removeItem("popmundo_interacao_ultima_pagina_contada");
+      localStorage.removeItem("interact-moved-target");
+      localStorage.removeItem("interact-moved-loc");
+      atualizarEstadoBotaoPararInteracoes();
+    }
+    function salvarProgressoInteracao(atual, total) {
+      localStorage.setItem("popmundo_interacao_progresso", JSON.stringify({
+        atual: Number(atual) || 0,
+        total: Number(total) || 0
+      }));
+    }
+    function lerProgressoInteracao() {
+      try {
+        const raw = localStorage.getItem("popmundo_interacao_progresso");
+        if (!raw) return { atual: 0, total: 0 };
+        const parsed = JSON.parse(raw);
+        return {
+          atual: Number(parsed.atual) || 0,
+          total: Number(parsed.total) || 0
+        };
+      } catch (e) {
+        return { atual: 0, total: 0 };
+      }
+    }
+    function salvarResumoListaRelacoes(resumo, charIdOverride) {
+      const cid = String(charIdOverride || resumo && resumo.charId || obterCharAtualInteracao() || "default").trim();
+      const payload = Object.assign({}, resumo, { charId: cid });
+      const chave = chaveEscopoChar(KEY_RESUMO_RELACOES, cid);
+      gravarValor(chave, JSON.stringify(payload));
+      try {
+        localStorage.setItem(chave, JSON.stringify(payload));
+      } catch (e) {
+      }
+    }
+    function lerResumoListaRelacoes(charIdOverride) {
+      try {
+        const cid = String(charIdOverride || obterCharAtualInteracao() || "default").trim();
+        const chave = chaveEscopoChar(KEY_RESUMO_RELACOES, cid);
+        const raw = lerValor(chave, null) || localStorage.getItem(chave);
+        if (!raw || raw === "null") return null;
+        const parsed = typeof raw === "string" ? JSON.parse(raw) : raw;
+        if (!parsed || typeof parsed !== "object") return null;
+        const idsChars = Array.isArray(parsed.idsChars) ? parsed.idsChars.map(Number).filter(Boolean) : [];
+        const baseCounts = idsChars.length > 0 ? calcularTotaisPorIds(idsChars, cid) : {
+          charId: cid,
+          idsChars: [],
+          totalChars: Number(parsed.totalChars) || 0,
+          friendly: Number(parsed.friendly) || 0,
+          romance: Number(parsed.romance) || 0,
+          skip: Number(parsed.skip) || 0
+        };
+        return baseCounts;
+      } catch (e) {
+        return null;
+      }
+    }
+    function extrairPrioridadeNaLinha(tr, charId) {
+      if (!tr) return null;
+      const sel = tr.querySelector("select.interaction-type, select[data-id]");
+      if (sel) {
+        const valDireto = normalizarPrioridade(sel.value);
+        if (valDireto) return valDireto;
+        const optSelected = sel.querySelector("option[selected]");
+        if (optSelected) {
+          const valOpt = normalizarPrioridade(optSelected.value || optSelected.textContent);
+          if (valOpt) return valOpt;
+        }
+      }
+      const selectsLinha = Array.from(tr.querySelectorAll("select"));
+      for (const s of selectsLinha) {
+        const opcoes = Array.from(s.options).map((o) => (o.value || o.textContent || "").trim().toLowerCase());
+        if (opcoes.includes("friendly") || opcoes.includes("amizade") || opcoes.includes("romance") || opcoes.includes("amor") || opcoes.includes("skip") || opcoes.includes("pular")) {
+          const valS = normalizarPrioridade(s.value);
+          if (valS) return valS;
+          const optSel = s.querySelector("option[selected]");
+          if (optSel) {
+            const valO = normalizarPrioridade(optSel.value || optSel.textContent);
+            if (valO) return valO;
+          }
+        }
+      }
+      let uid = 0;
+      tr.querySelectorAll('a[href*="/Character/"]').forEach((a) => {
+        const href = a.getAttribute("href") || "";
+        if (/\/Character\/Relations\//i.test(href)) return;
+        const m = href.match(/\/Character\/(\d+)(?:$|[?#])/i);
+        if (m && m[1]) uid = Number(m[1]);
+      });
+      if (!uid && sel && sel.getAttribute("data-id")) {
+        uid = Number(sel.getAttribute("data-id")) || 0;
+      }
+      if (uid) {
+        return obterPreferenciaCharInteracao(uid, charId);
+      }
+      return null;
+    }
+    function extrairItensRelacoesDaTabela(docRoot, charId) {
+      const root = docRoot || document;
+      const idEfetivo = String(charId || obterCharAtualInteracao(root) || "default").trim();
+      const itens = [];
+      const vistos = /* @__PURE__ */ new Set();
+      const tabelas = Array.from(root.querySelectorAll("table.data"));
+      for (const tabela of tabelas) {
+        if (tabela.id === "batutu-output") continue;
+        tabela.querySelectorAll("tbody tr").forEach((tr) => {
+          if (tr.id === "batutu-output" || tr.closest("#batutu-output")) return;
+          let uid = 0;
+          tr.querySelectorAll('a[href*="/Character/"]').forEach((a) => {
+            const href = a.getAttribute("href") || "";
+            if (/\/Character\/Relations\//i.test(href)) return;
+            const m = href.match(/\/Character\/(\d+)(?:$|[?#])/i);
+            if (m && m[1]) {
+              uid = Number(m[1]);
+            }
+          });
+          const sel = tr.querySelector("select.interaction-type[data-id], select[data-id]");
+          if (!uid && sel && sel.getAttribute("data-id")) {
+            uid = Number(sel.getAttribute("data-id")) || 0;
+          }
+          if (!uid) return;
+          const chave = String(uid);
+          if (vistos.has(chave)) return;
+          vistos.add(chave);
+          const prioridade = extrairPrioridadeNaLinha(tr, idEfetivo);
+          if (prioridade) {
+            gravarPreferenciaCharInteracao(uid, prioridade, idEfetivo);
+          }
+          itens.push({
+            id: uid,
+            chave,
+            prioridade: prioridade || obterPreferenciaCharInteracao(uid, idEfetivo) || null
+          });
+        });
+      }
+      return itens;
+    }
+    function extrairIdsCharsDaTabela(docRoot) {
+      return extrairItensRelacoesDaTabela(docRoot).map((item) => item.id).filter(Boolean);
+    }
+    function sincronizarPrioridadesDoDocumentoNaMemoria(docRoot, charId) {
+      extrairItensRelacoesDaTabela(docRoot, charId);
+    }
+    function calcularTotaisPorItens(itens, charId) {
+      const idEfetivo = String(charId || obterCharAtualInteracao() || "default").trim();
+      let friendly = 0;
+      let romance = 0;
+      let skip = 0;
+      const idsChars = [];
+      itens.forEach((item) => {
+        const uid = Number(item.id) || 0;
+        if (uid && !idsChars.includes(uid)) {
+          idsChars.push(uid);
+        }
+        const pref = normalizarPrioridade(item.prioridade) || (uid ? obterPreferenciaCharInteracao(uid, idEfetivo) : null);
+        if (pref === "friendly") friendly++;
+        else if (pref === "romance") romance++;
+        else if (pref === "skip") skip++;
+      });
+      return {
+        charId: idEfetivo,
+        idsChars,
+        totalChars: idsChars.length > 0 ? idsChars.length : itens.length,
+        friendly,
+        romance,
+        skip
+      };
+    }
+    function calcularTotaisPorIds(idsChars, charId) {
+      const itens = (idsChars || []).map((uid) => ({
+        id: Number(uid) || 0,
+        prioridade: obterPreferenciaCharInteracao(uid, charId)
+      }));
+      return calcularTotaisPorItens(itens, charId);
+    }
+    function contarCategoriasRelacionamentos() {
+      const charAtual = String(obterCharAtualInteracao(document, window.location.href) || "default").trim();
+      const resumoSalvo = lerResumoListaRelacoes(charAtual);
+      if (resumoSalvo && resumoSalvo.charId === charAtual && resumoSalvo.totalChars > 0) {
+        return resumoSalvo;
+      }
+      const itensTabela = extrairItensRelacoesDaTabela(document, charAtual);
+      if (itensTabela.length > 0) {
+        sincronizarPrioridadesDoDocumentoNaMemoria(document, charAtual);
+        const calculado = calcularTotaisPorItens(itensTabela, charAtual);
+        salvarResumoListaRelacoes(calculado, charAtual);
+        return calculado;
+      }
+      return {
+        charId: charAtual,
+        idsChars: [],
+        totalChars: 0,
+        friendly: 0,
+        romance: 0,
+        skip: 0
+      };
+    }
+    function obterTotalGeralInteracao() {
+      const charAtual = String(obterCharAtualInteracao(document, window.location.href) || "default").trim();
+      const salvoTotal = Number(localStorage.getItem(chaveEscopoChar("popmundo_interacao_total_geral", charAtual)) || 0);
+      const counts = contarCategoriasRelacionamentos();
+      if (counts.totalChars > 0) {
+        return counts.totalChars;
+      }
+      return salvoTotal;
+    }
+    function atualizarJanelaStatusInteracao(mensagemCustomizada) {
+      const statusEl = document.getElementById("char-interacao-status-texto");
+      const contadoresEl = document.getElementById("char-interacao-contadores-texto");
+      atualizarEstadoBotaoPararInteracoes();
+      if (!statusEl && !contadoresEl) return;
+      const prog = lerProgressoInteracao();
+      const counts = contarCategoriasRelacionamentos();
+      const totalGeral = obterTotalGeralInteracao() || counts.totalChars || prog.total || 0;
+      if (statusEl) {
+        if (mensagemCustomizada) {
+          statusEl.textContent = mensagemCustomizada;
+          statusEl.style.color = "#7dd3fc";
+        } else if (!isInteracaoIniciada() && !execucaoInteracoesEmAndamento) {
+          const charStatus = String(obterCharAtualInteracao(document, window.location.href) || "default").trim();
+          const foiFinalizado = localStorage.getItem(chaveEscopoChar("popmundo_interacao_finalizado_msg", charStatus)) === "1";
+          if (foiFinalizado) {
+            statusEl.textContent = "Script finalizado";
+            statusEl.style.color = "#34d399";
+          } else {
+            statusEl.textContent = "Interação ainda não iniciada";
+            statusEl.style.color = "#e5e7eb";
+          }
+        } else {
+          const atual = Math.min(prog.atual, totalGeral > 0 ? totalGeral : prog.atual);
+          statusEl.textContent = `Andamento: ${atual}/${totalGeral}`;
+          statusEl.style.color = "#34d399";
+        }
+      }
+      if (contadoresEl) {
+        contadoresEl.innerHTML = [
+          `<div style="margin-bottom:4px;"><strong style="color:#cbd5e1;">Total na lista:</strong> ${counts.totalChars}</div>`,
+          `<div style="margin-bottom:3px;"><strong style="color:#7dd3fc;">amizade:</strong> ${counts.friendly}</div>`,
+          `<div style="margin-bottom:3px;"><strong style="color:#f472b6;">amor:</strong> ${counts.romance}</div>`,
+          `<div><strong style="color:#fde68a;">pular:</strong> ${counts.skip}</div>`
+        ].join("");
+      }
+    }
+    function criarJanelaStatusInteracaoDireita(alvoMontagem) {
+      if (document.getElementById("char-interacao-status-painel")) {
+        atualizarJanelaStatusInteracao();
+        return true;
+      }
+      const painel = document.createElement("div");
+      painel.id = "char-interacao-status-painel";
+      painel.style.cssText = [
+        "position:fixed",
+        "top:16px",
+        "right:16px",
+        "z-index:2147483647",
+        "width:280px",
+        "max-width:calc(100vw - 32px)",
+        "background:#181b22",
+        "color:#ffffff",
+        "border:1px solid #3c4459",
+        "border-radius:12px",
+        "padding:12px 13px",
+        'font-family:"Segoe UI",Arial,sans-serif',
+        "font-size:12px",
+        "box-shadow:0 10px 24px rgba(0,0,0,0.5)",
+        "box-sizing:border-box"
+      ].join(";");
+      const cabecalho = document.createElement("div");
+      cabecalho.style.cssText = [
+        "display:flex",
+        "align-items:center",
+        "justify-content:space-between",
+        "gap:8px",
+        "padding-bottom:8px",
+        "margin-bottom:10px",
+        "border-bottom:1px solid #2e3547"
+      ].join(";");
+      const tituloWrap = document.createElement("div");
+      tituloWrap.style.cssText = "display:flex;align-items:center;gap:7px;";
+      const dot = document.createElement("span");
+      dot.style.cssText = [
+        "width:9px",
+        "height:9px",
+        "border-radius:50%",
+        "background:#f472b6",
+        "flex-shrink:0"
+      ].join(";");
+      const titulo = document.createElement("span");
+      titulo.textContent = "Char - Interação";
+      titulo.style.cssText = "font-size:13px;font-weight:700;color:#ffffff;";
+      const dirControles = document.createElement("div");
+      dirControles.style.cssText = "display:flex;align-items:center;gap:5px;flex-shrink:0;";
+      const btnMin = document.createElement("button");
+      btnMin.type = "button";
+      btnMin.textContent = "−";
+      btnMin.title = "Minimizar ou expandir janela de status";
+      btnMin.style.cssText = [
+        "width:26px",
+        "height:24px",
+        "display:inline-flex",
+        "align-items:center",
+        "justify-content:center",
+        "background:#2b303d",
+        "color:#ffffff",
+        "border:1px solid #3c4354",
+        "border-radius:6px",
+        "font-size:12px",
+        "font-weight:700",
+        "cursor:pointer"
+      ].join(";");
+      const btnFechar = document.createElement("button");
+      btnFechar.type = "button";
+      btnFechar.textContent = "×";
+      btnFechar.title = "Fechar módulo";
+      btnFechar.style.cssText = [
+        "width:26px",
+        "height:24px",
+        "display:inline-flex",
+        "align-items:center",
+        "justify-content:center",
+        "background:#3a1f24",
+        "color:#fecdd3",
+        "border:1px solid #7c3541",
+        "border-radius:6px",
+        "font-size:13px",
+        "font-weight:700",
+        "cursor:pointer"
+      ].join(";");
+      btnFechar.onclick = () => {
+        if (instanciaAtiva && typeof instanciaAtiva.desmontar === "function") {
+          instanciaAtiva.desmontar();
+        } else {
+          desmontar();
+        }
+        if (typeof onFecharCallback === "function") {
+          onFecharCallback();
+        }
+      };
+      dirControles.appendChild(btnMin);
+      dirControles.appendChild(btnFechar);
+      tituloWrap.appendChild(dot);
+      tituloWrap.appendChild(titulo);
+      cabecalho.appendChild(tituloWrap);
+      cabecalho.appendChild(dirControles);
+      const corpo = document.createElement("div");
+      let minimizado = false;
+      btnMin.onclick = () => {
+        minimizado = !minimizado;
+        corpo.style.display = minimizado ? "none" : "block";
+        btnMin.textContent = minimizado ? "+" : "−";
+      };
+      const statusBox = document.createElement("div");
+      statusBox.id = "char-interacao-status-texto";
+      statusBox.textContent = "Interação ainda não iniciada";
+      statusBox.style.cssText = [
+        "background:#232836",
+        "border:1px solid #394157",
+        "border-left:3px solid #f472b6",
+        "border-radius:7px",
+        "padding:8px 10px",
+        "font-size:12px",
+        "font-weight:700",
+        "color:#ffffff"
+      ].join(";");
+      const espacoContadores = document.createElement("div");
+      espacoContadores.style.cssText = "height:12px;";
+      const contadoresBox = document.createElement("div");
+      contadoresBox.id = "char-interacao-contadores-texto";
+      contadoresBox.style.cssText = [
+        "background:#1e2330",
+        "border:1px solid #2f364a",
+        "border-radius:8px",
+        "padding:8px 10px",
+        "font-size:11px",
+        "color:#f3f4f6"
+      ].join(";");
+      const espacoBtnAtualizar = document.createElement("div");
+      espacoBtnAtualizar.style.cssText = "height:8px;";
+      const btnAtualizarContagem = document.createElement("button");
+      btnAtualizarContagem.id = "char-interacao-btn-atualizar-contagem";
+      btnAtualizarContagem.type = "button";
+      btnAtualizarContagem.textContent = "Atualizar contagem de páginas";
+      btnAtualizarContagem.style.cssText = [
+        "width:100%",
+        "padding:6px 10px",
+        "border-radius:7px",
+        "font-size:11px",
+        "font-weight:700",
+        "cursor:pointer",
+        "background:#1e293b",
+        "color:#7dd3fc",
+        "border:1px solid #38bdf8"
+      ].join(";");
+      btnAtualizarContagem.onclick = () => {
+        if (leituraPreviaEmAndamento || execucaoInteracoesEmAndamento) return;
+        sincronizarContagemRelacoesNaPaginaAtual();
+      };
+      const espacoAvisoPagina = document.createElement("div");
+      espacoAvisoPagina.style.cssText = "height:12px;";
+      const avisoPaginaBox = document.createElement("div");
+      avisoPaginaBox.id = "char-interacao-aviso-pagina";
+      avisoPaginaBox.style.cssText = [
+        "background:#332b14",
+        "border:1px solid #854d0e",
+        "border-left:3px solid #facc15",
+        "border-radius:8px",
+        "padding:8px 10px",
+        "font-size:11px",
+        "line-height:1.4",
+        "color:#fef08a",
+        "font-weight:600"
+      ].join(";");
+      avisoPaginaBox.textContent = "Você deve estar na página do seu personagem ao abrir o script.";
+      const espacoObservacoes = document.createElement("div");
+      espacoObservacoes.style.cssText = "height:8px;";
+      const observacoesBox = document.createElement("div");
+      observacoesBox.id = "char-interacao-observacoes-texto";
+      observacoesBox.style.cssText = [
+        "background:#1e2330",
+        "border:1px solid #2f364a",
+        "border-left:3px solid #7dd3fc",
+        "border-radius:8px",
+        "padding:8px 10px",
+        "font-size:11px",
+        "line-height:1.4",
+        "color:#e5e7eb"
+      ].join(";");
+      observacoesBox.innerHTML = [
+        '<div style="font-weight:700;color:#7dd3fc;margin-bottom:4px;">Observações:</div>',
+        '<div style="margin-bottom:4px;">1- Após selecionar as prioridades dos chars, clique em "Atualizar contagem de páginas" ou dê F5 para salvar.</div>',
+        '<div style="margin-bottom:4px;">2- Ao finalizar, o script limpa as notificações verdes do jogo em segundo plano.</div>',
+        "<div>3- Quando finalizar o andamento das interações aparecerá no próprio script a mensagem Script finalizado.</div>"
+      ].join("");
+      const espacoBotaoParar = document.createElement("div");
+      espacoBotaoParar.style.cssText = "height:10px;";
+      const btnPararInteracoes = document.createElement("button");
+      btnPararInteracoes.id = "char-interacao-btn-parar";
+      btnPararInteracoes.type = "button";
+      btnPararInteracoes.textContent = "Parar interações";
+      btnPararInteracoes.disabled = true;
+      btnPararInteracoes.style.cssText = [
+        "width:100%",
+        "padding:7px 10px",
+        "border-radius:7px",
+        "font-size:12px",
+        "font-weight:700",
+        "opacity:0.45",
+        "cursor:not-allowed",
+        "background:#2a2026",
+        "color:#9ca3af",
+        "border:1px solid #4b363d"
+      ].join(";");
+      btnPararInteracoes.onclick = () => {
+        if (!isInteracaoIniciada() && !execucaoInteracoesEmAndamento) return;
+        execucaoAbortada = true;
+        pararInteracaoFlag();
+        atualizarJanelaStatusInteracao("Parando após a etapa atual...");
+      };
+      const rodapeAssinatura = document.createElement("div");
+      rodapeAssinatura.textContent = "Criado por Arcilio";
+      rodapeAssinatura.style.cssText = [
+        "margin-top:8px",
+        "text-align:center",
+        "font-size:10px",
+        "font-weight:600",
+        "color:#9ca3af",
+        "letter-spacing:0.3px"
+      ].join(";");
+      corpo.appendChild(statusBox);
+      corpo.appendChild(espacoContadores);
+      corpo.appendChild(contadoresBox);
+      corpo.appendChild(espacoBtnAtualizar);
+      corpo.appendChild(btnAtualizarContagem);
+      corpo.appendChild(espacoAvisoPagina);
+      corpo.appendChild(avisoPaginaBox);
+      corpo.appendChild(espacoObservacoes);
+      corpo.appendChild(observacoesBox);
+      corpo.appendChild(espacoBotaoParar);
+      corpo.appendChild(btnPararInteracoes);
+      corpo.appendChild(rodapeAssinatura);
+      painel.appendChild(cabecalho);
+      painel.appendChild(corpo);
+      alvoMontagem.appendChild(painel);
+      atualizarJanelaStatusInteracao();
+      return true;
+    }
+    function removerJanelaStatusInteracaoDireita() {
+      const el = document.getElementById("char-interacao-status-painel");
+      if (el) el.remove();
+    }
+    function encontrarLinkMenuPersonagem(doc) {
+      const root = doc || document;
+      const links = Array.from(root.querySelectorAll("a[href]"));
+      const porHref = links.find((a) => {
+        const href = a.getAttribute("href") || "";
+        return /\/World\/Popmundo\.aspx\/Character\/\d+\s*$/i.test(href) || /\/World\/Popmundo\.aspx\/Character$/i.test(href);
+      });
+      if (porHref && porHref.href) return porHref.href;
+      const porTexto = links.find((a) => /^personagem$/i.test(limparTexto2(a)));
+      if (porTexto && porTexto.href) return porTexto.href;
+      return `${window.location.origin}/World/Popmundo.aspx/Character`;
+    }
+    function encontrarLinkMenuRelacionamentos(doc) {
+      const root = doc || document;
+      const links = Array.from(root.querySelectorAll("a[href]"));
+      const porHref = links.find((a) => /\/World\/Popmundo\.aspx\/Character\/Relations(?:\/\d+)?(?:$|[?#])/i.test(a.getAttribute("href") || ""));
+      if (porHref && porHref.href) return porHref.href;
+      const porTexto = links.find((a) => /relacionamentos/i.test(limparTexto2(a)));
+      if (porTexto && porTexto.href) return porTexto.href;
+      const charId = extrairCharIdDeDocOuUrl(root, root === document ? window.location.href : "");
+      if (charId) {
+        return `${window.location.origin}/World/Popmundo.aspx/Character/Relations/${charId}`;
+      }
+      return null;
+    }
+    function obterSelectPaginaRelacoes(docRoot) {
+      const root = docRoot || document;
+      const candidatos = Array.from(root.querySelectorAll('select[id*="Page"], select[name*="Page"], select'));
+      for (const sel of candidatos) {
+        if (sel.classList.contains("interaction-type")) continue;
+        const idOuNome = `${sel.id || ""} ${sel.name || ""}`;
+        if (/page/i.test(idOuNome) && !/size/i.test(idOuNome)) {
+          return sel;
+        }
+        const textoAnterior = sel.previousSibling && sel.previousSibling.textContent || "";
+        const textoPai = sel.parentElement ? limparTexto2(sel.parentElement) : "";
+        if (/p[aá]gina\s*\d*\s*de\s*\d+/i.test(textoPai) || /p[aá]gina/i.test(textoAnterior)) {
+          const opts = Array.from(sel.options || []);
+          if (opts.length > 0 && opts.every((o) => /^\d+$/.test(limparTexto2(o)))) {
+            return sel;
+          }
+        }
+      }
+      return null;
+    }
+    function obterTotalPaginasDoDocumento(docRoot) {
+      const root = docRoot || document;
+      const selPag = obterSelectPaginaRelacoes(root);
+      if (selPag && selPag.options && selPag.options.length > 0) {
+        return selPag.options.length;
+      }
+      const textoPagina = limparTexto2(root.body || root);
+      const m = textoPagina.match(/p[aá]gina\s+\d+\s+de\s+(\d+)/i);
+      if (m && m[1]) {
+        return Math.max(1, parseInt(m[1], 10));
+      }
+      let maxNum = 1;
+      root.querySelectorAll('a[href*="__doPostBack"], a[href*="Page"], .pager a, .pagination a').forEach((a) => {
+        const n = parseInt(limparTexto2(a), 10);
+        if (!isNaN(n) && n > maxNum && n < 200) {
+          maxNum = n;
+        }
+      });
+      return maxNum;
+    }
+    function encontrarLinkProximaVisivel(docRoot) {
+      const root = docRoot || document;
+      const candidatos = Array.from(root.querySelectorAll('a, input[type="submit"], input[type="button"], button'));
+      for (const el of candidatos) {
+        const txt = limparTexto2(el) || String(el.value || "").trim();
+        if (/^próxima\s*>?$/i.test(txt) || /^proxima\s*>?$/i.test(txt) || /^next\s*>?$/i.test(txt)) {
+          return el;
+        }
+      }
+      return null;
+    }
+    function encontrarControleProximaPagina(docRoot, paginaAtual) {
+      const root = docRoot || document;
+      const linkProx = encontrarLinkProximaVisivel(root);
+      if (linkProx) return linkProx;
+      const proxima = paginaAtual + 1;
+      const links = Array.from(root.querySelectorAll("a[href]"));
+      const porNumero = links.find((a) => {
+        const txt = limparTexto2(a);
+        const href = a.getAttribute("href") || "";
+        return Number(txt) === proxima && (/Page/i.test(href) || /__doPostBack/i.test(href) || a.closest(".pager, .pagination, table.data"));
+      });
+      return porNumero || null;
+    }
+    async function avancarPaginaRelacoesViaFetch(docAtual, paginaAtual, urlBaseRelacoes, minDelayMs = DELAY_LEITURA_PAGINAS_MIN_MS, maxDelayMs = DELAY_LEITURA_PAGINAS_MAX_MS) {
+      const proximaPagina = paginaAtual + 1;
+      const selPag = obterSelectPaginaRelacoes(docAtual);
+      if (selPag) {
+        const optAlvo = Array.from(selPag.options).find(
+          (o) => Number(o.value) === proximaPagina || Number(limparTexto2(o)) === proximaPagina
+        );
+        const form = selPag.closest("form") || docAtual.querySelector("form");
+        if (optAlvo && form) {
+          const onchangeAttr = selPag.getAttribute("onchange") || "";
+          const pbMatch = onchangeAttr.match(/__doPostBack\(['"]([^'"]+)['"]\s*,\s*['"]([^'"]*)['"]\)/i);
+          const nomeSel = selPag.getAttribute("name") || (selPag.id ? selPag.id.replace(/_/g, "$") : "");
+          const actionAttr = form.getAttribute("action");
+          const postUrl = actionAttr ? new URL(actionAttr, urlBaseRelacoes).href : urlBaseRelacoes;
+          const extras = {
+            __EVENTTARGET: pbMatch ? pbMatch[1] : nomeSel,
+            __EVENTARGUMENT: pbMatch ? pbMatch[2] : ""
+          };
+          if (nomeSel) extras[nomeSel] = optAlvo.value;
+          const body = coletarDadosFormulario(docAtual, form, extras);
+          await aguardarRitmoHumano(minDelayMs, maxDelayMs);
+          const resp = await enviarFormularioBackground(postUrl, body, urlBaseRelacoes);
+          return {
+            doc: parseHTML2(resp.html),
+            urlFinal: resp.urlFinal,
+            paginaAtual: proximaPagina
+          };
+        }
+      }
+      const controleProx = encontrarControleProximaPagina(docAtual, paginaAtual);
+      if (controleProx) {
+        const href = controleProx.getAttribute ? controleProx.getAttribute("href") || "" : "";
+        const onclickAttr = controleProx.getAttribute ? controleProx.getAttribute("onclick") || "" : "";
+        const postbackMatch = (href + " " + onclickAttr).match(/__doPostBack\(['"]([^'"]+)['"]\s*,\s*['"]([^'"]*)['"]\)/i);
+        const form = controleProx.closest ? controleProx.closest("form") || docAtual.querySelector("form") : docAtual.querySelector("form");
+        if (postbackMatch && form) {
+          const actionAttr = form.getAttribute("action");
+          const postUrl = actionAttr ? new URL(actionAttr, urlBaseRelacoes).href : urlBaseRelacoes;
+          const body = coletarDadosFormulario(docAtual, form, {
+            __EVENTTARGET: postbackMatch[1],
+            __EVENTARGUMENT: postbackMatch[2]
+          });
+          await aguardarRitmoHumano(minDelayMs, maxDelayMs);
+          const resp = await enviarFormularioBackground(postUrl, body, urlBaseRelacoes);
+          return {
+            doc: parseHTML2(resp.html),
+            urlFinal: resp.urlFinal,
+            paginaAtual: proximaPagina
+          };
+        }
+        const tagName = (controleProx.tagName || "").toUpperCase();
+        const tipoBtn = String(controleProx.getAttribute ? controleProx.getAttribute("type") || "" : "").toLowerCase();
+        if ((tagName === "INPUT" || tagName === "BUTTON") && (tipoBtn === "submit" || tipoBtn === "image" || tipoBtn === "button") && form) {
+          const nomeBtn = controleProx.getAttribute("name") || "";
+          const valBtn = controleProx.getAttribute("value") || limparTexto2(controleProx) || "";
+          const actionAttr = form.getAttribute("action");
+          const postUrl = actionAttr ? new URL(actionAttr, urlBaseRelacoes).href : urlBaseRelacoes;
+          const extras = {};
+          if (nomeBtn) extras[nomeBtn] = valBtn;
+          const body = coletarDadosFormulario(docAtual, form, extras);
+          await aguardarRitmoHumano(minDelayMs, maxDelayMs);
+          const resp = await enviarFormularioBackground(postUrl, body, urlBaseRelacoes);
+          return {
+            doc: parseHTML2(resp.html),
+            urlFinal: resp.urlFinal,
+            paginaAtual: proximaPagina
+          };
+        }
+        if (href && !href.startsWith("javascript:")) {
+          const urlProx = new URL(href, urlBaseRelacoes).href;
+          await aguardarRitmoHumano(minDelayMs, maxDelayMs);
+          const resp = await buscarPaginaComUrlBackground(urlProx, urlBaseRelacoes);
+          return {
+            doc: parseHTML2(resp.html),
+            urlFinal: resp.urlFinal,
+            paginaAtual: proximaPagina
+          };
+        }
+      }
+      return null;
+    }
+    async function lerTodasPaginasRelacoesEmSegundoPlano(urlRelacoesInicial, docInicialOpcional) {
+      const todosItens = [];
+      const vistosChaves = /* @__PURE__ */ new Set();
+      let docAtual;
+      let urlAtual = urlRelacoesInicial;
+      if (docInicialOpcional) {
+        docAtual = docInicialOpcional;
+      } else {
+        await aguardarRitmoHumano(DELAY_LEITURA_PAGINAS_MIN_MS, DELAY_LEITURA_PAGINAS_MAX_MS);
+        const respInicial = await buscarPaginaComUrlBackground(urlRelacoesInicial, window.location.href);
+        docAtual = parseHTML2(respInicial.html);
+        urlAtual = respInicial.urlFinal;
+      }
+      const charIdDoc = obterCharAtualInteracao(docAtual, urlAtual) || "default";
+      const totalPaginas = obterTotalPaginasDoDocumento(docAtual);
+      let paginaAtual = obterPaginaAtualRelacoes(docAtual);
+      while (true) {
+        atualizarJanelaStatusInteracao(`Lendo pág. ${paginaAtual}/${totalPaginas}...`);
+        const itensNaPagina = extrairItensRelacoesDaTabela(docAtual, charIdDoc);
+        itensNaPagina.forEach((item) => {
+          if (!vistosChaves.has(item.chave)) {
+            vistosChaves.add(item.chave);
+            todosItens.push(item);
+          } else {
+            const existente = todosItens.find((x) => x.chave === item.chave);
+            if (existente && item.prioridade) {
+              existente.prioridade = item.prioridade;
+            }
+          }
+        });
+        const resumoParcial = calcularTotaisPorItens(todosItens, charIdDoc);
+        salvarResumoListaRelacoes(resumoParcial, charIdDoc);
+        atualizarJanelaStatusInteracao(`Lendo pág. ${paginaAtual}/${totalPaginas}...`);
+        if (paginaAtual >= totalPaginas) {
+          break;
+        }
+        const proxima = await avancarPaginaRelacoesViaFetch(
+          docAtual,
+          paginaAtual,
+          urlAtual,
+          DELAY_LEITURA_PAGINAS_MIN_MS,
+          DELAY_LEITURA_PAGINAS_MAX_MS
+        );
+        if (!proxima) {
+          break;
+        }
+        docAtual = proxima.doc;
+        urlAtual = proxima.urlFinal;
+        paginaAtual = proxima.paginaAtual;
+      }
+      const resumoFinal = calcularTotaisPorItens(todosItens, charIdDoc);
+      salvarResumoListaRelacoes(resumoFinal, charIdDoc);
+      localStorage.setItem(chaveEscopoChar("popmundo_interacao_total_geral", charIdDoc), String(resumoFinal.totalChars));
+      atualizarJanelaStatusInteracao();
+      return resumoFinal;
+    }
+    async function navegarImediatamenteParaRelacoesDoCharAtivo() {
+      const urlDireta = encontrarLinkMenuRelacionamentos(document);
+      if (urlDireta) {
+        window.location.href = urlDireta;
+        return;
+      }
+      try {
+        const urlChar = encontrarLinkMenuPersonagem(document);
+        const { html, urlFinal } = await buscarPaginaComUrlBackground(urlChar, window.location.href);
+        const docChar = parseHTML2(html);
+        obterCharAtualInteracao(docChar, urlFinal);
+        const urlRelacoes = encontrarLinkMenuRelacionamentos(docChar);
+        if (urlRelacoes) {
+          window.location.href = urlRelacoes;
+        }
+      } catch (e) {
+      }
+    }
+    function registrarContagemLocalPaginaAtualSemFetch() {
+      const charAtual = obterCharAtualInteracao(document, window.location.href) || "default";
+      const itensDiretos = extrairItensRelacoesDaTabela(document, charAtual);
+      if (itensDiretos.length > 0) {
+        const resumoExistente = lerResumoListaRelacoes(charAtual);
+        const idsExistentes = resumoExistente && resumoExistente.charId === charAtual && Array.isArray(resumoExistente.idsChars) ? resumoExistente.idsChars : [];
+        const idsCombinados = Array.from(/* @__PURE__ */ new Set([...idsExistentes, ...itensDiretos.map((i) => i.id).filter(Boolean)]));
+        const resumoAtualizado = calcularTotaisPorIds(idsCombinados, charAtual);
+        salvarResumoListaRelacoes(resumoAtualizado, charAtual);
+        localStorage.setItem(chaveEscopoChar("popmundo_interacao_total_geral", charAtual), String(resumoAtualizado.totalChars));
+        atualizarJanelaStatusInteracao();
+      }
+    }
+    async function sincronizarContagemRelacoesNaPaginaAtual() {
+      if (leituraPreviaEmAndamento) return;
+      leituraPreviaEmAndamento = true;
+      gravarValor(KEY_FORCAR_SHOW_100, "0");
+      const btnAtualizar = document.getElementById("char-interacao-btn-atualizar-contagem");
+      if (btnAtualizar) {
+        btnAtualizar.disabled = true;
+        btnAtualizar.style.opacity = "0.55";
+        btnAtualizar.textContent = "Lendo páginas...";
+      }
+      try {
+        registrarContagemLocalPaginaAtualSemFetch();
+        const totalPaginas = obterTotalPaginasDoDocumento(document);
+        if (totalPaginas > 1) {
+          const urlBase = window.location.href;
+          await lerTodasPaginasRelacoesEmSegundoPlano(urlBase, document);
+        }
+      } catch (err) {
+        atualizarJanelaStatusInteracao();
+      } finally {
+        leituraPreviaEmAndamento = false;
+        if (btnAtualizar) {
+          btnAtualizar.disabled = false;
+          btnAtualizar.style.opacity = "1";
+          btnAtualizar.textContent = "Atualizar contagem de páginas";
+        }
+      }
+    }
+    function ocultarNotificacoesPopmundoNaTela() {
+      const seletoresAvisos = [
+        "#ppm-notifications",
+        "#ppm-notifications > div",
+        ".notification-success",
+        ".notification-info",
+        ".notification-warning",
+        ".notification-error",
+        "#ppm-content .notification",
+        "#ppm-content .notifications",
+        "#ppm-content .message",
+        "#ppm-content .messages",
+        "#ppm-content .alert",
+        "#ppm-content .info",
+        "#ppm-content .success",
+        "#ppm-content .error",
+        "#ppm-content .warning",
+        ".notificationBox",
+        "#ctl00_cphTopColumn_ctl00_pnlMessage",
+        "#ctl00_cphTopColumn_pnlMessage"
+      ];
+      document.querySelectorAll(seletoresAvisos.join(", ")).forEach((el) => {
+        if (!el.closest("#char-interacao-status-painel") && !el.closest("#char-interacao-box-gui")) {
+          el.style.setProperty("display", "none", "important");
+        }
+      });
+    }
+    function htmlContemNotificacoesPopmundo(html) {
+      if (!html) return false;
+      const doc = parseHTML2(html);
+      const encontrados = doc.querySelectorAll(
+        "#ppm-notifications .notification-success, #ppm-notifications .notification-info, .notification-success, .notificationBox, #ctl00_cphTopColumn_ctl00_pnlMessage"
+      );
+      for (const el of encontrados) {
+        if (limparTexto2(el).length > 0) return true;
+      }
+      return false;
+    }
+    function consumirPaginaEmIframeOculto(url, timeoutMs = 4500) {
+      return new Promise((resolve) => {
+        try {
+          const alvo = document.body || document.documentElement;
+          if (!alvo) {
+            resolve(false);
+            return;
+          }
+          const iframe = document.createElement("iframe");
+          iframe.style.cssText = "position:fixed;width:0;height:0;border:0;opacity:0;pointer-events:none;left:-9999px;top:-9999px;";
+          iframe.setAttribute("aria-hidden", "true");
+          let finalizado = false;
+          const concluir = (ok) => {
+            if (finalizado) return;
+            finalizado = true;
+            setTimeout(() => {
+              try {
+                iframe.remove();
+              } catch (e) {
+              }
+            }, 350);
+            resolve(ok);
+          };
+          const timer = setTimeout(() => concluir(false), timeoutMs);
+          iframe.onload = () => {
+            clearTimeout(timer);
+            setTimeout(() => concluir(true), 600);
+          };
+          iframe.onerror = () => {
+            clearTimeout(timer);
+            concluir(false);
+          };
+          iframe.src = url;
+          alvo.appendChild(iframe);
+        } catch (e) {
+          resolve(false);
+        }
+      });
+    }
+    async function limparAvisosEAtualizarCharEmSegundoPlano(ultimaUrlVisitada, houveAcoesNoServidor) {
+      ocultarNotificacoesPopmundoNaTela();
+      if (!houveAcoesNoServidor) return;
+      atualizarJanelaStatusInteracao("Limpando notificações...");
+      const charId = obterCharAtualInteracao(document, window.location.href);
+      const urlChar = charId ? `${window.location.origin}/World/Popmundo.aspx/Character/${charId}` : encontrarLinkMenuPersonagem(document);
+      const urlRelacoesAtual = window.location.href;
+      try {
+        const urlsParaLimpar = [urlChar, urlRelacoesAtual].filter(Boolean);
+        for (const urlAlvo of urlsParaLimpar) {
+          await aguardarRitmoHumano(DELAY_NAVEGACAO_MIN_MS, DELAY_NAVEGACAO_MAX_MS);
+          const resp = await buscarPaginaComUrlBackground(urlAlvo, ultimaUrlVisitada || urlRelacoesAtual);
+          if (!htmlContemNotificacoesPopmundo(resp.html)) {
+            break;
+          }
+        }
+      } catch (e) {
+      }
+      try {
+        const urlIframe = urlChar || urlRelacoesAtual;
+        if (urlIframe) {
+          await consumirPaginaEmIframeOculto(urlIframe, 4500);
+        }
+      } catch (e) {
+      }
+      ocultarNotificacoesPopmundoNaTela();
+    }
+    function extrairContatosDaPaginaRelacoes(docRoot, baseUrl) {
+      const root = docRoot || document;
+      const base = baseUrl || window.location.href;
+      const contatos = [];
+      const vistos = /* @__PURE__ */ new Set();
+      root.querySelectorAll("a[href]").forEach((a) => {
+        const hrefRaw = a.getAttribute("href") || "";
+        if (!hrefRaw.includes("/Interact/Details/")) return;
+        let urlAbsoluta;
+        try {
+          urlAbsoluta = new URL(hrefRaw, base).href;
+        } catch (e) {
+          return;
+        }
+        const charUrl = urlAbsoluta.replace("/Interact/Details/", "/Character/");
+        const mId = charUrl.match(/\/Character\/(\d+)(?:$|[?#])/i);
+        const id = mId && mId[1] ? Number(mId[1]) : 0;
+        if (!id || vistos.has(id)) return;
+        vistos.add(id);
+        let nome = "";
+        const tr = a.closest("tr");
+        if (tr) {
+          const linkNome = Array.from(tr.querySelectorAll('a[href*="/Character/"]')).find(
+            (l) => !/\/Character\/Relations\//i.test(l.getAttribute("href") || "") && !/\/Interact\//i.test(l.getAttribute("href") || "")
+          );
+          if (linkNome) nome = limparTexto2(linkNome);
+        }
+        contatos.push({ id, charUrl, nome });
+      });
+      return contatos;
+    }
+    function getInteracoesDisponiveis(docRoot) {
+      const root = docRoot || document;
+      const result = [];
+      root.querySelectorAll("#ctl00_cphTopColumn_ctl00_ddlInteractionTypes option").forEach((o) => {
+        if (String(o.value) === "0") return;
+        result.push(String(o.value));
+      });
+      return result;
+    }
+    function getIdLocalInteracao(docRoot) {
+      const root = docRoot || document;
+      let result = 0;
+      root.querySelectorAll('.characterPresentation a[href*="/World/Popmundo.aspx/Locale/"]').forEach((a) => {
+        const href = a.getAttribute("href") || "";
+        const m = href.match(/\/Locale\/(\d+)/i);
+        if (m && m[1]) result = Number(m[1]);
+      });
+      return result;
+    }
+    function getNomeLocalInteracao(docRoot) {
+      const root = docRoot || document;
+      let result = "";
+      root.querySelectorAll('.characterPresentation a[href*="/World/Popmundo.aspx/Locale/"]').forEach((a) => {
+        result = limparTexto2(a);
+      });
+      return result;
+    }
+    function getIdCidadeInteracao(docRoot) {
+      const root = docRoot || document;
+      let result = 0;
+      root.querySelectorAll('.characterPresentation a[href*="/World/Popmundo.aspx/City/"]').forEach((a) => {
+        const href = a.getAttribute("href") || "";
+        const m = href.match(/\/City\/(\d+)/i);
+        if (m && m[1]) result = Number(m[1]);
+      });
+      return result;
+    }
+    function extrairNomePersonagemDoPerfil(docRoot) {
+      const h2 = docRoot.querySelector(".charPresBox h2");
+      if (!h2) return "";
+      let charName = "";
+      h2.childNodes.forEach((n) => {
+        if (n.nodeType === Node.TEXT_NODE) charName += n.textContent;
+      });
+      return charName.trim();
+    }
+    function obterPaginaAtualRelacoes(docRoot) {
+      const root = docRoot || document;
+      const selPag = obterSelectPaginaRelacoes(root);
+      if (selPag && selPag.options) {
+        const optSel = Array.from(selPag.options).find((o) => o.selected || o.getAttribute("selected") !== null) || selPag.options[selPag.selectedIndex];
+        if (optSel) {
+          const n = Number(optSel.value) || Number(limparTexto2(optSel));
+          if (n > 0) return n;
+        }
+      }
+      const textoPagina = limparTexto2(root.body || root);
+      const m = textoPagina.match(/p[aá]gina\s+(\d+)\s+de\s+\d+/i);
+      if (m && m[1]) {
+        return Math.max(1, parseInt(m[1], 10));
+      }
+      return 1;
+    }
+    function obterProximaInteracaoChar(userId, docInteract) {
+      const preference = obterPreferenciaCharInteracao(userId);
+      const avaiableIntr = getInteracoesDisponiveis(docInteract);
+      if (preference) {
+        if (preference === "skip") {
+          return { id: -1, name: "" };
+        }
+        if (INTERACOES_POPMUNDO[preference]) {
+          for (const interaction of INTERACOES_POPMUNDO[preference]) {
+            if (avaiableIntr.includes(String(interaction.id))) {
+              return { id: interaction.id, name: interaction.name };
+            }
+          }
+        }
+      }
+      for (const typeId in INTERACOES_POPMUNDO) {
+        for (const interaction of INTERACOES_POPMUNDO[typeId]) {
+          if (avaiableIntr.includes(String(interaction.id))) {
+            return { id: interaction.id, name: interaction.name };
+          }
+        }
+      }
+      return { id: -1, name: "" };
+    }
+    function registrarLogInteracao(data) {
+      const tabelaOutput = document.getElementById("batutu-output");
+      if (!tabelaOutput) return;
+      const tr = document.createElement("tr");
+      tr.className = logInteracaoIdx % 2 === 0 ? "odd" : "even";
+      const td = document.createElement("td");
+      td.innerHTML = data;
+      tr.appendChild(td);
+      tabelaOutput.appendChild(tr);
+      logInteracaoIdx++;
+    }
+    async function interagirComContatoViaFetch(contato, myCityId, urlOrigemRelacoes, estadoSessao) {
+      const id = contato.id;
+      const preferenciaInicial = obterPreferenciaCharInteracao(id);
+      if (preferenciaInicial === "skip") {
+        registrarLogInteracao(`Pulando personagem <b>${contato.nome || `ID ${id}`}</b> (prioridade: pular).`);
+        return urlOrigemRelacoes;
+      }
+      await aguardarRitmoHumano(DELAY_NAVEGACAO_MIN_MS, DELAY_NAVEGACAO_MAX_MS);
+      if (execucaoAbortada) return urlOrigemRelacoes;
+      const perfilResp = await buscarPaginaComUrlBackground(contato.charUrl, urlOrigemRelacoes);
+      const docPerfil = parseHTML2(perfilResp.html);
+      let urlReferrerAtual = perfilResp.urlFinal;
+      const charName = extrairNomePersonagemDoPerfil(docPerfil) || contato.nome || `ID ${id}`;
+      const locId = getIdLocalInteracao(docPerfil);
+      const locName = getNomeLocalInteracao(docPerfil);
+      const targetCityId = getIdCidadeInteracao(docPerfil);
+      if (isNaN(locId) || isNaN(id) || locId === 0 || targetCityId === 0) {
+        return urlReferrerAtual;
+      }
+      let respInteract = null;
+      if (myCityId === targetCityId) {
+        if (estadoSessao && estadoSessao.localAtualId === locId) {
+          await aguardarRitmoHumano(DELAY_NAVEGACAO_MIN_MS, DELAY_NAVEGACAO_MAX_MS);
+          if (execucaoAbortada) return urlReferrerAtual;
+          respInteract = await buscarPaginaComUrlBackground(
+            `${window.location.origin}/World/Popmundo.aspx/Interact/${id}`,
+            urlReferrerAtual
+          );
+          urlReferrerAtual = respInteract.urlFinal;
+        } else {
+          registrarLogInteracao(`Movendo para a localização: <b>${locName}</b>`);
+          await aguardarRitmoHumano(DELAY_NAVEGACAO_MIN_MS, DELAY_NAVEGACAO_MAX_MS);
+          if (execucaoAbortada) return urlReferrerAtual;
+          const moveUrl = `${window.location.origin}/World/Popmundo.aspx/Locale/MoveToLocale/${locId}/${id}`;
+          const moveResp = await buscarPaginaComUrlBackground(moveUrl, urlReferrerAtual);
+          urlReferrerAtual = moveResp.urlFinal;
+          if (estadoSessao) estadoSessao.houveAcoesNoServidor = true;
+          if (/\/Locale\//i.test(moveResp.urlFinal)) {
+            registrarLogInteracao(`Não é possivel entrar no local: <b>${charName}</b>, tentando ligar...`);
+            await aguardarRitmoHumano(DELAY_NAVEGACAO_MIN_MS, DELAY_NAVEGACAO_MAX_MS);
+            if (execucaoAbortada) return urlReferrerAtual;
+            respInteract = await buscarPaginaComUrlBackground(
+              `${window.location.origin}/World/Popmundo.aspx/Interact/Phone/${id}`,
+              urlReferrerAtual
+            );
+            urlReferrerAtual = respInteract.urlFinal;
+          } else if (/\/Interact\//i.test(moveResp.urlFinal)) {
+            if (estadoSessao) estadoSessao.localAtualId = locId;
+            respInteract = moveResp;
+          } else {
+            if (estadoSessao) estadoSessao.localAtualId = locId;
+            await aguardarRitmoHumano(DELAY_NAVEGACAO_MIN_MS, DELAY_NAVEGACAO_MAX_MS);
+            if (execucaoAbortada) return urlReferrerAtual;
+            respInteract = await buscarPaginaComUrlBackground(
+              `${window.location.origin}/World/Popmundo.aspx/Interact/${id}`,
+              urlReferrerAtual
+            );
+            urlReferrerAtual = respInteract.urlFinal;
+          }
+        }
+      } else {
+        await aguardarRitmoHumano(DELAY_NAVEGACAO_MIN_MS, DELAY_NAVEGACAO_MAX_MS);
+        if (execucaoAbortada) return urlReferrerAtual;
+        respInteract = await buscarPaginaComUrlBackground(
+          `${window.location.origin}/World/Popmundo.aspx/Interact/${id}`,
+          urlReferrerAtual
+        );
+        urlReferrerAtual = respInteract.urlFinal;
+      }
+      if (execucaoAbortada || !respInteract) return urlReferrerAtual;
+      for (let tentativa = 0; tentativa <= MAX_INTERACOES_POR_CHAR; tentativa++) {
+        if (execucaoAbortada || !respInteract) return urlReferrerAtual;
+        const docInteract = parseHTML2(respInteract.html);
+        const isPhone = /\/Interact\/Phone\//i.test(respInteract.urlFinal);
+        const hdrLinks = docInteract.querySelectorAll("#ctl00_cphTopColumn_ctl00_hdrPeopleInfo a");
+        const nomeExibido = (hdrLinks.length > 1 ? limparTexto2(hdrLinks[1]) : "") || charName;
+        const itr = obterProximaInteracaoChar(id, docInteract);
+        if (itr.id === -1) {
+          registrarLogInteracao(`Personagem <b>${nomeExibido}</b> não tem nenhuma interação disponível.`);
+          return urlReferrerAtual;
+        }
+        if (tentativa >= MAX_INTERACOES_POR_CHAR) {
+          return urlReferrerAtual;
+        }
+        const ddl = docInteract.querySelector("#ctl00_cphTopColumn_ctl00_ddlInteractionTypes");
+        const intrBtn = docInteract.querySelector("#ctl00_cphTopColumn_ctl00_btnInteract");
+        const form = intrBtn && intrBtn.closest("form") || ddl && ddl.closest("form") || docInteract.querySelector("form");
+        if (!ddl || !intrBtn || intrBtn.disabled || !form) {
+          registrarLogInteracao(`Personagem <b>${nomeExibido}</b> não tem nenhuma interação disponível.`);
+          return urlReferrerAtual;
+        }
+        const nomeDdl = ddl.getAttribute("name") || ddl.id;
+        const nomeBtn = intrBtn.getAttribute("name") || intrBtn.id;
+        if (!nomeDdl || !nomeBtn) {
+          registrarLogInteracao(`Não foi possível montar o envio da interação com <b>${nomeExibido}</b>.`);
+          return urlReferrerAtual;
+        }
+        registrarLogInteracao(`<b>${isPhone ? "Ligando" : "Interagindo"} ${itr.name} ${isPhone ? "para" : "com"} o personagem ${nomeExibido}</b>`);
+        const valorBtn = intrBtn.getAttribute("value") || limparTexto2(intrBtn) || "Interact";
+        const extras = {
+          [nomeDdl]: String(itr.id),
+          [nomeBtn]: valorBtn
+        };
+        const actionAttr = form.getAttribute("action");
+        const postUrl = actionAttr ? new URL(actionAttr, respInteract.urlFinal).href : respInteract.urlFinal;
+        const body = coletarDadosFormulario(docInteract, form, extras);
+        await aguardarRitmoHumano(DELAY_POST_INTERACAO_MIN_MS, DELAY_POST_INTERACAO_MAX_MS);
+        if (execucaoAbortada) return urlReferrerAtual;
+        respInteract = await enviarFormularioBackground(postUrl, body, respInteract.urlFinal);
+        urlReferrerAtual = respInteract.urlFinal;
+        if (estadoSessao) estadoSessao.houveAcoesNoServidor = true;
+      }
+      return urlReferrerAtual;
+    }
+    async function executarLoopInteracoesViaFetch() {
+      if (execucaoInteracoesEmAndamento) return;
+      execucaoInteracoesEmAndamento = true;
+      execucaoAbortada = false;
+      atualizarEstadoBotaoIniciarGui(true);
+      try {
+        const charAtual = obterCharAtualInteracao(document, window.location.href) || "default";
+        const totalPaginas = obterTotalPaginasDoDocumento(document);
+        let totalGeral = obterTotalGeralInteracao();
+        if (totalPaginas > 1) {
+          const resumoBg = await lerTodasPaginasRelacoesEmSegundoPlano(window.location.href, document);
+          totalGeral = resumoBg.totalChars;
+        } else {
+          registrarContagemLocalPaginaAtualSemFetch();
+          totalGeral = obterTotalGeralInteracao();
+        }
+        iniciarInteracaoFlag(totalGeral, charAtual);
+        const myCityId = getIdCidadeInteracao(document);
+        const estadoSessao = {
+          localAtualId: getIdLocalInteracao(document) || 0,
+          houveAcoesNoServidor: false
+        };
+        let paginaAtual = obterPaginaAtualRelacoes(document);
+        let docPagina = document;
+        let urlPagina = window.location.href;
+        let ultimaUrlNavegada = urlPagina;
+        let processados = 0;
+        salvarProgressoInteracao(0, totalGeral);
+        atualizarJanelaStatusInteracao();
+        while (!execucaoAbortada) {
+          const contatos = extrairContatosDaPaginaRelacoes(docPagina, urlPagina);
+          const totalExibido = Math.max(totalGeral, processados + contatos.length);
+          for (const contato of contatos) {
+            if (execucaoAbortada) break;
+            processados++;
+            salvarProgressoInteracao(processados, totalExibido);
+            atualizarJanelaStatusInteracao();
+            try {
+              ultimaUrlNavegada = await interagirComContatoViaFetch(contato, myCityId, urlPagina, estadoSessao);
+            } catch (err) {
+              registrarLogInteracao(`Erro ao interagir com <b>${contato.nome || `ID ${contato.id}`}</b>: ${err.message}`);
+            }
+          }
+          if (execucaoAbortada || paginaAtual >= totalPaginas) {
+            break;
+          }
+          atualizarJanelaStatusInteracao(`Carregando pág. ${paginaAtual + 1}/${totalPaginas}...`);
+          const proxima = await avancarPaginaRelacoesViaFetch(
+            docPagina,
+            paginaAtual,
+            urlPagina,
+            DELAY_LEITURA_PAGINAS_MIN_MS,
+            DELAY_LEITURA_PAGINAS_MAX_MS
+          );
+          if (!proxima) {
+            break;
+          }
+          docPagina = proxima.doc;
+          urlPagina = proxima.urlFinal;
+          ultimaUrlNavegada = urlPagina;
+          paginaAtual = proxima.paginaAtual;
+        }
+        if (execucaoAbortada) {
+          await limparAvisosEAtualizarCharEmSegundoPlano(ultimaUrlNavegada, estadoSessao.houveAcoesNoServidor);
+          atualizarJanelaStatusInteracao("Interação interrompida pelo usuário");
+          registrarLogInteracao("<b>Interações interrompidas pelo usuário.</b>");
+        } else {
+          const totalFinal = Math.max(totalGeral, processados);
+          salvarProgressoInteracao(totalFinal, totalFinal);
+          await limparAvisosEAtualizarCharEmSegundoPlano(ultimaUrlNavegada, estadoSessao.houveAcoesNoServidor);
+          pararInteracaoFlag(charAtual);
+          localStorage.setItem(chaveEscopoChar("popmundo_interacao_finalizado_msg", charAtual), "1");
+          atualizarJanelaStatusInteracao("Script finalizado");
+          execucaoInteracoesEmAndamento = false;
+          execucaoAbortada = false;
+          if (ehRotaRelacoes(window.location.pathname || "")) {
+            window.location.reload();
+          } else {
+            const urlRel = encontrarLinkMenuRelacionamentos(document);
+            if (urlRel) window.location.href = urlRel;
+          }
+          return;
+        }
+      } catch (err) {
+        registrarLogInteracao(`<b>Erro geral:</b> ${err.message}`);
+        atualizarJanelaStatusInteracao(`Erro: ${err.message}`);
+      } finally {
+        execucaoInteracoesEmAndamento = false;
+        execucaoAbortada = false;
+        pararInteracaoFlag();
+        atualizarEstadoBotaoIniciarGui(false);
+        atualizarEstadoBotaoPararInteracoes();
+      }
+    }
+    function carregarIdsInteracaoNoDropdown() {
+      document.querySelectorAll("#ctl00_cphTopColumn_ctl00_ddlInteractionTypes option").forEach((o) => {
+        const val = o.value;
+        const atualHtml = o.innerHTML;
+        if (!atualHtml.startsWith(`[${val}] `)) {
+          o.innerHTML = `[${val}] ${atualHtml}`;
+        }
+      });
+    }
+    function injetarGuiRelacoes() {
+      if (document.getElementById("char-interacao-box-gui")) return;
+      const ppmContent = document.getElementById("ppm-content");
+      if (!ppmContent) return;
+      const box = document.createElement("div");
+      box.id = "char-interacao-box-gui";
+      box.className = "box";
+      const textoBotao = execucaoInteracoesEmAndamento ? '<button type="button" id="interact-script-start" class="round" disabled>Script em execução, aguarde ou clique em "Parar interações"...</button>' : '<button type="button" id="interact-script-start" class="round">Iniciar</button>';
+      box.innerHTML = `
+        <h2>Interação automatica</h2>
+        <p>Clique em iniciar para começar a interagir.</p>
+        <p style="color:red;"><b>Atenção: Você deve desablitiar os popups de confirmação em <a target="_blank" href="/User/Popmundo.aspx/User/ContentSettings">configurações</a>.</b></p>
+        <hr>
+        <table class="data" style="margin-top:10px" id="batutu-output">
+            <thead>
+                <tr>
+                    <th>Ações</th>
+                </tr>
+            </thead>
+        </table>
+        <p class="actionbuttons">${textoBotao}</p>
+    `;
+      const tabelaRelacoes = Array.from(document.querySelectorAll("table.data")).find((t) => t.id !== "batutu-output");
+      const theadRow = tabelaRelacoes ? tabelaRelacoes.querySelector("thead tr") : document.querySelector(".data thead tr");
+      if (theadRow && !theadRow.querySelector(".th-prioridade-interacao")) {
+        const th = document.createElement("th");
+        th.className = "th-prioridade-interacao";
+        th.textContent = "Prioridade";
+        theadRow.appendChild(th);
+      }
+      ppmContent.prepend(box);
+      const charAtual = obterCharAtualInteracao(document, window.location.href) || "default";
+      const linhasAlvo = tabelaRelacoes ? tabelaRelacoes.querySelectorAll("tbody tr") : document.querySelectorAll(".data tbody tr");
+      linhasAlvo.forEach((elem) => {
+        if (elem.id === "batutu-output" || elem.closest("#batutu-output")) return;
+        if (elem.querySelector("select.interaction-type")) return;
+        let id = 0;
+        elem.querySelectorAll('a[href*="/Character/"]').forEach((a) => {
+          const href = a.getAttribute("href") || "";
+          if (/\/Character\/Relations\//i.test(href)) return;
+          const m = href.match(/\/Character\/(\d+)(?:$|[?#])/i);
+          if (m && m[1]) {
+            id = Number(m[1]);
+          }
+        });
+        if (id !== 0) {
+          const selectedIteration = obterPreferenciaCharInteracao(id, charAtual);
+          let options = "";
+          for (const opt in INTERACOES_POPMUNDO) {
+            const labelOpt = rotuloPrioridade(opt) || opt;
+            options += `<option value="${opt}" ${selectedIteration === opt ? "selected" : ""}>${labelOpt}</option>`;
+          }
+          options += `<option value="skip" ${selectedIteration === "skip" ? "selected" : ""}>pular</option>`;
+          const td = document.createElement("td");
+          td.innerHTML = `<select data-id="${id}" class="interaction-type round">${options}</select>`;
+          elem.appendChild(td);
+        }
+      });
+      registrarContagemLocalPaginaAtualSemFetch();
+      document.querySelectorAll("select.interaction-type").forEach((sel) => {
+        sel.addEventListener("change", (event) => {
+          const targetSel = event.target;
+          const uid = Number(targetSel.getAttribute("data-id"));
+          const idCharAtual = obterCharAtualInteracao(document, window.location.href) || "default";
+          gravarPreferenciaCharInteracao(uid, targetSel.value, idCharAtual);
+          const resumoSalvo = lerResumoListaRelacoes(idCharAtual);
+          const idsBase = resumoSalvo && resumoSalvo.charId === idCharAtual && resumoSalvo.idsChars.length > 0 ? resumoSalvo.idsChars : extrairIdsCharsDaTabela(document);
+          if (uid && !idsBase.includes(uid)) {
+            idsBase.push(uid);
+          }
+          salvarResumoListaRelacoes(calcularTotaisPorIds(idsBase, idCharAtual), idCharAtual);
+          atualizarJanelaStatusInteracao();
+        });
+      });
+      atualizarJanelaStatusInteracao();
+    }
+    function rodarFluxoPaginaRelacoes() {
+      veioDaPaginaRelacoes = true;
+      instalarControleSaidaRelacoes();
+      const cidInicial = obterCharAtualInteracao(document, window.location.href) || "default";
+      if (localStorage.getItem(chaveEscopoChar("popmundo_interacao_finalizado_msg", cidInicial)) === "1") {
+        ocultarNotificacoesPopmundoNaTela();
+      }
+      if (!execucaoInteracoesEmAndamento && isInteracaoIniciada()) {
+        pararInteracaoFlag();
+      }
+      injetarGuiRelacoes();
+      atualizarEstadoBotaoPararInteracoes();
+      registrarContagemLocalPaginaAtualSemFetch();
+      const btnStart = document.getElementById("interact-script-start");
+      if (btnStart) {
+        btnStart.addEventListener("click", () => {
+          executarLoopInteracoesViaFetch();
+        });
+      }
+    }
+    function inicializarMotorInteracaoSeNecessario() {
+      if (inicializarMotorInteracaoRodou) return;
+      inicializarMotorInteracaoRodou = true;
+      instalarControleSaidaRelacoes();
+      const path = window.location.pathname || "";
+      obterCharAtualInteracao(document, window.location.href);
+      if (ehRotaRelacoes(path)) {
+        rodarFluxoPaginaRelacoes();
+      } else if (path.includes("/Interact/")) {
+        carregarIdsInteracaoNoDropdown();
+      }
+    }
+    function criarPainelCharInteracao(alvoMontagem) {
+      criarJanelaStatusInteracaoDireita(alvoMontagem);
+      inicializarMotorInteracaoSeNecessario();
+      atualizarEstadoBotaoPararInteracoes();
+      return true;
+    }
+    function removerPainelCharInteracao() {
+      gravarValor(KEY_AUTO_RELACOES, "0");
+      gravarValor(KEY_FORCAR_SHOW_100, "0");
+      const boxGui = document.getElementById("char-interacao-box-gui");
+      if (boxGui) boxGui.remove();
+      removerJanelaStatusInteracaoDireita();
+    }
+    function iniciar() {
+      const alvoMontagem = document.body || document.documentElement;
+      if (!alvoMontagem) return;
+      const pathnameAtual = window.location.pathname || "";
+      if (window.parent && window.parent !== window) return;
+      if (ehRotaRelacoes(pathnameAtual)) {
+        veioDaPaginaRelacoes = true;
+        instalarControleSaidaRelacoes();
+        criarPainelCharInteracao(alvoMontagem);
+        return;
+      }
+      if (veioDaPaginaRelacoes) {
+        fecharCharInteracaoStandalone();
+        return;
+      }
+      criarPainelCharInteracao(alvoMontagem);
+      navegarImediatamenteParaRelacoesDoCharAtivo();
+    }
+    function desmontar() {
+      fecharCharInteracaoStandalone();
+      inicializarMotorInteracaoRodou = false;
+      leituraPreviaEmAndamento = false;
+      veioDaPaginaRelacoes = false;
+      if (instanciaAtiva) {
+        instanciaAtiva = null;
+      }
+    }
+    function montar(opcoes = {}) {
+      onFecharCallback = typeof opcoes.onFechar === "function" ? opcoes.onFechar : null;
+      const alvoMontagem = document.body || document.documentElement;
+      if (!alvoMontagem) return null;
+      const pathnameAtual = window.location.pathname || "";
+      if (ehRotaRelacoes(pathnameAtual)) {
+        veioDaPaginaRelacoes = true;
+        instalarControleSaidaRelacoes();
+        criarPainelCharInteracao(alvoMontagem);
+      } else {
+        if (veioDaPaginaRelacoes) {
+          desmontar();
+          if (onFecharCallback) onFecharCallback();
+          return null;
+        }
+        criarPainelCharInteracao(alvoMontagem);
+        navegarImediatamenteParaRelacoesDoCharAtivo();
+      }
+      const checarFechamentoProprio = setInterval(() => {
+        if (!document.getElementById("char-interacao-status-painel")) {
+          clearInterval(checarFechamentoProprio);
+          if (instanciaAtiva) {
+            instanciaAtiva = null;
+            if (onFecharCallback) onFecharCallback();
+          }
+        }
+      }, 400);
+      const controlador = {
+        desmontar() {
+          clearInterval(checarFechamentoProprio);
+          desmontar();
+        }
+      };
+      instanciaAtiva = controlador;
+      return controlador;
+    }
+    return {
+      id: "char-interacao",
+      nome: "Char - Interação",
+      descricao: "Executa interações automáticas com a lista de relacionamentos conforme a prioridade definida (amizade, amor ou pular), otimizando movimentação no mesmo local e limpeza de notificações.",
+      corDestaque: "#f472b6",
+      montar,
+      desmontar
+    };
+  }
+
+  // src/modules/char-itens-trade.js
+  function criarModuloCharItensTrade() {
+    const DELAY_ENVIAR_MIN_MS = 1800;
+    const DELAY_ENVIAR_MAX_MS = 2200;
+    const DELAY_RECEBER_MIN_MS = 1350;
+    const DELAY_RECEBER_MAX_MS = 1650;
+    const DELAY_LIMPEZA_NOTIF_MS = 1200;
+    let instanciaAtiva = null;
+    let onFecharCallback = null;
+    let tradeEmExecucao = false;
+    let tradeCancelarSolicitado = false;
+    function sleep2(ms) {
+      return new Promise((resolve) => setTimeout(resolve, ms));
+    }
+    function randomDelay(minMs, maxMs) {
+      return Math.floor(Math.random() * (maxMs - minMs + 1)) + minMs;
+    }
+    function parseHTML2(html) {
+      return new DOMParser().parseFromString(html, "text/html");
+    }
+    function limparTexto2(el) {
+      return el ? el.textContent.replace(/\s+/g, " ").trim() : "";
+    }
+    function encontrarElementoMaisEspecificoPorTexto(doc, regex) {
+      const candidatos = Array.from(doc.querySelectorAll("*")).filter((el) => {
+        const tag = el.tagName ? el.tagName.toLowerCase() : "";
+        if (["script", "style", "html", "body", "form"].includes(tag)) return false;
+        return regex.test(limparTexto2(el));
+      });
+      candidatos.sort((a, b) => a.querySelectorAll("*").length - b.querySelectorAll("*").length);
+      return candidatos[0] || null;
+    }
+    function coletarDadosFormulario(doc, form) {
+      const body = new URLSearchParams();
+      const campos = form.querySelectorAll("input, select, textarea");
+      campos.forEach((el) => {
+        const nome = el.getAttribute("name");
+        if (!nome) return;
+        const tipo = String(el.getAttribute("type") || "").toLowerCase();
+        if ((tipo === "checkbox" || tipo === "radio") && !el.checked) return;
+        if (tipo === "submit" || tipo === "button" || tipo === "image") return;
+        body.set(nome, el.value || "");
+      });
+      const camposOcultos = [
+        "__VIEWSTATE",
+        "__VIEWSTATEGENERATOR",
+        "__EVENTVALIDATION",
+        "__PREVIOUSPAGE"
+      ];
+      camposOcultos.forEach((nome) => {
+        const el = doc.querySelector(`input[name="${nome}"]`);
+        if (el) {
+          body.set(nome, el.value || "");
+        }
+      });
+      return body;
+    }
+    function resolverActionFormulario(form, fallbackUrl) {
+      const action = form ? form.getAttribute("action") : "";
+      if (!action) return fallbackUrl;
+      try {
+        return new URL(action, fallbackUrl).href;
+      } catch (_) {
+        return fallbackUrl;
+      }
+    }
+    function verificarSessaoAtiva(res, html) {
+      const finalUrl = String(res && res.url || "");
+      if (/\/Default\.aspx(?:$|[?#])/i.test(finalUrl)) {
+        throw new Error("Sessão do Popmundo expirada. Faça login novamente.");
+      }
+      if (typeof html === "string" && /id=["'][^"']*btnLogin["']|name=["'][^"']*btnLogin["']/i.test(html)) {
+        throw new Error("Sessão do Popmundo expirada. Faça login novamente.");
+      }
+    }
+    async function buscarPaginaBackground(url, opcoes = {}) {
+      const usarDelay = opcoes.usarDelay !== false;
+      if (usarDelay) {
+        const minMs = opcoes.minMs || DELAY_ENVIAR_MIN_MS;
+        const maxMs = opcoes.maxMs || DELAY_ENVIAR_MAX_MS;
+        await sleep2(randomDelay(minMs, maxMs));
+      }
+      const res = await fetch(url, { credentials: "include" });
+      if (!res.ok) {
+        throw new Error(`Falha ao abrir página (HTTP ${res.status})`);
+      }
+      const html = await res.text();
+      verificarSessaoAtiva(res, html);
+      return html;
+    }
+    async function enviarFormularioBackground(url, body) {
+      const res = await fetch(url, {
+        method: "POST",
+        credentials: "include",
+        headers: {
+          "Content-Type": "application/x-www-form-urlencoded"
+        },
+        body: body.toString()
+      });
+      if (!res.ok) {
+        throw new Error(`Falha ao enviar ação (HTTP ${res.status})`);
+      }
+      const html = await res.text();
+      verificarSessaoAtiva(res, html);
+      return html;
+    }
+    async function dispararPostbackSelectSeNecessario(url, doc, form, selectEl) {
+      if (!selectEl || !form) return { html: null, doc };
+      const onchangeAttr = selectEl.getAttribute("onchange") || "";
+      const matchPostback = onchangeAttr.match(/__doPostBack\(['"]([^'"]+)['"]\s*,\s*['"]([^'"]*)['"]\)/i);
+      if (!matchPostback && !/__doPostBack/i.test(onchangeAttr)) {
+        return { html: null, doc };
+      }
+      const target = matchPostback ? matchPostback[1] : selectEl.getAttribute("name") || selectEl.id;
+      const arg = matchPostback ? matchPostback[2] : "";
+      const body = coletarDadosFormulario(doc, form);
+      const selectName = selectEl.getAttribute("name") || selectEl.id;
+      if (selectName) {
+        body.set(selectName, selectEl.value);
+      }
+      if (target) body.set("__EVENTTARGET", target);
+      body.set("__EVENTARGUMENT", arg);
+      await sleep2(randomDelay(DELAY_ENVIAR_MIN_MS, DELAY_ENVIAR_MAX_MS));
+      const actionUrl = resolverActionFormulario(form, url);
+      const novoHtml = await enviarFormularioBackground(actionUrl, body);
+      return { html: novoHtml, doc: parseHTML2(novoHtml) };
+    }
+    const REGEX_NOTIF_TRANSFERENCIA = /(?:o item foi transferido com sucesso para|the item was successfully transferred to|item has been successfully transferred to)/i;
+    const REGEX_NOTIF_OFERTA_BARRA = /(?:o item foi ofertado a\s+.+?\.\s*agora cabe a ele ou ela completar a transa[çc][ãa]o|the item (?:was|has been) offered to\s+.+?\.\s*now it(?:'s| is) up to (?:him or her|them) to complete the transaction)/i;
+    const REGEX_NOTIF_OFERTA_CONFIRMACAO = /(?:o item foi ofertado a\b|the item (?:was|has been) offered to\b|agora cabe a ele ou ela completar a transa[çc][ãa]o|now it(?:'s| is) up to (?:him or her|them) to complete the transaction|item ofertado|item offered|oferta enviada|offer sent)/i;
+    const REGEX_NOTIF_ACEITE_BARRA = /(?:voc[êe] aceitou a oferta\.?\s*parab[ée]ns!?|you accepted the offer\.?\s*congratulations!?)/i;
+    const REGEX_NOTIF_RETIRADA_BARRA = /(?:voc[êe] cancelou a oferta\.?|you cancell?ed (?:the )?offer\.?|a oferta foi retirada|voc[êe] retirou a oferta|you withdrew (?:the )?offer|offer (?:was |has been )?(?:withdrawn|cancell?ed))/i;
+    const REGEX_NOTIF_TRADE_GERAL = /(?:o item foi transferido com sucesso para|the item was successfully transferred to|item has been successfully transferred to|você aceitou|você comprou|você rejeitou|você cancelou a oferta|you accepted|you purchased|you rejected|you cancell?ed (?:the )?offer|item ofertado|item offered|o item foi ofertado a\b|the item (?:was|has been) offered to\b|a oferta foi retirada|você retirou a oferta|withdrawn)/i;
+    const KEY_SESSION_OCULTAR_NOTIF_UNICA = "pm_trade_ocultar_notif_unica_v1";
+    const KEY_SESSION_RESUMO_ACEITOS = "pm_trade_resumo_aceitos_v1";
+    function salvarResumoAceitesSessao(porRemetenteObj) {
+      try {
+        sessionStorage.setItem(KEY_SESSION_RESUMO_ACEITOS, JSON.stringify({
+          expiresAt: Date.now() + 6e4,
+          porRemetente: porRemetenteObj
+        }));
+      } catch (_) {
+      }
+    }
+    function lerResumoAceitesSessao() {
+      try {
+        const raw = sessionStorage.getItem(KEY_SESSION_RESUMO_ACEITOS);
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        if (!parsed || !parsed.expiresAt || Date.now() > parsed.expiresAt) {
+          sessionStorage.removeItem(KEY_SESSION_RESUMO_ACEITOS);
+          return null;
+        }
+        return parsed.porRemetente || null;
+      } catch (_) {
+        return null;
+      }
+    }
+    function limparResumoAceitesSessao() {
+      try {
+        sessionStorage.removeItem(KEY_SESSION_RESUMO_ACEITOS);
+      } catch (_) {
+      }
+    }
+    const GRUPOS_NOTIFICACAO_DOM = [
+      {
+        tipo: "transferencia",
+        regex: REGEX_NOTIF_TRANSFERENCIA,
+        extrairDestino(texto) {
+          const m = texto.match(/(?:para|to)\s+(.+?)\.?$/i);
+          return m && m[1] ? m[1].trim() : "";
+        },
+        formatarResumo(total, destino) {
+          return destino ? `${total} itens transferidos com sucesso para ${destino}.` : `${total} itens transferidos com sucesso.`;
+        },
+        ocultarSeUnica: () => deveOcultarNotificacaoUnica()
+      },
+      {
+        tipo: "oferta",
+        regex: REGEX_NOTIF_OFERTA_BARRA,
+        extrairDestino(texto) {
+          const m = texto.match(/(?:o item foi ofertado a|the item (?:was|has been) offered to)\s+(.+?)(?:\.\s*(?:agora|now)|\.|$)/i);
+          return m && m[1] ? m[1].trim() : "";
+        },
+        formatarResumo(total, destino) {
+          return destino ? `${total} itens foram ofertados para ${destino}. Agora cabe a ele ou ela completar a transação.` : `${total} itens foram ofertados. Agora cabe a ele ou ela completar a transação.`;
+        },
+        ocultarSeUnica: () => false
+      },
+      {
+        tipo: "retirada",
+        regex: REGEX_NOTIF_RETIRADA_BARRA,
+        extrairDestino() {
+          return "";
+        },
+        formatarResumo(total) {
+          return total === 1 ? "Você cancelou 1 oferta." : `Você cancelou ${total} ofertas.`;
+        },
+        ocultarSeUnica: () => false
+      }
+    ];
+    function marcarLimpezaNotificacaoRecente() {
+      try {
+        sessionStorage.setItem(KEY_SESSION_OCULTAR_NOTIF_UNICA, String(Date.now() + 3e4));
+      } catch (_) {
+      }
+    }
+    function deveOcultarNotificacaoUnica() {
+      try {
+        const ate = Number(sessionStorage.getItem(KEY_SESSION_OCULTAR_NOTIF_UNICA) || 0);
+        if (!ate) return false;
+        if (Date.now() <= ate) return true;
+        sessionStorage.removeItem(KEY_SESSION_OCULTAR_NOTIF_UNICA);
+      } catch (_) {
+      }
+      return false;
+    }
+    function coletarBarrasPorRegexDOM(rootDoc, regex) {
+      const doc = rootDoc || document;
+      const raiz = doc.body || doc.documentElement;
+      if (!raiz) return [];
+      return Array.from(raiz.querySelectorAll("div, p, li, span, td")).filter((el) => {
+        if (el.closest("#char-itens-trade-painel")) return false;
+        if (el.dataset && el.dataset.pmTradeCompactado) return false;
+        const texto = limparTexto2(el);
+        if (!texto || texto.length > 260) return false;
+        if (!regex.test(texto)) return false;
+        const temFilhoMaisEspecifico = Array.from(el.querySelectorAll("div, p, li, span, td")).some(
+          (child) => child !== el && regex.test(limparTexto2(child))
+        );
+        return !temFilhoMaisEspecifico;
+      });
+    }
+    function compactarGrupoNotificacoesDOM(doc, config) {
+      const barras = coletarBarrasPorRegexDOM(doc, config.regex);
+      if (!barras.length) return;
+      const visiveis = barras.filter((el) => el.style.display !== "none");
+      if (!visiveis.length) return;
+      const porDestino = /* @__PURE__ */ new Map();
+      visiveis.forEach((el) => {
+        const destino = config.extrairDestino(limparTexto2(el));
+        if (!porDestino.has(destino)) porDestino.set(destino, []);
+        porDestino.get(destino).push(el);
+      });
+      const raiz = doc.body || doc.documentElement;
+      for (const [destino, grupo] of porDestino.entries()) {
+        const jaExisteResumo = raiz ? Array.from(raiz.querySelectorAll(`[data-pm-trade-compactado="${config.tipo}"]`)).find(
+          (el) => el.style.display !== "none" && (el.dataset.pmTradeDestino || "") === destino
+        ) : null;
+        if (jaExisteResumo) {
+          const totalAnterior = parseInt(jaExisteResumo.dataset.pmTradeTotal || "1", 10) || 1;
+          const novoTotal = totalAnterior + grupo.length;
+          jaExisteResumo.dataset.pmTradeTotal = String(novoTotal);
+          jaExisteResumo.textContent = config.formatarResumo(novoTotal, destino);
+          grupo.forEach((el) => {
+            el.style.setProperty("display", "none", "important");
+          });
+          continue;
+        }
+        if (grupo.length === 1) {
+          if (config.ocultarSeUnica()) {
+            grupo[0].style.setProperty("display", "none", "important");
+          }
+          continue;
+        }
+        const barraPrincipal = grupo[0];
+        barraPrincipal.dataset.pmTradeCompactado = config.tipo;
+        barraPrincipal.dataset.pmTradeTotal = String(grupo.length);
+        barraPrincipal.dataset.pmTradeDestino = destino;
+        barraPrincipal.textContent = config.formatarResumo(grupo.length, destino);
+        for (let i = 1; i < grupo.length; i++) {
+          grupo[i].style.setProperty("display", "none", "important");
+        }
+      }
+    }
+    function compactarGrupoAceitesDOM(doc) {
+      const barras = coletarBarrasPorRegexDOM(doc, REGEX_NOTIF_ACEITE_BARRA);
+      if (!barras.length) return;
+      const visiveis = barras.filter((el) => el.style.display !== "none");
+      if (!visiveis.length) return;
+      const porRemetente = lerResumoAceitesSessao();
+      if (porRemetente && Object.keys(porRemetente).length > 0) {
+        const entries = Object.entries(porRemetente).filter(([, qtd]) => Number(qtd) > 0);
+        if (entries.length > 0) {
+          let ultimaBarra = null;
+          entries.forEach(([remetente, qtd], idx) => {
+            const rotuloQtd = Number(qtd) === 1 ? "1 item" : `${qtd} itens`;
+            const textoLinha = remetente ? `Você aceitou ${rotuloQtd} de ${remetente}` : `Você aceitou ${rotuloQtd}`;
+            let barra = visiveis[idx];
+            if (!barra) {
+              barra = visiveis[0].cloneNode(false);
+              barra.style.removeProperty("display");
+              ultimaBarra.insertAdjacentElement("afterend", barra);
+            }
+            barra.dataset.pmTradeCompactado = "aceite";
+            barra.dataset.pmTradeTotal = String(qtd);
+            barra.textContent = textoLinha;
+            ultimaBarra = barra;
+          });
+          for (let i = entries.length; i < visiveis.length; i++) {
+            visiveis[i].style.setProperty("display", "none", "important");
+          }
+          limparResumoAceitesSessao();
+          return;
+        }
+      }
+      const raiz = doc.body || doc.documentElement;
+      const jaExisteResumo = raiz ? Array.from(raiz.querySelectorAll('[data-pm-trade-compactado="aceite"]')).find((el) => el.style.display !== "none") : null;
+      if (jaExisteResumo) {
+        const totalAnterior = parseInt(jaExisteResumo.dataset.pmTradeTotal || "1", 10) || 1;
+        const novoTotal = totalAnterior + visiveis.length;
+        jaExisteResumo.dataset.pmTradeTotal = String(novoTotal);
+        if (!/ de /.test(jaExisteResumo.textContent || "")) {
+          jaExisteResumo.textContent = novoTotal === 1 ? "Você aceitou 1 item" : `Você aceitou ${novoTotal} itens`;
+        }
+        visiveis.forEach((el) => {
+          el.style.setProperty("display", "none", "important");
+        });
+        return;
+      }
+      if (visiveis.length >= 2) {
+        const barraPrincipal = visiveis[0];
+        barraPrincipal.dataset.pmTradeCompactado = "aceite";
+        barraPrincipal.dataset.pmTradeTotal = String(visiveis.length);
+        barraPrincipal.textContent = `Você aceitou ${visiveis.length} itens`;
+        for (let i = 1; i < visiveis.length; i++) {
+          visiveis[i].style.setProperty("display", "none", "important");
+        }
+      }
+    }
+    function limparOuCompactarNotificacoesTransferenciaDOM(rootDoc) {
+      const doc = rootDoc || document;
+      for (const grupo of GRUPOS_NOTIFICACAO_DOM) {
+        compactarGrupoNotificacoesDOM(doc, grupo);
+      }
+      compactarGrupoAceitesDOM(doc);
+    }
+    function iniciarObservadorNotificacoesTransferencia() {
+      const alvo = document.body || document.documentElement;
+      if (!alvo || alvo.dataset.pmTradeObserverAtivo === "1") return;
+      alvo.dataset.pmTradeObserverAtivo = "1";
+      limparOuCompactarNotificacoesTransferenciaDOM(document);
+      let timerDebounce = null;
+      const observer = new MutationObserver(() => {
+        if (timerDebounce) clearTimeout(timerDebounce);
+        timerDebounce = setTimeout(() => {
+          limparOuCompactarNotificacoesTransferenciaDOM(document);
+        }, 60);
+      });
+      observer.observe(alvo, { childList: true, subtree: true });
+    }
+    async function consumirFilaNotificacoesSessaoBackground(urlBase, regexAlvo = REGEX_NOTIF_TRANSFERENCIA) {
+      const urlCharPrincipal = `${window.location.origin}/World/Popmundo.aspx/Character`;
+      const urlsLimpeza = [urlCharPrincipal, urlBase].filter((u, idx, arr) => u && arr.indexOf(u) === idx);
+      for (const u of urlsLimpeza) {
+        for (let tentativa = 0; tentativa < 2; tentativa++) {
+          try {
+            const html = await buscarPaginaBackground(u, { usarDelay: false });
+            if (!regexAlvo.test(html)) {
+              break;
+            }
+            await sleep2(DELAY_LIMPEZA_NOTIF_MS);
+          } catch (_) {
+            break;
+          }
+        }
+      }
+    }
+    function obterIdOutroPersonagemNaTela() {
+      const pathname = window.location.pathname || "";
+      const mOffer = pathname.match(/\/Character\/OfferItem\/(\d+)/i);
+      if (mOffer && mOffer[1]) return String(mOffer[1]).trim();
+      const mChar = pathname.match(/\/World\/Popmundo\.aspx\/Character\/(\d+)(?:$|[?#])/i);
+      if (mChar && mChar[1]) {
+        const idAlvo = String(mChar[1]).trim();
+        const idHolder = limparTexto2(document.querySelector(".idHolder"));
+        if (idHolder && idHolder === idAlvo) return null;
+        return idAlvo;
+      }
+      const linkOffer = document.querySelector('a[href*="/World/Popmundo.aspx/Character/OfferItem/"]');
+      if (linkOffer) {
+        const href = linkOffer.getAttribute("href") || "";
+        const mLink = href.match(/\/Character\/OfferItem\/(\d+)/i);
+        if (mLink && mLink[1]) return String(mLink[1]).trim();
+      }
+      return null;
+    }
+    function extrairNomeLimpoElemento(el) {
+      if (!el) return "";
+      let nome = "";
+      el.childNodes.forEach((n) => {
+        if (n.nodeType === Node.TEXT_NODE) nome += n.textContent;
+      });
+      nome = nome.replace(/\s+/g, " ").trim();
+      if (!nome) {
+        nome = limparTexto2(el);
+      }
+      return nome;
+    }
+    function obterNomeOutroPersonagemNaTela(doc, targetCharId) {
+      const root = doc || document;
+      const ehTituloGenerico = (txt) => !txt || /^ofertar\s+um\s+item$|^offer\s+an?\s+item$|^personagem$|^character$/i.test(txt);
+      if (targetCharId) {
+        const linkAlvo = Array.from(root.querySelectorAll(`a[href*="/Character/${targetCharId}"]`)).find((a) => {
+          const href = a.getAttribute("href") || "";
+          const txt = limparTexto2(a);
+          return new RegExp(`/Character/${targetCharId}(?:$|[?#])`, "i").test(href) && txt && !ehTituloGenerico(txt);
+        });
+        if (linkAlvo) {
+          return limparTexto2(linkAlvo);
+        }
+        const presBox = root.querySelector(".charPresBox");
+        if (presBox) {
+          const idPres = limparTexto2(presBox.querySelector(".idHolder"));
+          if (!idPres || idPres === String(targetCharId)) {
+            const nomePres = extrairNomeLimpoElemento(presBox.querySelector("h2"));
+            if (!ehTituloGenerico(nomePres)) return nomePres;
+          }
+        }
+      }
+      const headings = root.querySelectorAll("#ppm-content h1, #ppm-content h2");
+      for (const h of headings) {
+        const nome = extrairNomeLimpoElemento(h);
+        if (!ehTituloGenerico(nome)) {
+          return nome;
+        }
+      }
+      return "";
+    }
+    function obterUrlOfferItem(targetCharId) {
+      const pathname = window.location.pathname || "";
+      if (/\/Character\/OfferItem/i.test(pathname)) {
+        return window.location.href;
+      }
+      if (targetCharId) {
+        return `${window.location.origin}/World/Popmundo.aspx/Character/OfferItem/${targetCharId}`;
+      }
+      const linkOffer = document.querySelector('a[href*="/World/Popmundo.aspx/Character/OfferItem"]');
+      return linkOffer && linkOffer.href ? linkOffer.href : null;
+    }
+    function obterUrlItemsOffered() {
+      const pathname = window.location.pathname || "";
+      if (/\/Character\/ItemsOffered/i.test(pathname)) {
+        return window.location.href;
+      }
+      const linkOffered = document.querySelector('a[href*="/World/Popmundo.aspx/Character/ItemsOffered"]');
+      return linkOffered && linkOffered.href ? linkOffered.href : `${window.location.origin}/World/Popmundo.aspx/Character/ItemsOffered`;
+    }
+    function isPlaceholderOptionOffer(opt) {
+      if (!opt) return true;
+      const v = String(opt.value || "").trim();
+      const t = limparTexto2(opt).toLowerCase();
+      return !v || v === "0" || !t || t === "-" || t.startsWith("select") || t.startsWith("choose") || t.startsWith("selecione");
+    }
+    function encontrarSelectOfertarItem(doc) {
+      const direto = doc.querySelector("#ctl00_cphLeftColumn_ctl00_ddlItem") || doc.querySelector('select[id*="ddlItem"]');
+      if (direto) return direto;
+      const rotulo = encontrarElementoMaisEspecificoPorTexto(doc, /selecione um item para ofertar/i);
+      if (rotulo) {
+        const pai = rotulo.closest(".box, div, td, form") || rotulo.parentElement;
+        if (pai) {
+          const selects = Array.from(pai.querySelectorAll("select"));
+          const aposRotulo = selects.find((s) => Boolean(rotulo.compareDocumentPosition(s) & Node.DOCUMENT_POSITION_FOLLOWING));
+          if (aposRotulo) return aposRotulo;
+          if (selects[0]) return selects[0];
+        }
+      }
+      return null;
+    }
+    function encontrarCampoPrecoOferta(doc) {
+      const direto = doc.querySelector("#ctl00_cphLeftColumn_ctl00_txtPriceTag") || doc.querySelector('input[id*="txtPriceTag"]');
+      if (direto) return direto;
+      const rotulo = encontrarElementoMaisEspecificoPorTexto(doc, /eu vendo este item por/i);
+      if (rotulo) {
+        const pai = rotulo.closest("p, div, tr, td") || rotulo.parentElement;
+        if (pai) {
+          const inp = pai.querySelector('input[type="text"], input[type="number"], input:not([type="hidden"]):not([type="checkbox"]):not([type="submit"])');
+          if (inp) return inp;
+        }
+      }
+      return null;
+    }
+    function encontrarCheckboxEntregaOferta(doc) {
+      const direto = doc.querySelector("#ctl00_cphLeftColumn_ctl00_chkDelivery") || doc.querySelector('input[id*="chkDelivery"]');
+      if (direto) return direto;
+      const rotulo = encontrarElementoMaisEspecificoPorTexto(doc, /pagar pela taxa de entrega/i);
+      if (rotulo) {
+        if (rotulo.tagName && rotulo.tagName.toLowerCase() === "input" && rotulo.type === "checkbox") {
+          return rotulo;
+        }
+        const pai = rotulo.closest("label, p, div, tr, td") || rotulo.parentElement;
+        if (pai) {
+          const chk = pai.querySelector('input[type="checkbox"]');
+          if (chk) return chk;
+        }
+      }
+      return null;
+    }
+    function encontrarBotaoOfertarItem(doc) {
+      const direto = doc.querySelector("#ctl00_cphLeftColumn_ctl00_btnGive") || doc.querySelector('input[id*="btnGive"][type="submit"]');
+      if (direto) return direto;
+      const candidatos = Array.from(doc.querySelectorAll('input[type="submit"], input[type="button"], button'));
+      return candidatos.find((el) => {
+        const txt = `${el.value || ""} ${el.textContent || ""}`.trim().toLowerCase();
+        return /^ofertar item$/i.test(txt) || /ofertar item/i.test(txt) || /^offer item$/i.test(txt);
+      }) || null;
+    }
+    function extrairItensOfferDoDocumento(doc) {
+      const ddl = encontrarSelectOfertarItem(doc);
+      if (!ddl) return [];
+      const lista = [];
+      Array.from(ddl.options).forEach((opt) => {
+        if (!isPlaceholderOptionOffer(opt)) {
+          lista.push({
+            value: String(opt.value),
+            text: limparTexto2(opt)
+          });
+        }
+      });
+      return lista;
+    }
+    function extrairLinkItemOferta(container) {
+      if (!container) return null;
+      const links = Array.from(container.querySelectorAll("a[href]"));
+      return links.find((a) => {
+        const href = a.getAttribute("href") || "";
+        const texto = limparTexto2(a);
+        if (!texto) return false;
+        if (/\/Character\/\d+|\/City\/\d+/i.test(href)) return false;
+        return /\/Item\/|\/ItemType\/|Item|Details|Object/i.test(href) || Boolean(a.closest("b, strong, h3, h4")) || Boolean(a.querySelector("b, strong"));
+      }) || links.find((a) => {
+        const href = a.getAttribute("href") || "";
+        return Boolean(limparTexto2(a)) && !/\/Character\/\d+|\/City\/\d+/i.test(href);
+      }) || null;
+    }
+    function extrairRemetenteOferta(container, offerBox) {
+      const buscarLinkChar = (el) => {
+        if (!el) return null;
+        const links = Array.from(el.querySelectorAll("a[href]"));
+        return links.find((a) => {
+          if (a.closest(".charPresBox")) return false;
+          const href = a.getAttribute("href") || "";
+          const txt = limparTexto2(a);
+          if (!txt) return false;
+          if (/\/Character\/(?:OfferItem|ItemsOffered|ItemDetails|Item)\b/i.test(href)) return false;
+          return /\/Character\/\d+(?:$|[?#])/i.test(href);
+        }) || null;
+      };
+      const linkDireto = buscarLinkChar(container);
+      if (linkDireto) {
+        return limparTexto2(linkDireto);
+      }
+      const texto = limparTexto2(container);
+      const matchTexto = texto.match(/(?:ofertado por|enviado por|presente de|offered by|from)\s+([^.,:\n]+?)(?=\s*(?:custo|cost|rejeitar|comprar|aceitar|reject|buy|accept|\||$))/i);
+      if (matchTexto && matchTexto[1]) {
+        return matchTexto[1].trim();
+      }
+      if (offerBox) {
+        const secao = container.closest(".box") || offerBox;
+        let anterior = container.previousElementSibling;
+        while (anterior) {
+          const linkAnt = buscarLinkChar(anterior);
+          if (linkAnt) return limparTexto2(linkAnt);
+          anterior = anterior.previousElementSibling;
+        }
+        const linkBox = buscarLinkChar(secao);
+        if (linkBox) return limparTexto2(linkBox);
+      }
+      return "";
+    }
+    function extrairNomeEIdItemOferta(container) {
+      if (!container) return { nome: "", itemId: null };
+      const linkItem = extrairLinkItemOferta(container);
+      if (linkItem) {
+        const href = linkItem.getAttribute("href") || "";
+        const matchId = href.match(/\/(?:Item|ItemDetails|Object)\/(\d+)/i) || href.match(/[?&]ItemID=(\d+)/i);
+        return {
+          nome: limparTexto2(linkItem),
+          itemId: matchId && matchId[1] ? String(matchId[1]) : null
+        };
+      }
+      const bold = container.querySelector("b, strong");
+      if (bold && limparTexto2(bold)) {
+        return { nome: limparTexto2(bold), itemId: null };
+      }
+      return { nome: "", itemId: null };
+    }
+    function extrairCustoOferta(container) {
+      if (!container) return "";
+      const textoLimpo = limparTexto2(container);
+      if (!textoLimpo) return "";
+      const match = textoLimpo.match(
+        /(?:custo|cost)\s*:\s*(.+?)(?=\s+(?:Rejeitar|Comprar|Aceitar presente|Retirar|Reject|Buy|Accept gift|Withdraw|Retract|Cancel)\b|$)/i
+      );
+      if (!match || !match[1]) return "";
+      const valorBruto = match[1].trim();
+      const ehGratis = /^(grátis|gratis|free|0,00(?:\s*m\$)?|0\.00(?:\s*m\$)?)$/i.test(valorBruto);
+      return ehGratis ? "Grátis" : valorBruto;
+    }
+    function coletarErrosTextoDocumento(doc) {
+      const blocosErro = Array.from(
+        doc.querySelectorAll('.error, .validation-summary-errors, #ctl00_cphLeftColumn_ctl00_lblError, span[style*="color:Red"], span[style*="color: red"], font[color="red"]')
+      ).map((el) => limparTexto2(el)).filter(Boolean);
+      return blocosErro.join(" ");
+    }
+    function classificarBotoesOferta(container) {
+      const inputs = Array.from(container.querySelectorAll('input[type="submit"], button[type="submit"]'));
+      let acceptBtn = null;
+      let acceptPayBtn = null;
+      let rejectBtn = null;
+      inputs.forEach((inp) => {
+        const val = String(inp.value || inp.textContent || "").trim();
+        const id = String(inp.id || inp.name || "");
+        if (/purchase,\s*and pay delivery|comprar,?\s*e\s*pagar|aceitar.*pagar|accept.*pay|pagar.*entrega/i.test(val) || /btnAcceptAndPay$/i.test(id)) {
+          acceptPayBtn = inp;
+        } else if (/^purchase$|^accept$|^aceitar$|^comprar$|^aceitar presente$|^accept gift$/i.test(val) || /btnAccept$/i.test(id)) {
+          acceptBtn = inp;
+        } else if (/^reject$|^rejeitar$|^recusar$/i.test(val) || /btnReject$/i.test(id)) {
+          rejectBtn = inp;
+        }
+      });
+      return { acceptBtn, acceptPayBtn, rejectBtn };
+    }
+    function encontrarBotaoRetirarOferta(container) {
+      const inputs = Array.from(container.querySelectorAll('input[type="submit"], button[type="submit"]'));
+      return inputs.find((inp) => {
+        const val = String(inp.value || inp.textContent || "").trim();
+        const id = String(inp.id || inp.name || "");
+        return /retirar a oferta|retirar oferta|withdraw.*offer|retract.*offer|cancel.*offer/i.test(val) || /btnWithdraw|btnCancel|btnRetract|btnRemove/i.test(id);
+      }) || null;
+    }
+    function encontrarBoxPorTitulo(doc, regexTitulo, regexExcluir = null) {
+      const boxes = Array.from(doc.querySelectorAll(".box")).filter((b) => {
+        const txt = limparTexto2(b);
+        if (!regexTitulo.test(txt)) return false;
+        if (regexExcluir && regexExcluir.test(txt)) return false;
+        return true;
+      });
+      boxes.sort((a, b) => a.querySelectorAll(".box").length - b.querySelectorAll(".box").length);
+      return boxes[0] || null;
+    }
+    function coletarContainersOfertaDoBox(offerBox, temBotoesValidos) {
+      if (!offerBox) return [];
+      const linhasTabela = Array.from(offerBox.querySelectorAll("table.data tbody tr, table.data tr, tr")).filter((tr) => {
+        if (tr.closest("#char-itens-trade-painel")) return false;
+        const temTrFilhaComBotoes = Array.from(tr.querySelectorAll("tr")).some(
+          (sub) => sub !== tr && sub.querySelector('input[type="submit"], button[type="submit"]')
+        );
+        if (temTrFilhaComBotoes) return false;
+        return temBotoesValidos(tr);
+      });
+      const outrosBlocos = Array.from(offerBox.querySelectorAll("div, p, li")).filter((el) => {
+        if (el.closest("#char-itens-trade-painel")) return false;
+        if (linhasTabela.some((tr) => tr === el || tr.contains(el))) return false;
+        const temSubContainerComBotoes = Array.from(el.querySelectorAll("div, p, li, tr")).some(
+          (child) => child !== el && child.querySelector('input[type="submit"], button[type="submit"]')
+        );
+        if (temSubContainerComBotoes) return false;
+        return temBotoesValidos(el);
+      });
+      return [...linhasTabela, ...outrosBlocos];
+    }
+    function resolverOfertaSnapshot(alvoSnapshot, ofertasAtuais, removidosPorDescricao) {
+      if (alvoSnapshot.itemId) {
+        return ofertasAtuais.find((o) => o.itemId === alvoSnapshot.itemId) || null;
+      }
+      const removidosAntes = removidosPorDescricao.get(alvoSnapshot.descricao) || 0;
+      const ordinalEsperado = Math.max(0, alvoSnapshot.ordinal - removidosAntes);
+      const daMesmaDescricao = ofertasAtuais.filter((o) => !o.itemId && o.descricao === alvoSnapshot.descricao);
+      return daMesmaDescricao[ordinalEsperado] || null;
+    }
+    function extrairOfertasRecebidasDoDocumento(doc) {
+      const offerBox = encontrarBoxPorTitulo(
+        doc,
+        /items you are being offered|itens sendo ofertados a você|itens sendo ofertados a voce|oferecidos a você|oferecidos a voce/i,
+        /^(?:itens que você está ofertando|itens que voce esta ofertando|items you are offering)\b/i
+      ) || doc;
+      const candidatos = coletarContainersOfertaDoBox(offerBox, (el) => {
+        const { acceptBtn, acceptPayBtn, rejectBtn } = classificarBotoesOferta(el);
+        return Boolean(acceptBtn || acceptPayBtn || rejectBtn);
+      });
+      const ofertas = [];
+      const vistos = /* @__PURE__ */ new Set();
+      const ocorrenciasPorDescricao = /* @__PURE__ */ new Map();
+      candidatos.forEach((container, idx) => {
+        const { acceptBtn, acceptPayBtn, rejectBtn } = classificarBotoesOferta(container);
+        if (!acceptBtn && !acceptPayBtn && !rejectBtn) return;
+        const nomeRef = acceptBtn || acceptPayBtn || rejectBtn;
+        const actionName = nomeRef.getAttribute("name") || nomeRef.getAttribute("id") || `row_${idx}`;
+        if (vistos.has(actionName)) return;
+        vistos.add(actionName);
+        const { nome: nomeExtraido, itemId } = extrairNomeEIdItemOferta(container);
+        const nomeItem = nomeExtraido || `Item #${ofertas.length + 1}`;
+        const remetente = extrairRemetenteOferta(container, offerBox);
+        const custoRotulo = extrairCustoOferta(container);
+        const descricao = custoRotulo ? `${nomeItem} - ${custoRotulo}` : nomeItem;
+        const ordinal = ocorrenciasPorDescricao.get(descricao) || 0;
+        ocorrenciasPorDescricao.set(descricao, ordinal + 1);
+        const key = itemId ? `id:${itemId}` : `occ:${descricao}::${ordinal}`;
+        ofertas.push({
+          index: ofertas.length,
+          key,
+          itemId,
+          ordinal,
+          remetente,
+          descricao,
+          custoRotulo,
+          hasAccept: Boolean(acceptBtn),
+          hasAcceptPay: Boolean(acceptPayBtn),
+          hasReject: Boolean(rejectBtn),
+          acceptName: acceptBtn ? acceptBtn.getAttribute("name") || acceptBtn.getAttribute("id") : null,
+          acceptValue: acceptBtn ? acceptBtn.getAttribute("value") || "Comprar" : null,
+          acceptPayName: acceptPayBtn ? acceptPayBtn.getAttribute("name") || acceptPayBtn.getAttribute("id") : null,
+          acceptPayValue: acceptPayBtn ? acceptPayBtn.getAttribute("value") || "Purchase, and pay delivery" : null,
+          rejectName: rejectBtn ? rejectBtn.getAttribute("name") || rejectBtn.getAttribute("id") : null,
+          rejectValue: rejectBtn ? rejectBtn.getAttribute("value") || "Rejeitar" : null
+        });
+      });
+      return ofertas;
+    }
+    function extrairOfertasEnviadasDoDocumento(doc) {
+      const offerBox = encontrarBoxPorTitulo(
+        doc,
+        /itens que você está ofertando|itens que voce esta ofertando|items you are offering|items offered by you|items you have offered/i
+      );
+      if (!offerBox) return [];
+      const candidatos = coletarContainersOfertaDoBox(offerBox, (el) => Boolean(encontrarBotaoRetirarOferta(el)));
+      const ofertas = [];
+      const vistos = /* @__PURE__ */ new Set();
+      const ocorrenciasPorDescricao = /* @__PURE__ */ new Map();
+      candidatos.forEach((container, idx) => {
+        const withdrawBtn = encontrarBotaoRetirarOferta(container);
+        if (!withdrawBtn) return;
+        const actionName = withdrawBtn.getAttribute("name") || withdrawBtn.getAttribute("id") || `withdraw_${idx}`;
+        if (vistos.has(actionName)) return;
+        vistos.add(actionName);
+        const { nome: nomeExtraido, itemId } = extrairNomeEIdItemOferta(container);
+        const nomeItem = nomeExtraido || `Item #${ofertas.length + 1}`;
+        let destinatario = extrairRemetenteOferta(container, offerBox);
+        if (!destinatario) {
+          const mDest = limparTexto2(container).match(/(?:oferecido a|offered to)\s+([^.\n]+?)(?=\s+em\b|\s+on\b|\.|,|$)/i);
+          if (mDest && mDest[1]) destinatario = mDest[1].trim();
+        }
+        const custoRotulo = extrairCustoOferta(container);
+        const partesDesc = [nomeItem];
+        if (destinatario) partesDesc.push(`para ${destinatario}`);
+        if (custoRotulo) partesDesc.push(custoRotulo);
+        const descricao = partesDesc.join(" - ");
+        const ordinal = ocorrenciasPorDescricao.get(descricao) || 0;
+        ocorrenciasPorDescricao.set(descricao, ordinal + 1);
+        const key = itemId ? `id:${itemId}` : `occ:${descricao}::${ordinal}`;
+        ofertas.push({
+          index: ofertas.length,
+          key,
+          itemId,
+          ordinal,
+          nomeItem,
+          destinatario,
+          custoRotulo,
+          descricao,
+          withdrawName: actionName,
+          withdrawValue: withdrawBtn.getAttribute("value") || "Retirar a oferta deste item"
+        });
+      });
+      return ofertas;
+    }
+    function criarPainelCharItensTrade(alvoMontagem) {
+      if (document.getElementById("char-itens-trade-painel")) return true;
+      const ehPaginaItemsOffered = /\/Character\/ItemsOffered/i.test(window.location.pathname);
+      const targetCharId = obterIdOutroPersonagemNaTela();
+      let targetCharName = obterNomeOutroPersonagemNaTela(document, targetCharId);
+      const urlOfferItem = obterUrlOfferItem(targetCharId);
+      const urlItemsOffered = obterUrlItemsOffered();
+      const painel = document.createElement("div");
+      painel.id = "char-itens-trade-painel";
+      painel.style.cssText = [
+        "position:fixed",
+        "bottom:16px",
+        "right:16px",
+        "z-index:2147483647",
+        "width:348px",
+        "max-width:calc(100vw - 32px)",
+        "max-height:calc(100vh - 32px)",
+        "overflow-y:auto",
+        "background:#181b22",
+        "color:#ffffff",
+        "border:1px solid #3c4459",
+        "border-radius:12px",
+        "padding:12px 13px",
+        'font-family:"Segoe UI",Arial,sans-serif',
+        "font-size:12px",
+        "box-shadow:0 10px 24px rgba(0,0,0,0.5)",
+        "box-sizing:border-box"
+      ].join(";");
+      const cabecalho = document.createElement("div");
+      cabecalho.style.cssText = [
+        "display:flex",
+        "align-items:center",
+        "justify-content:space-between",
+        "gap:8px",
+        "padding-bottom:8px",
+        "margin-bottom:10px",
+        "border-bottom:1px solid #2e3547"
+      ].join(";");
+      const tituloWrap = document.createElement("div");
+      tituloWrap.style.cssText = "display:flex;align-items:center;gap:7px;";
+      const dot = document.createElement("span");
+      dot.style.cssText = [
+        "width:9px",
+        "height:9px",
+        "border-radius:50%",
+        "background:#f472b6",
+        "flex-shrink:0"
+      ].join(";");
+      const titulo = document.createElement("span");
+      titulo.textContent = "Char - Itens trade";
+      titulo.style.cssText = "font-size:14px;font-weight:700;color:#ffffff;";
+      const btnMin = document.createElement("button");
+      btnMin.type = "button";
+      btnMin.textContent = "−";
+      btnMin.title = "Minimizar ou expandir painel";
+      btnMin.style.cssText = [
+        "background:#252b3a",
+        "color:#ffffff",
+        "border:1px solid #414a61",
+        "border-radius:6px",
+        "padding:2px 8px",
+        "font-size:12px",
+        "font-weight:700",
+        "cursor:pointer"
+      ].join(";");
+      const btnFechar = document.createElement("button");
+      btnFechar.type = "button";
+      btnFechar.textContent = "×";
+      btnFechar.title = "Fechar módulo";
+      btnFechar.style.cssText = [
+        "background:#3a1f24",
+        "color:#fecdd3",
+        "border:1px solid #7c3541",
+        "border-radius:6px",
+        "padding:2px 8px",
+        "font-size:12px",
+        "font-weight:700",
+        "cursor:pointer"
+      ].join(";");
+      btnFechar.onclick = () => {
+        if (instanciaAtiva && typeof instanciaAtiva.desmontar === "function") {
+          instanciaAtiva.desmontar();
+        } else {
+          desmontar();
+        }
+        if (typeof onFecharCallback === "function") {
+          onFecharCallback();
+        }
+      };
+      const dirControles = document.createElement("div");
+      dirControles.style.cssText = "display:flex;align-items:center;gap:5px;flex-shrink:0;";
+      dirControles.appendChild(btnMin);
+      dirControles.appendChild(btnFechar);
+      tituloWrap.appendChild(dot);
+      tituloWrap.appendChild(titulo);
+      cabecalho.appendChild(tituloWrap);
+      cabecalho.appendChild(dirControles);
+      const corpo = document.createElement("div");
+      let minimizado = false;
+      btnMin.onclick = () => {
+        minimizado = !minimizado;
+        corpo.style.display = minimizado ? "none" : "block";
+        btnMin.textContent = minimizado ? "+" : "−";
+      };
+      const statusBox = document.createElement("div");
+      statusBox.textContent = "Pronto para operar em segundo plano.";
+      statusBox.style.cssText = [
+        "background:#232836",
+        "border:1px solid #394157",
+        "border-left:3px solid #f472b6",
+        "border-radius:7px",
+        "padding:6px 9px",
+        "margin-bottom:10px",
+        "font-size:11px",
+        "font-weight:600",
+        "color:#ffffff"
+      ].join(";");
+      const tabsRow = document.createElement("div");
+      tabsRow.style.cssText = "display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:10px;";
+      const tabEnviar = document.createElement("button");
+      tabEnviar.type = "button";
+      tabEnviar.textContent = "📤 Enviar Item";
+      const tabReceber = document.createElement("button");
+      tabReceber.type = "button";
+      tabReceber.textContent = "📥 Recebidos";
+      tabsRow.appendChild(tabEnviar);
+      tabsRow.appendChild(tabReceber);
+      const secEnviar = document.createElement("div");
+      secEnviar.style.cssText = "background:#1e2330;border:1px solid #2f364a;border-radius:9px;padding:9px 10px;";
+      const alvoInfo = document.createElement("div");
+      function atualizarTextoAlvoInfo() {
+        alvoInfo.innerHTML = "";
+        if (targetCharId) {
+          alvoInfo.style.cssText = "font-size:11px;font-weight:700;color:#7dd3fc;margin-bottom:7px;line-height:1.35;";
+          const linhaId = document.createElement("div");
+          linhaId.textContent = `Personagem alvo detectado: ID ${targetCharId}`;
+          alvoInfo.appendChild(linhaId);
+          if (targetCharName) {
+            const linhaNome = document.createElement("div");
+            linhaNome.textContent = `Nome: ${targetCharName}`;
+            linhaNome.style.cssText = "color:#e0f2fe;font-weight:600;margin-top:2px;";
+            alvoInfo.appendChild(linhaNome);
+          }
+        } else if (urlOfferItem) {
+          alvoInfo.style.cssText = "font-size:11px;font-weight:700;color:#7dd3fc;margin-bottom:7px;line-height:1.35;";
+          alvoInfo.textContent = "Destino OfferItem detectado";
+        } else {
+          alvoInfo.style.cssText = [
+            "background:#2d2616",
+            "border:1px solid #b45309",
+            "border-left:3px solid #f59e0b",
+            "border-radius:8px",
+            "padding:7px 9px",
+            "margin-bottom:8px",
+            "font-size:11px",
+            "font-weight:700",
+            "color:#fde047",
+            "line-height:1.35",
+            "box-shadow:0 2px 6px rgba(0,0,0,0.25)"
+          ].join(";");
+          alvoInfo.textContent = "Abra a página do outro personagem para poder enviar itens.";
+        }
+      }
+      atualizarTextoAlvoInfo();
+      const filtroEnviarInput = document.createElement("input");
+      filtroEnviarInput.type = "search";
+      filtroEnviarInput.placeholder = "Filtrar itens (ex: Bebida, Mate...)";
+      filtroEnviarInput.style.cssText = [
+        "width:100%",
+        "padding:5px 8px",
+        "background:#232733",
+        "color:#ffffff",
+        "border:1px solid #444c61",
+        "border-radius:7px",
+        "font-size:11px",
+        "margin-bottom:7px",
+        "box-sizing:border-box"
+      ].join(";");
+      const listaEnviarBox = document.createElement("div");
+      listaEnviarBox.style.cssText = [
+        "max-height:135px",
+        "overflow-y:auto",
+        "background:#181b22",
+        "border:1px solid #2f364a",
+        "border-radius:7px",
+        "padding:6px",
+        "margin-bottom:8px",
+        "font-size:11px"
+      ].join(";");
+      listaEnviarBox.textContent = "Carregando itens do OfferItem em segundo plano...";
+      const acoesSelecaoEnviar = document.createElement("div");
+      acoesSelecaoEnviar.style.cssText = "display:flex;gap:6px;margin-bottom:8px;";
+      const btnMarcarTodosEnviar = document.createElement("button");
+      btnMarcarTodosEnviar.type = "button";
+      btnMarcarTodosEnviar.textContent = "Marcar filtrados";
+      btnMarcarTodosEnviar.style.cssText = "flex:1;padding:4px 7px;background:#282f40;color:#fff;border:1px solid #454f69;border-radius:6px;font-size:10px;font-weight:600;cursor:pointer;";
+      const btnLimparSelEnviar = document.createElement("button");
+      btnLimparSelEnviar.type = "button";
+      btnLimparSelEnviar.textContent = "Limpar seleção";
+      btnLimparSelEnviar.style.cssText = "flex:1;padding:4px 7px;background:#282f40;color:#fff;border:1px solid #454f69;border-radius:6px;font-size:10px;font-weight:600;cursor:pointer;";
+      const btnRecarregarEnviar = document.createElement("button");
+      btnRecarregarEnviar.type = "button";
+      btnRecarregarEnviar.textContent = "↻";
+      btnRecarregarEnviar.title = "Recarregar itens do OfferItem";
+      btnRecarregarEnviar.style.cssText = "padding:4px 8px;background:#282f40;color:#fff;border:1px solid #454f69;border-radius:6px;font-size:11px;font-weight:700;cursor:pointer;";
+      acoesSelecaoEnviar.appendChild(btnMarcarTodosEnviar);
+      acoesSelecaoEnviar.appendChild(btnLimparSelEnviar);
+      acoesSelecaoEnviar.appendChild(btnRecarregarEnviar);
+      const configEnviarRow = document.createElement("div");
+      configEnviarRow.style.cssText = "display:flex;gap:8px;align-items:center;margin-bottom:8px;";
+      const precoEnviarInput = document.createElement("input");
+      precoEnviarInput.type = "number";
+      precoEnviarInput.min = "0";
+      precoEnviarInput.step = "1";
+      precoEnviarInput.value = "0";
+      precoEnviarInput.placeholder = "Preço";
+      precoEnviarInput.title = "Preço";
+      precoEnviarInput.style.cssText = "flex:1;padding:5px 7px;background:#232733;color:#fff;border:1px solid #444c61;border-radius:6px;font-size:11px;";
+      const lblPreco = document.createElement("span");
+      lblPreco.textContent = "Preço:";
+      lblPreco.style.cssText = "font-size:11px;color:#e5e7eb;";
+      const lblEntregaEnviar = document.createElement("label");
+      lblEntregaEnviar.style.cssText = "display:flex;align-items:center;gap:4px;font-size:11px;color:#e5e7eb;cursor:pointer;";
+      const chkEntregaEnviar = document.createElement("input");
+      chkEntregaEnviar.type = "checkbox";
+      lblEntregaEnviar.appendChild(chkEntregaEnviar);
+      lblEntregaEnviar.appendChild(document.createTextNode("Pagar entrega"));
+      configEnviarRow.appendChild(lblPreco);
+      configEnviarRow.appendChild(precoEnviarInput);
+      configEnviarRow.appendChild(lblEntregaEnviar);
+      const botoesRodarEnviar = document.createElement("div");
+      botoesRodarEnviar.style.cssText = "display:flex;gap:6px;";
+      const btnEnviarSelecionados = document.createElement("button");
+      btnEnviarSelecionados.type = "button";
+      btnEnviarSelecionados.textContent = "Enviar selecionados";
+      btnEnviarSelecionados.style.cssText = "flex:1;padding:7px 9px;background:#2563eb;color:#fff;border:1px solid #3b82f6;border-radius:7px;font-size:11px;font-weight:700;cursor:pointer;";
+      const btnPararTrade = document.createElement("button");
+      btnPararTrade.type = "button";
+      btnPararTrade.textContent = "Parar";
+      btnPararTrade.style.cssText = "padding:7px 10px;background:#7f1d1d;color:#fef2f2;border:1px solid #ef4444;border-radius:7px;font-size:11px;font-weight:700;cursor:pointer;";
+      botoesRodarEnviar.appendChild(btnEnviarSelecionados);
+      botoesRodarEnviar.appendChild(btnPararTrade);
+      secEnviar.appendChild(alvoInfo);
+      secEnviar.appendChild(filtroEnviarInput);
+      secEnviar.appendChild(acoesSelecaoEnviar);
+      secEnviar.appendChild(listaEnviarBox);
+      secEnviar.appendChild(configEnviarRow);
+      secEnviar.appendChild(botoesRodarEnviar);
+      const secReceber = document.createElement("div");
+      secReceber.style.cssText = "display:none;background:#1e2330;border:1px solid #2f364a;border-radius:9px;padding:9px 10px;";
+      const barraReceber = document.createElement("div");
+      barraReceber.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:7px;";
+      const lblMarcarTodosRec = document.createElement("label");
+      lblMarcarTodosRec.style.cssText = "display:flex;align-items:center;gap:5px;font-size:11px;font-weight:600;color:#f3f4f6;cursor:pointer;";
+      const chkTodosRecebidos = document.createElement("input");
+      chkTodosRecebidos.type = "checkbox";
+      lblMarcarTodosRec.appendChild(chkTodosRecebidos);
+      lblMarcarTodosRec.appendChild(document.createTextNode("Selecionar todos"));
+      const btnAtualizarRecebidos = document.createElement("button");
+      btnAtualizarRecebidos.type = "button";
+      btnAtualizarRecebidos.textContent = "↻ Atualizar";
+      btnAtualizarRecebidos.style.cssText = "padding:4px 8px;background:#282f40;color:#fff;border:1px solid #454f69;border-radius:6px;font-size:10px;font-weight:700;cursor:pointer;";
+      barraReceber.appendChild(lblMarcarTodosRec);
+      barraReceber.appendChild(btnAtualizarRecebidos);
+      const listaRecebidosBox = document.createElement("div");
+      listaRecebidosBox.style.cssText = [
+        "max-height:145px",
+        "overflow-y:auto",
+        "background:#181b22",
+        "border:1px solid #2f364a",
+        "border-radius:7px",
+        "padding:6px",
+        "margin-bottom:8px",
+        "font-size:11px"
+      ].join(";");
+      listaRecebidosBox.textContent = "Carregando itens recebidos em segundo plano...";
+      const botoesAcaoRecebidos = document.createElement("div");
+      botoesAcaoRecebidos.style.cssText = "display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;";
+      const btnAceitarSel = document.createElement("button");
+      btnAceitarSel.type = "button";
+      btnAceitarSel.textContent = "Aceitar";
+      btnAceitarSel.style.cssText = "padding:6px 6px;background:#047857;color:#ecfdf5;border:1px solid #10b981;border-radius:7px;font-size:11px;font-weight:700;cursor:pointer;";
+      const btnAceitarPagarSel = document.createElement("button");
+      btnAceitarPagarSel.type = "button";
+      btnAceitarPagarSel.textContent = "+ Pagar";
+      btnAceitarPagarSel.style.cssText = "padding:6px 6px;background:#0369a1;color:#e0f2fe;border:1px solid #38bdf8;border-radius:7px;font-size:11px;font-weight:700;cursor:pointer;";
+      const btnRejeitarSel = document.createElement("button");
+      btnRejeitarSel.type = "button";
+      btnRejeitarSel.textContent = "Rejeitar";
+      btnRejeitarSel.style.cssText = "padding:6px 6px;background:#9f1239;color:#ffe4e6;border:1px solid #f43f5e;border-radius:7px;font-size:11px;font-weight:700;cursor:pointer;";
+      botoesAcaoRecebidos.appendChild(btnAceitarSel);
+      botoesAcaoRecebidos.appendChild(btnAceitarPagarSel);
+      botoesAcaoRecebidos.appendChild(btnRejeitarSel);
+      secReceber.appendChild(barraReceber);
+      secReceber.appendChild(listaRecebidosBox);
+      secReceber.appendChild(botoesAcaoRecebidos);
+      const secRetirarOfertas = document.createElement("div");
+      secRetirarOfertas.style.cssText = "display:none;margin-top:8px;background:#1e2330;border:1px solid #b45309;border-left:3px solid #f59e0b;border-radius:9px;padding:9px 10px;";
+      const tituloOfertadosRow = document.createElement("div");
+      tituloOfertadosRow.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:6px;";
+      const tituloOfertados = document.createElement("div");
+      tituloOfertados.textContent = "↩ Itens que você está ofertando (0)";
+      tituloOfertados.style.cssText = "font-size:11px;font-weight:700;color:#fcd34d;";
+      const lblMarcarTodosOfertados = document.createElement("label");
+      lblMarcarTodosOfertados.style.cssText = "display:flex;align-items:center;gap:5px;font-size:11px;font-weight:600;color:#f3f4f6;cursor:pointer;margin-bottom:6px;";
+      const chkTodosOfertados = document.createElement("input");
+      chkTodosOfertados.type = "checkbox";
+      lblMarcarTodosOfertados.appendChild(chkTodosOfertados);
+      lblMarcarTodosOfertados.appendChild(document.createTextNode("Selecionar todos"));
+      tituloOfertadosRow.appendChild(tituloOfertados);
+      const listaOfertadosBox = document.createElement("div");
+      listaOfertadosBox.style.cssText = [
+        "max-height:130px",
+        "overflow-y:auto",
+        "background:#181b22",
+        "border:1px solid #2f364a",
+        "border-radius:7px",
+        "padding:6px",
+        "margin-bottom:8px",
+        "font-size:11px"
+      ].join(";");
+      const botoesRetirarOfertas = document.createElement("div");
+      botoesRetirarOfertas.style.cssText = "display:flex;gap:6px;";
+      const btnRetirarSel = document.createElement("button");
+      btnRetirarSel.type = "button";
+      btnRetirarSel.textContent = "Retirar selecionados";
+      btnRetirarSel.style.cssText = "flex:1;padding:6px 7px;background:#b45309;color:#fffbeb;border:1px solid #f59e0b;border-radius:7px;font-size:11px;font-weight:700;cursor:pointer;";
+      const btnRetirarTodas = document.createElement("button");
+      btnRetirarTodas.type = "button";
+      btnRetirarTodas.textContent = "Retirar todas";
+      btnRetirarTodas.style.cssText = "flex:1;padding:6px 7px;background:#9f1239;color:#ffe4e6;border:1px solid #f43f5e;border-radius:7px;font-size:11px;font-weight:700;cursor:pointer;";
+      const btnPararOfertados = document.createElement("button");
+      btnPararOfertados.type = "button";
+      btnPararOfertados.textContent = "Parar";
+      btnPararOfertados.style.cssText = "padding:6px 9px;background:#7f1d1d;color:#fef2f2;border:1px solid #ef4444;border-radius:7px;font-size:11px;font-weight:700;cursor:pointer;";
+      botoesRetirarOfertas.appendChild(btnRetirarSel);
+      botoesRetirarOfertas.appendChild(btnRetirarTodas);
+      botoesRetirarOfertas.appendChild(btnPararOfertados);
+      secRetirarOfertas.appendChild(tituloOfertadosRow);
+      secRetirarOfertas.appendChild(lblMarcarTodosOfertados);
+      secRetirarOfertas.appendChild(listaOfertadosBox);
+      secRetirarOfertas.appendChild(botoesRetirarOfertas);
+      const logArea = document.createElement("textarea");
+      logArea.readOnly = true;
+      logArea.placeholder = "Log das operações em segundo plano...";
+      logArea.style.cssText = [
+        "width:100%",
+        "height:82px",
+        "margin-top:8px",
+        "background:#232733",
+        "color:#f3f4f6",
+        "border:1px solid #444c61",
+        "border-radius:7px",
+        "padding:6px 8px",
+        "font-size:11px",
+        'font-family:"Segoe UI",Arial,sans-serif',
+        "box-sizing:border-box",
+        "resize:vertical"
+      ].join(";");
+      const rodapeAssinatura = document.createElement("div");
+      rodapeAssinatura.textContent = "Criado por Arcilio";
+      rodapeAssinatura.style.cssText = [
+        "margin-top:8px",
+        "text-align:center",
+        "font-size:10px",
+        "font-weight:600",
+        "color:#9ca3af",
+        "letter-spacing:0.3px"
+      ].join(";");
+      let itensOfferCarregados = [];
+      const valoresOfferSelecionados = /* @__PURE__ */ new Set();
+      let ofertasRecebidasCarregadas = [];
+      const chavesRecebidasSelecionadas = /* @__PURE__ */ new Set();
+      let ofertasEnviadasCarregadas = [];
+      const chavesOfertadosSelecionadas = /* @__PURE__ */ new Set();
+      function registrarLog(msg) {
+        logArea.value += `${msg}
+`;
+        logArea.scrollTop = logArea.scrollHeight;
+      }
+      function definirControlesEmExecucao(emExecucao) {
+        btnEnviarSelecionados.disabled = emExecucao;
+        btnRecarregarEnviar.disabled = emExecucao;
+        btnAtualizarRecebidos.disabled = emExecucao;
+        btnAceitarSel.disabled = emExecucao;
+        btnAceitarPagarSel.disabled = emExecucao;
+        btnRejeitarSel.disabled = emExecucao;
+        btnRetirarSel.disabled = emExecucao;
+        btnRetirarTodas.disabled = emExecucao;
+      }
+      function aplicarEstiloAbas(abaAtiva) {
+        const envioAtivo = abaAtiva === "enviar";
+        secEnviar.style.display = envioAtivo ? "block" : "none";
+        secReceber.style.display = envioAtivo ? "none" : "block";
+        tabEnviar.style.cssText = [
+          "padding:6px 8px",
+          "border-radius:7px",
+          "font-size:11px",
+          "font-weight:700",
+          "cursor:pointer",
+          `background:${envioAtivo ? "#2563eb" : "#232733"}`,
+          "color:#ffffff",
+          `border:1px solid ${envioAtivo ? "#3b82f6" : "#444c61"}`
+        ].join(";");
+        tabReceber.style.cssText = [
+          "padding:6px 8px",
+          "border-radius:7px",
+          "font-size:11px",
+          "font-weight:700",
+          "cursor:pointer",
+          `background:${!envioAtivo ? "#9d174d" : "#232733"}`,
+          "color:#ffffff",
+          `border:1px solid ${!envioAtivo ? "#f472b6" : "#444c61"}`
+        ].join(";");
+      }
+      function renderizarListaOffer() {
+        const termo = String(filtroEnviarInput.value || "").trim().toLowerCase();
+        const filtrados = termo ? itensOfferCarregados.filter((it) => it.text.toLowerCase().includes(termo)) : itensOfferCarregados;
+        listaEnviarBox.innerHTML = "";
+        if (!urlOfferItem) {
+          listaEnviarBox.style.display = "none";
+          return;
+        }
+        listaEnviarBox.style.display = "block";
+        if (!filtrados.length) {
+          listaEnviarBox.textContent = "Nenhum item disponível encontrado.";
+          return;
+        }
+        filtrados.forEach((item) => {
+          const lbl = document.createElement("label");
+          lbl.style.cssText = "display:flex;align-items:center;gap:6px;padding:3px 2px;cursor:pointer;color:#f3f4f6;";
+          const chk = document.createElement("input");
+          chk.type = "checkbox";
+          chk.checked = valoresOfferSelecionados.has(item.value);
+          chk.onchange = () => {
+            if (chk.checked) valoresOfferSelecionados.add(item.value);
+            else valoresOfferSelecionados.delete(item.value);
+            statusBox.textContent = `Selecionados para envio: ${valoresOfferSelecionados.size}`;
+          };
+          const span = document.createElement("span");
+          span.textContent = item.text;
+          lbl.appendChild(chk);
+          lbl.appendChild(span);
+          listaEnviarBox.appendChild(lbl);
+        });
+      }
+      async function carregarItensOfferEmSegundoPlano() {
+        if (tradeEmExecucao) {
+          statusBox.textContent = "Aguarde a operação atual terminar antes de recarregar.";
+          return;
+        }
+        if (!urlOfferItem) {
+          renderizarListaOffer();
+          return;
+        }
+        statusBox.textContent = "Carregando itens do OfferItem em segundo plano...";
+        try {
+          const html = await buscarPaginaBackground(urlOfferItem);
+          const doc = parseHTML2(html);
+          if (!targetCharName && targetCharId) {
+            targetCharName = obterNomeOutroPersonagemNaTela(doc, targetCharId);
+            atualizarTextoAlvoInfo();
+          }
+          itensOfferCarregados = extrairItensOfferDoDocumento(doc);
+          const valoresAtuais = new Set(itensOfferCarregados.map((it) => it.value));
+          Array.from(valoresOfferSelecionados).forEach((v) => {
+            if (!valoresAtuais.has(v)) valoresOfferSelecionados.delete(v);
+          });
+          renderizarListaOffer();
+          statusBox.textContent = `Itens disponíveis no Itens Trade: ${itensOfferCarregados.length}`;
+        } catch (err) {
+          listaEnviarBox.style.display = "block";
+          listaEnviarBox.textContent = `Erro ao carregar OfferItem: ${err.message}`;
+          statusBox.textContent = `Erro: ${err.message}`;
+        }
+      }
+      function renderizarListaRecebidos() {
+        listaRecebidosBox.innerHTML = "";
+        if (!ofertasRecebidasCarregadas.length) {
+          listaRecebidosBox.textContent = "Nenhuma oferta de item pendente encontrada.";
+          chkTodosRecebidos.checked = false;
+          return;
+        }
+        ofertasRecebidasCarregadas.forEach((of) => {
+          const lbl = document.createElement("label");
+          lbl.style.cssText = "display:flex;align-items:flex-start;gap:6px;padding:4px 2px;border-bottom:1px solid #242938;cursor:pointer;color:#f3f4f6;";
+          const chk = document.createElement("input");
+          chk.type = "checkbox";
+          chk.style.marginTop = "2px";
+          chk.checked = chavesRecebidasSelecionadas.has(of.key);
+          chk.onchange = () => {
+            if (chk.checked) chavesRecebidasSelecionadas.add(of.key);
+            else chavesRecebidasSelecionadas.delete(of.key);
+            chkTodosRecebidos.checked = ofertasRecebidasCarregadas.length > 0 && ofertasRecebidasCarregadas.every((x) => chavesRecebidasSelecionadas.has(x.key));
+            statusBox.textContent = `Itens recebidos selecionados: ${chavesRecebidasSelecionadas.size}`;
+          };
+          const span = document.createElement("span");
+          const nomeBase = of.custoRotulo ? of.descricao.slice(0, -(of.custoRotulo.length + 3)) : of.descricao;
+          span.appendChild(document.createTextNode(nomeBase));
+          if (of.custoRotulo) {
+            const tagCusto = document.createElement("strong");
+            tagCusto.textContent = ` — ${of.custoRotulo}`;
+            tagCusto.style.cssText = of.custoRotulo === "Grátis" ? "color:#34d399;font-weight:700;" : "color:#fbbf24;font-weight:700;";
+            span.appendChild(tagCusto);
+          }
+          lbl.appendChild(chk);
+          lbl.appendChild(span);
+          listaRecebidosBox.appendChild(lbl);
+        });
+      }
+      function renderizarListaOfertados() {
+        listaOfertadosBox.innerHTML = "";
+        const visivel = ehPaginaItemsOffered && ofertasEnviadasCarregadas.length > 0;
+        secRetirarOfertas.style.display = visivel ? "block" : "none";
+        if (!visivel) {
+          chkTodosOfertados.checked = false;
+          return;
+        }
+        tituloOfertados.textContent = `↩ Itens que você está ofertando (${ofertasEnviadasCarregadas.length})`;
+        chkTodosOfertados.checked = ofertasEnviadasCarregadas.length > 0 && ofertasEnviadasCarregadas.every((x) => chavesOfertadosSelecionadas.has(x.key));
+        ofertasEnviadasCarregadas.forEach((of) => {
+          const lbl = document.createElement("label");
+          lbl.style.cssText = "display:flex;align-items:flex-start;gap:6px;padding:4px 2px;border-bottom:1px solid #242938;cursor:pointer;color:#f3f4f6;";
+          const chk = document.createElement("input");
+          chk.type = "checkbox";
+          chk.style.marginTop = "2px";
+          chk.checked = chavesOfertadosSelecionadas.has(of.key);
+          chk.onchange = () => {
+            if (chk.checked) chavesOfertadosSelecionadas.add(of.key);
+            else chavesOfertadosSelecionadas.delete(of.key);
+            chkTodosOfertados.checked = ofertasEnviadasCarregadas.length > 0 && ofertasEnviadasCarregadas.every((x) => chavesOfertadosSelecionadas.has(x.key));
+            statusBox.textContent = `Ofertas marcadas para retirar: ${chavesOfertadosSelecionadas.size}`;
+          };
+          const span = document.createElement("span");
+          span.appendChild(document.createTextNode(of.nomeItem));
+          if (of.destinatario) {
+            const destEl = document.createElement("span");
+            destEl.textContent = ` → ${of.destinatario}`;
+            destEl.style.cssText = "color:#93c5fd;font-weight:600;";
+            span.appendChild(destEl);
+          }
+          if (of.custoRotulo) {
+            const tagCusto = document.createElement("strong");
+            tagCusto.textContent = ` — ${of.custoRotulo}`;
+            tagCusto.style.cssText = of.custoRotulo === "Grátis" ? "color:#34d399;font-weight:700;" : "color:#fbbf24;font-weight:700;";
+            span.appendChild(tagCusto);
+          }
+          lbl.appendChild(chk);
+          lbl.appendChild(span);
+          listaOfertadosBox.appendChild(lbl);
+        });
+      }
+      function atualizarOfertasEnviadasDoDoc(doc) {
+        if (!ehPaginaItemsOffered) return;
+        ofertasEnviadasCarregadas = extrairOfertasEnviadasDoDocumento(doc);
+        const chavesAtuais = new Set(ofertasEnviadasCarregadas.map((o) => o.key));
+        Array.from(chavesOfertadosSelecionadas).forEach((k) => {
+          if (!chavesAtuais.has(k)) chavesOfertadosSelecionadas.delete(k);
+        });
+        renderizarListaOfertados();
+      }
+      async function carregarRecebidosEmSegundoPlano() {
+        if (tradeEmExecucao) {
+          statusBox.textContent = "Aguarde a operação atual terminar antes de atualizar.";
+          return;
+        }
+        statusBox.textContent = "Carregando itens recebidos em segundo plano...";
+        try {
+          const html = await buscarPaginaBackground(urlItemsOffered);
+          const doc = parseHTML2(html);
+          ofertasRecebidasCarregadas = extrairOfertasRecebidasDoDocumento(doc);
+          const chavesAtuais = new Set(ofertasRecebidasCarregadas.map((o) => o.key));
+          Array.from(chavesRecebidasSelecionadas).forEach((k) => {
+            if (!chavesAtuais.has(k)) chavesRecebidasSelecionadas.delete(k);
+          });
+          renderizarListaRecebidos();
+          atualizarOfertasEnviadasDoDoc(doc);
+          statusBox.textContent = ofertasEnviadasCarregadas.length > 0 && ehPaginaItemsOffered ? `Ofertas recebidas: ${ofertasRecebidasCarregadas.length} | Ofertados: ${ofertasEnviadasCarregadas.length}` : `Ofertas recebidas: ${ofertasRecebidasCarregadas.length}`;
+        } catch (err) {
+          listaRecebidosBox.textContent = `Erro ao carregar recebidos: ${err.message}`;
+          statusBox.textContent = `Erro: ${err.message}`;
+        }
+      }
+      btnMarcarTodosEnviar.onclick = () => {
+        const termo = String(filtroEnviarInput.value || "").trim().toLowerCase();
+        const filtrados = termo ? itensOfferCarregados.filter((it) => it.text.toLowerCase().includes(termo)) : itensOfferCarregados;
+        filtrados.forEach((it) => valoresOfferSelecionados.add(it.value));
+        renderizarListaOffer();
+        statusBox.textContent = `Selecionados para envio: ${valoresOfferSelecionados.size}`;
+      };
+      btnLimparSelEnviar.onclick = () => {
+        valoresOfferSelecionados.clear();
+        renderizarListaOffer();
+        statusBox.textContent = "Seleção de envio limpa.";
+      };
+      btnRecarregarEnviar.onclick = () => {
+        carregarItensOfferEmSegundoPlano();
+      };
+      chkTodosRecebidos.onchange = () => {
+        if (chkTodosRecebidos.checked) {
+          ofertasRecebidasCarregadas.forEach((o) => chavesRecebidasSelecionadas.add(o.key));
+        } else {
+          chavesRecebidasSelecionadas.clear();
+        }
+        renderizarListaRecebidos();
+        statusBox.textContent = `Itens recebidos selecionados: ${chavesRecebidasSelecionadas.size}`;
+      };
+      btnAtualizarRecebidos.onclick = () => {
+        carregarRecebidosEmSegundoPlano();
+      };
+      btnPararTrade.onclick = () => {
+        if (tradeEmExecucao) {
+          tradeCancelarSolicitado = true;
+          statusBox.textContent = "Cancelando operação em segundo plano...";
+          registrarLog("Cancelamento solicitado.");
+        }
+      };
+      btnPararOfertados.onclick = btnPararTrade.onclick;
+      chkTodosOfertados.onchange = () => {
+        if (chkTodosOfertados.checked) {
+          ofertasEnviadasCarregadas.forEach((o) => chavesOfertadosSelecionadas.add(o.key));
+        } else {
+          chavesOfertadosSelecionadas.clear();
+        }
+        renderizarListaOfertados();
+        statusBox.textContent = `Ofertas marcadas para retirar: ${chavesOfertadosSelecionadas.size}`;
+      };
+      btnEnviarSelecionados.onclick = async () => {
+        if (tradeEmExecucao) return;
+        if (!urlOfferItem) {
+          statusBox.textContent = "Abra a página do outro personagem para usar OfferItem.";
+          return;
+        }
+        const selecionados = Array.from(valoresOfferSelecionados);
+        if (!selecionados.length) {
+          statusBox.textContent = "Selecione ao menos um item para enviar.";
+          return;
+        }
+        tradeEmExecucao = true;
+        tradeCancelarSolicitado = false;
+        definirControlesEmExecucao(true);
+        let enviados = 0;
+        let enviadosPendentes = 0;
+        let transferidosDireto = 0;
+        try {
+          registrarLog(`Iniciando envio de ${selecionados.length} item(ns) via OfferItem em segundo plano...`);
+          for (let i = 0; i < selecionados.length; i++) {
+            if (tradeCancelarSolicitado) {
+              registrarLog("Envio interrompido.");
+              break;
+            }
+            if (i > 0) {
+              await sleep2(randomDelay(DELAY_ENVIAR_MIN_MS, DELAY_ENVIAR_MAX_MS));
+              if (tradeCancelarSolicitado) {
+                registrarLog("Envio interrompido.");
+                break;
+              }
+            }
+            const valItem = selecionados[i];
+            statusBox.textContent = `Enviando ${i + 1}/${selecionados.length} em segundo plano...`;
+            let htmlAtual = await buscarPaginaBackground(urlOfferItem, { usarDelay: false });
+            let docAtual = parseHTML2(htmlAtual);
+            let ddl = encontrarSelectOfertarItem(docAtual);
+            let form = ddl && ddl.closest("form") || docAtual.querySelector("form");
+            if (!ddl || !form) {
+              const erroPagina = coletarErrosTextoDocumento(docAtual);
+              registrarLog(`Item ${valItem}: formulário do OfferItem não encontrado${erroPagina ? ` (${erroPagina})` : ""}.`);
+              continue;
+            }
+            const opcaoAlvo = Array.from(ddl.options).find((o) => String(o.value) === String(valItem));
+            if (!opcaoAlvo) {
+              registrarLog(`Item ${valItem} não está mais disponível na lista de oferta.`);
+              valoresOfferSelecionados.delete(valItem);
+              continue;
+            }
+            const nomeItem = limparTexto2(opcaoAlvo);
+            ddl.value = String(opcaoAlvo.value);
+            const pbDdl = await dispararPostbackSelectSeNecessario(urlOfferItem, docAtual, form, ddl);
+            if (pbDdl.html) {
+              htmlAtual = pbDdl.html;
+              docAtual = pbDdl.doc;
+              ddl = encontrarSelectOfertarItem(docAtual) || ddl;
+              form = ddl && ddl.closest("form") || docAtual.querySelector("form") || form;
+              const opcaoAposPb = ddl && Array.from(ddl.options).find((o) => String(o.value) === String(valItem));
+              if (!opcaoAposPb) {
+                registrarLog(`Item ${nomeItem} indisponível após atualizar seleção.`);
+                valoresOfferSelecionados.delete(valItem);
+                continue;
+              }
+              ddl.value = String(opcaoAposPb.value);
+            }
+            const btnGive = encontrarBotaoOfertarItem(docAtual);
+            if (!btnGive) {
+              registrarLog(`Item ${nomeItem}: botão "Ofertar item" não encontrado.`);
+              continue;
+            }
+            const txtPrice = encontrarCampoPrecoOferta(docAtual);
+            const precoValor = String(Math.max(0, parseInt(precoEnviarInput.value, 10) || 0));
+            const pagarEntregaMarcado = Boolean(chkEntregaEnviar.checked);
+            const body = coletarDadosFormulario(docAtual, form);
+            const nomeDdl = ddl.getAttribute("name") || ddl.getAttribute("id");
+            if (nomeDdl) {
+              body.set(nomeDdl, String(ddl.value));
+            }
+            if (txtPrice) {
+              const nomePreco = txtPrice.getAttribute("name") || txtPrice.getAttribute("id");
+              if (nomePreco) {
+                body.set(nomePreco, precoValor);
+              }
+            }
+            const chkDel = encontrarCheckboxEntregaOferta(docAtual);
+            if (chkDel) {
+              const nomeDel = chkDel.getAttribute("name") || chkDel.getAttribute("id");
+              if (nomeDel) {
+                if (pagarEntregaMarcado) {
+                  body.set(nomeDel, chkDel.getAttribute("value") || "on");
+                } else {
+                  body.delete(nomeDel);
+                }
+              }
+            }
+            const nomeBotao = btnGive.getAttribute("name") || btnGive.getAttribute("id");
+            if (nomeBotao) {
+              body.set(nomeBotao, btnGive.getAttribute("value") || "Ofertar item");
+            }
+            await sleep2(randomDelay(DELAY_ENVIAR_MIN_MS, DELAY_ENVIAR_MAX_MS));
+            const actionUrl = resolverActionFormulario(form, urlOfferItem);
+            const htmlResposta = await enviarFormularioBackground(actionUrl, body);
+            const docResposta = parseHTML2(htmlResposta);
+            const ddlResposta = encontrarSelectOfertarItem(docResposta);
+            const opcaoResposta = ddlResposta ? Array.from(ddlResposta.options).find((o) => String(o.value) === String(valItem)) : null;
+            const textoErroExplicito = coletarErrosTextoDocumento(docResposta);
+            const corpoRespostaTexto = limparTexto2(docResposta.body || docResposta);
+            const precoNum = parseInt(precoValor, 10) || 0;
+            const recebeuTransferencia = REGEX_NOTIF_TRANSFERENCIA.test(corpoRespostaTexto);
+            const recebeuOfertaPendente = REGEX_NOTIF_OFERTA_CONFIRMACAO.test(corpoRespostaTexto);
+            const teveErroExplicito = !recebeuTransferencia && !recebeuOfertaPendente && (Boolean(textoErroExplicito) || /não é possível ofertar|cannot offer|não tem dinheiro suficiente|not enough money|invalid price|preço inválido/i.test(
+              corpoRespostaTexto
+            ));
+            const textoMudou = Boolean(opcaoResposta && limparTexto2(opcaoResposta) !== nomeItem);
+            const itemSaiuDaLista = Boolean(ddlResposta) && (!opcaoResposta || textoMudou);
+            const ofertaPendenteSemTextoNaResposta = Boolean(ddlResposta) && (precoNum > 0 || !pagarEntregaMarcado);
+            const confirmouEnvio = !teveErroExplicito && (recebeuTransferencia || recebeuOfertaPendente || itemSaiuDaLista || ofertaPendenteSemTextoNaResposta);
+            if (!confirmouEnvio) {
+              const detalheErro = textoErroExplicito || (!ddlResposta ? "resposta inesperada da página" : "item ainda presente sem confirmação");
+              registrarLog(`Falha ao ofertar (${i + 1}/${selecionados.length}): ${nomeItem} (${detalheErro})`);
+            } else {
+              enviados++;
+              valoresOfferSelecionados.delete(valItem);
+              const ehOfertaPendente = recebeuOfertaPendente || !recebeuTransferencia && !itemSaiuDaLista || precoNum > 0;
+              if (ehOfertaPendente) {
+                enviadosPendentes++;
+                const trechoValor = precoNum > 0 ? ` (valor: ${precoNum})` : "";
+                registrarLog(`Ofertado, mas ainda pendente (${i + 1}/${selecionados.length}): ${nomeItem}${trechoValor}`);
+              } else {
+                transferidosDireto++;
+                registrarLog(`Transferido com sucesso (${i + 1}/${selecionados.length}): ${nomeItem}`);
+              }
+            }
+          }
+          if (transferidosDireto > 0) {
+            marcarLimpezaNotificacaoRecente();
+            statusBox.textContent = "Limpando notificações de transferência em segundo plano...";
+            await sleep2(randomDelay(DELAY_ENVIAR_MIN_MS, DELAY_ENVIAR_MAX_MS));
+            await consumirFilaNotificacoesSessaoBackground(urlOfferItem, REGEX_NOTIF_TRANSFERENCIA);
+          }
+          const resumoStatus = enviadosPendentes > 0 && transferidosDireto === 0 ? `Envio concluído: ${enviados}/${selecionados.length} item(ns) ofertado(s) — pendente(s) de aceitação.` : `Envio concluído: ${enviados}/${selecionados.length} item(ns) ofertado(s).`;
+          statusBox.textContent = resumoStatus;
+        } catch (err) {
+          statusBox.textContent = `Erro no envio: ${err.message}`;
+          registrarLog(`Erro no envio: ${err.message}`);
+        } finally {
+          tradeEmExecucao = false;
+          tradeCancelarSolicitado = false;
+          definirControlesEmExecucao(false);
+        }
+        if (urlOfferItem) {
+          await carregarItensOfferEmSegundoPlano();
+          statusBox.textContent = enviadosPendentes > 0 && transferidosDireto === 0 ? `Envio concluído: ${enviados}/${selecionados.length} item(ns) ofertado(s) — pendente(s) de aceitação.` : `Envio concluído: ${enviados}/${selecionados.length} item(ns) ofertado(s).`;
+        }
+      };
+      async function executarAcaoRecebidosSelecionados(modo) {
+        if (tradeEmExecucao) return;
+        const selecionadosSnapshot = ofertasRecebidasCarregadas.filter((o) => chavesRecebidasSelecionadas.has(o.key));
+        if (!selecionadosSnapshot.length) {
+          statusBox.textContent = "Marque os itens recebidos que deseja processar.";
+          return;
+        }
+        tradeEmExecucao = true;
+        tradeCancelarSolicitado = false;
+        definirControlesEmExecucao(true);
+        let processados = 0;
+        const removidosPorDescricao = /* @__PURE__ */ new Map();
+        const aceitosPorRemetente = /* @__PURE__ */ new Map();
+        try {
+          registrarLog(`Processando ${selecionadosSnapshot.length} item(ns) selecionado(s) [${modo}] em segundo plano...`);
+          for (let i = 0; i < selecionadosSnapshot.length; i++) {
+            if (tradeCancelarSolicitado) {
+              registrarLog("Operação de recebidos interrompida.");
+              break;
+            }
+            if (i > 0) {
+              await sleep2(randomDelay(DELAY_RECEBER_MIN_MS, DELAY_RECEBER_MAX_MS));
+              if (tradeCancelarSolicitado) {
+                registrarLog("Operação de recebidos interrompida.");
+                break;
+              }
+            }
+            const alvoSnapshot = selecionadosSnapshot[i];
+            statusBox.textContent = `Processando ${i + 1}/${selecionadosSnapshot.length} em segundo plano...`;
+            const htmlAtual = await buscarPaginaBackground(urlItemsOffered, { usarDelay: false });
+            const docAtual = parseHTML2(htmlAtual);
+            const ofertasAtuais = extrairOfertasRecebidasDoDocumento(docAtual);
+            const ofertaAlvo = resolverOfertaSnapshot(alvoSnapshot, ofertasAtuais, removidosPorDescricao);
+            if (!ofertaAlvo) {
+              registrarLog(`Oferta não encontrada na lista atual (${alvoSnapshot.descricao}).`);
+              chavesRecebidasSelecionadas.delete(alvoSnapshot.key);
+              continue;
+            }
+            let campoNome = null;
+            let campoValor = null;
+            if (modo === "accept") {
+              campoNome = ofertaAlvo.acceptName;
+              campoValor = ofertaAlvo.acceptValue;
+            } else if (modo === "acceptPay") {
+              campoNome = ofertaAlvo.acceptPayName;
+              campoValor = ofertaAlvo.acceptPayValue;
+            } else if (modo === "reject") {
+              campoNome = ofertaAlvo.rejectName;
+              campoValor = ofertaAlvo.rejectValue;
+            }
+            if (!campoNome) {
+              const rotuloModo = modo === "acceptPay" ? "+ Pagar" : modo;
+              registrarLog(`Ação "${rotuloModo}" indisponível para: ${ofertaAlvo.descricao}`);
+              continue;
+            }
+            const botaoDoc = docAtual.querySelector(`[name="${campoNome}"]`) || docAtual.querySelector(`[id="${campoNome}"]`);
+            const form = botaoDoc && botaoDoc.closest("form") || docAtual.querySelector("form");
+            if (!form) {
+              registrarLog(`Formulário indisponível para: ${ofertaAlvo.descricao}`);
+              continue;
+            }
+            const postNome = botaoDoc && botaoDoc.getAttribute("name") || campoNome;
+            const body = coletarDadosFormulario(docAtual, form);
+            body.set(postNome, campoValor || "");
+            await sleep2(randomDelay(DELAY_RECEBER_MIN_MS, DELAY_RECEBER_MAX_MS));
+            const actionUrl = resolverActionFormulario(form, urlItemsOffered);
+            const htmlResposta = await enviarFormularioBackground(actionUrl, body);
+            const docResposta = parseHTML2(htmlResposta);
+            const ofertasDepois = extrairOfertasRecebidasDoDocumento(docResposta);
+            const erroExplicit = coletarErrosTextoDocumento(docResposta);
+            const textoResp = limparTexto2(docResposta.body || docResposta);
+            const teveErroResp = Boolean(erroExplicit) || /não tem dinheiro suficiente|not enough money|não é possível|cannot|inventário cheio|inventory full/i.test(textoResp);
+            let ofertaSumiu = false;
+            if (ofertaAlvo.itemId) {
+              ofertaSumiu = !ofertasDepois.some((o) => o.itemId === ofertaAlvo.itemId);
+            } else {
+              const qtdAntes = ofertasAtuais.filter((o) => !o.itemId && o.descricao === ofertaAlvo.descricao).length;
+              const qtdDepois = ofertasDepois.filter((o) => !o.itemId && o.descricao === ofertaAlvo.descricao).length;
+              ofertaSumiu = qtdDepois < qtdAntes;
+            }
+            const confirmouAcao = !teveErroResp && (ofertaSumiu || REGEX_NOTIF_TRADE_GERAL.test(textoResp));
+            if (!confirmouAcao) {
+              const detalhe = erroExplicit || "oferta permaneceu na lista sem confirmação";
+              registrarLog(`Falha (${modo}): ${ofertaAlvo.descricao} (${detalhe})`);
+            } else {
+              processados++;
+              chavesRecebidasSelecionadas.delete(alvoSnapshot.key);
+              if (!ofertaAlvo.itemId) {
+                removidosPorDescricao.set(
+                  alvoSnapshot.descricao,
+                  (removidosPorDescricao.get(alvoSnapshot.descricao) || 0) + 1
+                );
+              }
+              if (modo === "accept" || modo === "acceptPay") {
+                const nomeRem = ofertaAlvo.remetente || "";
+                aceitosPorRemetente.set(nomeRem, (aceitosPorRemetente.get(nomeRem) || 0) + 1);
+              }
+              registrarLog(`OK (${modo}): ${ofertaAlvo.descricao}`);
+            }
+          }
+          const ehAceite = modo === "accept" || modo === "acceptPay";
+          if (processados > 0 && ehAceite && aceitosPorRemetente.size > 0) {
+            salvarResumoAceitesSessao(Object.fromEntries(aceitosPorRemetente.entries()));
+          }
+          if (processados > 0 && !ehAceite) {
+            statusBox.textContent = "Limpando notificações de recebidos em segundo plano...";
+            await sleep2(randomDelay(DELAY_RECEBER_MIN_MS, DELAY_RECEBER_MAX_MS));
+            await consumirFilaNotificacoesSessaoBackground(urlItemsOffered, REGEX_NOTIF_TRADE_GERAL);
+          }
+          statusBox.textContent = `Concluído: ${processados}/${selecionadosSnapshot.length} item(ns) processado(s).`;
+        } catch (err) {
+          statusBox.textContent = `Erro ao processar recebidos: ${err.message}`;
+          registrarLog(`Erro ao processar recebidos: ${err.message}`);
+        } finally {
+          tradeEmExecucao = false;
+          tradeCancelarSolicitado = false;
+          definirControlesEmExecucao(false);
+        }
+        if (ehPaginaItemsOffered && processados > 0) {
+          statusBox.textContent = `Concluído: ${processados}/${selecionadosSnapshot.length} item(ns) processado(s). Atualizando página...`;
+          window.location.reload();
+          return;
+        }
+        await carregarRecebidosEmSegundoPlano();
+        statusBox.textContent = `Concluído: ${processados}/${selecionadosSnapshot.length} item(ns) processado(s).`;
+      }
+      async function executarRetirarOfertas(retirarTodas) {
+        if (tradeEmExecucao) return;
+        const selecionadosSnapshot = retirarTodas ? ofertasEnviadasCarregadas.slice() : ofertasEnviadasCarregadas.filter((o) => chavesOfertadosSelecionadas.has(o.key));
+        if (!selecionadosSnapshot.length) {
+          statusBox.textContent = "Marque ao menos uma oferta para retirar.";
+          return;
+        }
+        tradeEmExecucao = true;
+        tradeCancelarSolicitado = false;
+        definirControlesEmExecucao(true);
+        let retiradas = 0;
+        const removidosPorDescricao = /* @__PURE__ */ new Map();
+        try {
+          const rotuloAcao = retirarTodas ? "todas as ofertas" : "ofertas selecionadas";
+          registrarLog(`Retirando ${selecionadosSnapshot.length} item(ns) [${rotuloAcao}] em segundo plano...`);
+          for (let i = 0; i < selecionadosSnapshot.length; i++) {
+            if (tradeCancelarSolicitado) {
+              registrarLog("Retirada de ofertas interrompida.");
+              break;
+            }
+            if (i > 0) {
+              await sleep2(randomDelay(DELAY_RECEBER_MIN_MS, DELAY_RECEBER_MAX_MS));
+              if (tradeCancelarSolicitado) {
+                registrarLog("Retirada de ofertas interrompida.");
+                break;
+              }
+            }
+            const alvoSnapshot = selecionadosSnapshot[i];
+            statusBox.textContent = `Retirando ${i + 1}/${selecionadosSnapshot.length} em segundo plano...`;
+            const htmlAtual = await buscarPaginaBackground(urlItemsOffered, { usarDelay: false });
+            const docAtual = parseHTML2(htmlAtual);
+            const ofertasAtuais = extrairOfertasEnviadasDoDocumento(docAtual);
+            const ofertaAlvo = resolverOfertaSnapshot(alvoSnapshot, ofertasAtuais, removidosPorDescricao);
+            if (!ofertaAlvo) {
+              registrarLog(`Oferta não encontrada na lista atual (${alvoSnapshot.descricao}).`);
+              chavesOfertadosSelecionadas.delete(alvoSnapshot.key);
+              continue;
+            }
+            const botaoDoc = docAtual.querySelector(`[name="${ofertaAlvo.withdrawName}"]`) || docAtual.querySelector(`[id="${ofertaAlvo.withdrawName}"]`);
+            const form = botaoDoc && botaoDoc.closest("form") || docAtual.querySelector("form");
+            if (!form) {
+              registrarLog(`Formulário indisponível para retirar: ${ofertaAlvo.descricao}`);
+              continue;
+            }
+            const postNome = botaoDoc && botaoDoc.getAttribute("name") || ofertaAlvo.withdrawName;
+            const body = coletarDadosFormulario(docAtual, form);
+            body.set(postNome, ofertaAlvo.withdrawValue || "Retirar a oferta deste item");
+            await sleep2(randomDelay(DELAY_RECEBER_MIN_MS, DELAY_RECEBER_MAX_MS));
+            const actionUrl = resolverActionFormulario(form, urlItemsOffered);
+            const htmlResposta = await enviarFormularioBackground(actionUrl, body);
+            const docResposta = parseHTML2(htmlResposta);
+            const ofertasDepois = extrairOfertasEnviadasDoDocumento(docResposta);
+            const erroExplicit = coletarErrosTextoDocumento(docResposta);
+            const textoResp = limparTexto2(docResposta.body || docResposta);
+            const teveErroResp = !REGEX_NOTIF_RETIRADA_BARRA.test(textoResp) && (Boolean(erroExplicit) || /não é possível|cannot|não tem dinheiro suficiente|not enough money/i.test(textoResp));
+            let ofertaSumiu = false;
+            if (ofertaAlvo.itemId) {
+              ofertaSumiu = !ofertasDepois.some((o) => o.itemId === ofertaAlvo.itemId);
+            } else {
+              const qtdAntes = ofertasAtuais.filter((o) => !o.itemId && o.descricao === ofertaAlvo.descricao).length;
+              const qtdDepois = ofertasDepois.filter((o) => !o.itemId && o.descricao === ofertaAlvo.descricao).length;
+              ofertaSumiu = qtdDepois < qtdAntes;
+            }
+            const confirmou = !teveErroResp && (ofertaSumiu || REGEX_NOTIF_RETIRADA_BARRA.test(textoResp));
+            if (!confirmou) {
+              const detalhe = erroExplicit || "oferta permaneceu na lista sem confirmação";
+              registrarLog(`Falha ao retirar (${i + 1}/${selecionadosSnapshot.length}): ${ofertaAlvo.descricao} (${detalhe})`);
+            } else {
+              retiradas++;
+              chavesOfertadosSelecionadas.delete(alvoSnapshot.key);
+              if (!ofertaAlvo.itemId) {
+                removidosPorDescricao.set(
+                  alvoSnapshot.descricao,
+                  (removidosPorDescricao.get(alvoSnapshot.descricao) || 0) + 1
+                );
+              }
+              registrarLog(`Retirada OK (${i + 1}/${selecionadosSnapshot.length}): ${ofertaAlvo.descricao}`);
+            }
+          }
+          statusBox.textContent = `Retirada concluída: ${retiradas}/${selecionadosSnapshot.length} oferta(s) retirada(s).`;
+        } catch (err) {
+          statusBox.textContent = `Erro ao retirar ofertas: ${err.message}`;
+          registrarLog(`Erro ao retirar ofertas: ${err.message}`);
+        } finally {
+          tradeEmExecucao = false;
+          tradeCancelarSolicitado = false;
+          definirControlesEmExecucao(false);
+        }
+        if (ehPaginaItemsOffered && retiradas > 0) {
+          statusBox.textContent = `Retirada concluída: ${retiradas}/${selecionadosSnapshot.length} oferta(s) retirada(s). Atualizando página...`;
+          window.location.reload();
+          return;
+        }
+        await carregarRecebidosEmSegundoPlano();
+      }
+      btnAceitarSel.onclick = () => executarAcaoRecebidosSelecionados("accept");
+      btnAceitarPagarSel.onclick = () => executarAcaoRecebidosSelecionados("acceptPay");
+      btnRejeitarSel.onclick = () => executarAcaoRecebidosSelecionados("reject");
+      btnRetirarSel.onclick = () => executarRetirarOfertas(false);
+      btnRetirarTodas.onclick = () => executarRetirarOfertas(true);
+      filtroEnviarInput.oninput = () => renderizarListaOffer();
+      tabEnviar.onclick = () => {
+        if (tradeEmExecucao) {
+          statusBox.textContent = "Aguarde a operação atual terminar antes de trocar de aba.";
+          return;
+        }
+        aplicarEstiloAbas("enviar");
+        carregarItensOfferEmSegundoPlano();
+      };
+      tabReceber.onclick = () => {
+        if (tradeEmExecucao) {
+          statusBox.textContent = "Aguarde a operação atual terminar antes de trocar de aba.";
+          return;
+        }
+        aplicarEstiloAbas("receber");
+        carregarRecebidosEmSegundoPlano();
+      };
+      corpo.appendChild(statusBox);
+      corpo.appendChild(tabsRow);
+      corpo.appendChild(secEnviar);
+      corpo.appendChild(secReceber);
+      corpo.appendChild(secRetirarOfertas);
+      corpo.appendChild(logArea);
+      corpo.appendChild(rodapeAssinatura);
+      painel.appendChild(cabecalho);
+      painel.appendChild(corpo);
+      alvoMontagem.appendChild(painel);
+      if (ehPaginaItemsOffered) {
+        aplicarEstiloAbas("receber");
+        atualizarOfertasEnviadasDoDoc(document);
+        carregarRecebidosEmSegundoPlano();
+      } else {
+        aplicarEstiloAbas("enviar");
+        carregarItensOfferEmSegundoPlano();
+      }
+      return true;
+    }
+    function iniciarSegundoPlano() {
+      iniciarObservadorNotificacoesTransferencia();
+    }
+    function desmontar() {
+      if (tradeEmExecucao) {
+        tradeCancelarSolicitado = true;
+      }
+      tradeEmExecucao = false;
+      const painel = document.getElementById("char-itens-trade-painel");
+      if (painel && painel.parentNode) {
+        painel.parentNode.removeChild(painel);
+      }
+      instanciaAtiva = null;
+    }
+    function montar(opcoes = {}) {
+      desmontar();
+      onFecharCallback = typeof opcoes.onFechar === "function" ? opcoes.onFechar : null;
+      const alvoMontagem = document.body || document.documentElement;
+      if (!alvoMontagem) return null;
+      iniciarObservadorNotificacoesTransferencia();
+      criarPainelCharItensTrade(alvoMontagem);
+      const controlador = {
+        desmontar() {
+          desmontar();
+        }
+      };
+      instanciaAtiva = controlador;
+      return controlador;
+    }
+    return {
+      id: "char-itens-trade",
+      nome: "Char - Itens trade",
+      descricao: "Envia itens em lote via OfferItem, gerencia ofertas recebidas e retira ofertas enviadas em ItemsOffered em segundo plano.",
+      corDestaque: "#f472b6",
+      iniciarSegundoPlano,
+      montar,
+      desmontar
+    };
+  }
+
+  // src/modules/cia-manutencao.js
+  function criarModuloManutencaoCompanhia() {
+    const COOLDOWN_MS = 1500;
+    const CACHE_PREFIX = "popmundo_utils_cia_manutencao_resumo_v1:";
+    const ID_JANELA_MODULO = "popmundo-modulo-cia-manutencao";
+    let reparoCompanhiaRodando = false;
+    let pararReparoCompanhia = false;
+    let instanciaAtiva = null;
+    function limparTextoLocal(el) {
+      return el ? el.textContent.replace(/\s+/g, " ").trim() : "";
+    }
+    function obterChavePersonagemAtual() {
+      const linkChar = document.querySelector('a[href*="/World/Popmundo.aspx/Character/"]');
+      const href = linkChar ? linkChar.getAttribute("href") || "" : "";
+      const match = href.match(/\/Character\/(\d+)(?:[/?#]|$)/i);
+      const charId = match && match[1] ? match[1] : "default";
+      return `${CACHE_PREFIX}${window.location.origin}:${charId}`;
+    }
+    function lerResumoSalvo() {
+      try {
+        const raw = localStorage.getItem(obterChavePersonagemAtual());
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed.totalCompanhias === "number" && typeof parsed.totalLocais === "number") {
+          return parsed;
+        }
+        return null;
+      } catch (_) {
+        return null;
+      }
+    }
+    function salvarResumo(totalCompanhias, totalLocais) {
+      try {
+        const payload = {
+          totalCompanhias: Number(totalCompanhias) || 0,
+          totalLocais: Number(totalLocais) || 0,
+          atualizadoEm: Date.now()
+        };
+        localStorage.setItem(obterChavePersonagemAtual(), JSON.stringify(payload));
+      } catch (_) {
+      }
+    }
+    function ehPaginaLogin(doc, htmlTexto = "") {
+      if (!doc) return false;
+      const temAreaAutenticada = Boolean(
+        doc.querySelector("#ppm-content, #ctl00_cphLeftColumn, #ppm-sidemenu")
+      );
+      if (temAreaAutenticada) return false;
+      const temFormLogin = Boolean(
+        doc.querySelector('form[action*="login" i], input[id*="txtPassword"], input[name*="txtPassword"], input[id*="Login"]')
+      );
+      const titulo = limparTextoLocal(doc.querySelector("title")).toLowerCase();
+      const urlPareceLogin = /login|signin|logon/i.test(String(doc.location?.href || ""));
+      return temFormLogin || urlPareceLogin || /login|entrar/.test(titulo) && /senha|password/.test(htmlTexto.toLowerCase());
+    }
+    function extrairMensagemErro(doc) {
+      if (!doc) return "";
+      const seletoresErro = [
+        ".validation-summary-errors",
+        '[id*="ValidationSummary"]',
+        ".error",
+        ".alert-danger",
+        ".validationMessage",
+        ".ppm-error"
+      ];
+      for (const sel of seletoresErro) {
+        const el = doc.querySelector(sel);
+        if (el) {
+          const txt = limparTextoLocal(el);
+          if (txt && txt.length > 1) return txt;
+        }
+      }
+      return "";
+    }
+    function botaoDisponivel(btn) {
+      if (!btn) return false;
+      if (btn.disabled) return false;
+      const ariaDisabled = String(btn.getAttribute("aria-disabled") || "").toLowerCase();
+      if (ariaDisabled === "true") return false;
+      const cls = String(btn.className || "").toLowerCase();
+      if (/\bdisabled\b/.test(cls)) return false;
+      return true;
+    }
+    function coletarDadosFormulario(doc, form, botaoAtivo) {
+      const body = new URLSearchParams();
+      const campos = form.querySelectorAll("input, select, textarea");
+      campos.forEach((el) => {
+        const nome = el.getAttribute("name");
+        if (!nome) return;
+        if (el.disabled) return;
+        const tipo = String(el.getAttribute("type") || "").toLowerCase();
+        if ((tipo === "checkbox" || tipo === "radio") && !el.checked) return;
+        if (tipo === "submit" || tipo === "button" || tipo === "image" || tipo === "reset") return;
+        if (el.tagName === "SELECT" && el.multiple) {
+          Array.from(el.selectedOptions || []).forEach((opt) => {
+            body.append(nome, opt.value ?? "");
+          });
+          return;
+        }
+        body.set(nome, el.value ?? "");
+      });
+      const camposOcultos = [
+        "__EVENTTARGET",
+        "__EVENTARGUMENT",
+        "__VIEWSTATE",
+        "__VIEWSTATEGENERATOR",
+        "__EVENTVALIDATION",
+        "__PREVIOUSPAGE"
+      ];
+      camposOcultos.forEach((nome) => {
+        const el = doc.querySelector(`input[name="${nome}"]`);
+        if (el && !body.has(nome)) {
+          body.set(nome, el.value ?? "");
+        }
+      });
+      if (botaoAtivo) {
+        const nomeBotao = botaoAtivo.getAttribute("name") || botaoAtivo.getAttribute("id");
+        const valorBotao = botaoAtivo.getAttribute("value") || "Repair Locales";
+        const tipoBotao = String(botaoAtivo.getAttribute("type") || "").toLowerCase();
+        if (nomeBotao) {
+          body.set(nomeBotao, valorBotao);
+          if (tipoBotao === "image") {
+            body.set(`${nomeBotao}.x`, "1");
+            body.set(`${nomeBotao}.y`, "1");
+          }
+        }
+      }
+      return body;
+    }
+    async function buscarPaginaBackground(url) {
+      const urlAbsoluta = new URL(url, window.location.origin).href;
+      const res = await fetch(urlAbsoluta, { credentials: "include" });
+      if (!res.ok) {
+        throw new Error(`Falha ao abrir página (HTTP ${res.status})`);
+      }
+      const html = await res.text();
+      const doc = parseHTML(html);
+      if (ehPaginaLogin(doc, html)) {
+        throw new Error("Sessão expirada ou redirecionada para login.");
+      }
+      return html;
+    }
+    async function enviarFormularioBackground(url, body) {
+      const urlAbsoluta = new URL(url, window.location.origin).href;
+      const res = await fetch(urlAbsoluta, {
+        method: "POST",
+        credentials: "include",
+        headers: {
+          "Content-Type": "application/x-www-form-urlencoded"
+        },
+        body: body.toString()
+      });
+      if (!res.ok) {
+        throw new Error(`Falha ao enviar ação (HTTP ${res.status})`);
+      }
+      const html = await res.text();
+      const doc = parseHTML(html);
+      if (ehPaginaLogin(doc, html)) {
+        throw new Error("Sessão expirada ou redirecionada para login ao enviar o reparo.");
+      }
+      return html;
+    }
+    function extrairIdsCompanhias(doc) {
+      const root = doc || document;
+      const ids = /* @__PURE__ */ new Set();
+      root.querySelectorAll('a[href*="/Company/"]').forEach((a) => {
+        if (a.closest("#ppm-sidemenu, nav, header, footer")) return;
+        const href = a.getAttribute("href") || "";
+        const m = href.match(/\/Company\/(\d+)(?:[/?#]|$)/i);
+        if (m && m[1]) {
+          ids.add(m[1]);
+        }
+      });
+      return [...ids];
+    }
+    function contarLocaisNaPagina(doc) {
+      if (!doc) return 0;
+      const escopo = doc.querySelector("#ctl00_cphLeftColumn, #ppm-content") || doc.body;
+      if (!escopo) return 0;
+      const linksLocais = Array.from(escopo.querySelectorAll('a[href*="/Locale/"]')).filter((a) => {
+        if (a.closest("#ppm-sidemenu, #ctl00_cphRightColumn, .rightColumn")) return false;
+        return /\/Locale\/\d+(?:[/?#]|$)/i.test(a.getAttribute("href") || "");
+      });
+      if (linksLocais.length > 0) {
+        const idsUnicos = /* @__PURE__ */ new Set();
+        linksLocais.forEach((a) => {
+          const m = (a.getAttribute("href") || "").match(/\/Locale\/\d+(?:[/?#]|$)/i);
+          if (m && m[1]) {
+            idsUnicos.add(m[1]);
+          } else {
+            idsUnicos.add(a.getAttribute("href"));
+          }
+        });
+        return idsUnicos.size;
+      }
+      const linhasDados = Array.from(escopo.querySelectorAll("table.data tr")).filter((tr) => {
+        const temTd = tr.querySelectorAll("td").length > 0;
+        const ehCabecalho = tr.querySelectorAll("th").length > 0;
+        return temTd && !ehCabecalho;
+      });
+      return linhasDados.length;
+    }
+    function encontrarBotaoRepararLocais(doc) {
+      if (!doc) return null;
+      const candidatos = Array.from(
+        doc.querySelectorAll('input[type="submit"], input[type="image"], button[type="submit"], button:not([type])')
+      );
+      const padroesTexto = [
+        /repair\s*locales?/i,
+        /reparar\s*(todos\s*(os\s*)?)?locais/i,
+        /consertar\s*(todos\s*(os\s*)?)?locais/i,
+        /repair\s*all/i,
+        /reparar\s*tudo/i,
+        /consertar\s*tudo/i
+      ];
+      const porRotulo = candidatos.find((el) => {
+        const rotulo = `${el.getAttribute("value") || ""} ${el.getAttribute("alt") || ""} ${el.getAttribute("title") || ""} ${el.textContent || ""}`.trim();
+        return padroesTexto.some((rx) => rx.test(rotulo));
+      });
+      if (porRotulo) return porRotulo;
+      return doc.querySelector('input[id*="btnRepair"][type="submit"], input[name*="btnRepair"][type="submit"], button[id*="btnRepair"]') || doc.querySelector('input[type="submit"][value*="Repair" i]') || null;
+    }
+    function montar(opcoes = {}) {
+      if (instanciaAtiva && typeof instanciaAtiva.desmontar === "function") {
+        instanciaAtiva.desmontar();
+      }
+      const janelaShell = criarJanelaModuloDireita(
+        ID_JANELA_MODULO,
+        "Cia - Manutenção da companhia",
+        "#f59e0b",
+        () => {
+          if (instanciaAtiva) instanciaAtiva.desmontar();
+          if (typeof opcoes.onFechar === "function") opcoes.onFechar();
+        }
+      );
+      if (!janelaShell) return null;
+      const corpo = document.createElement("div");
+      const statusBox = document.createElement("div");
+      statusBox.textContent = "Pronto para reparar locais em plano de fundo.";
+      statusBox.style.cssText = [
+        "background:#232836",
+        "border:1px solid #394157",
+        "border-left:3px solid #f59e0b",
+        "border-radius:7px",
+        "padding:6px 9px",
+        "margin-bottom:8px",
+        "font-size:11px",
+        "font-weight:600",
+        "color:#ffffff"
+      ].join(";");
+      const baloesWrap = document.createElement("div");
+      baloesWrap.style.cssText = [
+        "display:grid",
+        "grid-template-columns:1fr 1fr",
+        "gap:8px",
+        "margin-bottom:10px"
+      ].join(";");
+      function criarBalaoResumo(rotulo, corBorda, corFundo, corValor) {
+        const balao = document.createElement("div");
+        balao.style.cssText = [
+          `background:${corFundo}`,
+          `border:1px solid ${corBorda}`,
+          "border-radius:8px",
+          "padding:7px 8px",
+          "text-align:center"
+        ].join(";");
+        const valorEl = document.createElement("strong");
+        valorEl.textContent = "…";
+        valorEl.style.cssText = [
+          "display:block",
+          "font-size:14px",
+          "font-weight:700",
+          `color:${corValor}`,
+          "line-height:1.2"
+        ].join(";");
+        const labelEl = document.createElement("span");
+        labelEl.textContent = rotulo;
+        labelEl.style.cssText = [
+          "display:block",
+          "margin-top:2px",
+          "font-size:10px",
+          "font-weight:600",
+          "color:#e5e7eb"
+        ].join(";");
+        balao.appendChild(valorEl);
+        balao.appendChild(labelEl);
+        return { balao, valorEl };
+      }
+      const balaoCompanhias = criarBalaoResumo(
+        "Companhias",
+        "rgba(245, 158, 11, 0.55)",
+        "rgba(120, 53, 15, 0.25)",
+        "#fbbf24"
+      );
+      const balaoLocais = criarBalaoResumo(
+        "Locais",
+        "rgba(56, 189, 248, 0.55)",
+        "rgba(12, 74, 110, 0.25)",
+        "#7dd3fc"
+      );
+      baloesWrap.appendChild(balaoCompanhias.balao);
+      baloesWrap.appendChild(balaoLocais.balao);
+      function atualizarBaloes(totalCompanhias, totalLocais) {
+        balaoCompanhias.valorEl.textContent = totalCompanhias === null ? "…" : String(totalCompanhias);
+        balaoLocais.valorEl.textContent = totalLocais === null ? "…" : String(totalLocais);
+      }
+      const btnReparar = document.createElement("button");
+      btnReparar.type = "button";
+      btnReparar.textContent = "Reparar todos os locais";
+      btnReparar.style.cssText = [
+        "width:100%",
+        "padding:7px 10px",
+        "cursor:pointer",
+        "background:#b45309",
+        "color:#fffbeb",
+        "border:1px solid #f59e0b",
+        "border-radius:7px",
+        "font-size:12px",
+        "font-weight:700",
+        "margin-bottom:8px"
+      ].join(";");
+      const logArea = document.createElement("textarea");
+      logArea.readOnly = true;
+      logArea.placeholder = "Log das companhias e locais em plano de fundo...";
+      logArea.style.cssText = [
+        "width:100%",
+        "height:95px",
+        "background:#232733",
+        "color:#f3f4f6",
+        "border:1px solid #444c61",
+        "border-radius:7px",
+        "padding:6px 8px",
+        "font-size:11px",
+        'font-family:"Segoe UI",Arial,sans-serif',
+        "box-sizing:border-box",
+        "resize:vertical"
+      ].join(";");
+      const rodapeAssinatura = document.createElement("div");
+      rodapeAssinatura.textContent = "Criado por Arcilio";
+      rodapeAssinatura.style.cssText = [
+        "margin-top:8px",
+        "text-align:center",
+        "font-size:10px",
+        "font-weight:600",
+        "color:#9ca3af",
+        "letter-spacing:0.3px"
+      ].join(";");
+      function registrarLog(texto) {
+        logArea.value += `${texto}
+`;
+        logArea.scrollTop = logArea.scrollHeight;
+      }
+      function aplicarEstiloBotaoReparar(rodando) {
+        if (rodando) {
+          btnReparar.textContent = "Parar reparo";
+          btnReparar.style.background = "#991b1b";
+          btnReparar.style.color = "#fef2f2";
+          btnReparar.style.borderColor = "#ef4444";
+        } else {
+          btnReparar.textContent = "Reparar todos os locais";
+          btnReparar.style.background = "#b45309";
+          btnReparar.style.color = "#fffbeb";
+          btnReparar.style.borderColor = "#f59e0b";
+        }
+      }
+      async function obterListaCompanhias() {
+        const linkEscolha = document.querySelector('a[href*="/World/Popmundo.aspx/ChooseCompany"]');
+        const urlEscolha = linkEscolha && linkEscolha.href ? linkEscolha.href : new URL("/World/Popmundo.aspx/ChooseCompany", window.location.origin).href;
+        registrarLog("Buscando lista de companhias em segundo plano...");
+        const html = await buscarPaginaBackground(urlEscolha);
+        const doc = parseHTML(html);
+        let ids = extrairIdsCompanhias(doc);
+        if (!ids.length && /\/Company\/\d+/i.test(window.location.pathname)) {
+          ids = extrairIdsCompanhias(document);
+        }
+        return ids;
+      }
+      async function carregarTotaisUmaVezAoAbrir() {
+        const salvo = lerResumoSalvo();
+        if (salvo) {
+          atualizarBaloes(salvo.totalCompanhias, salvo.totalLocais);
+          return salvo;
+        }
+        try {
+          atualizarBaloes(null, null);
+          const ids = await obterListaCompanhias();
+          atualizarBaloes(ids.length, null);
+          let somaLocais = 0;
+          for (let i = 0; i < ids.length; i++) {
+            if (i > 0) {
+              await sleep(COOLDOWN_MS);
+            }
+            const urlLocales = new URL(`/World/Popmundo.aspx/Company/Locales/${ids[i]}`, window.location.origin).href;
+            try {
+              const htmlLocales = await buscarPaginaBackground(urlLocales);
+              const docLocales = parseHTML(htmlLocales);
+              somaLocais += contarLocaisNaPagina(docLocales);
+            } catch (_) {
+            }
+          }
+          atualizarBaloes(ids.length, somaLocais);
+          salvarResumo(ids.length, somaLocais);
+          return { totalCompanhias: ids.length, totalLocais: somaLocais };
+        } catch (_) {
+          atualizarBaloes(0, 0);
+          return { totalCompanhias: 0, totalLocais: 0 };
+        }
+      }
+      async function repararLocaisDaCompanhia(companyId) {
+        const urlLocales = new URL(`/World/Popmundo.aspx/Company/Locales/${companyId}`, window.location.origin).href;
+        registrarLog(`Companhia ${companyId}: verificando Locais...`);
+        const html = await buscarPaginaBackground(urlLocales);
+        const doc = parseHTML(html);
+        const qtdLocais = contarLocaisNaPagina(doc);
+        const botao = encontrarBotaoRepararLocais(doc);
+        if (!botao) {
+          registrarLog(`Companhia ${companyId} (${qtdLocais} local(is)): nenhum local precisa de reparo.`);
+          return { reparado: false, qtdLocais };
+        }
+        if (!botaoDisponivel(botao)) {
+          registrarLog(`Companhia ${companyId} (${qtdLocais} local(is)): botão de reparo indisponível/desabilitado.`);
+          return { reparado: false, qtdLocais };
+        }
+        const form = botao.closest("form") || doc.querySelector("form");
+        if (!form) {
+          registrarLog(`Companhia ${companyId}: formulário de reparo não encontrado.`);
+          return { reparado: false, qtdLocais };
+        }
+        const nomeBotao = botao.getAttribute("name") || botao.getAttribute("id");
+        if (!nomeBotao) {
+          registrarLog(`Companhia ${companyId}: nome do botão de reparo ausente.`);
+          return { reparado: false, qtdLocais };
+        }
+        const body = coletarDadosFormulario(doc, form, botao);
+        await sleep(COOLDOWN_MS);
+        const postHtml = await enviarFormularioBackground(urlLocales, body);
+        const postDoc = parseHTML(postHtml);
+        const erroPosPost = extrairMensagemErro(postDoc);
+        if (erroPosPost) {
+          registrarLog(`Companhia ${companyId}: aviso/erro após envio — ${erroPosPost}`);
+          return { reparado: false, qtdLocais };
+        }
+        const botaoPosPost = encontrarBotaoRepararLocais(postDoc);
+        if (botaoPosPost && botaoDisponivel(botaoPosPost)) {
+          registrarLog(`Companhia ${companyId}: reparo pode não ter sido concluído.`);
+          return { reparado: false, qtdLocais };
+        }
+        registrarLog(`Companhia ${companyId}: todos os locais reparados!`);
+        return { reparado: true, qtdLocais };
+      }
+      btnReparar.onclick = async () => {
+        if (reparoCompanhiaRodando) {
+          pararReparoCompanhia = true;
+          statusBox.textContent = "Parando após a companhia atual...";
+          registrarLog("Parada solicitada pelo usuário.");
+          return;
+        }
+        reparoCompanhiaRodando = true;
+        pararReparoCompanhia = false;
+        aplicarEstiloBotaoReparar(true);
+        logArea.value = "";
+        let reparados = 0;
+        let ignoradosOuErros = 0;
+        let totalLocaisAcumulado = 0;
+        try {
+          const ids = await obterListaCompanhias();
+          atualizarBaloes(ids.length, null);
+          if (!ids.length) {
+            atualizarBaloes(0, 0);
+            salvarResumo(0, 0);
+            statusBox.textContent = "Nenhuma companhia encontrada.";
+            registrarLog("Nenhuma companhia encontrada.");
+            return;
+          }
+          statusBox.textContent = `Companhias encontradas: ${ids.length}`;
+          registrarLog(`Companhias encontradas: ${ids.length}`);
+          for (let i = 0; i < ids.length; i++) {
+            if (i > 0) {
+              await sleep(COOLDOWN_MS);
+            }
+            if (pararReparoCompanhia) {
+              registrarLog("Processo interrompido pelo usuário.");
+              break;
+            }
+            const id = ids[i];
+            statusBox.textContent = `Companhia ${i + 1}/${ids.length} (${id})...`;
+            try {
+              const resCia = await repararLocaisDaCompanhia(id);
+              totalLocaisAcumulado += resCia.qtdLocais || 0;
+              atualizarBaloes(ids.length, totalLocaisAcumulado);
+              if (resCia.reparado) reparados++;
+              else ignoradosOuErros++;
+            } catch (err) {
+              ignoradosOuErros++;
+              registrarLog(`Erro na companhia ${id}: ${err.message}`);
+            }
+          }
+          atualizarBaloes(ids.length, totalLocaisAcumulado);
+          salvarResumo(ids.length, totalLocaisAcumulado);
+          const resumo = `Concluído. Reparados: ${reparados} | Sem reparo/Erros: ${ignoradosOuErros}.`;
+          statusBox.textContent = resumo;
+          registrarLog(resumo);
+        } catch (err) {
+          statusBox.textContent = `Erro: ${err.message}`;
+          registrarLog(`Falha geral: ${err.message}`);
+        } finally {
+          reparoCompanhiaRodando = false;
+          pararReparoCompanhia = false;
+          aplicarEstiloBotaoReparar(false);
+        }
+      };
+      corpo.appendChild(statusBox);
+      corpo.appendChild(baloesWrap);
+      corpo.appendChild(btnReparar);
+      corpo.appendChild(logArea);
+      corpo.appendChild(rodapeAssinatura);
+      janelaShell.corpo.appendChild(corpo);
+      carregarTotaisUmaVezAoAbrir();
+      const controlador = {
+        elemento: janelaShell.janela,
+        desmontar() {
+          pararReparoCompanhia = true;
+          janelaShell.destruir();
+          if (instanciaAtiva === controlador) {
+            instanciaAtiva = null;
+          }
+        }
+      };
+      instanciaAtiva = controlador;
+      return controlador;
+    }
+    function desmontar() {
+      if (instanciaAtiva && typeof instanciaAtiva.desmontar === "function") {
+        instanciaAtiva.desmontar();
+      }
+    }
+    return {
+      id: "cia-manutencao-companhia",
+      nome: "Cia - Manutenção da companhia",
+      descricao: "Percorre todas as companhias do personagem em segundo plano e repara automaticamente os locais que precisam de manutenção.",
+      corDestaque: "#f59e0b",
+      montar,
+      desmontar
+    };
+  }
+
+  // src/background/telegram-quests.js
+  var ModuloTelegramQuests = (() => {
+    const WIDGET_ID = "ppm-utils-tg-quests-top";
+    const STORAGE_WINDOW_KEY = "ppm_tg_quests_window_state_v4";
+    const STORAGE_DATA_KEY = "ppm_tg_quests_chars_progress_v1";
+    const QUESTS = [
+      { nome: "A Letra Escarlate", slug: "ppmaletraescarlate" },
+      { nome: "Casca Mole", slug: "ppmcascamole" },
+      { nome: "Covil de Zumbis / Terror e Provocação", slug: "ppmcovildezumbis" },
+      { nome: "Dia de Santa Kobe", slug: "ppmdiadesantakobe" },
+      { nome: "Segredos do Fundo do Mar", slug: "ppmsegredosdomar" },
+      { nome: "Sete Mares", slug: "ppmsetemares" },
+      { nome: "Torre Infernal", slug: "TorreInfernal_PPM" },
+      { nome: "Visitei Antenora / Quem poderá nos ajudar?", slug: "ppmantenora" },
+      { nome: "Wasteland", slug: "ppmwasteland" }
+    ].sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
+    const CONQUISTAS_TODAS = [
+      "10 fotografias publicadas",
+      "10 operações do GATE bem sucedidas",
+      "10 pichações visíveis e contando!",
+      "100 artigos publicados",
+      "100 fotografias publicadas",
+      "100 operações do GATE bem sucedidas",
+      "100 pichações minhas visíveis neste momento. Eu domino este mundo!",
+      "100 produções sobrenaturais",
+      "200 artigos publicados",
+      "25 artigos publicados",
+      "2° lugar no Festival",
+      "2º lugar no Big Bang!",
+      "2º melhor do gênero no Big Bang",
+      "300 artigos publicados",
+      "320GB",
+      "3° lugar no Festival",
+      "3º lugar no Big Bang!",
+      "3º melhor do gênero no Big Bang",
+      "400 artigos publicados",
+      "5 artigos publicados",
+      "500 artigos publicados",
+      "5000 dias!",
+      "A Conquista",
+      "A erva-daninha flamejante",
+      "A estrela iridescente",
+      "A Ordem dos Segredos",
+      "Aberração Alada",
+      "Acertei cinco números na loteria municipal",
+      "Acertei o Vencedor do Festival!",
+      "Acertei quatro números na loteria municipal",
+      "Acertei três números na loteria municipal",
+      "Acertei três ou mais números na loteria municipal por 15 vezes",
+      'Alcancei a posição #2 na lista "Quem está no topo?"',
+      'Alcancei a posição #3 na lista "Quem está no topo?"',
+      'Alcancei a posição #5 na lista "Quem está no topo?"',
+      "Amém Kobe, Habemus Chave!",
+      "Ao infinito e além",
+      "Apaguei 10 incêndios",
+      "Apaguei 100 incêndios",
+      "Apaguei meu primeiro incêndio",
+      "Assalto à Hill Street",
+      "Atravessei a floresta",
+      "Aventureiros Épicos #1",
+      "Aventureiros Épicos #2",
+      "Banda de garagem",
+      "Bardo lendário",
+      "Bardos Lendários de Fantasia",
+      "Bodas de Algodão",
+      "Bodas de Estanho",
+      "Bodas de Madeira",
+      "Bodas de Ouro",
+      "Bodas de Prata",
+      "Bodas de Vinho",
+      "Bon Voyage!",
+      "Cachorro no Cio!",
+      "Cara, Cadê Minha Conquista?",
+      "Casei!",
+      "Caçador de monstros",
+      "Caçador de monstros lendário",
+      "Celebrei 10 cerimônias de casamento",
+      "Celebrei 100 cerimônias de casamento",
+      "Celebrei minha primeira cerimônia de casamento",
+      "Celebrei o Ano Novo",
+      "Celebrei o Dia dos Namorados",
+      "Celebrei o Halloween",
+      "Coletei 100 autógrafos",
+      "Coletei 1000 autógrafos",
+      "Coletei 2000 autógrafos",
+      "Coletei 500 autógrafos",
+      "Coletei meu primeiro autógrafo",
+      "Comecei uma companhia",
+      "Completei 10 assaltos",
+      "Completei 10 desafios",
+      "Completei 100 assaltos",
+      "Completei 100 desafios",
+      "Completei 1000 assaltos",
+      "Completei 25 desafios",
+      "Completei 5 desafios",
+      "Completei 50 desafios",
+      "Completei 500 assaltos",
+      "Completei meu primeiro assalto",
+      "Completei meu primeiro desafio",
+      "Completei meu primeiro guia",
+      "Completei os Desejos da Mamãe",
+      "Completei uma turnê COLOSSAL",
+      "Completei uma turnê excelente",
+      "Completei uma Turnê Mundial",
+      "Completei uma turnê sobrenatural",
+      "Completei uma turnê SURREAL",
+      "Compositor de um a-side mais vendido",
+      "Compositor de um b-side mais vendido",
+      "Compositor em um álbum mais vendido",
+      "Composição para iniciantes",
+      "Compus 10 grandes sucessos!",
+      "Compus 25 grandes sucessos!",
+      "Compus 5 grandes sucessos!",
+      "Compus 50 grandes sucessos!",
+      "Compus meu primeiro grande sucesso!",
+      "Conhecimento é poder",
+      "Conteúdo especial publicado",
+      "Covil de Zumbis",
+      "Criei um clube social",
+      "Crime Farmacêutico",
+      "Criminoso procurado",
+      "Cruzei o deserto",
+      "Curei 100 pacientes",
+      "Curei 1000 pacientes",
+      "Curei meu primeiro paciente",
+      "Daqui até a eternidade",
+      "Decoração de ferro de bravura",
+      "Dei 10 festas de lançamento",
+      "Dei 25 festas de lançamento",
+      "Dei 50 festas de lançamento",
+      "Dei minha primeira festa de lançamento",
+      "Descanse em paz",
+      "Descobri 10 tesouros!",
+      "Descobri 20 tesouros!",
+      "Descobri 5 tesouros!",
+      "Descobri meu primeiro tesouro!",
+      "Descobri uma variedade de doença antes desconhecida",
+      "Descobridor dos Sete Mares",
+      "Desfrutei de 10 prazeres diferentes do Kobe Sutra",
+      "Desfrutei de 20 prazeres diferentes do Kobe Sutra",
+      "Desfrutei de 5 prazeres diferentes do Kobe Sutra",
+      "Desfrutei de 60 prazeres diferentes do Kobe Sutra",
+      "Desfrutei do Kobe Sutra pela primeira vez",
+      "Desvendei 10 mistérios!",
+      "Desvendei 20 mistérios!",
+      "Desvendei 5 mistérios!",
+      "Desvendei meu primeiro mistério!",
+      "Determinei o destino do Kraken",
+      "Discente na Universidade Bubba",
+      "Disco de diamante - 2.500.000 discos vendidos",
+      "Disco de ouro - 500.000 discos vendidos",
+      "Disco de platina - 1.000.000 discos vendidos",
+      "Doidão 420",
+      "Dominei La Casa de Papel",
+      "Dominei minha primeira manobra!",
+      "Dominei todas as manobras do livro!",
+      "Drogas são ruins, taokei.",
+      "Efeito dominó",
+      "Em Ma Baker confiamos",
+      "Embaixador do jogo",
+      "Emblema de Gratidão dos Desenvolvedores",
+      "Encomenda Postal",
+      "Encontrei a agulha!",
+      "Encontrei a Verdadeira Beleza",
+      "Enfrentei meus medos",
+      "Entidade do Rock'n'Rolla",
+      "Entrei em um Clube Social",
+      'Entrei no TOP 10 na lista "Quem está no topo?"',
+      "Entrei para o Mile High Club",
+      "Escalei a montanha",
+      "Escapei da prisão",
+      "Escapei do braço forte da lei",
+      "Escapei do braço forte da lei pela 100ª vez",
+      "Escapei do braço forte da lei pela 10ª vez",
+      "Espionagem corporativa",
+      "Espírito natalino",
+      "Espírito natalino III",
+      "Explorador de masmorras",
+      "Figuras Históricas",
+      "Fiquem todos calmos, isto é um assalto!",
+      "Fiz amor pela primeira vez com o amor da minha vida",
+      "Fiz Hang Ten em toda parte!",
+      "Fiz meu primeiro show",
+      "Fiz meu primeiro show decente",
+      "Fiz meu primeiro show excelente",
+      "Fiz meu primeiro show para 10000 pessoas",
+      "Fiz meu primeiro show para mais de 100 pessoas",
+      "Fiz meu primeiro show para mais de 1000 pessoas",
+      "Fiz meu primeiro show sobrenatural",
+      "Fiz meu primeiro show sublime",
+      "Fiz meu primeiro show SURREAL",
+      "Fiz minha primeira manobra!",
+      "Fiz sexo grupal pela primeira vez",
+      "Fiz todas as manobras do livro!",
+      "Foi por um triz... mas pelo menos eu previ um dos top 5 competidores!",
+      "Ganhei o Big Bang!",
+      "Grande Mestre!",
+      "Gravei meu primeiro clipe",
+      "Gravei minha primeira música em estúdio",
+      "Guerreiro da estrada",
+      "Guerreiro lendário",
+      "Guerreiros Lendários de Fantasia",
+      "Hall da Fama Popmundiano",
+      "Hang Ten em 10 praias",
+      "Hang Ten em 20 praias",
+      "Hang Ten em 30 praias",
+      "Hang Ten em 40 praias",
+      "Hang Ten!",
+      "Heróis da Torre Infernal",
+      "High Maintenance",
+      "High Times",
+      "Ignis Fatuus",
+      "Inimigo público",
+      "Inimigo público #1",
+      "Inimigo público #2",
+      "Inimigo público #3",
+      "Invadi o Fort Melvin",
+      "Jogador Nº 1",
+      "Jogos de Inverno - Ano 124",
+      "Joguei na loteria municipal",
+      "Já vai tarde!",
+      "Ladino lendário",
+      "Ladinos Lendários de Fantasia",
+      "Lancei meu primeiro disco",
+      "Lancei meu primeiro single",
+      "Legionários do Submundo",
+      "Lenda de Wasteland",
+      "Limite do baralho atingido",
+      "Lá e de volta outra vez",
+      "Lá e de volta outra vez, de novo",
+      "Mago lendário",
+      "Magos Lendários de Fantasia",
+      "Mate o Kraken!",
+      "Matei 100 zumbis",
+      "Matei 1000 zumbis",
+      "Matei 128000 zumbis",
+      "Matei 16000 zumbis",
+      "Matei 2000 zumbis",
+      "Matei 32000 zumbis",
+      "Matei 4000 zumbis",
+      "Matei 500 zumbis",
+      "Matei 64000 zumbis",
+      "Matei 8000 zumbis",
+      "Matei meu primeiro zumbi",
+      "Me tornei pai/mãe",
+      "Medalha de bronze de bravura",
+      "Medalha de ouro de bravura",
+      "Medalha de prata de bravura",
+      "Melhor do gênero no Big Bang!",
+      "Melhor Show do Ano",
+      "Mestre do Kobe Sutra",
+      "Mestre do Kobe Sutra Avançado",
+      "Minha banda alcançou o #1 na parada de vídeos",
+      "Minha banda alcançou o #1 nas paradas das rádios",
+      "Minha banda alcançou o Top-10 da parada de vídeos",
+      "Minha banda alcançou o Top-10 das paradas das rádios",
+      "Minha banda alcançou o Top-40 da parada de vídeos",
+      "Minha banda alcançou o Top-40 das paradas das rádios",
+      "Minha bola de cristal não é tão cristalina",
+      "Minha primeira operação do GATE bem sucedida",
+      "Minhas únicas fronteiras são as do coração",
+      'Mãe, eu tô no "Altas Horas"',
+      'Mãe, eu tô no "Bom Dia"',
+      'Mãe, eu tô no "Cultura Livre"',
+      'Mãe, eu tô no "Garotas Rebeldes"',
+      'Mãe, eu tô no "Popânico"',
+      'Mãe, eu tô no "Qual É a Música?"',
+      "Nota 1000 em xadrez",
+      "Nota 1500 em xadrez",
+      "Nota 2000 em xadrez",
+      "Nota 2500 em xadrez",
+      "Não passe pelo ponto de partida, não colete $200",
+      "Não poupei despesas!",
+      "O Alquimista",
+      "O Crime Perfeito",
+      "O Diabo foi para a Georgia",
+      "O show tem que continuar!",
+      "Oito Dias na Semana!",
+      "Orgulho da Ma Baker",
+      "Paraíso Frustrado!",
+      "Participei de 100 atividades",
+      "Participei de 25 atividades",
+      "Participei de 5 atividades",
+      "Participei no beta e tudo o que consegui foi essa conquista ridícula",
+      "Perigo invisível",
+      "Perigo invisível II",
+      "Perigo invisível III",
+      "Pierre Hotel é o próximo!",
+      "Playlist perfeita",
+      "Pop'o'gheddon",
+      "Prendi 100 criminosos",
+      "Prendi 1000 criminosos",
+      "Prendi um criminoso",
+      "Primeira fotografia publicada",
+      "Procurado em 10 cidades",
+      "Procurado em 20 cidades",
+      "Procurado em 40 cidades",
+      "Procurado em 5 cidades",
+      "Produtor de um a-side mais vendido",
+      "Produtor de um b-side mais vendido",
+      "Produtor em um álbum mais vendido",
+      "Produzi minha primeira faixa",
+      "Produção sobrenatural",
+      "Profissa do Zombie Dash",
+      "Propus um combate",
+      "Quase ganhei o Popopalooza",
+      "Quem poderá nos ajudar?",
+      "Recebi a Tríade do Popmundo",
+      "Recibo em braile",
+      "Recibo Excelsior",
+      "Resgate Lunar",
+      "Resgatei um prisioneiro",
+      "RESPEITO! Pichei minha primeira marca",
+      "Roubo ao arquivo do diabo",
+      "Saiba quando descartá-las",
+      "Saiba quando segurá-las",
+      "Salve o Kraken!",
+      "Sete da Sorte!",
+      "Single de diamante - 6.000.000 de cópias vendidas",
+      "Single de ouro - 1.000.000 de cópias vendidas",
+      "Single de platina - 2.000.000 de cópias vendidas",
+      "Single mais vendido",
+      "Sobrevivi ao 720 Flip Voador!",
+      "Sobrevivi à quinta rodada do Popopalooza",
+      "Som Livre",
+      "Suave na Nave",
+      "The Hoff",
+      "The Office",
+      "Thomas Crown vai ao museu",
+      "Tomb Raider",
+      "Top 10 num combate de espionagem corporativa",
+      "Top 10 num combate de espionagem de escritório",
+      "Top 10 num combate de roubo a banco",
+      "Top 10 num combate de roubo a estúdio de gravação",
+      "Top 10 num combate de roubo a hospital",
+      "Top 10 num combate de roubo a hotel",
+      "Top 10 num combate de roubo aos correios",
+      "Top 10 num combate de roubo de obras de arte",
+      "Top 10 num combate de roubo de túmulos",
+      "Top 10 num combate de roubo à Hill Street",
+      "Toquei em 10 cidades com minha banda",
+      "Toquei em 100 shows",
+      "Toquei em 1000 shows",
+      "Toquei em 15 cidades com minha banda",
+      "Toquei em 2000 shows",
+      "Toquei em 25 cidades com minha banda",
+      "Toquei em 3000 shows",
+      "Toquei em 35 cidades com minha banda",
+      "Toquei em 5 cidades com minha banda",
+      "Toquei em 500 shows",
+      "Toquei no Festival",
+      "Tornei-me chefe de um Clube Social",
+      "Tornei-me o artista #1",
+      "Tornei-me VIP",
+      "Três Setes!",
+      "Tríades do Popmundo #1",
+      "Uma situação espinhosa",
+      "Usei a saída mais fácil",
+      "Vencedor num combate de espionagem corporativa",
+      "Vencedor num combate de espionagem de escritório",
+      "Vencedor num combate de roubo a banco",
+      "Vencedor num combate de roubo a estúdio de gravação",
+      "Vencedor num combate de roubo a hospital",
+      "Vencedor num combate de roubo a hotel",
+      "Vencedor num combate de roubo aos correios",
+      "Vencedor num combate de roubo de obras de arte",
+      "Vencedor num combate de roubo de túmulos",
+      "Vencedor num combate de roubo à Hill Street",
+      "Venci minha primeira partida de xadrez",
+      "Venci o Festival",
+      "Vendi a alma há 1 ano",
+      "Vendi a alma há 1 mês",
+      "Vendi a alma há 1 semana",
+      "Vendi a alma há 10 anos!",
+      "Vendi a alma há 12 anos!",
+      "Vendi a alma há 14 anos!",
+      "Vendi a alma há 16 anos!",
+      "Vendi a alma há 18 anos!",
+      "Vendi a alma há 2 anos",
+      "Vendi a alma há 20 anos!",
+      "Vendi a alma há 4 anos",
+      "Vendi a alma há 6 anos",
+      "Vendi a alma há 8 anos",
+      "Vida de pirata!",
+      "Vilões Infames #1",
+      "Visitei Antenora",
+      "Visitei o Shifty Underground Club",
+      "À Procura dos Setes!",
+      "Álbum mais vendido",
+      "Última banda a resistir"
+    ].sort((a, b) => a.localeCompare(b, "pt-BR"));
+    const CONQUISTAS_POPMUNDO = [
+      "10 fotografias publicadas",
+      "10 operações do GATE bem sucedidas",
+      "10 pichações visíveis e contando!",
+      "100 artigos publicados",
+      "100 fotografias publicadas",
+      "100 operações do GATE bem sucedidas",
+      "100 pichações minhas visíveis neste momento. Eu domino este mundo!",
+      "100 produções sobrenaturais",
+      "200 artigos publicados",
+      "25 artigos publicados",
+      "2° lugar no Festival",
+      "2º lugar no Big Bang!",
+      "2º melhor do gênero no Big Bang",
+      "300 artigos publicados",
+      "320GB",
+      "3° lugar no Festival",
+      "3º lugar no Big Bang!",
+      "3º melhor do gênero no Big Bang",
+      "400 artigos publicados",
+      "5 artigos publicados",
+      "500 artigos publicados",
+      "5000 dias!",
+      "A Conquista",
+      "A erva-daninha flamejante",
+      "A estrela iridescente",
+      "A Ordem dos Segredos",
+      "Aberração Alada",
+      "Acertei cinco números na loteria municipal",
+      "Acertei o Vencedor do Festival!",
+      "Acertei quatro números na loteria municipal",
+      "Acertei três números na loteria municipal",
+      "Acertei três ou mais números na loteria municipal por 15 vezes",
+      'Alcancei a posição #2 na lista "Quem está no topo?"',
+      'Alcancei a posição #3 na lista "Quem está no topo?"',
+      'Alcancei a posição #5 na lista "Quem está no topo?"',
+      "Amém Kobe, Habemus Chave!",
+      "Ao infinito e além",
+      "Apaguei 10 incêndios",
+      "Apaguei 100 incêndios",
+      "Apaguei meu primeiro incêndio",
+      "Atravessei a floresta",
+      "Aventureiros Épicos #1",
+      "Aventureiros Épicos #2",
+      "Bardo lendário",
+      "Bardos Lendários de Fantasia",
+      "Bodas de Algodão",
+      "Bodas de Estanho",
+      "Bodas de Madeira",
+      "Bodas de Ouro",
+      "Bodas de Prata",
+      "Bodas de Vinho",
+      "Bon Voyage!",
+      "Cachorro no Cio!",
+      "Cara, Cadê Minha Conquista?",
+      "Casei!",
+      "Caçador de monstros",
+      "Caçador de monstros lendário",
+      "Celebrei 10 cerimônias de casamento",
+      "Celebrei 100 cerimônias de casamento",
+      "Celebrei minha primeira cerimônia de casamento",
+      "Celebrei o Ano Novo",
+      "Celebrei o Dia dos Namorados",
+      "Celebrei o Halloween",
+      "Coletei 100 autógrafos",
+      "Coletei 1000 autógrafos",
+      "Coletei 2000 autógrafos",
+      "Coletei 500 autógrafos",
+      "Coletei meu primeiro autógrafo",
+      "Comecei uma companhia",
+      "Completei 10 desafios",
+      "Completei 100 desafios",
+      "Completei 25 desafios",
+      "Completei 5 desafios",
+      "Completei 50 desafios",
+      "Completei meu primeiro desafio",
+      "Completei meu primeiro guia",
+      "Completei os Desejos da Mamãe",
+      "Completei uma turnê COLOSSAL",
+      "Completei uma turnê excelente",
+      "Completei uma Turnê Mundial",
+      "Completei uma turnê sobrenatural",
+      "Completei uma turnê SURREAL",
+      "Compositor de um a-side mais vendido",
+      "Compositor de um b-side mais vendido",
+      "Compositor em um álbum mais vendido",
+      "Compus 10 grandes sucessos!",
+      "Compus 25 grandes sucessos!",
+      "Compus 5 grandes sucessos!",
+      "Compus 50 grandes sucessos!",
+      "Compus meu primeiro grande sucesso!",
+      "Conhecimento é poder",
+      "Conteúdo especial publicado",
+      "Covil de Zumbis",
+      "Criei um clube social",
+      "Cruzei o deserto",
+      "Curei 100 pacientes",
+      "Curei 1000 pacientes",
+      "Curei meu primeiro paciente",
+      "Daqui até a eternidade",
+      "Decoração de ferro de bravura",
+      "Dei 10 festas de lançamento",
+      "Dei 25 festas de lançamento",
+      "Dei 50 festas de lançamento",
+      "Dei minha primeira festa de lançamento",
+      "Descanse em paz",
+      "Descobri 10 tesouros!",
+      "Descobri 20 tesouros!",
+      "Descobri 5 tesouros!",
+      "Descobri meu primeiro tesouro!",
+      "Descobri uma variedade de doença antes desconhecida",
+      "Descobridor dos Sete Mares",
+      "Desfrutei de 10 prazeres diferentes do Kobe Sutra",
+      "Desfrutei de 20 prazeres diferentes do Kobe Sutra",
+      "Desfrutei de 5 prazeres diferentes do Kobe Sutra",
+      "Desfrutei de 60 prazeres diferentes do Kobe Sutra",
+      "Desfrutei do Kobe Sutra pela primeira vez",
+      "Desvendei 10 mistérios!",
+      "Desvendei 20 mistérios!",
+      "Desvendei 5 mistérios!",
+      "Desvendei meu primeiro mistério!",
+      "Determinei o destino do Kraken",
+      "Disco de diamante - 2.500.000 discos vendidos",
+      "Disco de ouro - 500.000 discos vendidos",
+      "Disco de platina - 1.000.000 discos vendidos",
+      "Doidão 420",
+      "Dominei minha primeira manobra!",
+      "Dominei todas as manobras do livro!",
+      "Drogas são ruins, taokei.",
+      "Embaixador do jogo",
+      "Emblema de Gratidão dos Desenvolvedores",
+      "Encontrei a agulha!",
+      "Encontrei a Verdadeira Beleza",
+      "Enfrentei meus medos",
+      "Entrei em um Clube Social",
+      'Entrei no TOP 10 na lista "Quem está no topo?"',
+      "Entrei para o Mile High Club",
+      "Escalei a montanha",
+      "Espírito natalino",
+      "Espírito natalino III",
+      "Explorador de masmorras",
+      "Figuras Históricas",
+      "Fiz amor pela primeira vez com o amor da minha vida",
+      "Fiz Hang Ten em toda parte!",
+      "Fiz meu primeiro show",
+      "Fiz meu primeiro show decente",
+      "Fiz meu primeiro show excelente",
+      "Fiz meu primeiro show para 10000 pessoas",
+      "Fiz meu primeiro show para mais de 100 pessoas",
+      "Fiz meu primeiro show para mais de 1000 pessoas",
+      "Fiz meu primeiro show sobrenatural",
+      "Fiz meu primeiro show sublime",
+      "Fiz meu primeiro show SURREAL",
+      "Fiz minha primeira manobra!",
+      "Fiz sexo grupal pela primeira vez",
+      "Fiz todas as manobras do livro!",
+      "Foi por um triz... mas pelo menos eu previ um dos top 5 competidores!",
+      "Ganhei o Big Bang!",
+      "Grande Mestre!",
+      "Gravei meu primeiro clipe",
+      "Gravei minha primeira música em estúdio",
+      "Guerreiro da estrada",
+      "Guerreiro lendário",
+      "Guerreiros Lendários de Fantasia",
+      "Hall da Fama Popmundiano",
+      "Hang Ten em 10 praias",
+      "Hang Ten em 20 praias",
+      "Hang Ten em 30 praias",
+      "Hang Ten em 40 praias",
+      "Hang Ten!",
+      "Heróis da Torre Infernal",
+      "High Maintenance",
+      "High Times",
+      "Ignis Fatuus",
+      "Jogador Nº 1",
+      "Jogos de Inverno - Ano 124",
+      "Joguei na loteria municipal",
+      "Já vai tarde!",
+      "Ladino lendário",
+      "Ladinos Lendários de Fantasia",
+      "Lancei meu primeiro disco",
+      "Lancei meu primeiro single",
+      "Legionários do Submundo",
+      "Lenda de Wasteland",
+      "Lá e de volta outra vez",
+      "Lá e de volta outra vez, de novo",
+      "Mago lendário",
+      "Magos Lendários de Fantasia",
+      "Mate o Kraken!",
+      "Matei 100 zumbis",
+      "Matei 1000 zumbis",
+      "Matei 128000 zumbis",
+      "Matei 16000 zumbis",
+      "Matei 2000 zumbis",
+      "Matei 32000 zumbis",
+      "Matei 4000 zumbis",
+      "Matei 500 zumbis",
+      "Matei 64000 zumbis",
+      "Matei 8000 zumbis",
+      "Matei meu primeiro zumbi",
+      "Me tornei pai/mãe",
+      "Medalha de bronze de bravura",
+      "Medalha de ouro de bravura",
+      "Medalha de prata de bravura",
+      "Melhor do gênero no Big Bang!",
+      "Melhor Show do Ano",
+      "Mestre do Kobe Sutra",
+      "Mestre do Kobe Sutra Avançado",
+      "Minha banda alcançou o #1 na parada de vídeos",
+      "Minha banda alcançou o #1 nas paradas das rádios",
+      "Minha banda alcançou o Top-10 da parada de vídeos",
+      "Minha banda alcançou o Top-10 das paradas das rádios",
+      "Minha banda alcançou o Top-40 da parada de vídeos",
+      "Minha banda alcançou o Top-40 das paradas das rádios",
+      "Minha bola de cristal não é tão cristalina",
+      "Minha primeira operação do GATE bem sucedida",
+      "Minhas únicas fronteiras são as do coração",
+      'Mãe, eu tô no "Altas Horas"',
+      'Mãe, eu tô no "Bom Dia"',
+      'Mãe, eu tô no "Cultura Livre"',
+      'Mãe, eu tô no "Garotas Rebeldes"',
+      'Mãe, eu tô no "Popânico"',
+      'Mãe, eu tô no "Qual É a Música?"',
+      "Nota 1000 em xadrez",
+      "Nota 1500 em xadrez",
+      "Nota 2000 em xadrez",
+      "Nota 2500 em xadrez",
+      "Não poupei despesas!",
+      "O Alquimista",
+      "Oito Dias na Semana!",
+      "Paraíso Frustrado!",
+      "Participei de 100 atividades",
+      "Participei de 25 atividades",
+      "Participei de 5 atividades",
+      "Participei no beta e tudo o que consegui foi essa conquista ridícula",
+      "Playlist perfeita",
+      "Pop'o'gheddon",
+      "Prendi 100 criminosos",
+      "Prendi 1000 criminosos",
+      "Prendi um criminoso",
+      "Primeira fotografia publicada",
+      "Produtor de um a-side mais vendido",
+      "Produtor de um b-side mais vendido",
+      "Produtor em um álbum mais vendido",
+      "Produzi minha primeira faixa",
+      "Produção sobrenatural",
+      "Profissa do Zombie Dash",
+      "Quase ganhei o Popopalooza",
+      "Quem poderá nos ajudar?",
+      "Recebi a Tríade do Popmundo",
+      "Resgate Lunar",
+      "RESPEITO! Pichei minha primeira marca",
+      "Salve o Kraken!",
+      "Single de diamante - 6.000.000 de cópias vendidas",
+      "Single de ouro - 1.000.000 de cópias vendidas",
+      "Single de platina - 2.000.000 de cópias vendidas",
+      "Single mais vendido",
+      "Sobrevivi ao 720 Flip Voador!",
+      "Sobrevivi à quinta rodada do Popopalooza",
+      "Suave na Nave",
+      "The Hoff",
+      "Toquei em 10 cidades com minha banda",
+      "Toquei em 100 shows",
+      "Toquei em 1000 shows",
+      "Toquei em 15 cidades com minha banda",
+      "Toquei em 2000 shows",
+      "Toquei em 25 cidades com minha banda",
+      "Toquei em 3000 shows",
+      "Toquei em 35 cidades com minha banda",
+      "Toquei em 5 cidades com minha banda",
+      "Toquei em 500 shows",
+      "Toquei no Festival",
+      "Tornei-me chefe de um Clube Social",
+      "Tornei-me o artista #1",
+      "Tornei-me VIP",
+      "Tríades do Popmundo #1",
+      "Uma situação espinhosa",
+      "Venci minha primeira partida de xadrez",
+      "Venci o Festival",
+      "Vendi a alma há 1 ano",
+      "Vendi a alma há 1 mês",
+      "Vendi a alma há 1 semana",
+      "Vendi a alma há 10 anos!",
+      "Vendi a alma há 12 anos!",
+      "Vendi a alma há 14 anos!",
+      "Vendi a alma há 16 anos!",
+      "Vendi a alma há 18 anos!",
+      "Vendi a alma há 2 anos",
+      "Vendi a alma há 20 anos!",
+      "Vendi a alma há 4 anos",
+      "Vendi a alma há 6 anos",
+      "Vendi a alma há 8 anos",
+      "Vida de pirata!",
+      "Vilões Infames #1",
+      "Visitei Antenora",
+      "Álbum mais vendido",
+      "Última banda a resistir"
+    ].sort((a, b) => a.localeCompare(b, "pt-BR"));
+    const TODAS_CONQUISTAS_UNICAS = /* @__PURE__ */ new Set([...CONQUISTAS_TODAS, ...CONQUISTAS_POPMUNDO]);
+    let telaAtual = "lista";
+    let abaConquistas = "";
+    let questAtual = null;
+    let postsCache = {};
+    let termoBusca = "";
+    let minimizado = false;
+    let fechado = false;
+    let scrollSalvoAtual = 0;
+    let carregando = false;
+    let appData = carregarDadosApp();
+    function carregarDadosApp() {
+      try {
+        const raw = JSON.parse(localStorage.getItem(STORAGE_DATA_KEY) || "{}");
+        return {
+          chars: Array.isArray(raw.chars) ? raw.chars : [],
+          activeCharId: typeof raw.activeCharId === "string" ? raw.activeCharId : "",
+          progress: raw.progress && typeof raw.progress === "object" ? raw.progress : {},
+          achievements: raw.achievements && typeof raw.achievements === "object" ? raw.achievements : {}
+        };
+      } catch {
+        return { chars: [], activeCharId: "", progress: {}, achievements: {} };
+      }
+    }
+    function salvarDadosApp() {
+      try {
+        localStorage.setItem(STORAGE_DATA_KEY, JSON.stringify(appData));
+      } catch {
+      }
+    }
+    function getActiveChar() {
+      if (!appData.activeCharId) return null;
+      return appData.chars.find((c) => c.id === appData.activeCharId) || null;
+    }
+    function getQuestProgress(charId, slug) {
+      if (!charId) return { checkedIds: [], completed: false, totalKnown: 0 };
+      if (!appData.progress[charId]) appData.progress[charId] = {};
+      if (!appData.progress[charId][slug]) {
+        appData.progress[charId][slug] = { checkedIds: [], completed: false, totalKnown: 0 };
+      }
+      return appData.progress[charId][slug];
+    }
+    function getCharAchievements(charId) {
+      if (!charId) return [];
+      if (!appData.achievements) appData.achievements = {};
+      if (!Array.isArray(appData.achievements[charId])) {
+        appData.achievements[charId] = [];
+      }
+      return appData.achievements[charId];
+    }
+    function exportarBackupJson() {
+      const payload = {
+        app: "PopmundoUtils-TelegramQuests",
+        version: 2,
+        exportedAt: (/* @__PURE__ */ new Date()).toISOString(),
+        data: appData
+      };
+      const jsonStr = JSON.stringify(payload, null, 2);
+      const blob = new Blob([jsonStr], { type: "application/json;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const dataHoje = (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `ppm-quests-conquistas-backup-${dataHoje}.json`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+    }
+    function validarEImportarBackup(textoJson) {
+      let parsed;
+      try {
+        parsed = JSON.parse(textoJson);
+      } catch {
+        throw new Error("Arquivo JSON inválido ou corrompido.");
+      }
+      const origem = parsed && parsed.data && typeof parsed.data === "object" ? parsed.data : parsed;
+      if (!origem || !Array.isArray(origem.chars) || typeof origem.progress !== "object") {
+        throw new Error("Estrutura de backup não reconhecida.");
+      }
+      const charsLimpos = origem.chars.filter((c) => c && (typeof c.id === "string" || typeof c.id === "number") && typeof c.nome === "string").map((c) => ({
+        id: String(c.id).trim(),
+        nome: c.nome.trim()
+      })).filter((c) => c.id && c.nome);
+      const idsValidos = new Set(charsLimpos.map((c) => c.id));
+      const progressLimpo = {};
+      for (const [charId, questsMap] of Object.entries(origem.progress || {})) {
+        if (!idsValidos.has(charId) || !questsMap || typeof questsMap !== "object") continue;
+        progressLimpo[charId] = {};
+        for (const [slug, item] of Object.entries(questsMap)) {
+          if (!item || typeof item !== "object") continue;
+          progressLimpo[charId][slug] = {
+            checkedIds: Array.isArray(item.checkedIds) ? item.checkedIds.map(String) : [],
+            completed: Boolean(item.completed),
+            totalKnown: typeof item.totalKnown === "number" ? item.totalKnown : 0
+          };
+        }
+      }
+      const achievementsLimpo = {};
+      if (origem.achievements && typeof origem.achievements === "object") {
+        for (const [charId, listaConq] of Object.entries(origem.achievements)) {
+          if (!idsValidos.has(charId) || !Array.isArray(listaConq)) continue;
+          achievementsLimpo[charId] = Array.from(
+            new Set(listaConq.map(String).filter((nome) => TODAS_CONQUISTAS_UNICAS.has(nome)))
+          );
+        }
+      }
+      const activeIdCandidato = String(origem.activeCharId || "").trim();
+      const activeCharIdFinal = idsValidos.has(activeIdCandidato) ? activeIdCandidato : charsLimpos.length ? charsLimpos[0].id : "";
+      appData = {
+        chars: charsLimpos,
+        activeCharId: activeCharIdFinal,
+        progress: progressLimpo,
+        achievements: achievementsLimpo
+      };
+      salvarDadosApp();
+      return charsLimpos.length;
+    }
+    function carregarEstadoJanela() {
+      try {
+        const salvo = JSON.parse(localStorage.getItem(STORAGE_WINDOW_KEY) || "{}");
+        return {
+          top: typeof salvo.top === "number" ? salvo.top : 12,
+          left: typeof salvo.left === "number" ? salvo.left : 12,
+          width: typeof salvo.width === "number" ? salvo.width : 375,
+          height: typeof salvo.height === "number" ? salvo.height : 540,
+          minimizado: Boolean(salvo.minimizado),
+          fechado: typeof salvo.fechado === "boolean" ? salvo.fechado : true,
+          telaAtual: typeof salvo.telaAtual === "string" ? salvo.telaAtual : "lista",
+          abaConquistas: typeof salvo.abaConquistas === "string" ? salvo.abaConquistas : "",
+          questSlug: typeof salvo.questSlug === "string" ? salvo.questSlug : "",
+          termoBusca: typeof salvo.termoBusca === "string" ? salvo.termoBusca : "",
+          scrollTop: typeof salvo.scrollTop === "number" ? salvo.scrollTop : 0
+        };
+      } catch {
+        return {
+          top: 12,
+          left: 12,
+          width: 375,
+          height: 540,
+          minimizado: false,
+          fechado: true,
+          telaAtual: "lista",
+          abaConquistas: "",
+          questSlug: "",
+          termoBusca: "",
+          scrollTop: 0
+        };
+      }
+    }
+    function salvarEstadoCompleto(panelOverride = null) {
+      const panel = panelOverride || document.getElementById(WIDGET_ID);
+      const anterior = carregarEstadoJanela();
+      const body = panel ? panel.querySelector(".ppm-tg-body") : null;
+      let top = anterior.top;
+      let left = anterior.left;
+      let width = anterior.width;
+      let height = anterior.height;
+      if (panel && !minimizado && !fechado) {
+        const rect = panel.getBoundingClientRect();
+        if (rect.width > 0 && rect.height > 0) {
+          top = Math.max(0, Math.round(rect.top));
+          left = Math.max(0, Math.round(rect.left));
+          width = Math.round(rect.width);
+          height = Math.round(rect.height);
+        }
+      }
+      if (body && !minimizado && !fechado) {
+        scrollSalvoAtual = body.scrollTop;
+      }
+      const estado = {
+        top,
+        left,
+        width,
+        height,
+        minimizado,
+        fechado,
+        telaAtual,
+        abaConquistas,
+        questSlug: questAtual ? questAtual.slug : "",
+        termoBusca,
+        scrollTop: scrollSalvoAtual
+      };
+      try {
+        localStorage.setItem(STORAGE_WINDOW_KEY, JSON.stringify(estado));
+      } catch {
+      }
+    }
+    function escapeHtml(str) {
+      return String(str || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    }
+    function injetarEstilos() {
+      if (document.getElementById("ppm-tg-quests-top-style")) return;
+      const style = document.createElement("style");
+      style.id = "ppm-tg-quests-top-style";
+      style.textContent = `
+            #${WIDGET_ID} {
+                position: fixed;
+                top: 12px;
+                left: 12px;
+                width: 375px;
+                height: 540px;
+                min-width: 290px;
+                min-height: 250px;
+                max-width: 94vw;
+                max-height: 94vh;
+                background: #181b20;
+                color: #e6e8ec;
+                border: 1px solid #383e4a;
+                border-radius: 8px;
+                box-shadow: 0 8px 26px rgba(0, 0, 0, 0.65);
+                font-family: Tahoma, Arial, sans-serif;
+                font-size: 12px;
+                z-index: 99999;
+                display: flex;
+                flex-direction: column;
+                overflow: hidden;
+                box-sizing: border-box;
+            }
+            #${WIDGET_ID}.minimizado {
+                height: 36px !important;
+                min-height: 36px !important;
+                width: 260px !important;
+                min-width: 210px !important;
+            }
+            #${WIDGET_ID}.minimizado .ppm-tg-charbar,
+            #${WIDGET_ID}.minimizado .ppm-tg-toolbar,
+            #${WIDGET_ID}.minimizado .ppm-tg-body,
+            #${WIDGET_ID}.minimizado .ppm-tg-footer,
+            #${WIDGET_ID}.minimizado .ppm-tg-resize-handle {
+                display: none !important;
+            }
+            .ppm-tg-header {
+                background: linear-gradient(180deg, #282d37 0%, #20242c 100%);
+                padding: 8px 10px;
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                border-bottom: 1px solid #383e4a;
+                user-select: none;
+                gap: 6px;
+                cursor: move;
+            }
+            .ppm-tg-title {
+                font-weight: bold;
+                color: #60a5fa;
+                font-size: 12px;
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                pointer-events: none;
+            }
+            .ppm-tg-actions {
+                display: flex;
+                gap: 4px;
+                flex-shrink: 0;
+            }
+            .ppm-tg-btn {
+                background: #303642;
+                color: #e6e8ec;
+                border: 1px solid #464e5e;
+                border-radius: 4px;
+                padding: 3px 7px;
+                cursor: pointer;
+                font-size: 11px;
+                line-height: 1.3;
+            }
+            .ppm-tg-btn:hover:not(:disabled) {
+                background: #3e4656;
+                border-color: #60a5fa;
+            }
+            .ppm-tg-btn:disabled {
+                opacity: 0.45;
+                cursor: not-allowed;
+            }
+            .ppm-tg-btn-back {
+                background: #1d3b63;
+                border-color: #3b6ea5;
+                color: #dbeafe;
+            }
+            .ppm-tg-btn-back:hover {
+                background: #264c7e;
+            }
+            .ppm-tg-btn-primary {
+                background: #1d4ed8;
+                border-color: #3b82f6;
+                color: #ffffff;
+                font-weight: bold;
+            }
+            .ppm-tg-btn-primary:hover:not(:disabled) {
+                background: #2563eb;
+            }
+            .ppm-tg-btn-success {
+                background: #166534;
+                border-color: #22c55e;
+                color: #dcfce7;
+                font-weight: bold;
+            }
+            .ppm-tg-btn-success:hover:not(:disabled) {
+                background: #15803d;
+            }
+            .ppm-tg-btn-danger {
+                background: #7f1d1d;
+                border-color: #ef4444;
+                color: #fee2e2;
+            }
+            .ppm-tg-btn-danger:hover {
+                background: #991b1b;
+            }
+            .ppm-tg-charbar {
+                background: #14171c;
+                border-bottom: 1px solid #2b303b;
+                padding: 6px 8px;
+                display: flex;
+                flex-direction: column;
+                gap: 5px;
+            }
+            .ppm-tg-charbar-top {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 6px;
+            }
+            .ppm-tg-charbar-sub {
+                display: flex;
+                align-items: center;
+                gap: 5px;
+            }
+            .ppm-tg-char-nav {
+                display: flex;
+                align-items: center;
+                gap: 5px;
+            }
+            .ppm-tg-active-char {
+                font-size: 11px;
+                color: #9ca3af;
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                max-width: 175px;
+            }
+            .ppm-tg-active-char strong {
+                color: #34d399;
+            }
+            .ppm-tg-toolbar {
+                padding: 6px 8px;
+                background: #1d2127;
+                border-bottom: 1px solid #2c313c;
+                display: flex;
+                gap: 6px;
+            }
+            .ppm-tg-search,
+            .ppm-tg-input {
+                width: 100%;
+                background: #121418;
+                border: 1px solid #363c48;
+                border-radius: 4px;
+                color: #e6e8ec;
+                padding: 5px 8px;
+                font-size: 11px;
+                outline: none;
+                box-sizing: border-box;
+            }
+            .ppm-tg-search:focus,
+            .ppm-tg-input:focus {
+                border-color: #60a5fa;
+            }
+            .ppm-tg-body {
+                padding: 8px;
+                overflow-y: auto;
+                flex: 1;
+                display: flex;
+                flex-direction: column;
+                gap: 7px;
+                scrollbar-width: thin;
+                scrollbar-color: #454d5e #181b20;
+            }
+            .ppm-tg-body::-webkit-scrollbar {
+                width: 7px;
+            }
+            .ppm-tg-body::-webkit-scrollbar-track {
+                background: #181b20;
+            }
+            .ppm-tg-body::-webkit-scrollbar-thumb {
+                background: #3c4352;
+                border-radius: 4px;
+            }
+            .ppm-tg-quest-btn {
+                width: 100%;
+                text-align: left;
+                background: #222730;
+                color: #e6e8ec;
+                border: 1px solid #333946;
+                border-radius: 6px;
+                padding: 8px 10px;
+                cursor: pointer;
+                font-size: 12px;
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 8px;
+                transition: background 0.15s, border-color 0.15s;
+            }
+            .ppm-tg-quest-btn:hover {
+                background: #2b323e;
+                border-color: #60a5fa;
+            }
+            .ppm-tg-quest-btn.completed {
+                border-color: #22c55e66;
+                background: #1b2922;
+            }
+            .ppm-tg-quest-btn span.arrow {
+                color: #8b949e;
+                font-size: 11px;
+                flex-shrink: 0;
+            }
+            .ppm-tg-quest-controls {
+                background: #20252e;
+                border: 1px solid #333a48;
+                border-radius: 6px;
+                padding: 8px;
+                display: flex;
+                flex-direction: column;
+                gap: 7px;
+            }
+            .ppm-tg-quest-controls-row {
+                display: flex;
+                gap: 6px;
+                flex-wrap: wrap;
+            }
+            .ppm-tg-quest-controls-row button {
+                flex: 1;
+                min-width: 130px;
+                padding: 5px 8px;
+            }
+            .ppm-tg-helper-note {
+                font-size: 10.5px;
+                color: #9ca3af;
+                line-height: 1.35;
+            }
+            .ppm-tg-post {
+                background: #222730;
+                border: 1px solid #313744;
+                border-radius: 6px;
+                padding: 9px 10px;
+                line-height: 1.5;
+                transition: border-color 0.2s, background 0.2s;
+            }
+            .ppm-tg-post.checked {
+                background: #1b2421;
+                border-color: #2e5947;
+            }
+            .ppm-tg-post.highlight-target {
+                border-color: #60a5fa;
+                box-shadow: 0 0 0 2px rgba(96, 165, 250, 0.35);
+            }
+            .ppm-tg-post-meta {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                font-size: 10px;
+                color: #8b949e;
+                margin-bottom: 6px;
+                border-bottom: 1px solid #2d333f;
+                padding-bottom: 4px;
+                gap: 6px;
+            }
+            .ppm-tg-step-check-label {
+                display: inline-flex;
+                align-items: center;
+                gap: 5px;
+                cursor: pointer;
+                color: #cbd5e1;
+                user-select: none;
+            }
+            .ppm-tg-step-check-label input[type="checkbox"] {
+                accent-color: #22c55e;
+                cursor: pointer;
+                margin: 0;
+            }
+            .ppm-tg-post-meta a {
+                color: #60a5fa;
+                text-decoration: none;
+            }
+            .ppm-tg-post-meta a:hover {
+                text-decoration: underline;
+            }
+            .ppm-tg-post-text {
+                word-break: break-word;
+                white-space: pre-wrap;
+            }
+            .ppm-tg-post-text a {
+                color: #7cc0ff;
+                text-decoration: underline;
+            }
+            .ppm-tg-post-text blockquote,
+            .ppm-tg-post-text .tgme_widget_message_blockquote {
+                margin: 6px 0;
+                padding: 5px 8px;
+                border-left: 3px solid #60a5fa;
+                background: rgba(96, 165, 250, 0.08);
+                border-radius: 0 4px 4px 0;
+                color: #d6e4ff;
+            }
+            .ppm-tg-post-img {
+                display: block;
+                max-width: 100%;
+                border-radius: 4px;
+                margin-top: 7px;
+                border: 1px solid #3a4150;
+                cursor: zoom-in;
+            }
+            .ppm-tg-ach-tabs {
+                display: flex;
+                gap: 6px;
+                flex-shrink: 0;
+            }
+            .ppm-tg-ach-tab-btn {
+                flex: 1;
+                padding: 6px 10px;
+                font-weight: bold;
+                text-align: center;
+            }
+            .ppm-tg-ach-header-box {
+                background: #20252e;
+                border: 1px solid #333a48;
+                border-radius: 6px;
+                padding: 8px 10px;
+                display: flex;
+                flex-direction: column;
+                gap: 6px;
+                flex-shrink: 0;
+            }
+            .ppm-tg-ach-summary {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                font-size: 11.5px;
+                font-weight: bold;
+                color: #e5e7eb;
+                gap: 6px;
+            }
+            .ppm-tg-ach-pct {
+                color: #34d399;
+                font-size: 11.5px;
+                white-space: nowrap;
+            }
+            .ppm-tg-ach-balloon {
+                position: relative;
+                background: rgba(234, 179, 8, 0.12);
+                border: 1px solid rgba(250, 204, 21, 0.45);
+                border-radius: 8px;
+                padding: 7px 10px;
+                color: #facc15;
+                font-size: 11px;
+                line-height: 1.35;
+                flex-shrink: 0;
+            }
+            .ppm-tg-ach-balloon::before {
+                content: '';
+                position: absolute;
+                top: -6px;
+                left: 16px;
+                width: 9px;
+                height: 9px;
+                background: #2c2817;
+                border-left: 1px solid rgba(250, 204, 21, 0.45);
+                border-top: 1px solid rgba(250, 204, 21, 0.45);
+                transform: rotate(45deg);
+            }
+            .ppm-tg-ach-item {
+                display: flex;
+                align-items: center;
+                gap: 8px;
+                background: #222730;
+                border: 1px solid #313744;
+                border-radius: 5px;
+                padding: 6px 9px;
+                cursor: pointer;
+                user-select: none;
+                line-height: 1.35;
+                transition: background 0.15s, border-color 0.15s;
+            }
+            .ppm-tg-ach-item:hover {
+                background: #29303c;
+                border-color: #4b5563;
+            }
+            .ppm-tg-ach-item.done {
+                background: #1b2622;
+                border-color: #2d5a47;
+                color: #d1fae5;
+            }
+            .ppm-tg-ach-item input[type="checkbox"] {
+                accent-color: #22c55e;
+                cursor: pointer;
+                margin: 0;
+                flex-shrink: 0;
+            }
+            .ppm-tg-card {
+                background: #222730;
+                border: 1px solid #313744;
+                border-radius: 6px;
+                padding: 9px;
+                display: flex;
+                flex-direction: column;
+                gap: 7px;
+            }
+            .ppm-tg-form-row {
+                display: flex;
+                gap: 5px;
+                align-items: center;
+            }
+            .ppm-tg-form-row .ppm-tg-input-name {
+                flex: 1.35;
+                min-width: 0;
+                padding: 4px 7px;
+            }
+            .ppm-tg-form-row .ppm-tg-input-id {
+                flex: 0.9;
+                min-width: 0;
+                padding: 4px 7px;
+            }
+            .ppm-tg-form-row button {
+                flex-shrink: 0;
+                padding: 4px 8px;
+            }
+            .ppm-tg-backup-row {
+                display: flex;
+                gap: 6px;
+            }
+            .ppm-tg-backup-row button {
+                flex: 1;
+                padding: 5px 8px;
+            }
+            .ppm-tg-backup-feedback {
+                font-size: 11px;
+                line-height: 1.35;
+                display: none;
+            }
+            .ppm-tg-backup-feedback.ok {
+                display: block;
+                color: #4ade80;
+            }
+            .ppm-tg-backup-feedback.err {
+                display: block;
+                color: #f87171;
+            }
+            .ppm-tg-char-item {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                background: #1b1f27;
+                border: 1px solid #313744;
+                border-radius: 5px;
+                padding: 6px 8px;
+                gap: 6px;
+            }
+            .ppm-tg-char-item.active {
+                border-color: #34d399;
+                background: #172722;
+            }
+            .ppm-tg-char-info {
+                display: flex;
+                flex-direction: column;
+                overflow: hidden;
+            }
+            .ppm-tg-char-info strong {
+                color: #f3f4f6;
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+            }
+            .ppm-tg-char-info span {
+                font-size: 10px;
+                color: #9ca3af;
+            }
+            .ppm-tg-char-item-actions {
+                display: flex;
+                gap: 4px;
+                flex-shrink: 0;
+            }
+            .ppm-tg-prog-subtitle {
+                font-size: 11px;
+                color: #cbd5e1;
+                padding: 1px 2px 2px 2px;
+            }
+            .ppm-tg-prog-subtitle strong {
+                color: #34d399;
+            }
+            .ppm-tg-prog-row {
+                background: #222730;
+                border: 1px solid #313744;
+                border-radius: 6px;
+                padding: 8px 9px;
+                display: flex;
+                flex-direction: column;
+                gap: 6px;
+            }
+            .ppm-tg-prog-row.prog-card-ach {
+                border-color: #785b18;
+                background: linear-gradient(180deg, #24221b 0%, #1e2128 100%);
+            }
+            .ppm-tg-prog-row.prog-card-guides {
+                border-color: #294869;
+                background: linear-gradient(180deg, #1b242f 0%, #1d222b 100%);
+            }
+            .ppm-tg-prog-top {
+                display: flex;
+                justify-content: space-between;
+                align-items: center;
+                gap: 6px;
+            }
+            .ppm-tg-prog-badge {
+                font-size: 10.5px;
+                padding: 2px 8px;
+                border-radius: 10px;
+                font-weight: bold;
+                white-space: nowrap;
+            }
+            .ppm-tg-prog-badge.pill-blue {
+                background: #1e3a8a;
+                color: #dbeafe;
+                border: 1px solid #3b82f6;
+            }
+            .ppm-tg-prog-badge.done {
+                background: #14532d;
+                color: #86efac;
+                border: 1px solid #22c55e;
+            }
+            .ppm-tg-prog-badge.doing {
+                background: #1e3a8a;
+                color: #93c5fd;
+                border: 1px solid #3b82f6;
+            }
+            .ppm-tg-prog-badge.todo {
+                background: #272c36;
+                color: #9ca3af;
+                border: 1px solid #3f4654;
+            }
+            .ppm-tg-prog-bar-bg {
+                width: 100%;
+                height: 6px;
+                background: #121418;
+                border-radius: 4px;
+                overflow: hidden;
+            }
+            .ppm-tg-prog-bar-fill {
+                height: 100%;
+                background: #3b82f6;
+                transition: width 0.25s;
+            }
+            .ppm-tg-prog-bar-fill.gold {
+                background: #eab308;
+            }
+            .ppm-tg-prog-bar-fill.sky {
+                background: #38bdf8;
+            }
+            .ppm-tg-prog-bar-fill.done {
+                background: #22c55e;
+            }
+            .ppm-tg-status {
+                text-align: center;
+                color: #9ca3af;
+                padding: 22px 12px;
+                line-height: 1.5;
+            }
+            .ppm-tg-footer {
+                background: #14171c;
+                border-top: 1px solid #2b303b;
+                padding: 5px 10px;
+                font-size: 10px;
+                font-weight: 600;
+                color: #cbd5e1;
+                text-align: center;
+                letter-spacing: 0.3px;
+                user-select: none;
+                flex-shrink: 0;
+            }
+            .ppm-tg-resize-handle {
+                position: absolute;
+                right: 0;
+                bottom: 0;
+                width: 14px;
+                height: 14px;
+                cursor: nwse-resize;
+                background: linear-gradient(135deg, transparent 50%, #586378 50%, #586378 65%, transparent 65%, transparent 80%, #586378 80%);
+                opacity: 0.75;
+                z-index: 2;
+            }
+            .ppm-tg-resize-handle:hover {
+                opacity: 1;
+            }
+        `;
+      document.head.appendChild(style);
+    }
+    function requisitarHtml(url) {
+      return new Promise((resolve, reject) => {
+        GM_xmlhttpRequest({
+          method: "GET",
+          url,
+          onload: (res) => {
+            if (res.status >= 200 && res.status < 300) {
+              resolve(res.responseText);
+            } else {
+              reject(new Error(`HTTP ${res.status}`));
+            }
+          },
+          onerror: () => reject(new Error("Falha de rede"))
+        });
+      });
+    }
+    function parsearPaginaTelegram(html, baseUrl) {
+      const parser = new DOMParser();
+      const doc = parser.parseFromString(html, "text/html");
+      const wraps = Array.from(doc.querySelectorAll(".tgme_widget_message_wrap"));
+      let menorIdNumerico = Infinity;
+      const posts = [];
+      for (const wrap of wraps) {
+        const msg = wrap.querySelector(".tgme_widget_message");
+        if (!msg) continue;
+        const postAttr = msg.getAttribute("data-post") || "";
+        const id = postAttr.split("/")[1] || "";
+        const idNum = parseInt(id, 10);
+        if (!isNaN(idNum) && idNum < menorIdNumerico) {
+          menorIdNumerico = idNum;
+        }
+        if (msg.classList.contains("service_message")) continue;
+        const textEl = msg.querySelector(".tgme_widget_message_text");
+        const linkEl = msg.querySelector("a.tgme_widget_message_date");
+        const photoWrap = msg.querySelector(".tgme_widget_message_photo_wrap");
+        let imgUrl = "";
+        if (photoWrap) {
+          const bg = photoWrap.style.backgroundImage || "";
+          const match = bg.match(/url\(['"]?(.*?)['"]?\)/);
+          if (match && match[1]) imgUrl = match[1];
+        }
+        if (!textEl && !imgUrl) continue;
+        let textoPuro = "";
+        let htmlSeguro = "";
+        if (textEl) {
+          const clone = textEl.cloneNode(true);
+          clone.querySelectorAll("br").forEach((br) => br.replaceWith("\n"));
+          clone.querySelectorAll("a").forEach((a) => {
+            a.setAttribute("target", "_blank");
+            a.setAttribute("rel", "noopener noreferrer");
+          });
+          textoPuro = clone.textContent.trim();
+          htmlSeguro = clone.innerHTML;
+        }
+        posts.push({
+          id,
+          textoPuro,
+          htmlSeguro,
+          imgUrl,
+          url: linkEl ? linkEl.href : baseUrl
+        });
+      }
+      let proximoBefore = "";
+      const linksBefore = Array.from(doc.querySelectorAll('a[href*="before="], [data-before]'));
+      for (const el of linksBefore) {
+        const attrBefore = el.getAttribute("data-before");
+        if (attrBefore && /^\d+$/.test(attrBefore)) {
+          proximoBefore = attrBefore;
+          break;
+        }
+        const href = el.getAttribute("href") || "";
+        const match = href.match(/before=(\d+)/);
+        if (match && match[1]) {
+          proximoBefore = match[1];
+          break;
+        }
+      }
+      return {
+        posts,
+        proximoBefore,
+        menorId: isFinite(menorIdNumerico) ? String(menorIdNumerico) : "",
+        totalWraps: wraps.length
+      };
+    }
+    async function buscarCanalCompleto(quest, onProgress) {
+      const urlBase = `https://t.me/s/${quest.slug}`;
+      const paginasEmOrdem = [];
+      const idsVistos = /* @__PURE__ */ new Set();
+      let beforeAtual = "";
+      while (true) {
+        const totalAtual = paginasEmOrdem.reduce((acc, p) => acc + p.length, 0);
+        if (onProgress) onProgress(totalAtual);
+        const url = beforeAtual ? `${urlBase}?before=${beforeAtual}` : urlBase;
+        const html = await requisitarHtml(url);
+        const { posts, proximoBefore, menorId, totalWraps } = parsearPaginaTelegram(html, urlBase);
+        if (totalWraps === 0) break;
+        const novosPagina = [];
+        for (const post of posts) {
+          if (!post.id || !idsVistos.has(post.id)) {
+            if (post.id) idsVistos.add(post.id);
+            novosPagina.push(post);
+          }
+        }
+        if (novosPagina.length > 0) {
+          paginasEmOrdem.unshift(novosPagina);
+        }
+        const proximoCursor = proximoBefore || menorId;
+        if (!proximoCursor || proximoCursor === beforeAtual || Number(proximoCursor) <= 1 || novosPagina.length === 0) {
+          break;
+        }
+        beforeAtual = proximoCursor;
+      }
+      const resultado = paginasEmOrdem.flat();
+      resultado.forEach((p, idx) => {
+        p.stepKey = p.id ? `id_${p.id}` : `idx_${idx}`;
+      });
+      return resultado;
+    }
+    function atualizarBarraChar() {
+      const charBar = document.querySelector(`#${WIDGET_ID} .ppm-tg-charbar`);
+      if (!charBar) return;
+      const activeChar = getActiveChar();
+      const temChars = appData.chars.length > 0;
+      charBar.innerHTML = `
+            <div class="ppm-tg-charbar-top">
+                <div class="ppm-tg-char-nav">
+                    <button type="button" class="ppm-tg-btn" data-action="open-chars">👤 Personagens</button>
+                    ${temChars ? `<button type="button" class="ppm-tg-btn" data-action="open-progress">📊 Progresso</button>` : ""}
+                </div>
+                <div class="ppm-tg-active-char" title="${activeChar ? `${escapeHtml(activeChar.nome)} (ID: ${escapeHtml(activeChar.id)})` : "Nenhum personagem selecionado"}">
+                    ${activeChar ? `Char: <strong>${escapeHtml(activeChar.nome)}</strong>` : "Nenhum char selecionado"}
+                </div>
+            </div>
+            <div class="ppm-tg-charbar-sub">
+                <button type="button" class="ppm-tg-btn" data-action="open-achievements">🏆 Conquistas</button>
+            </div>
+        `;
+      charBar.querySelector('[data-action="open-chars"]').addEventListener("click", () => {
+        termoBusca = "";
+        scrollSalvoAtual = 0;
+        const input = document.querySelector(`#${WIDGET_ID} .ppm-tg-search`);
+        if (input) input.value = "";
+        renderizarTelaPersonagens();
+      });
+      const btnProg = charBar.querySelector('[data-action="open-progress"]');
+      if (btnProg) {
+        btnProg.addEventListener("click", () => {
+          termoBusca = "";
+          scrollSalvoAtual = 0;
+          const input = document.querySelector(`#${WIDGET_ID} .ppm-tg-search`);
+          if (input) input.value = "";
+          renderizarTelaProgresso();
+        });
+      }
+      charBar.querySelector('[data-action="open-achievements"]').addEventListener("click", () => {
+        termoBusca = "";
+        scrollSalvoAtual = 0;
+        abaConquistas = "";
+        const input = document.querySelector(`#${WIDGET_ID} .ppm-tg-search`);
+        if (input) input.value = "";
+        renderizarTelaConquistas(0);
+      });
+    }
+    function atualizarCabecalho(titulo, mostrarVoltar, mostrarRefresh, mostrarToolbar, placeholderBusca = "", textoBotaoVoltar = "← Quests") {
+      const titleEl = document.querySelector(`#${WIDGET_ID} .ppm-tg-title`);
+      const backBtn = document.querySelector(`#${WIDGET_ID} [data-action="back"]`);
+      const refreshBtn = document.querySelector(`#${WIDGET_ID} [data-action="refresh"]`);
+      const toolbar = document.querySelector(`#${WIDGET_ID} .ppm-tg-toolbar`);
+      const searchInput = document.querySelector(`#${WIDGET_ID} .ppm-tg-search`);
+      if (titleEl) titleEl.textContent = titulo;
+      if (backBtn) {
+        backBtn.textContent = textoBotaoVoltar;
+        backBtn.style.display = mostrarVoltar ? "inline-block" : "none";
+      }
+      if (refreshBtn) refreshBtn.style.display = mostrarRefresh ? "inline-block" : "none";
+      if (toolbar) toolbar.style.display = mostrarToolbar ? "flex" : "none";
+      if (searchInput) {
+        searchInput.value = termoBusca;
+        if (placeholderBusca) searchInput.placeholder = placeholderBusca;
+      }
+    }
+    function aplicarScrollERegistrar(body, scrollAlvo) {
+      if (!body) return;
+      if (typeof scrollAlvo === "number") {
+        body.scrollTop = scrollAlvo;
+        scrollSalvoAtual = scrollAlvo;
+      }
+      salvarEstadoCompleto();
+    }
+    function renderizarListaQuests(scrollAlvo = 0) {
+      telaAtual = "lista";
+      questAtual = null;
+      atualizarBarraChar();
+      atualizarCabecalho("🔍 Quests & Conquistas", false, false, true, "Filtrar quest pelo nome...");
+      const body = document.querySelector(`#${WIDGET_ID} .ppm-tg-body`);
+      const activeChar = getActiveChar();
+      const filtro = termoBusca.toLowerCase().trim();
+      const filtradas = filtro ? QUESTS.filter((q) => q.nome.toLowerCase().includes(filtro)) : QUESTS;
+      body.innerHTML = "";
+      if (!filtradas.length) {
+        body.innerHTML = `<div class="ppm-tg-status">Nenhuma quest encontrada para "<b>${escapeHtml(termoBusca)}</b>".</div>`;
+        aplicarScrollERegistrar(body, scrollAlvo);
+        return;
+      }
+      filtradas.forEach((quest) => {
+        const prog = activeChar ? getQuestProgress(activeChar.id, quest.slug) : null;
+        const concluida = Boolean(prog && prog.completed);
+        const marcados = prog ? prog.checkedIds.length : 0;
+        const total = prog ? prog.totalKnown : 0;
+        let statusBadge = "Abrir →";
+        if (activeChar) {
+          if (concluida) {
+            statusBadge = "✅ Realizada →";
+          } else if (marcados > 0) {
+            statusBadge = total > 0 ? `⏳ ${marcados}/${total} →` : `⏳ ${marcados} →`;
+          }
+        }
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = `ppm-tg-quest-btn${concluida ? " completed" : ""}`;
+        btn.innerHTML = `
+                <span>${escapeHtml(quest.nome)}</span>
+                <span class="arrow">${statusBadge}</span>
+            `;
+        btn.addEventListener("click", () => {
+          termoBusca = "";
+          scrollSalvoAtual = 0;
+          const input = document.querySelector(`#${WIDGET_ID} .ppm-tg-search`);
+          if (input) input.value = "";
+          abrirQuest(quest, false, 0);
+        });
+        body.appendChild(btn);
+      });
+      aplicarScrollERegistrar(body, scrollAlvo);
+    }
+    function renderizarTelaPersonagens(scrollAlvo = 0) {
+      telaAtual = "personagens";
+      questAtual = null;
+      atualizarBarraChar();
+      atualizarCabecalho("👤 Personagens", true, false, false, "", "← Voltar");
+      const body = document.querySelector(`#${WIDGET_ID} .ppm-tg-body`);
+      const activeChar = getActiveChar();
+      body.innerHTML = `
+            <div class="ppm-tg-card">
+                <div style="font-weight:bold;color:#93c5fd;">Cadastrar novo personagem</div>
+                <div class="ppm-tg-form-row">
+                    <input type="text" class="ppm-tg-input ppm-tg-input-name" id="ppm-tg-char-name" placeholder="Nome" />
+                    <input type="text" class="ppm-tg-input ppm-tg-input-id" id="ppm-tg-char-id" placeholder="ID" />
+                    <button type="button" class="ppm-tg-btn ppm-tg-btn-primary" id="ppm-tg-add-char">Adicionar</button>
+                </div>
+                <div class="ppm-tg-helper-note">
+                    Selecione um personagem abaixo para marcar etapas, quests e conquistas individualmente.
+                </div>
+            </div>
+            <div class="ppm-tg-card">
+                <div style="font-weight:bold;color:#fbbf24;">Backup e Restauração (JSON)</div>
+                <div class="ppm-tg-backup-row">
+                    <button type="button" class="ppm-tg-btn" id="ppm-tg-export-json">⬇️ Exportar JSON</button>
+                    <button type="button" class="ppm-tg-btn" id="ppm-tg-import-json">⬆️ Importar JSON</button>
+                    <input type="file" id="ppm-tg-import-file" accept=".json,application/json" style="display:none;" />
+                </div>
+                <div class="ppm-tg-helper-note">
+                    Salve ou restaure personagens, etapas marcadas, quests e conquistas em qualquer computador.
+                </div>
+                <div class="ppm-tg-backup-feedback" id="ppm-tg-backup-feedback"></div>
+            </div>
+            <div id="ppm-tg-char-list" style="display:flex;flex-direction:column;gap:6px;"></div>
+        `;
+      const nameInput = body.querySelector("#ppm-tg-char-name");
+      const idInput = body.querySelector("#ppm-tg-char-id");
+      const addBtn = body.querySelector("#ppm-tg-add-char");
+      const exportBtn = body.querySelector("#ppm-tg-export-json");
+      const importBtn = body.querySelector("#ppm-tg-import-json");
+      const importFile = body.querySelector("#ppm-tg-import-file");
+      const feedbackEl = body.querySelector("#ppm-tg-backup-feedback");
+      const listEl = body.querySelector("#ppm-tg-char-list");
+      function mostrarFeedbackBackup(msg, sucesso) {
+        feedbackEl.textContent = msg;
+        feedbackEl.className = `ppm-tg-backup-feedback ${sucesso ? "ok" : "err"}`;
+      }
+      exportBtn.addEventListener("click", () => {
+        exportarBackupJson();
+        mostrarFeedbackBackup("✅ Backup JSON exportado com sucesso!", true);
+      });
+      importBtn.addEventListener("click", () => {
+        importFile.value = "";
+        importFile.click();
+      });
+      importFile.addEventListener("change", () => {
+        const arquivo = importFile.files && importFile.files[0];
+        if (!arquivo) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          try {
+            const totalChars = validarEImportarBackup(String(reader.result || ""));
+            renderizarTelaPersonagens(0);
+            const novoFeedback = document.querySelector(`#${WIDGET_ID} #ppm-tg-backup-feedback`);
+            if (novoFeedback) {
+              novoFeedback.textContent = `✅ Backup importado (${totalChars} personagem(ns) carregado(s))!`;
+              novoFeedback.className = "ppm-tg-backup-feedback ok";
+            }
+          } catch (err) {
+            mostrarFeedbackBackup(`❌ Falha ao importar: ${err.message}`, false);
+          }
+        };
+        reader.onerror = () => {
+          mostrarFeedbackBackup("❌ Não foi possível ler o arquivo selecionado.", false);
+        };
+        reader.readAsText(arquivo);
+      });
+      function adicionarPersonagem() {
+        const nome = nameInput.value.trim();
+        const id = idInput.value.trim();
+        if (!nome || !id) return;
+        const existente = appData.chars.find((c) => c.id === id);
+        if (existente) {
+          existente.nome = nome;
+        } else {
+          appData.chars.push({ id, nome });
+        }
+        appData.activeCharId = id;
+        salvarDadosApp();
+        renderizarTelaPersonagens(0);
+      }
+      addBtn.addEventListener("click", adicionarPersonagem);
+      idInput.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") adicionarPersonagem();
+      });
+      if (!appData.chars.length) {
+        listEl.innerHTML = '<div class="ppm-tg-status">Nenhum personagem cadastrado ainda.</div>';
+        aplicarScrollERegistrar(body, scrollAlvo);
+        return;
+      }
+      appData.chars.forEach((char) => {
+        const isAtivo = activeChar && activeChar.id === char.id;
+        const concluidasCount = QUESTS.filter((q) => getQuestProgress(char.id, q.slug).completed).length;
+        const conqCount = getCharAchievements(char.id).length;
+        const item = document.createElement("div");
+        item.className = `ppm-tg-char-item${isAtivo ? " active" : ""}`;
+        item.innerHTML = `
+                <div class="ppm-tg-char-info">
+                    <strong>${escapeHtml(char.nome)}</strong>
+                    <span>ID: ${escapeHtml(char.id)} • Quests: ${concluidasCount}/${QUESTS.length} • Conquistas: ${conqCount}/${TODAS_CONQUISTAS_UNICAS.size}</span>
+                </div>
+                <div class="ppm-tg-char-item-actions">
+                    <button type="button" class="ppm-tg-btn ${isAtivo ? "ppm-tg-btn-success" : "ppm-tg-btn-primary"}" data-select-id="${escapeHtml(char.id)}">
+                        ${isAtivo ? "✓ Ativo" : "Usar"}
+                    </button>
+                    <button type="button" class="ppm-tg-btn ppm-tg-btn-danger" data-del-id="${escapeHtml(char.id)}" title="Remover personagem">🗑</button>
+                </div>
+            `;
+        item.querySelector("[data-select-id]").addEventListener("click", () => {
+          appData.activeCharId = char.id;
+          salvarDadosApp();
+          renderizarTelaPersonagens(body.scrollTop);
+        });
+        item.querySelector("[data-del-id]").addEventListener("click", () => {
+          appData.chars = appData.chars.filter((c) => c.id !== char.id);
+          delete appData.progress[char.id];
+          if (appData.achievements) delete appData.achievements[char.id];
+          if (appData.activeCharId === char.id) {
+            appData.activeCharId = appData.chars.length ? appData.chars[0].id : "";
+          }
+          salvarDadosApp();
+          renderizarTelaPersonagens(0);
+        });
+        listEl.appendChild(item);
+      });
+      aplicarScrollERegistrar(body, scrollAlvo);
+    }
+    function renderizarTelaProgresso(scrollAlvo = 0) {
+      telaAtual = "progresso";
+      questAtual = null;
+      atualizarBarraChar();
+      atualizarCabecalho("📊 Progresso das Quests", true, false, false, "", "← Voltar");
+      const body = document.querySelector(`#${WIDGET_ID} .ppm-tg-body`);
+      const activeChar = getActiveChar();
+      if (!activeChar) {
+        body.innerHTML = '<div class="ppm-tg-status">Selecione ou cadastre um personagem para visualizar o progresso.</div>';
+        aplicarScrollERegistrar(body, scrollAlvo);
+        return;
+      }
+      const totalQuests = QUESTS.length;
+      const concluidas = QUESTS.filter((q) => getQuestProgress(activeChar.id, q.slug).completed).length;
+      const pctGeral = totalQuests > 0 ? Math.round(concluidas / totalQuests * 100) : 0;
+      const conqDesbloqueadas = getCharAchievements(activeChar.id).length;
+      const totalConquistas = TODAS_CONQUISTAS_UNICAS.size;
+      const pctConq = totalConquistas > 0 ? Math.round(conqDesbloqueadas / totalConquistas * 100) : 0;
+      body.innerHTML = `
+            <div class="ppm-tg-prog-subtitle">
+                Exibindo progresso individual de <strong>${escapeHtml(activeChar.nome)}</strong> (ID: ${escapeHtml(activeChar.id)})
+            </div>
+            <div class="ppm-tg-prog-row prog-card-ach">
+                <div class="ppm-tg-prog-top">
+                    <strong style="color:#facc15;font-size:12px;">🏆 Conquistas Gerais</strong>
+                    <span class="ppm-tg-prog-badge pill-blue">${conqDesbloqueadas}/${totalConquistas} (${pctConq}%)</span>
+                </div>
+                <div class="ppm-tg-prog-bar-bg">
+                    <div class="ppm-tg-prog-bar-fill gold" style="width:${pctConq}%;"></div>
+                </div>
+                <div style="display:flex;justify-content:flex-end;">
+                    <button type="button" class="ppm-tg-btn" id="ppm-tg-prog-open-ach">Abrir conquistas →</button>
+                </div>
+            </div>
+            <div class="ppm-tg-prog-row prog-card-guides">
+                <div class="ppm-tg-prog-top">
+                    <strong style="color:#7dd3fc;font-size:12px;">📜 Conquistas dos Guias</strong>
+                    <span class="ppm-tg-prog-badge pill-blue">${concluidas}/${totalQuests} (${pctGeral}%)</span>
+                </div>
+                <div class="ppm-tg-prog-bar-bg">
+                    <div class="ppm-tg-prog-bar-fill sky" style="width:${pctGeral}%;"></div>
+                </div>
+                <div style="display:flex;justify-content:flex-end;">
+                    <button type="button" class="ppm-tg-btn" id="ppm-tg-prog-open-guides">Ver lista de guias →</button>
+                </div>
+            </div>
+        `;
+      body.querySelector("#ppm-tg-prog-open-ach").addEventListener("click", () => {
+        termoBusca = "";
+        scrollSalvoAtual = 0;
+        abaConquistas = "";
+        renderizarTelaConquistas(0);
+      });
+      body.querySelector("#ppm-tg-prog-open-guides").addEventListener("click", () => {
+        termoBusca = "";
+        scrollSalvoAtual = 0;
+        renderizarListaQuests(0);
+      });
+      QUESTS.forEach((quest) => {
+        const prog = getQuestProgress(activeChar.id, quest.slug);
+        const marcados = prog.checkedIds.length;
+        const total = prog.totalKnown;
+        let pct = 0;
+        let badgeClass = "todo";
+        let badgeText = "Não iniciada";
+        if (prog.completed) {
+          pct = 100;
+          badgeClass = "done";
+          badgeText = "✅ Realizada";
+        } else if (marcados > 0) {
+          pct = total > 0 ? Math.min(99, Math.round(marcados / total * 100)) : 50;
+          badgeClass = "doing";
+          badgeText = total > 0 ? `Em andamento (${marcados}/${total})` : `Em andamento (${marcados})`;
+        }
+        const row = document.createElement("div");
+        row.className = "ppm-tg-prog-row";
+        row.innerHTML = `
+                <div class="ppm-tg-prog-top">
+                    <strong style="color:#e6e8ec;">${escapeHtml(quest.nome)}</strong>
+                    <span class="ppm-tg-prog-badge ${badgeClass}">${badgeText}</span>
+                </div>
+                <div class="ppm-tg-prog-bar-bg">
+                    <div class="ppm-tg-prog-bar-fill ${prog.completed ? "done" : ""}" style="width:${pct}%;"></div>
+                </div>
+                <div style="display:flex;justify-content:flex-end;">
+                    <button type="button" class="ppm-tg-btn">Abrir guia →</button>
+                </div>
+            `;
+        row.querySelector("button").addEventListener("click", () => {
+          termoBusca = "";
+          scrollSalvoAtual = 0;
+          abrirQuest(quest, false, 0);
+        });
+        body.appendChild(row);
+      });
+      aplicarScrollERegistrar(body, scrollAlvo);
+    }
+    function renderizarTelaConquistas(scrollAlvo = 0) {
+      telaAtual = "conquistas";
+      questAtual = null;
+      atualizarBarraChar();
+      atualizarCabecalho("🏆 Conquistas", true, false, true, "Filtrar conquista pelo nome...", "← Voltar");
+      const body = document.querySelector(`#${WIDGET_ID} .ppm-tg-body`);
+      const activeChar = getActiveChar();
+      if (!activeChar) {
+        body.innerHTML = `
+                <div class="ppm-tg-status">
+                    Nenhum personagem selecionado.<br>
+                    Cadastre ou selecione um personagem em <b>👤 Personagens</b> para marcar conquistas.
+                </div>
+            `;
+        aplicarScrollERegistrar(body, scrollAlvo);
+        return;
+      }
+      if (abaConquistas !== "popmundo" && abaConquistas !== "todas") {
+        abaConquistas = "popmundo";
+      }
+      const desbloqueadasSet = new Set(getCharAchievements(activeChar.id));
+      const listaBase = abaConquistas === "popmundo" ? CONQUISTAS_POPMUNDO : CONQUISTAS_TODAS;
+      const totalCategoria = listaBase.length;
+      const totalDesbloqueadas = listaBase.filter((nome) => desbloqueadasSet.has(nome)).length;
+      const pct = totalCategoria > 0 ? Math.round(totalDesbloqueadas / totalCategoria * 100) : 0;
+      const textoAlerta = abaConquistas === "popmundo" ? "Considerada apenas as conquistas que aparecem em Conquistas mais comuns nas Paradas." : "Considerada apenas as conquistas que aparecem em Conquistas mais comuns nas Paradas. Algumas conquistas pertencem ao The Great Heist.";
+      body.innerHTML = `
+            <div class="ppm-tg-ach-tabs">
+                <button type="button" class="ppm-tg-btn ppm-tg-ach-tab-btn ${abaConquistas === "popmundo" ? "ppm-tg-btn-primary" : ""}" id="ppm-tg-tab-popmundo">Popmundo</button>
+                <button type="button" class="ppm-tg-btn ppm-tg-ach-tab-btn ${abaConquistas === "todas" ? "ppm-tg-btn-primary" : ""}" id="ppm-tg-tab-todas">Todas</button>
+            </div>
+            <div class="ppm-tg-ach-header-box">
+                <div class="ppm-tg-ach-summary">
+                    <span id="ppm-tg-ach-counter">${totalDesbloqueadas} conquistas de ${totalCategoria}</span>
+                    <span class="ppm-tg-ach-pct" id="ppm-tg-ach-pct">${pct}%</span>
+                </div>
+                <div class="ppm-tg-prog-bar-bg">
+                    <div class="ppm-tg-prog-bar-fill" id="ppm-tg-ach-bar" style="width:${pct}%;"></div>
+                </div>
+            </div>
+            <div class="ppm-tg-ach-balloon">${escapeHtml(textoAlerta)}</div>
+            <div id="ppm-tg-ach-list" style="display:flex;flex-direction:column;gap:5px;"></div>
+        `;
+      body.querySelector("#ppm-tg-tab-popmundo").addEventListener("click", () => {
+        abaConquistas = "popmundo";
+        renderizarTelaConquistas(0);
+      });
+      body.querySelector("#ppm-tg-tab-todas").addEventListener("click", () => {
+        abaConquistas = "todas";
+        renderizarTelaConquistas(0);
+      });
+      const listEl = body.querySelector("#ppm-tg-ach-list");
+      const counterEl = body.querySelector("#ppm-tg-ach-counter");
+      const pctEl = body.querySelector("#ppm-tg-ach-pct");
+      const barEl = body.querySelector("#ppm-tg-ach-bar");
+      const filtro = termoBusca.toLowerCase().trim();
+      const filtradas = filtro ? listaBase.filter((nome) => nome.toLowerCase().includes(filtro)) : listaBase;
+      if (!filtradas.length) {
+        listEl.innerHTML = `<div class="ppm-tg-status">Nenhuma conquista encontrada para "<b>${escapeHtml(termoBusca)}</b>".</div>`;
+        aplicarScrollERegistrar(body, scrollAlvo);
+        return;
+      }
+      filtradas.forEach((nomeConquista) => {
+        const marcada = desbloqueadasSet.has(nomeConquista);
+        const item = document.createElement("label");
+        item.className = `ppm-tg-ach-item${marcada ? " done" : ""}`;
+        const checkbox = document.createElement("input");
+        checkbox.type = "checkbox";
+        checkbox.checked = marcada;
+        const textoSpan = document.createElement("span");
+        textoSpan.textContent = nomeConquista;
+        checkbox.addEventListener("change", () => {
+          const listaAtual = getCharAchievements(activeChar.id);
+          const idx = listaAtual.indexOf(nomeConquista);
+          if (checkbox.checked) {
+            if (idx === -1) listaAtual.push(nomeConquista);
+            item.classList.add("done");
+          } else {
+            if (idx !== -1) listaAtual.splice(idx, 1);
+            item.classList.remove("done");
+          }
+          salvarDadosApp();
+          const atualSet = new Set(listaAtual);
+          const qtdAtual = listaBase.filter((n) => atualSet.has(n)).length;
+          const novoPct = totalCategoria > 0 ? Math.round(qtdAtual / totalCategoria * 100) : 0;
+          if (counterEl) counterEl.textContent = `${qtdAtual} conquistas de ${totalCategoria}`;
+          if (pctEl) pctEl.textContent = `${novoPct}%`;
+          if (barEl) barEl.style.width = `${novoPct}%`;
+        });
+        item.appendChild(checkbox);
+        item.appendChild(textoSpan);
+        listEl.appendChild(item);
+      });
+      aplicarScrollERegistrar(body, scrollAlvo);
+    }
+    function renderizarPosts(posts, scrollAlvo = 0) {
+      const body = document.querySelector(`#${WIDGET_ID} .ppm-tg-body`);
+      const activeChar = getActiveChar();
+      const prog = activeChar && questAtual ? getQuestProgress(activeChar.id, questAtual.slug) : null;
+      if (prog && posts.length > 0 && prog.totalKnown !== posts.length) {
+        prog.totalKnown = posts.length;
+        salvarDadosApp();
+      }
+      const filtro = termoBusca.toLowerCase().trim();
+      const filtrados = filtro ? posts.filter((p) => p.textoPuro.toLowerCase().includes(filtro)) : posts;
+      body.innerHTML = "";
+      if (questAtual) {
+        const ctrlBox = document.createElement("div");
+        ctrlBox.className = "ppm-tg-quest-controls";
+        if (!activeChar) {
+          ctrlBox.innerHTML = `
+                    <div class="ppm-tg-helper-note">
+                        💡 Cadastre ou selecione um personagem em <b>👤 Personagens</b> para marcar etapas e salvar seu progresso nesta quest.
+                    </div>
+                `;
+        } else {
+          const isConcluida = Boolean(prog && prog.completed);
+          const totalMarcados = prog ? prog.checkedIds.length : 0;
+          ctrlBox.innerHTML = `
+                    <div style="display:flex;justify-content:space-between;align-items:center;font-size:11px;">
+                        <span>Personagem: <strong style="color:#34d399;">${escapeHtml(activeChar.nome)}</strong></span>
+                        <span style="color:#9ca3af;">Etapas: <b>${totalMarcados}/${posts.length}</b></span>
+                    </div>
+                    <div class="ppm-tg-quest-controls-row">
+                        <button type="button" class="ppm-tg-btn ${isConcluida ? "ppm-tg-btn-success" : "ppm-tg-btn-primary"}" id="ppm-tg-toggle-complete">
+                            ${isConcluida ? "✅ Quest Realizada (Desmarcar)" : "🏁 Marcar Quest Realizada"}
+                        </button>
+                        <button type="button" class="ppm-tg-btn" id="ppm-tg-jump-last">
+                            🎯 Ir para última marcada
+                        </button>
+                    </div>
+                `;
+          ctrlBox.querySelector("#ppm-tg-toggle-complete").addEventListener("click", () => {
+            prog.completed = !prog.completed;
+            salvarDadosApp();
+            renderizarPosts(posts, body.scrollTop);
+          });
+          ctrlBox.querySelector("#ppm-tg-jump-last").addEventListener("click", () => {
+            if (!prog.checkedIds.length) return;
+            const ultimoKey = prog.checkedIds[prog.checkedIds.length - 1];
+            const alvo = body.querySelector(`[data-step-key="${CSS.escape(ultimoKey)}"]`);
+            if (alvo) {
+              alvo.scrollIntoView({ behavior: "smooth", block: "center" });
+              alvo.classList.add("highlight-target");
+              setTimeout(() => alvo.classList.remove("highlight-target"), 1800);
+              setTimeout(() => salvarEstadoCompleto(), 450);
+            }
+          });
+        }
+        body.appendChild(ctrlBox);
+      }
+      if (!filtrados.length) {
+        const vazio = document.createElement("div");
+        vazio.className = "ppm-tg-status";
+        vazio.innerHTML = termoBusca ? `Nenhum passo encontrado com "<b>${escapeHtml(termoBusca)}</b>".` : "Nenhuma postagem encontrada neste canal.";
+        body.appendChild(vazio);
+        aplicarScrollERegistrar(body, scrollAlvo);
+        return;
+      }
+      filtrados.forEach((post) => {
+        const card = document.createElement("div");
+        const estaMarcada = Boolean(prog && prog.checkedIds.includes(post.stepKey));
+        card.className = `ppm-tg-post${estaMarcada ? " checked" : ""}`;
+        card.setAttribute("data-step-key", post.stepKey);
+        const meta = document.createElement("div");
+        meta.className = "ppm-tg-post-meta";
+        if (activeChar && prog) {
+          const labelCheck = document.createElement("label");
+          labelCheck.className = "ppm-tg-step-check-label";
+          const checkbox = document.createElement("input");
+          checkbox.type = "checkbox";
+          checkbox.checked = estaMarcada;
+          checkbox.addEventListener("change", () => {
+            const idx = prog.checkedIds.indexOf(post.stepKey);
+            if (checkbox.checked) {
+              if (idx === -1) prog.checkedIds.push(post.stepKey);
+            } else if (idx !== -1) {
+              prog.checkedIds.splice(idx, 1);
+            }
+            salvarDadosApp();
+            renderizarPosts(posts, body.scrollTop);
+          });
+          const spanLabel = document.createElement("span");
+          spanLabel.textContent = post.id ? `Etapa #${post.id}` : "Etapa";
+          labelCheck.appendChild(checkbox);
+          labelCheck.appendChild(spanLabel);
+          meta.appendChild(labelCheck);
+        } else {
+          const spanId = document.createElement("span");
+          spanId.textContent = post.id ? `#${post.id}` : "Postagem";
+          meta.appendChild(spanId);
+        }
+        const linkExt = document.createElement("a");
+        linkExt.href = post.url;
+        linkExt.target = "_blank";
+        linkExt.rel = "noopener noreferrer";
+        linkExt.textContent = "Abrir no Telegram ↗";
+        meta.appendChild(linkExt);
+        card.appendChild(meta);
+        if (post.htmlSeguro) {
+          const textDiv = document.createElement("div");
+          textDiv.className = "ppm-tg-post-text";
+          textDiv.innerHTML = post.htmlSeguro;
+          card.appendChild(textDiv);
+        }
+        if (post.imgUrl) {
+          const img = document.createElement("img");
+          img.className = "ppm-tg-post-img";
+          img.src = post.imgUrl;
+          img.loading = "lazy";
+          img.title = "Clique para abrir imagem em tamanho original";
+          img.addEventListener("click", () => window.open(post.imgUrl, "_blank"));
+          card.appendChild(img);
+        }
+        body.appendChild(card);
+      });
+      aplicarScrollERegistrar(body, scrollAlvo);
+    }
+    async function abrirQuest(quest, forcarAtualizacao = false, scrollAlvo = 0) {
+      if (carregando) return;
+      telaAtual = "quest";
+      questAtual = quest;
+      atualizarBarraChar();
+      atualizarCabecalho(`📖 ${quest.nome}`, true, true, true, "Buscar palavra nesta quest...");
+      const body = document.querySelector(`#${WIDGET_ID} .ppm-tg-body`);
+      if (!forcarAtualizacao && postsCache[quest.slug]) {
+        renderizarPosts(postsCache[quest.slug], scrollAlvo);
+        return;
+      }
+      carregando = true;
+      const refreshBtn = document.querySelector(`#${WIDGET_ID} [data-action="refresh"]`);
+      if (refreshBtn) refreshBtn.disabled = true;
+      body.innerHTML = `<div class="ppm-tg-status">Carregando guia <b>${escapeHtml(quest.nome)}</b>...</div>`;
+      salvarEstadoCompleto();
+      try {
+        const posts = await buscarCanalCompleto(quest, (qtd) => {
+          if (qtd > 0) {
+            body.innerHTML = `<div class="ppm-tg-status">Carregando guia <b>${escapeHtml(quest.nome)}</b>...<br>(${qtd} mensagens carregadas)</div>`;
+          }
+        });
+        postsCache[quest.slug] = posts;
+        renderizarPosts(posts, scrollAlvo);
+      } catch (erro) {
+        body.innerHTML = `
+                <div class="ppm-tg-status">
+                    Não foi possível carregar o guia (<b>${escapeHtml(erro.message)}</b>).<br><br>
+                    <a href="https://t.me/s/${quest.slug}" target="_blank" rel="noopener noreferrer" style="color:#60a5fa;">
+                        Abrir @${quest.slug} no navegador ↗
+                    </a>
+                </div>
+            `;
+        salvarEstadoCompleto();
+      } finally {
+        carregando = false;
+        if (refreshBtn) refreshBtn.disabled = false;
+      }
+    }
+    function habilitarArrastar(panel, header) {
+      let arrastando = false;
+      let offsetX = 0;
+      let offsetY = 0;
+      header.addEventListener("mousedown", (e) => {
+        if (e.target.closest("button")) return;
+        arrastando = true;
+        const rect = panel.getBoundingClientRect();
+        offsetX = e.clientX - rect.left;
+        offsetY = e.clientY - rect.top;
+        document.body.style.userSelect = "none";
+      });
+      window.addEventListener("mousemove", (e) => {
+        if (!arrastando) return;
+        const maxLeft = Math.max(0, window.innerWidth - panel.offsetWidth);
+        const maxTop = Math.max(0, window.innerHeight - panel.offsetHeight);
+        const novoLeft = Math.min(maxLeft, Math.max(0, e.clientX - offsetX));
+        const novoTop = Math.min(maxTop, Math.max(0, e.clientY - offsetY));
+        panel.style.left = `${novoLeft}px`;
+        panel.style.top = `${novoTop}px`;
+      });
+      window.addEventListener("mouseup", () => {
+        if (!arrastando) return;
+        arrastando = false;
+        document.body.style.userSelect = "";
+        salvarEstadoCompleto(panel);
+      });
+    }
+    function habilitarRedimensionar(panel, handle) {
+      let redimensionando = false;
+      let startX = 0;
+      let startY = 0;
+      let startWidth = 0;
+      let startHeight = 0;
+      handle.addEventListener("mousedown", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (minimizado) return;
+        redimensionando = true;
+        const rect = panel.getBoundingClientRect();
+        startX = e.clientX;
+        startY = e.clientY;
+        startWidth = rect.width;
+        startHeight = rect.height;
+        document.body.style.userSelect = "none";
+      });
+      window.addEventListener("mousemove", (e) => {
+        if (!redimensionando) return;
+        const rect = panel.getBoundingClientRect();
+        const maxWidth = window.innerWidth - rect.left - 8;
+        const maxHeight = window.innerHeight - rect.top - 8;
+        const novaLargura = Math.min(maxWidth, Math.max(290, startWidth + (e.clientX - startX)));
+        const novaAltura = Math.min(maxHeight, Math.max(250, startHeight + (e.clientY - startY)));
+        panel.style.width = `${novaLargura}px`;
+        panel.style.height = `${novaAltura}px`;
+      });
+      window.addEventListener("mouseup", () => {
+        if (!redimensionando) return;
+        redimensionando = false;
+        document.body.style.userSelect = "";
+        salvarEstadoCompleto(panel);
+      });
+    }
+    function restaurarTelaSalva(estadoSalvo) {
+      termoBusca = estadoSalvo.termoBusca || "";
+      scrollSalvoAtual = estadoSalvo.scrollTop || 0;
+      abaConquistas = estadoSalvo.abaConquistas || "";
+      const input = document.querySelector(`#${WIDGET_ID} .ppm-tg-search`);
+      if (input) input.value = termoBusca;
+      if (estadoSalvo.telaAtual === "personagens") {
+        renderizarTelaPersonagens(scrollSalvoAtual);
+        return;
+      }
+      if (estadoSalvo.telaAtual === "progresso" && getActiveChar()) {
+        renderizarTelaProgresso(scrollSalvoAtual);
+        return;
+      }
+      if (estadoSalvo.telaAtual === "conquistas") {
+        renderizarTelaConquistas(scrollSalvoAtual);
+        return;
+      }
+      if (estadoSalvo.telaAtual === "quest" && estadoSalvo.questSlug) {
+        const q = QUESTS.find((item) => item.slug === estadoSalvo.questSlug);
+        if (q) {
+          abrirQuest(q, false, scrollSalvoAtual);
+          return;
+        }
+      }
+      renderizarListaQuests(scrollSalvoAtual);
+    }
+    function aplicarVisibilidadeJanela() {
+      const panel = document.getElementById(WIDGET_ID);
+      if (!panel) return;
+      panel.style.display = fechado ? "none" : "flex";
+    }
+    function abrirJanela() {
+      if (!document.getElementById(WIDGET_ID)) {
+        criarPainel();
+      }
+      const panel = document.getElementById(WIDGET_ID);
+      if (!panel) return;
+      fechado = false;
+      minimizado = false;
+      panel.classList.remove("minimizado");
+      const minBtn = panel.querySelector('[data-action="minimize"]');
+      if (minBtn) minBtn.textContent = "_";
+      aplicarVisibilidadeJanela();
+      salvarEstadoCompleto(panel);
+    }
+    function fecharJanela() {
+      const panel = document.getElementById(WIDGET_ID);
+      fechado = true;
+      if (panel) {
+        aplicarVisibilidadeJanela();
+        salvarEstadoCompleto(panel);
+      } else {
+        salvarEstadoCompleto();
+      }
+    }
+    function alternarJanela() {
+      if (fechado || !document.getElementById(WIDGET_ID)) {
+        abrirJanela();
+      } else {
+        fecharJanela();
+      }
+    }
+    function criarPainel() {
+      if (document.getElementById(WIDGET_ID)) return;
+      injetarEstilos();
+      const estado = carregarEstadoJanela();
+      minimizado = estado.minimizado;
+      fechado = estado.fechado;
+      scrollSalvoAtual = estado.scrollTop;
+      const panel = document.createElement("div");
+      panel.id = WIDGET_ID;
+      if (minimizado) panel.classList.add("minimizado");
+      const maxLeft = Math.max(0, window.innerWidth - estado.width);
+      const maxTop = Math.max(0, window.innerHeight - (minimizado ? 36 : estado.height));
+      panel.style.left = `${Math.min(maxLeft, Math.max(0, estado.left))}px`;
+      panel.style.top = `${Math.min(maxTop, Math.max(0, estado.top))}px`;
+      panel.style.width = `${estado.width}px`;
+      panel.style.height = `${estado.height}px`;
+      panel.style.display = fechado ? "none" : "flex";
+      panel.innerHTML = `
+            <div class="ppm-tg-header" title="Arraste para mover a janela">
+                <div class="ppm-tg-title">🔍 Quests & Conquistas</div>
+                <div class="ppm-tg-actions">
+                    <button type="button" class="ppm-tg-btn ppm-tg-btn-back" data-action="back" style="display:none;">← Quests</button>
+                    <button type="button" class="ppm-tg-btn" data-action="refresh" title="Atualizar quest" style="display:none;">↻</button>
+                    <button type="button" class="ppm-tg-btn" data-action="reset-pos" title="Resetar posição e tamanho">✦</button>
+                    <button type="button" class="ppm-tg-btn" data-action="minimize" title="Minimizar/Expandir">${minimizado ? "▢" : "_"}</button>
+                    <button type="button" class="ppm-tg-btn" data-action="close" title="Fechar janela">✕</button>
+                </div>
+            </div>
+            <div class="ppm-tg-charbar"></div>
+            <div class="ppm-tg-toolbar">
+                <input type="text" class="ppm-tg-search" placeholder="Filtrar quest pelo nome..." />
+            </div>
+            <div class="ppm-tg-body"></div>
+            <div class="ppm-tg-footer">Criado por Arcilio</div>
+            <div class="ppm-tg-resize-handle" title="Arraste para redimensionar"></div>
+        `;
+      document.body.appendChild(panel);
+      const header = panel.querySelector(".ppm-tg-header");
+      const backBtn = panel.querySelector('[data-action="back"]');
+      const refreshBtn = panel.querySelector('[data-action="refresh"]');
+      const resetPosBtn = panel.querySelector('[data-action="reset-pos"]');
+      const minBtn = panel.querySelector('[data-action="minimize"]');
+      const closeBtn = panel.querySelector('[data-action="close"]');
+      const searchInput = panel.querySelector(".ppm-tg-search");
+      const body = panel.querySelector(".ppm-tg-body");
+      const resizeHandle = panel.querySelector(".ppm-tg-resize-handle");
+      habilitarArrastar(panel, header);
+      habilitarRedimensionar(panel, resizeHandle);
+      let scrollSaveTimer = null;
+      body.addEventListener("scroll", () => {
+        scrollSalvoAtual = body.scrollTop;
+        clearTimeout(scrollSaveTimer);
+        scrollSaveTimer = setTimeout(() => salvarEstadoCompleto(panel), 150);
+      });
+      backBtn.addEventListener("click", () => {
+        termoBusca = "";
+        scrollSalvoAtual = 0;
+        abaConquistas = "";
+        searchInput.value = "";
+        renderizarListaQuests(0);
+      });
+      refreshBtn.addEventListener("click", () => {
+        if (questAtual) abrirQuest(questAtual, true, body.scrollTop);
+      });
+      resetPosBtn.addEventListener("click", () => {
+        minimizado = false;
+        panel.classList.remove("minimizado");
+        minBtn.textContent = "_";
+        panel.style.left = "12px";
+        panel.style.top = "12px";
+        panel.style.width = "375px";
+        panel.style.height = "540px";
+        salvarEstadoCompleto(panel);
+      });
+      minBtn.addEventListener("click", () => {
+        if (!minimizado) {
+          salvarEstadoCompleto(panel);
+        }
+        minimizado = !minimizado;
+        panel.classList.toggle("minimizado", minimizado);
+        minBtn.textContent = minimizado ? "▢" : "_";
+        salvarEstadoCompleto(panel);
+      });
+      closeBtn.addEventListener("click", () => {
+        fecharJanela();
+      });
+      searchInput.addEventListener("input", (e) => {
+        termoBusca = e.target.value;
+        scrollSalvoAtual = 0;
+        if (telaAtual === "quest" && questAtual && postsCache[questAtual.slug]) {
+          renderizarPosts(postsCache[questAtual.slug], 0);
+        } else if (telaAtual === "conquistas") {
+          renderizarTelaConquistas(0);
+        } else if (telaAtual === "lista") {
+          renderizarListaQuests(0);
+        }
+      });
+      window.addEventListener("beforeunload", () => salvarEstadoCompleto(panel));
+      restaurarTelaSalva(estado);
+    }
+    function init() {
+      if (!document.body) return;
+      criarPainel();
+    }
+    return {
+      init,
+      abrir: abrirJanela,
+      fechar: fecharJanela,
+      alternar: alternarJanela,
+      estaAberta: () => !fechado && Boolean(document.getElementById(WIDGET_ID))
+    };
+  })();
+
+  // src/background/youtube-mini-player.js
+  var ModuloYouTubeMiniPlayer = /* @__PURE__ */ (() => {
+    const PREFIX = "pm-yt-mini";
+    const MARKER_ATTR = "data-pm-yt-processed";
+    function injetarEstilos() {
+      if (document.getElementById(`${PREFIX}-styles`)) return;
+      const style = document.createElement("style");
+      style.id = `${PREFIX}-styles`;
+      style.textContent = `
+            .${PREFIX}-trigger {
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                margin-left: 5px;
+                padding: 1px 6px;
+                border-radius: 4px;
+                background: #ff0033;
+                color: #ffffff !important;
+                font-size: 10px;
+                font-weight: 700;
+                font-family: "Segoe UI", Arial, sans-serif;
+                line-height: 1.4;
+                cursor: pointer;
+                vertical-align: middle;
+                border: none;
+                box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+                transition: transform 0.12s ease, background 0.12s ease;
+                user-select: none;
+            }
+            .${PREFIX}-trigger:hover {
+                background: #cc0029;
+                transform: scale(1.06);
+            }
+
+            #${PREFIX}-modal-backdrop {
+                position: fixed;
+                inset: 0;
+                background: rgba(0, 0, 0, 0.62);
+                z-index: 2147483645;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                font-family: "Segoe UI", Arial, sans-serif;
+            }
+            #${PREFIX}-modal-box {
+                position: relative;
+                background: #181b22;
+                color: #f1f5f9;
+                border: 1px solid #3c4459;
+                border-radius: 10px;
+                padding: 16px 18px;
+                width: 320px;
+                max-width: 92vw;
+                box-shadow: 0 12px 30px rgba(0, 0, 0, 0.55);
+                text-align: center;
+                box-sizing: border-box;
+            }
+            #${PREFIX}-modal-close {
+                position: absolute;
+                top: 8px;
+                right: 10px;
+                background: transparent;
+                border: none;
+                color: #94a3b8;
+                font-size: 15px;
+                font-weight: 700;
+                cursor: pointer;
+                line-height: 1;
+            }
+            #${PREFIX}-modal-close:hover {
+                color: #ffffff;
+            }
+            #${PREFIX}-modal-title {
+                margin: 0 0 6px 0;
+                font-size: 14px;
+                font-weight: 700;
+                color: #ffffff;
+            }
+            #${PREFIX}-modal-desc {
+                margin: 0 0 14px 0;
+                font-size: 12px;
+                color: #cbd5e1;
+                line-height: 1.4;
+            }
+            #${PREFIX}-modal-actions {
+                display: flex;
+                gap: 8px;
+                justify-content: center;
+            }
+            .${PREFIX}-btn {
+                flex: 1;
+                padding: 8px 10px;
+                border: none;
+                border-radius: 6px;
+                font-size: 12px;
+                font-weight: 700;
+                cursor: pointer;
+                transition: opacity 0.15s ease, transform 0.12s ease;
+            }
+            .${PREFIX}-btn:hover {
+                opacity: 0.94;
+                transform: translateY(-1px);
+            }
+            .${PREFIX}-btn-tab {
+                background: #2b3142;
+                color: #ffffff;
+                border: 1px solid #475569;
+            }
+            .${PREFIX}-btn-mini {
+                background: #ff0033;
+                color: #ffffff;
+            }
+            #${PREFIX}-modal-cancel {
+                margin-top: 10px;
+                background: transparent;
+                border: none;
+                color: #94a3b8;
+                font-size: 11px;
+                cursor: pointer;
+                text-decoration: underline;
+            }
+
+            #${PREFIX}-player-wrap {
+                position: fixed;
+                top: 16px;
+                right: 16px;
+                width: 360px;
+                max-width: calc(100vw - 32px);
+                background: #14171f;
+                border: 1px solid #3c4459;
+                border-radius: 10px;
+                overflow: hidden;
+                box-shadow: 0 10px 28px rgba(0, 0, 0, 0.6);
+                z-index: 2147483646;
+                font-family: "Segoe UI", Arial, sans-serif;
+            }
+            #${PREFIX}-player-header {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                padding: 7px 10px;
+                background: #202430;
+                color: #f8fafc;
+                font-size: 11px;
+                font-weight: 700;
+                cursor: move;
+                user-select: none;
+                border-bottom: 1px solid #2e3548;
+            }
+            #${PREFIX}-player-controls {
+                display: flex;
+                align-items: center;
+                gap: 6px;
+            }
+            .${PREFIX}-ctrl-btn {
+                background: #2e3444;
+                border: 1px solid #475569;
+                color: #ffffff;
+                border-radius: 5px;
+                padding: 2px 7px;
+                font-size: 11px;
+                font-weight: 600;
+                cursor: pointer;
+                line-height: 1.3;
+            }
+            .${PREFIX}-ctrl-btn:hover {
+                background: #3f475e;
+            }
+            .${PREFIX}-ctrl-close:hover {
+                background: #dc2626;
+                border-color: #ef4444;
+            }
+            #${PREFIX}-player-body {
+                position: relative;
+                width: 100%;
+                aspect-ratio: 16 / 9;
+                background: #000000;
+            }
+            #${PREFIX}-player-body iframe {
+                width: 100%;
+                height: 100%;
+                border: 0;
+                display: block;
+            }
+        `;
+      document.head.appendChild(style);
+    }
+    function extrairVideoId(urlStr) {
+      if (!urlStr) return null;
+      try {
+        const url = new URL(urlStr, window.location.origin);
+        const host = url.hostname.replace(/^www\./, "").toLowerCase();
+        if (host === "youtu.be") {
+          const id = url.pathname.split("/").filter(Boolean)[0];
+          return id && /^[a-zA-Z0-9_-]{11}$/.test(id) ? id : null;
+        }
+        if (host === "youtube.com" || host === "m.youtube.com" || host === "music.youtube.com") {
+          if (url.pathname === "/watch") {
+            const v = url.searchParams.get("v");
+            return v && /^[a-zA-Z0-9_-]{11}$/.test(v) ? v : null;
+          }
+          const matchPath = url.pathname.match(/^\/(shorts|embed|live|v)\/([a-zA-Z0-9_-]{11})/);
+          if (matchPath) return matchPath[2];
+        }
+      } catch (_) {
+        return null;
+      }
+      return null;
+    }
+    function fecharModal() {
+      const modal = document.getElementById(`${PREFIX}-modal-backdrop`);
+      if (modal) modal.remove();
+    }
+    function abrirEmNovaAba(urlOriginal) {
+      window.open(urlOriginal, "_blank", "noopener,noreferrer");
+    }
+    function abrirMiniPlayer(videoId, urlOriginal) {
+      let wrap = document.getElementById(`${PREFIX}-player-wrap`);
+      if (!wrap) {
+        wrap = document.createElement("div");
+        wrap.id = `${PREFIX}-player-wrap`;
+        wrap.innerHTML = `
+                <div id="${PREFIX}-player-header">
+                    <span>▶ YouTube Mini Player</span>
+                    <div id="${PREFIX}-player-controls">
+                        <button type="button" class="${PREFIX}-ctrl-btn" id="${PREFIX}-open-ext" title="Abrir no YouTube (nova aba)">↗ Nova aba</button>
+                        <button type="button" class="${PREFIX}-ctrl-btn ${PREFIX}-ctrl-close" id="${PREFIX}-close-player" title="Fechar">✕</button>
+                    </div>
+                </div>
+                <div id="${PREFIX}-player-body"></div>
+            `;
+        document.body.appendChild(wrap);
+        wrap.querySelector(`#${PREFIX}-close-player`).addEventListener("click", () => {
+          wrap.remove();
+        });
+        tornarArrastavel(wrap, wrap.querySelector(`#${PREFIX}-player-header`));
+      }
+      const btnExt = wrap.querySelector(`#${PREFIX}-open-ext`);
+      btnExt.onclick = () => abrirEmNovaAba(urlOriginal);
+      const body = wrap.querySelector(`#${PREFIX}-player-body`);
+      body.innerHTML = `
+            <iframe
+                src="https://www.youtube-nocookie.com/embed/${videoId}?autoplay=1&rel=0"
+                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                allowfullscreen>
+            </iframe>
+        `;
+    }
+    function abrirModalConfirmacao(videoId, urlOriginal) {
+      fecharModal();
+      const backdrop = document.createElement("div");
+      backdrop.id = `${PREFIX}-modal-backdrop`;
+      backdrop.innerHTML = `
+            <div id="${PREFIX}-modal-box">
+                <button type="button" id="${PREFIX}-modal-close" title="Fechar">✕</button>
+                <div id="${PREFIX}-modal-title">Abrir vídeo do YouTube</div>
+                <div id="${PREFIX}-modal-desc">Como você deseja abrir este vídeo?</div>
+                <div id="${PREFIX}-modal-actions">
+                    <button type="button" class="${PREFIX}-btn ${PREFIX}-btn-tab" id="${PREFIX}-opt-tab">Nova aba</button>
+                    <button type="button" class="${PREFIX}-btn ${PREFIX}-btn-mini" id="${PREFIX}-opt-mini">Tela reduzida</button>
+                </div>
+                <button type="button" id="${PREFIX}-modal-cancel">Cancelar</button>
+            </div>
+        `;
+      backdrop.addEventListener("click", (e) => {
+        if (e.target === backdrop) fecharModal();
+      });
+      backdrop.querySelector(`#${PREFIX}-modal-close`).addEventListener("click", fecharModal);
+      backdrop.querySelector(`#${PREFIX}-opt-tab`).addEventListener("click", () => {
+        fecharModal();
+        abrirEmNovaAba(urlOriginal);
+      });
+      backdrop.querySelector(`#${PREFIX}-opt-mini`).addEventListener("click", () => {
+        fecharModal();
+        abrirMiniPlayer(videoId, urlOriginal);
+      });
+      backdrop.querySelector(`#${PREFIX}-modal-cancel`).addEventListener("click", fecharModal);
+      document.body.appendChild(backdrop);
+    }
+    function tornarArrastavel(elemento, alca) {
+      let arrastando = false;
+      let offsetX = 0;
+      let offsetY = 0;
+      alca.addEventListener("mousedown", (e) => {
+        if (e.target.tagName === "BUTTON") return;
+        arrastando = true;
+        const rect = elemento.getBoundingClientRect();
+        offsetX = e.clientX - rect.left;
+        offsetY = e.clientY - rect.top;
+        elemento.style.right = "auto";
+        elemento.style.left = `${rect.left}px`;
+        elemento.style.top = `${rect.top}px`;
+        e.preventDefault();
+      });
+      document.addEventListener("mousemove", (e) => {
+        if (!arrastando) return;
+        const maxLeft = window.innerWidth - elemento.offsetWidth;
+        const maxTop = window.innerHeight - elemento.offsetHeight;
+        const novoLeft = Math.max(0, Math.min(e.clientX - offsetX, maxLeft));
+        const novoTop = Math.max(0, Math.min(e.clientY - offsetY, maxTop));
+        elemento.style.left = `${novoLeft}px`;
+        elemento.style.top = `${novoTop}px`;
+      });
+      document.addEventListener("mouseup", () => {
+        arrastando = false;
+      });
+    }
+    function interceptarCliqueLink(evento, link, videoId) {
+      if (evento.button !== 0 || evento.metaKey || evento.ctrlKey || evento.shiftKey || evento.altKey) {
+        return;
+      }
+      evento.preventDefault();
+      evento.stopPropagation();
+      if (typeof evento.stopImmediatePropagation === "function") {
+        evento.stopImmediatePropagation();
+      }
+      abrirModalConfirmacao(videoId, link.href);
+    }
+    function processarLinks(raiz = document) {
+      const links = raiz.querySelectorAll ? raiz.querySelectorAll(`a[href]:not([${MARKER_ATTR}])`) : [];
+      links.forEach((link) => {
+        link.setAttribute(MARKER_ATTR, "1");
+        const href = link.href;
+        const videoId = extrairVideoId(href);
+        if (!videoId) return;
+        if (link.hasAttribute("target")) {
+          link.removeAttribute("target");
+        }
+        link.addEventListener("click", (e) => interceptarCliqueLink(e, link, videoId), true);
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = `${PREFIX}-trigger`;
+        btn.textContent = "▶";
+        btn.title = "Abrir vídeo (Nova aba ou Tela reduzida)";
+        btn.addEventListener("click", (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          if (typeof e.stopImmediatePropagation === "function") {
+            e.stopImmediatePropagation();
+          }
+          abrirModalConfirmacao(videoId, href);
+        }, true);
+        link.insertAdjacentElement("afterend", btn);
+      });
+    }
+    function init() {
+      if (!document.body) return;
+      if (window.__PM_YT_MINI_LOADED__) return;
+      window.__PM_YT_MINI_LOADED__ = true;
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") fecharModal();
+      });
+      injetarEstilos();
+      processarLinks(document);
+      const observer = new MutationObserver((mutations) => {
+        for (const mutation of mutations) {
+          for (const node of mutation.addedNodes) {
+            if (node.nodeType === Node.ELEMENT_NODE) {
+              if (node.tagName === "A") {
+                processarLinks(node.parentElement || document);
+              } else if (node.querySelector && node.querySelector("a[href]")) {
+                processarLinks(node);
+              }
+            }
+          }
+        }
+      });
+      observer.observe(document.body, { childList: true, subtree: true });
+    }
+    return {
+      init
+    };
+  })();
+
+  // src/main.js
+  var VERSAO_SCRIPT = "1.3.31";
+  var STORAGE_KEY_MODULO_ATIVO = "popmundo_utils_modulo_ativo_v1";
+  var STORAGE_KEY_PAINEL_MIN = "popmundo_utils_painel_min_v1";
+  var modulos = [
+    criarModuloCapturadorShows(),
+    criarModuloManutencaoBanda(),
+    criarModuloControleBlog(),
+    criarModuloAssistenteViagem(),
+    criarModuloCharInteracao(),
+    criarModuloCharItensTrade(),
+    criarModuloManutencaoCompanhia()
+  ].sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR", { sensitivity: "base" }));
+  var modulosPorId = new Map(modulos.map((m) => [m.id, m]));
+  var moduloMontadoAtual = null;
+  function inicializarModulosSempreAtivos() {
+    for (const mod of modulos) {
+      if (typeof mod.iniciarSegundoPlano === "function") {
+        try {
+          mod.iniciarSegundoPlano();
+        } catch (e) {
+          console.error(`[Popmundo Utils] Falha ao iniciar segundo plano de "${mod.nome}":`, e);
+        }
+      }
+    }
+  }
+  function desmontarModuloAtual(limparPersistencia = false) {
+    if (moduloMontadoAtual) {
+      try {
+        if (typeof moduloMontadoAtual.desmontar === "function") {
+          moduloMontadoAtual.desmontar();
+        }
+      } catch (e) {
+        console.error("[Popmundo Utils] Erro ao desmontar módulo:", e);
+      }
+      moduloMontadoAtual = null;
+    }
+    if (limparPersistencia) {
+      salvarStorage(STORAGE_KEY_MODULO_ATIVO, "");
+    }
+  }
+  function ativarModuloPorId(idModulo, selectEl = null, descEl = null) {
+    desmontarModuloAtual(false);
+    if (!idModulo || !modulosPorId.has(idModulo)) {
+      salvarStorage(STORAGE_KEY_MODULO_ATIVO, "");
+      if (selectEl) selectEl.value = "";
+      if (descEl) {
+        descEl.textContent = "Selecione um módulo acima para abri-lo em uma janela independente à direita.";
+        descEl.style.color = "#9ca3af";
+      }
+      return;
+    }
+    const mod = modulosPorId.get(idModulo);
+    salvarStorage(STORAGE_KEY_MODULO_ATIVO, idModulo);
+    if (selectEl) selectEl.value = idModulo;
+    if (descEl) {
+      descEl.textContent = mod.descricao || "";
+      descEl.style.color = "#e5e7eb";
+    }
+    moduloMontadoAtual = mod.montar({
+      confirmar: (msg) => window.confirm(msg),
+      onFechar: () => {
+        desmontarModuloAtual(true);
+        if (selectEl) selectEl.value = "";
+        if (descEl) {
+          descEl.textContent = "Selecione um módulo acima para abri-lo em uma janela independente à direita.";
+          descEl.style.color = "#9ca3af";
+        }
+      }
+    });
+  }
+  function montarJanelaPrincipal() {
+    if (document.getElementById("popmundo-utils-janela-principal")) return;
+    const alvo = document.body || document.documentElement;
+    if (!alvo) return;
+    inicializarModulosSempreAtivos();
+    ModuloTelegramQuests.init();
+    ModuloYouTubeMiniPlayer.init();
+    const janela = document.createElement("div");
+    janela.id = "popmundo-utils-janela-principal";
+    janela.style.cssText = [
+      "position:fixed",
+      "bottom:16px",
+      "left:16px",
+      "z-index:2147483646",
+      "width:310px",
+      "max-width:calc(100vw - 32px)",
+      "background:#181b22",
+      "color:#ffffff",
+      "border:1px solid #3c4459",
+      "border-radius:12px",
+      'font-family:"Segoe UI",system-ui,-apple-system,Arial,sans-serif',
+      "font-size:12px",
+      "box-shadow:0 12px 28px rgba(0,0,0,0.55)",
+      "overflow:hidden",
+      "box-sizing:border-box"
+    ].join(";");
+    const cabecalho = document.createElement("div");
+    cabecalho.style.cssText = [
+      "display:flex",
+      "align-items:center",
+      "justify-content:space-between",
+      "gap:8px",
+      "padding:10px 12px",
+      "background:#232732",
+      "border-bottom:1px solid #2e3442",
+      "user-select:none"
+    ].join(";");
+    const tituloWrap = document.createElement("div");
+    tituloWrap.style.cssText = "display:flex;align-items:baseline;gap:6px;min-width:0;";
+    const titulo = document.createElement("span");
+    titulo.textContent = "Popmundo Utils";
+    titulo.style.cssText = "font-size:14px;font-weight:700;color:#ffffff;letter-spacing:0.2px;";
+    const versaoSpan = document.createElement("span");
+    versaoSpan.textContent = `v${VERSAO_SCRIPT}`;
+    versaoSpan.style.cssText = "font-size:10px;font-weight:600;color:#9ca3af;";
+    const botoesCabecalho = document.createElement("div");
+    botoesCabecalho.style.cssText = "display:flex;align-items:center;gap:5px;flex-shrink:0;";
+    const btnGuias = document.createElement("button");
+    btnGuias.type = "button";
+    btnGuias.textContent = "Guias";
+    btnGuias.title = "Abrir ou fechar Quests & Conquistas";
+    btnGuias.style.cssText = [
+      "height:24px",
+      "padding:0 8px",
+      "display:inline-flex",
+      "align-items:center",
+      "justify-content:center",
+      "background:#1e3a5f",
+      "color:#bfdbfe",
+      "border:1px solid #3b82f6",
+      "border-radius:6px",
+      "font-size:11px",
+      "font-weight:700",
+      "cursor:pointer",
+      "flex-shrink:0"
+    ].join(";");
+    btnGuias.onclick = (e) => {
+      e.stopPropagation();
+      ModuloTelegramQuests.alternar();
+    };
+    const btnMin = document.createElement("button");
+    btnMin.type = "button";
+    btnMin.textContent = "−";
+    btnMin.title = "Minimizar ou expandir";
+    btnMin.style.cssText = [
+      "width:28px",
+      "height:24px",
+      "display:inline-flex",
+      "align-items:center",
+      "justify-content:center",
+      "background:#2b303d",
+      "color:#ffffff",
+      "border:1px solid #3c4354",
+      "border-radius:6px",
+      "font-size:13px",
+      "font-weight:700",
+      "cursor:pointer",
+      "flex-shrink:0"
+    ].join(";");
+    const corpo = document.createElement("div");
+    corpo.style.cssText = "padding:11px 12px 12px 12px;";
+    const labelModulo = document.createElement("div");
+    labelModulo.textContent = "Selecione o módulo:";
+    labelModulo.style.cssText = "font-size:11px;font-weight:600;color:#cbd5e1;margin-bottom:6px;";
+    const selectModulo = document.createElement("select");
+    selectModulo.style.cssText = [
+      "width:100%",
+      "padding:6px 8px",
+      "background:#232733",
+      "color:#ffffff",
+      "border:1px solid #444c61",
+      "border-radius:7px",
+      "font-size:12px",
+      "font-weight:600",
+      "cursor:pointer",
+      "box-sizing:border-box"
+    ].join(";");
+    const optNenhum = document.createElement("option");
+    optNenhum.value = "";
+    optNenhum.textContent = "— Nenhum módulo selecionado —";
+    optNenhum.style.backgroundColor = "#232733";
+    optNenhum.style.color = "#ffffff";
+    selectModulo.appendChild(optNenhum);
+    modulos.forEach((mod) => {
+      const opt = document.createElement("option");
+      opt.value = mod.id;
+      opt.textContent = mod.nome;
+      opt.style.backgroundColor = "#232733";
+      opt.style.color = "#ffffff";
+      selectModulo.appendChild(opt);
+    });
+    const caixaDescricao = document.createElement("div");
+    caixaDescricao.textContent = "Selecione um módulo acima para abri-lo em uma janela independente à direita.";
+    caixaDescricao.style.cssText = [
+      "margin-top:8px",
+      "padding:7px 9px",
+      "background:#1e2330",
+      "border:1px solid #2f364a",
+      "border-radius:7px",
+      "font-size:11px",
+      "line-height:1.4",
+      "color:#9ca3af"
+    ].join(";");
+    const rodape = document.createElement("div");
+    rodape.textContent = "Criado por Arcilio";
+    rodape.style.cssText = [
+      "margin-top:10px",
+      "padding-top:7px",
+      "border-top:1px solid #2b3142",
+      "text-align:center",
+      "font-size:10px",
+      "font-weight:600",
+      "color:#9ca3af",
+      "letter-spacing:0.3px"
+    ].join(";");
+    let minimizado = Boolean(lerStorage(STORAGE_KEY_PAINEL_MIN, false));
+    function aplicarEstadoMinimizado() {
+      corpo.style.display = minimizado ? "none" : "block";
+      btnMin.textContent = minimizado ? "+" : "−";
+    }
+    aplicarEstadoMinimizado();
+    btnMin.onclick = () => {
+      minimizado = !minimizado;
+      salvarStorage(STORAGE_KEY_PAINEL_MIN, minimizado);
+      aplicarEstadoMinimizado();
+    };
+    selectModulo.onchange = () => {
+      ativarModuloPorId(selectModulo.value, selectModulo, caixaDescricao);
+    };
+    tituloWrap.appendChild(titulo);
+    tituloWrap.appendChild(versaoSpan);
+    botoesCabecalho.appendChild(btnGuias);
+    botoesCabecalho.appendChild(btnMin);
+    cabecalho.appendChild(tituloWrap);
+    cabecalho.appendChild(botoesCabecalho);
+    corpo.appendChild(labelModulo);
+    corpo.appendChild(selectModulo);
+    corpo.appendChild(caixaDescricao);
+    corpo.appendChild(rodape);
+    janela.appendChild(cabecalho);
+    janela.appendChild(corpo);
+    alvo.appendChild(janela);
+    const moduloSalvo = lerStorage(STORAGE_KEY_MODULO_ATIVO, "");
+    if (moduloSalvo && modulosPorId.has(moduloSalvo)) {
+      ativarModuloPorId(moduloSalvo, selectModulo, caixaDescricao);
+    }
+  }
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", montarJanelaPrincipal);
+  } else {
+    montarJanelaPrincipal();
+  }
+})();
