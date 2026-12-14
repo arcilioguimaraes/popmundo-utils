@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Popmundo Utils
 // @namespace    http://tampermonkey.net/
-// @version      1.3.43
+// @version      1.3.44
 // @description  Janela principal do Popmundo Utils com módulos isolados abrindo no canto inferior direito, suporte a módulos sempre ativos e botão Guias (Quests & Conquistas).
 // @author       Arcilio Guimarães
 // @match        https://*.popmundo.com/*
@@ -14834,7 +14834,7 @@
             }
             #${WRAPPER_ID} .pm-cr-top-row {
                 display: grid;
-                grid-template-columns: 1.08fr 0.98fr 1.14fr;
+                grid-template-columns: minmax(175px, 1.05fr) minmax(150px, 1.02fr) minmax(0, 1.1fr);
                 gap: 8px;
                 align-items: stretch;
             }
@@ -14850,6 +14850,7 @@
                 border: 1px solid #b5b5b5;
                 border-radius: 7px;
                 color: #1f2937;
+                min-width: 0;
             }
             #${WRAPPER_ID} .pm-cr-bars-card {
                 display: flex;
@@ -14879,6 +14880,7 @@
                 display: flex;
                 flex-direction: column;
                 gap: 6px;
+                min-width: 0;
             }
             #${WRAPPER_ID} .pm-cr-cash-card {
                 flex: 1;
@@ -14887,24 +14889,39 @@
                 justify-content: center;
                 gap: 5px;
                 text-align: center;
-                font-size: 11.5px;
+                font-size: 11px;
                 font-weight: 700;
                 white-space: nowrap;
-                padding: 8px 8px !important;
+                padding: 7px 8px !important;
             }
-            #${WRAPPER_ID} .pm-cr-vip-card {
+            #${WRAPPER_ID} .pm-cr-vip-card,
+            #${WRAPPER_ID} .pm-cr-auth-card {
                 margin: 0 !important;
                 padding: 5px 8px !important;
                 background-color: #eeeeee;
                 border: 1px solid #b5b5b5;
                 border-radius: 7px;
                 display: flex;
+                flex-direction: column;
                 align-items: center;
                 justify-content: center;
                 text-align: center;
-                font-size: 11.5px;
+                font-size: 11px;
+                line-height: 1.35;
+                color: #1f2937;
+            }
+            #${WRAPPER_ID} .pm-cr-vip-card {
                 font-weight: 700;
                 white-space: nowrap;
+            }
+            #${WRAPPER_ID} .pm-cr-auth-title {
+                font-weight: 700;
+                color: #111827;
+            }
+            #${WRAPPER_ID} .pm-cr-auth-role {
+                font-weight: 400;
+                color: #1f2937;
+                word-break: break-word;
             }
             #${WRAPPER_ID} .pm-cr-info-card {
                 display: flex;
@@ -14921,28 +14938,38 @@
             }
             #${WRAPPER_ID} .pm-cr-actions-row {
                 display: flex;
-                flex-wrap: wrap;
-                gap: 5px;
+                flex-wrap: nowrap;
+                gap: 4px;
                 margin-top: 8px;
                 font-family: "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
             }
+            @media (max-width: 520px) {
+                #${WRAPPER_ID} .pm-cr-actions-row {
+                    flex-wrap: wrap;
+                }
+            }
             #${WRAPPER_ID} .pm-cr-action-btn {
                 flex: 1 1 auto;
+                min-width: 0;
                 display: inline-flex;
                 align-items: center;
                 justify-content: center;
                 gap: 4px;
-                padding: 5px 7px;
+                padding: 5px 6px;
                 background: #232732;
                 border: 1px solid #3c4459;
                 border-radius: 7px;
                 color: #e5e7eb !important;
-                font-size: 11px;
+                font-size: 10.5px;
                 font-weight: 600;
                 text-decoration: none !important;
                 cursor: pointer;
                 transition: background 0.15s ease, border-color 0.15s ease;
                 white-space: nowrap;
+            }
+            #${WRAPPER_ID} .pm-cr-action-btn span {
+                overflow: hidden;
+                text-overflow: ellipsis;
             }
             #${WRAPPER_ID} a.pm-cr-action-btn:hover,
             #${WRAPPER_ID} button.pm-cr-action-btn:hover {
@@ -14970,12 +14997,15 @@
             }
             #${ORIGINAL_BAR_ID} {
                 display: flex;
-                justify-content: flex-end;
-                margin: 4px 0 2px 0;
+                justify-content: flex-start;
+                margin: 6px 0 2px 0;
                 font-family: "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
             }
+            #${ORIGINAL_BAR_ID}.pm-cr-orig-right {
+                justify-content: flex-end;
+            }
             #${ORIGINAL_BAR_ID} button {
-                padding: 3px 9px;
+                padding: 4px 10px;
                 background: #232732;
                 color: #e5e7eb;
                 border: 1px solid #3c4459;
@@ -15107,11 +15137,37 @@
         vipLink = clonarSemIds(linkVip);
       }
       const infosDireita = [];
+      let autoridade = null;
       const linhasDireita = Array.from(blocoDireita.querySelectorAll("tr")).filter((tr) => {
         if (tr.querySelector("table")) return false;
         return Boolean(limparTexto2(tr.textContent));
       });
       linhasDireita.forEach((tr) => {
+        const txtCompleto = limparTexto2(tr.textContent);
+        const matchAuth = txtCompleto.match(/^(Autoridades|Authorities|Authority)\s*:\s*(.+)$/i);
+        if (matchAuth) {
+          const tds2 = Array.from(tr.children).filter((c) => c.tagName === "TD");
+          let cargoNode = null;
+          if (tds2.length >= 2) {
+            cargoNode = clonarSemIds(tds2[tds2.length - 1]);
+          } else {
+            const divTmp = document.createElement("div");
+            const cloneTr = clonarSemIds(tr);
+            const linkRole = cloneTr.querySelector("a");
+            if (linkRole) {
+              divTmp.appendChild(linkRole);
+            } else {
+              divTmp.textContent = matchAuth[2].trim();
+            }
+            cargoNode = divTmp;
+          }
+          autoridade = {
+            titulo: matchAuth[1],
+            cargoNode,
+            cargoTexto: matchAuth[2].trim()
+          };
+          return;
+        }
         const tds = Array.from(tr.children).filter((c) => c.tagName === "TD");
         const container = document.createElement("div");
         container.className = "pm-cr-info-row";
@@ -15159,7 +15215,19 @@
           });
         });
       }
-      return { barras, dinheiro, vipLink, infosDireita, acoes };
+      return { barras, dinheiro, vipLink, autoridade, infosDireita, acoes };
+    }
+    function inserirBotaoOrganizarNoOriginal(barOrig) {
+      const { blocoDireita, blocoBarras, containersOcultar } = estruturaCache;
+      const paiDir = blocoDireita ? blocoDireita.parentElement : null;
+      if (paiDir && blocoBarras && !paiDir.contains(blocoBarras)) {
+        barOrig.className = "pm-ba-ignore";
+        blocoDireita.insertAdjacentElement("afterend", barOrig);
+        return;
+      }
+      const ultimoContainer = containersOcultar[containersOcultar.length - 1] || estruturaCache.anchorInsercao;
+      barOrig.className = "pm-ba-ignore pm-cr-orig-right";
+      ultimoContainer.insertAdjacentElement("afterend", barOrig);
     }
     function ativarModoOriginal() {
       if (!estruturaCache) return;
@@ -15172,7 +15240,6 @@
       if (!barOrig) {
         barOrig = document.createElement("div");
         barOrig.id = ORIGINAL_BAR_ID;
-        barOrig.className = "pm-ba-ignore";
         const btn = document.createElement("button");
         btn.type = "button";
         btn.textContent = "Organizar painel";
@@ -15183,7 +15250,7 @@
           ativarModoOrganizado();
         });
         barOrig.appendChild(btn);
-        estruturaCache.anchorInsercao.parentNode.insertBefore(barOrig, estruturaCache.anchorInsercao);
+        inserirBotaoOrganizarNoOriginal(barOrig);
       }
       barOrig.style.display = "flex";
     }
@@ -15242,6 +15309,25 @@
         cardVip.className = "box pm-cr-vip-card";
         cardVip.appendChild(dados.vipLink);
         centerCol.appendChild(cardVip);
+      }
+      if (dados.autoridade) {
+        const cardAuth = document.createElement("div");
+        cardAuth.className = "box pm-cr-auth-card";
+        const divTitulo = document.createElement("div");
+        divTitulo.className = "pm-cr-auth-title";
+        divTitulo.textContent = dados.autoridade.titulo;
+        const divCargo = document.createElement("div");
+        divCargo.className = "pm-cr-auth-role";
+        if (dados.autoridade.cargoNode) {
+          while (dados.autoridade.cargoNode.firstChild) {
+            divCargo.appendChild(dados.autoridade.cargoNode.firstChild);
+          }
+        } else {
+          divCargo.textContent = dados.autoridade.cargoTexto;
+        }
+        cardAuth.appendChild(divTitulo);
+        cardAuth.appendChild(divCargo);
+        centerCol.appendChild(cardAuth);
       }
       topRow.appendChild(centerCol);
       const cardInfos = document.createElement("div");
@@ -15310,7 +15396,7 @@
   })();
 
   // src/main.js
-  var VERSAO_SCRIPT = "1.3.43";
+  var VERSAO_SCRIPT = "1.3.44";
   var STORAGE_KEY_MODULO_ATIVO = "popmundo_utils_modulo_ativo_v1";
   var STORAGE_KEY_PAINEL_MIN = "popmundo_utils_painel_min_v1";
   var modulos = [
