@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Popmundo Utils
 // @namespace    http://tampermonkey.net/
-// @version      1.3.33
+// @version      1.3.34
 // @description  Janela principal do Popmundo Utils com módulos isolados abrindo no canto inferior direito, suporte a módulos sempre ativos e botão Guias (Quests & Conquistas).
 // @author       Arcilio Guimarães
 // @match        https://*.popmundo.com/*
@@ -8602,8 +8602,8 @@
       return { html: novoHtml, doc: parseHTML2(novoHtml) };
     }
     const REGEX_NOTIF_TRANSFERENCIA = /(?:o item foi transferido com sucesso para|the item was successfully transferred to|item has been successfully transferred to)/i;
-    const REGEX_NOTIF_OFERTA_BARRA = /(?:o item foi ofertado a\s+.+?\.\s*agora cabe a ele ou ela completar a transa[çc][ãa]o|the item (?:was|has been) offered to\s+.+?\.\s*now it(?:'s| is) up to (?:him or her|them) to complete the transaction)/i;
-    const REGEX_NOTIF_OFERTA_CONFIRMACAO = /(?:o item foi ofertado a\b|the item (?:was|has been) offered to\b|agora cabe a ele ou ela completar a transa[çc][ãa]o|now it(?:'s| is) up to (?:him or her|them) to complete the transaction|item ofertado|item offered|oferta enviada|offer sent)/i;
+    const REGEX_NOTIF_OFERTA_BARRA = /(?:o item foi ofertado a\s+.+?\.\s*agora cabe a ele ou ela (?:completar a transa[çc][ãa]o|aceit[áa]-l[oa])|the item (?:was|has been) offered to\s+.+?\.\s*now it(?:'s| is) up to (?:him or her|them) to (?:complete the transaction|accept it))/i;
+    const REGEX_NOTIF_OFERTA_CONFIRMACAO = /(?:o item foi ofertado a\b|the item (?:was|has been) offered to\b|agora cabe a ele ou ela (?:completar a transa[çc][ãa]o|aceit[áa]-l[oa])|now it(?:'s| is) up to (?:him or her|them) to (?:complete the transaction|accept it)|item ofertado|item offered|oferta enviada|offer sent)/i;
     const REGEX_NOTIF_ACEITE_BARRA = /(?:voc[êe] aceitou a oferta\.?\s*parab[ée]ns!?|you accepted the offer\.?\s*congratulations!?)/i;
     const REGEX_NOTIF_RETIRADA_BARRA = /(?:voc[êe] cancelou a oferta\.?|you cancell?ed (?:the )?offer\.?|a oferta foi retirada|voc[êe] retirou a oferta|you withdrew (?:the )?offer|offer (?:was |has been )?(?:withdrawn|cancell?ed))/i;
     const REGEX_NOTIF_TRADE_GERAL = /(?:o item foi transferido com sucesso para|the item was successfully transferred to|item has been successfully transferred to|você aceitou|você comprou|você rejeitou|você cancelou a oferta|you accepted|you purchased|you rejected|you cancell?ed (?:the )?offer|item ofertado|item offered|o item foi ofertado a\b|the item (?:was|has been) offered to\b|a oferta foi retirada|você retirou a oferta|withdrawn)/i;
@@ -8658,8 +8658,12 @@
           const m = texto.match(/(?:o item foi ofertado a|the item (?:was|has been) offered to)\s+(.+?)(?:\.\s*(?:agora|now)|\.|$)/i);
           return m && m[1] ? m[1].trim() : "";
         },
-        formatarResumo(total, destino) {
-          return destino ? `${total} itens foram ofertados para ${destino}. Agora cabe a ele ou ela completar a transação.` : `${total} itens foram ofertados. Agora cabe a ele ou ela completar a transação.`;
+        extrairModo(texto) {
+          return /aceit[áa]-l[oa]|accept it/i.test(texto) ? "aceitar" : "transacao";
+        },
+        formatarResumo(total, destino, modo) {
+          const complemento = modo === "aceitar" ? "Agora cabe a ele ou ela aceitá-los." : "Agora cabe a ele ou ela completar a transação.";
+          return destino ? `Os itens foram ofertados a ${destino}. ${complemento}` : `Os itens foram ofertados. ${complemento}`;
         },
         ocultarSeUnica: () => false
       },
@@ -8696,7 +8700,9 @@
       const raiz = doc.body || doc.documentElement;
       if (!raiz) return [];
       return Array.from(raiz.querySelectorAll("div, p, li, span, td")).filter((el) => {
-        if (el.closest("#char-itens-trade-painel")) return false;
+        if (el.closest("#char-itens-trade-painel, #popmundo-utils-janela-principal, .box, .boxcontent, #ppm-sidemenu, #ppm-footer, #checkedlist, table")) {
+          return false;
+        }
         if (el.dataset && el.dataset.pmTradeCompactado) return false;
         const texto = limparTexto2(el);
         if (!texto || texto.length > 260) return false;
@@ -8720,14 +8726,17 @@
       });
       const raiz = doc.body || doc.documentElement;
       for (const [destino, grupo] of porDestino.entries()) {
+        const modoGrupo = typeof config.extrairModo === "function" ? config.extrairModo(limparTexto2(grupo[0])) : "";
         const jaExisteResumo = raiz ? Array.from(raiz.querySelectorAll(`[data-pm-trade-compactado="${config.tipo}"]`)).find(
           (el) => el.style.display !== "none" && (el.dataset.pmTradeDestino || "") === destino
         ) : null;
         if (jaExisteResumo) {
           const totalAnterior = parseInt(jaExisteResumo.dataset.pmTradeTotal || "1", 10) || 1;
           const novoTotal = totalAnterior + grupo.length;
+          const modoPersistido = jaExisteResumo.dataset.pmTradeModo || modoGrupo;
           jaExisteResumo.dataset.pmTradeTotal = String(novoTotal);
-          jaExisteResumo.textContent = config.formatarResumo(novoTotal, destino);
+          if (modoPersistido) jaExisteResumo.dataset.pmTradeModo = modoPersistido;
+          jaExisteResumo.textContent = config.formatarResumo(novoTotal, destino, modoPersistido);
           grupo.forEach((el) => {
             el.style.setProperty("display", "none", "important");
           });
@@ -8743,7 +8752,8 @@
         barraPrincipal.dataset.pmTradeCompactado = config.tipo;
         barraPrincipal.dataset.pmTradeTotal = String(grupo.length);
         barraPrincipal.dataset.pmTradeDestino = destino;
-        barraPrincipal.textContent = config.formatarResumo(grupo.length, destino);
+        if (modoGrupo) barraPrincipal.dataset.pmTradeModo = modoGrupo;
+        barraPrincipal.textContent = config.formatarResumo(grupo.length, destino, modoGrupo);
         for (let i = 1; i < grupo.length; i++) {
           grupo[i].style.setProperty("display", "none", "important");
         }
@@ -9075,7 +9085,7 @@
     }
     function coletarErrosTextoDocumento(doc) {
       const blocosErro = Array.from(
-        doc.querySelectorAll('.error, .validation-summary-errors, #ctl00_cphLeftColumn_ctl00_lblError, span[style*="color:Red"], span[style*="color: red"], font[color="red"]')
+        doc.querySelectorAll('.error, .notification-error, .notificationError, .validation-summary-errors, #ctl00_cphLeftColumn_ctl00_lblError, span[style*="color:Red"], span[style*="color: red"], font[color="red"]')
       ).map((el) => limparTexto2(el)).filter(Boolean);
       return blocosErro.join(" ");
     }
@@ -9973,15 +9983,16 @@
             const opcaoResposta = ddlResposta ? Array.from(ddlResposta.options).find((o) => String(o.value) === String(valItem)) : null;
             const textoErroExplicito = coletarErrosTextoDocumento(docResposta);
             const corpoRespostaTexto = limparTexto2(docResposta.body || docResposta);
-            const precoNum = parseInt(precoValor, 10) || 0;
+            const precoTextoNormalizado = String(precoValor || "").trim().replace(",", ".");
+            const precoNum = Math.max(0, Number(precoTextoNormalizado) || 0);
             const recebeuTransferencia = REGEX_NOTIF_TRANSFERENCIA.test(corpoRespostaTexto);
             const recebeuOfertaPendente = REGEX_NOTIF_OFERTA_CONFIRMACAO.test(corpoRespostaTexto);
-            const teveErroExplicito = !recebeuTransferencia && !recebeuOfertaPendente && (Boolean(textoErroExplicito) || /não é possível ofertar|cannot offer|não tem dinheiro suficiente|not enough money|invalid price|preço inválido/i.test(
+            const teveErroExplicito = !recebeuTransferencia && !recebeuOfertaPendente && (Boolean(textoErroExplicito) || /não é possível ofertar|cannot offer|não tem dinheiro suficiente|not enough money|invalid price|preço inválido|já foi ofertado|already offered|não aceita|does not accept/i.test(
               corpoRespostaTexto
             ));
             const textoMudou = Boolean(opcaoResposta && limparTexto2(opcaoResposta) !== nomeItem);
             const itemSaiuDaLista = Boolean(ddlResposta) && (!opcaoResposta || textoMudou);
-            const ofertaPendenteSemTextoNaResposta = Boolean(ddlResposta) && (precoNum > 0 || !pagarEntregaMarcado);
+            const ofertaPendenteSemTextoNaResposta = Boolean(ddlResposta) && !teveErroExplicito;
             const confirmouEnvio = !teveErroExplicito && (recebeuTransferencia || recebeuOfertaPendente || itemSaiuDaLista || ofertaPendenteSemTextoNaResposta);
             if (!confirmouEnvio) {
               const detalheErro = textoErroExplicito || (!ddlResposta ? "resposta inesperada da página" : "item ainda presente sem confirmação");
@@ -9993,7 +10004,7 @@
               if (ehOfertaPendente) {
                 enviadosPendentes++;
                 const trechoValor = precoNum > 0 ? ` (valor: ${precoNum})` : "";
-                registrarLog(`Ofertado, mas ainda pendente (${i + 1}/${selecionados.length}): ${nomeItem}${trechoValor}`);
+                registrarLog(`Ofertado com sucesso, pendente de aceitação (${i + 1}/${selecionados.length}): ${nomeItem}${trechoValor}`);
               } else {
                 transferidosDireto++;
                 registrarLog(`Transferido com sucesso (${i + 1}/${selecionados.length}): ${nomeItem}`);
@@ -13692,7 +13703,7 @@
   })();
 
   // src/main.js
-  var VERSAO_SCRIPT = "1.3.33";
+  var VERSAO_SCRIPT = "1.3.34";
   var STORAGE_KEY_MODULO_ATIVO = "popmundo_utils_modulo_ativo_v1";
   var STORAGE_KEY_PAINEL_MIN = "popmundo_utils_painel_min_v1";
   var modulos = [
