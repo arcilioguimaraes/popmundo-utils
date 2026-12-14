@@ -173,10 +173,10 @@ export const ModuloResumoPersonagem = (() => {
                 justify-content: center;
                 gap: 3px;
                 padding: 4px 5px;
-                background: #232732;
-                border: 1px solid #3c4459;
+                background: linear-gradient(to bottom, #ffffff 0%, #e8e8e8 100%);
+                border: 1px solid #b5b5b5;
                 border-radius: 6px;
-                color: #e5e7eb !important;
+                color: #1f5f99 !important;
                 font-size: 10px;
                 font-weight: 600;
                 text-decoration: none !important;
@@ -190,25 +190,29 @@ export const ModuloResumoPersonagem = (() => {
                 max-width: 14px;
                 max-height: 14px;
             }
-            #${WRAPPER_ID} a.pm-cr-action-btn:hover,
-            #${WRAPPER_ID} button.pm-cr-action-btn:hover {
-                background: #2b3140;
-                border-color: #3b82f6;
-                color: #ffffff !important;
+            #${WRAPPER_ID} a.pm-cr-action-btn:hover {
+                background: linear-gradient(to bottom, #f4f8fc 0%, #dce7f3 100%);
+                border-color: #7ea3c8;
+                color: #144673 !important;
             }
             #${WRAPPER_ID} .pm-cr-action-btn.pm-cr-status-readonly {
-                background: #181b22;
-                border-color: #2e3442;
-                color: #9ca3af !important;
+                background: #e6e6e6;
+                border-color: #c5c5c5;
+                color: #374151 !important;
                 cursor: default;
             }
             #${WRAPPER_ID} .pm-cr-action-btn.pm-cr-toggle-btn {
                 flex: 0 0 auto;
-                background: #181b22;
-                border-color: #454f69;
-                color: #cbd5e1 !important;
+                background: linear-gradient(to bottom, #f4f4f4 0%, #dedede 100%);
+                border-color: #b0b0b0;
+                color: #333333 !important;
                 font-size: 9.5px;
                 padding: 4px 6px;
+            }
+            #${WRAPPER_ID} button.pm-cr-action-btn.pm-cr-toggle-btn:hover {
+                background: linear-gradient(to bottom, #ededed 0%, #d2d2d2 100%);
+                border-color: #8f8f8f;
+                color: #111111 !important;
             }
             #${ORIGINAL_BAR_ID} {
                 display: flex;
@@ -220,19 +224,19 @@ export const ModuloResumoPersonagem = (() => {
                 justify-content: flex-end;
             }
             #${ORIGINAL_BAR_ID} button {
-                padding: 4px 10px;
-                background: #232732;
-                color: #e5e7eb;
-                border: 1px solid #3c4459;
+                padding: 3px 9px;
+                background: linear-gradient(to bottom, #f4f4f4 0%, #dedede 100%);
+                color: #333333;
+                border: 1px solid #b0b0b0;
                 border-radius: 6px;
-                font-size: 11px;
+                font-size: 10.5px;
                 font-weight: 600;
                 cursor: pointer;
             }
             #${ORIGINAL_BAR_ID} button:hover {
-                background: #2b3140;
-                border-color: #3b82f6;
-                color: #ffffff;
+                background: linear-gradient(to bottom, #ededed 0%, #d2d2d2 100%);
+                border-color: #8f8f8f;
+                color: #111111;
             }
         `;
         document.head.appendChild(style);
