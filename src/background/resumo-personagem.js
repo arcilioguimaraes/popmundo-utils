@@ -7,11 +7,13 @@
 // =========================================================================
 export const ModuloResumoPersonagem = (() => {
     const WRAPPER_ID = 'pm-char-resumo-grid';
+    const PRES_WRAPPER_ID = 'pm-char-pres-organizada';
     const ORIGINAL_BAR_ID = 'pm-char-resumo-original-bar';
     const STYLE_ID = 'pm-char-resumo-styles';
     const STORAGE_KEY_MODO = 'pm_char_resumo_modo_v1';
 
     let estruturaCache = null;
+    let presCache = null;
 
     function estaNaPaginaVisaoGeralPersonagem() {
         return /^\/World\/Popmundo\.aspx\/Character(?:\/\d+)?(?:\/)?$/i.test(window.location.pathname || '');
@@ -237,6 +239,16 @@ export const ModuloResumoPersonagem = (() => {
                 background: linear-gradient(to bottom, #ededed 0%, #d2d2d2 100%);
                 border-color: #8f8f8f;
                 color: #111111;
+            }
+            #${PRES_WRAPPER_ID} {
+                margin: 0 0 10px 0;
+                line-height: 1.45;
+            }
+            #${PRES_WRAPPER_ID} .pm-cp-line {
+                margin: 0 0 2px 0;
+            }
+            #${PRES_WRAPPER_ID} .pm-cp-focus-group {
+                margin-top: 10px;
             }
         `;
         document.head.appendChild(style);
@@ -495,7 +507,234 @@ export const ModuloResumoPersonagem = (() => {
         ultimoContainer.insertAdjacentElement('afterend', barOrig);
     }
 
+    function encontrarApresentacaoOriginal() {
+        const ppmContent = document.getElementById('ppm-content') || document.body;
+        if (!ppmContent) return null;
+
+        const presBox = ppmContent.querySelector('.charPresBox .characterPresentation') ||
+            ppmContent.querySelector('.characterPresentation');
+        if (!presBox) return null;
+
+        const paragrafos = Array.from(presBox.children).filter(el => el.tagName === 'P');
+        const listaPs = paragrafos.length > 0
+            ? paragrafos
+            : Array.from(presBox.querySelectorAll('p')).filter(p => !p.closest(`#${PRES_WRAPPER_ID}`));
+
+        if (listaPs.length === 0) return null;
+
+        const pIntro = listaPs.find(p =>
+            /tem\s+\d+\s+anos|is\s+\d+\s+years\s+old|\best[áa]\s+em\b|\bis\s+in\b|usa\s+tamb[ée]m\s+o\s+nome|also\s+goes\s+by/i.test(
+                limparTexto(p.textContent)
+            )
+        ) || listaPs[0];
+
+        const pFocus = listaPs.find(p =>
+            p !== pIntro &&
+            !p.closest('[class*="bubble"], [class*="quote"]') &&
+            !p.querySelector('img') && (
+                /horas vagas|sucesso profissional|durante suas horas|esfor[çc]a para|free time|spare time|career|professional success/i.test(
+                    limparTexto(p.textContent)
+                ) || p.querySelectorAll('strong, b').length >= 2
+            )
+        ) || null;
+
+        return {
+            container: presBox,
+            pIntro,
+            pFocus,
+            paragrafosOriginais: [pIntro, pFocus].filter(Boolean)
+        };
+    }
+
+    function dividirSentencasPreservandoLinks(pEl) {
+        if (!pEl) return [];
+        const sentencas = [];
+        let atualWrap = document.createElement('div');
+        let emAspas = false;
+
+        const finalizarSentenca = () => {
+            const texto = limparTexto(atualWrap.textContent);
+            const html = atualWrap.innerHTML.trim();
+            if (texto && html) {
+                sentencas.push({ html, text: texto });
+            }
+            atualWrap = document.createElement('div');
+        };
+
+        Array.from(pEl.childNodes).forEach(node => {
+            if (node.nodeType === 3) {
+                const str = node.nodeValue || '';
+                let buf = '';
+                for (let i = 0; i < str.length; i++) {
+                    const ch = str[i];
+                    if (ch === '"' || ch === '“' || ch === '”') {
+                        emAspas = ch === '“' ? true : (ch === '”' ? false : !emAspas);
+                        buf += ch;
+                        continue;
+                    }
+                    buf += ch;
+
+                    if (ch === '.' && !emAspas) {
+                        let j = i + 1;
+                        while (j < str.length && (str[j] === '"' || str[j] === '”')) {
+                            buf += str[j];
+                            emAspas = false;
+                            j++;
+                            i++;
+                        }
+                        if (j >= str.length || /\s/.test(str[j])) {
+                            atualWrap.appendChild(document.createTextNode(buf));
+                            finalizarSentenca();
+                            buf = '';
+                            while (i + 1 < str.length && /\s/.test(str[i + 1])) {
+                                i++;
+                            }
+                        }
+                    }
+                }
+                if (buf) {
+                    atualWrap.appendChild(document.createTextNode(buf));
+                }
+            } else if (node.nodeType === 1) {
+                if (node.tagName === 'BR') {
+                    atualWrap.appendChild(document.createTextNode(' '));
+                } else {
+                    atualWrap.appendChild(clonarSemIds(node));
+                }
+            }
+        });
+
+        finalizarSentenca();
+        return sentencas;
+    }
+
+    function construirApresentacaoOrganizada(pres) {
+        const sentencas = dividirSentencasPreservandoLinks(pres.pIntro);
+        if (sentencas.length === 0) return null;
+
+        const ehIdade = (s) => /tem\s+\d+\s+anos|is\s+\d+\s+years\s+old/i.test(s.text);
+        const ehBanda = (s) =>
+            /^(?:ele|ela|he|she|they)\s+(?:[ée]|is)\b/i.test(s.text) ||
+            /href=["'][^"']*\/Artist\//i.test(s.html);
+        const ehApelido = (s) =>
+            /usa\s+tamb[ée]m\s+o\s+nome|tamb[ée]m\s+[ée]\s+conhecid|also\s+goes\s+by|also\s+known\s+as/i.test(s.text);
+        const ehLocal = (s) =>
+            /\best[áa]\s+em\b|\bis\s+in\b|zanzando\s+em|hanging\s+out|viajando|traveling|href=["'][^"']*\/(?:City|Locale)\//i.test(s.html);
+
+        const usadas = new Set();
+        const linhasIntroHtml = [];
+
+        // Linha 1: Idade + Cargo/Banda
+        const idxIdade = sentencas.findIndex(ehIdade);
+        if (idxIdade !== -1) {
+            usadas.add(idxIdade);
+            let linha1 = sentencas[idxIdade].html;
+            const idxBanda = sentencas.findIndex((s, i) => !usadas.has(i) && ehBanda(s));
+            if (idxBanda !== -1) {
+                usadas.add(idxBanda);
+                linha1 = `${linha1} ${sentencas[idxBanda].html}`;
+            }
+            linhasIntroHtml.push(linha1);
+        }
+
+        // Linha 2: Apelido ("Mark usa também o nome...")
+        const idxApelido = sentencas.findIndex((s, i) => !usadas.has(i) && ehApelido(s));
+        if (idxApelido !== -1) {
+            usadas.add(idxApelido);
+            linhasIntroHtml.push(sentencas[idxApelido].html);
+        }
+
+        // Linha 3: Localização ("Mark está em Copenhague, zanzando em...")
+        const idxLocal = sentencas.findIndex((s, i) => !usadas.has(i) && ehLocal(s));
+        if (idxLocal !== -1) {
+            usadas.add(idxLocal);
+            linhasIntroHtml.push(sentencas[idxLocal].html);
+        }
+
+        // Demais sentenças (caso haja algo extra, preserva em linhas próprias)
+        sentencas.forEach((s, i) => {
+            if (!usadas.has(i)) {
+                linhasIntroHtml.push(s.html);
+            }
+        });
+
+        const wrap = document.createElement('div');
+        wrap.id = PRES_WRAPPER_ID;
+        wrap.className = 'pm-ba-ignore';
+
+        linhasIntroHtml.forEach(html => {
+            const linha = document.createElement('div');
+            linha.className = 'pm-cp-line';
+            linha.innerHTML = html;
+            wrap.appendChild(linha);
+        });
+
+        // Focos após espaço (Foco de tempo livre / Foco de carreira)
+        if (pres.pFocus) {
+            const focusGroup = document.createElement('div');
+            focusGroup.className = 'pm-cp-focus-group';
+
+            const strongs = Array.from(pres.pFocus.querySelectorAll('strong, b'))
+                .map(el => limparTexto(el.textContent))
+                .filter(Boolean);
+
+            if (strongs.length >= 2) {
+                const linhaLivre = document.createElement('div');
+                linhaLivre.className = 'pm-cp-line';
+                const bLivre = document.createElement('strong');
+                bLivre.textContent = 'Foco de tempo livre:';
+                linhaLivre.appendChild(bLivre);
+                linhaLivre.appendChild(document.createTextNode(` ${strongs[0]}`));
+
+                const linhaCarreira = document.createElement('div');
+                linhaCarreira.className = 'pm-cp-line';
+                const bCarreira = document.createElement('strong');
+                bCarreira.textContent = 'Foco de carreira:';
+                linhaCarreira.appendChild(bCarreira);
+                linhaCarreira.appendChild(document.createTextNode(` ${strongs[1]}`));
+
+                focusGroup.appendChild(linhaLivre);
+                focusGroup.appendChild(linhaCarreira);
+            } else {
+                const cloneFocus = clonarSemIds(pres.pFocus);
+                const linhaFallback = document.createElement('div');
+                linhaFallback.className = 'pm-cp-line';
+                linhaFallback.innerHTML = cloneFocus.innerHTML;
+                focusGroup.appendChild(linhaFallback);
+            }
+
+            wrap.appendChild(focusGroup);
+        }
+
+        return wrap;
+    }
+
+    function alternarApresentacao(organizado) {
+        if (!presCache) return;
+        const presOrganizada = document.getElementById(PRES_WRAPPER_ID);
+
+        if (organizado) {
+            if (!presOrganizada) {
+                const nova = construirApresentacaoOrganizada(presCache);
+                if (!nova) return;
+                presCache.pIntro.parentNode.insertBefore(nova, presCache.pIntro);
+            } else {
+                presOrganizada.style.display = '';
+            }
+            presCache.paragrafosOriginais.forEach(p => {
+                p.style.setProperty('display', 'none', 'important');
+            });
+        } else {
+            if (presOrganizada) presOrganizada.style.display = 'none';
+            presCache.paragrafosOriginais.forEach(p => {
+                p.style.removeProperty('display');
+            });
+        }
+    }
+
     function ativarModoOriginal() {
+        alternarApresentacao(false);
+
         if (!estruturaCache) return;
         const grid = document.getElementById(WRAPPER_ID);
         if (grid) grid.style.display = 'none';
@@ -526,6 +765,8 @@ export const ModuloResumoPersonagem = (() => {
     }
 
     function ativarModoOrganizado() {
+        alternarApresentacao(true);
+
         if (!estruturaCache) return;
         const barOrig = document.getElementById(ORIGINAL_BAR_ID);
         if (barOrig) barOrig.style.display = 'none';
@@ -677,10 +918,10 @@ export const ModuloResumoPersonagem = (() => {
 
     function aplicar() {
         if (!estaNaPaginaVisaoGeralPersonagem()) return;
-        const estrutura = encontrarBlocosResumoOriginal();
-        if (!estrutura) return;
+        estruturaCache = encontrarBlocosResumoOriginal();
+        presCache = encontrarApresentacaoOriginal();
+        if (!estruturaCache && !presCache) return;
 
-        estruturaCache = estrutura;
         injetarEstilos();
 
         if (lerModoPreferido() === 'original') {
