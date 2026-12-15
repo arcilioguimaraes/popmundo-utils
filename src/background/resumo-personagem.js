@@ -3208,42 +3208,6 @@ export const ModuloResumoPersonagem = (() => {
         }
     }
 
-    function ativarModoOriginal() {
-        pararObservarTitulosJanelas();
-        aplicarClasseVisualGlobal('original');
-        alternarApresentacao(false);
-
-        if (!estruturaCache) return;
-        const grid = document.getElementById(WRAPPER_ID);
-        if (grid) grid.style.display = 'none';
-
-        estruturaCache.containersOcultar.forEach(el => {
-            el.style.removeProperty('display');
-        });
-    }
-
-    function ativarModoOrganizado() {
-        aplicarClasseVisualGlobal('adaptada');
-        alternarApresentacao(true);
-        aplicarIconesJanelas();
-        observarTitulosJanelas();
-
-        if (!estruturaCache) return;
-
-        let grid = document.getElementById(WRAPPER_ID);
-        if (!grid) {
-            const dados = extrairDadosBlocos(estruturaCache);
-            if (dados.barras.length === 0 && !dados.dinheiro) return;
-            grid = construirVisualResumo(dados);
-            estruturaCache.anchorInsercao.parentNode.insertBefore(grid, estruturaCache.anchorInsercao);
-        }
-        grid.style.display = '';
-
-        estruturaCache.containersOcultar.forEach(el => {
-            el.style.setProperty('display', 'none', 'important');
-        });
-    }
-
     function construirVisualResumo(dados) {
         const wrapper = document.createElement('div');
         wrapper.id = WRAPPER_ID;
@@ -3477,36 +3441,112 @@ export const ModuloResumoPersonagem = (() => {
             textosUrlAtual = urlTextosDetectada;
             drawerTextos = construirDrawerTextos(urlTextosDetectada);
             wrapper.appendChild(drawerTextos);
-
-            if (!presCache.linkCanetinha.dataset.pmCrTextosBound) {
-                presCache.linkCanetinha.dataset.pmCrTextosBound = '1';
-                presCache.linkCanetinha.setAttribute('title', 'Editar declaração pública ou trivialidades');
-                presCache.linkCanetinha.addEventListener('click', (e) => {
-                    if (!document.body.classList.contains(BODY_CLASS_ADAPTADO)) return;
-                    if (e.ctrlKey || e.metaKey || e.shiftKey) return;
-                    e.preventDefault();
-                    const drawerAtual = document.getElementById(TEXTOS_DRAWER_ID) || drawerTextos;
-                    if (!drawerAtual) return;
-                    fecharOutrosDrawers('textos');
-                    const abrir = drawerAtual.style.display === 'none';
-                    drawerAtual.style.display = abrir ? 'block' : 'none';
-                    if (abrir) {
-                        carregarOpcoesTextos(drawerAtual, false);
-                    }
-                });
-            }
+            vincularCliqueCanetinha(() => {
+                fecharOutrosDrawers('textos');
+                return document.getElementById(TEXTOS_DRAWER_ID) || drawerTextos;
+            });
         }
 
         return wrapper;
+    }
+
+    function vincularCliqueCanetinha(obterDrawerCallback) {
+        if (!presCache || !presCache.linkCanetinha) return;
+        const link = presCache.linkCanetinha;
+        if (link.dataset.pmCrTextosBound) return;
+
+        link.dataset.pmCrTextosBound = '1';
+        link.setAttribute('title', 'Editar declaração pública ou trivialidades');
+        link.addEventListener('click', (e) => {
+            if (!document.body.classList.contains(BODY_CLASS_ADAPTADO)) return;
+            if (e.ctrlKey || e.metaKey || e.shiftKey) return;
+            e.preventDefault();
+            const drawerAtual = obterDrawerCallback();
+            if (!drawerAtual) return;
+            const abrir = drawerAtual.style.display === 'none';
+            drawerAtual.style.display = abrir ? 'block' : 'none';
+            if (abrir) {
+                carregarOpcoesTextos(drawerAtual, false);
+            }
+        });
+    }
+
+    function garantirDrawerTextosSubpagina() {
+        if (!presCache || !presCache.urlTextos || !presCache.linkCanetinha) return;
+        textosUrlAtual = presCache.urlTextos;
+
+        let grid = document.getElementById(WRAPPER_ID);
+        if (!grid) {
+            grid = document.createElement('div');
+            grid.id = WRAPPER_ID;
+            grid.className = 'pm-ba-ignore';
+            const drawerTextos = construirDrawerTextos(presCache.urlTextos);
+            grid.appendChild(drawerTextos);
+
+            const charPresBox = presCache.container ? (presCache.container.closest('.charPresBox') || presCache.container) : null;
+            if (charPresBox && charPresBox.parentNode) {
+                charPresBox.parentNode.insertBefore(grid, charPresBox.nextSibling);
+            }
+        } else {
+            grid.style.display = '';
+        }
+
+        vincularCliqueCanetinha(() => document.getElementById(TEXTOS_DRAWER_ID));
+    }
+
+    function ativarModoOriginal() {
+        pararObservarTitulosJanelas();
+        aplicarClasseVisualGlobal('original');
+        alternarApresentacao(false);
+
+        const grid = document.getElementById(WRAPPER_ID);
+        if (grid) grid.style.display = 'none';
+
+        if (!estruturaCache) return;
+        estruturaCache.containersOcultar.forEach(el => {
+            el.style.removeProperty('display');
+        });
+    }
+
+    function ativarModoOrganizado() {
+        aplicarClasseVisualGlobal('adaptada');
+        alternarApresentacao(true);
+        aplicarIconesJanelas();
+        observarTitulosJanelas();
+
+        if (!estruturaCache) {
+            garantirDrawerTextosSubpagina();
+            return;
+        }
+
+        let grid = document.getElementById(WRAPPER_ID);
+        if (!grid) {
+            const dados = extrairDadosBlocos(estruturaCache);
+            if (dados.barras.length === 0 && !dados.dinheiro) {
+                garantirDrawerTextosSubpagina();
+                return;
+            }
+            grid = construirVisualResumo(dados);
+            estruturaCache.anchorInsercao.parentNode.insertBefore(grid, estruturaCache.anchorInsercao);
+        }
+        grid.style.display = '';
+
+        estruturaCache.containersOcultar.forEach(el => {
+            el.style.setProperty('display', 'none', 'important');
+        });
     }
 
     function setModo(modo) {
         injetarEstilos();
         aplicarClasseVisualGlobal(modo);
 
-        if (!estaNaPaginaVisaoGeralPersonagem()) return;
-        if (!estruturaCache && !presCache) {
+        const naVisaoGeral = estaNaPaginaVisaoGeralPersonagem();
+        if (naVisaoGeral && !estruturaCache) {
             estruturaCache = encontrarBlocosResumoOriginal();
+        } else if (!naVisaoGeral) {
+            estruturaCache = null;
+        }
+        if (!presCache) {
             presCache = encontrarApresentacaoOriginal();
         }
         if (!estruturaCache && !presCache) return;
@@ -3523,8 +3563,7 @@ export const ModuloResumoPersonagem = (() => {
         injetarEstilos();
         aplicarClasseVisualGlobal(modoAtual);
 
-        if (!estaNaPaginaVisaoGeralPersonagem()) return;
-        estruturaCache = encontrarBlocosResumoOriginal();
+        estruturaCache = estaNaPaginaVisaoGeralPersonagem() ? encontrarBlocosResumoOriginal() : null;
         presCache = encontrarApresentacaoOriginal();
         if (!estruturaCache && !presCache) return;
 
