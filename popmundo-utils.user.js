@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Popmundo Utils
 // @namespace    http://tampermonkey.net/
-// @version      1.3.65
+// @version      1.3.66
 // @description  Janela principal do Popmundo Utils com módulos isolados abrindo no canto inferior direito, suporte a módulos sempre ativos e botão Guias (Quests & Conquistas).
 // @author       Arcilio Guimarães
 // @match        https://*.popmundo.com/*
@@ -17075,7 +17075,8 @@
       diario: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/><line x1="9" y1="7" x2="16" y2="7"/><line x1="9" y1="11" x2="14" y2="11"/></svg>',
       interacoes: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="3"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a3 3 0 0 1 0 5.75"/></svg>',
       rastros: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 10c0 6-9 12-9 12s-9-6-9-12a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>',
-      roupas: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.38 3.46L16 2a4 4 0 0 1-8 0L3.62 3.46a2 2 0 0 0-1.34 2.23l.58 3.47a1 1 0 0 0 .99.84H6v10c0 1.1.9 2 2 2h8a2 2 0 0 0 2-2V10h2.15a1 1 0 0 0 .99-.84l.58-3.47a2 2 0 0 0-1.34-2.23z"/></svg>'
+      roupas: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.38 3.46L16 2a4 4 0 0 1-8 0L3.62 3.46a2 2 0 0 0-1.34 2.23l.58 3.47a1 1 0 0 0 .99.84H6v10c0 1.1.9 2 2 2h8a2 2 0 0 0 2-2V10h2.15a1 1 0 0 0 .99-.84l.58-3.47a2 2 0 0 0-1.34-2.23z"/></svg>',
+      personagem: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>'
     };
     function criarIconeMonocromaticoSpan(tipo, classe = "pm-cr-h2-icon") {
       const span = document.createElement("span");
@@ -17092,12 +17093,13 @@
       if (boxEl && boxEl.id === "pm-diary-box-interacoes" || /intera[çc][õo]es\s+e\s+aten[çc][ãa]o|recent\s+(?:interactions|attention)/i.test(t)) return "interacoes";
       if (/[úu]ltimos\s+rastros|hot\s+trace|last\s+seen|whereabouts/i.test(t) || boxEl && boxEl.querySelector('[id$="_pnlHotTrace"]')) return "rastros";
       if (/roupas\s+e\s+tatuagens|clothes\s+and\s+tattoos|featured\s+items/i.test(t)) return "roupas";
+      if (/^(?:personagem|character)$/i.test(t) && boxEl && (boxEl.closest("#ppm-sidemenu") || boxEl.querySelector('a[href*="/Character/"]'))) return "personagem";
       return "";
     }
     function aplicarIconesJanelas() {
-      const ppmContent = document.getElementById("ppm-content");
-      if (!ppmContent) return;
-      const boxes = Array.from(ppmContent.querySelectorAll(".box"));
+      const raizes = [document.getElementById("ppm-content"), document.getElementById("ppm-sidemenu")].filter(Boolean);
+      if (raizes.length === 0) return;
+      const boxes = raizes.flatMap((raiz) => Array.from(raiz.querySelectorAll(".box")));
       boxes.forEach((box) => {
         if (box.id === WRAPPER_ID || box.closest(`#${WRAPPER_ID}`) || box.classList.contains("pm-cr-inline-drawer")) return;
         const h2 = box.querySelector(":scope > h2");
@@ -18124,6 +18126,7 @@
       injetarEstilos();
       aplicarClasseVisualGlobal(modo);
       atualizarRelogioTopoPorModo(modo);
+      if (modo === "adaptada") aplicarIconesJanelas();
       const naVisaoGeral = estaNaPaginaVisaoGeralPersonagem();
       if (naVisaoGeral && !estruturaCache) {
         estruturaCache = encontrarBlocosResumoOriginal();
@@ -18145,6 +18148,7 @@
       injetarEstilos();
       aplicarClasseVisualGlobal(modoAtual);
       atualizarRelogioTopoPorModo(modoAtual);
+      if (modoAtual === "adaptada") aplicarIconesJanelas();
       estruturaCache = estaNaPaginaVisaoGeralPersonagem() ? encontrarBlocosResumoOriginal() : null;
       presCache = encontrarApresentacaoOriginal();
       if (!estruturaCache && !presCache) return;
@@ -19464,7 +19468,7 @@
   })();
 
   // src/main.js
-  var VERSAO_SCRIPT = "1.3.65";
+  var VERSAO_SCRIPT = "1.3.66";
   var STORAGE_KEY_MODULO_ATIVO = "popmundo_utils_modulo_ativo_v1";
   var STORAGE_KEY_PAINEL_MIN = "popmundo_utils_painel_min_v1";
   var STORAGE_KEY_VISUAL_JOGO = "pm_utils_visual_jogo_v1";
