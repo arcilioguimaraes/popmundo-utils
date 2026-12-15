@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Popmundo Utils
 // @namespace    http://tampermonkey.net/
-// @version      1.3.54
+// @version      1.3.55
 // @description  Janela principal do Popmundo Utils com módulos isolados abrindo no canto inferior direito, suporte a módulos sempre ativos e botão Guias (Quests & Conquistas).
 // @author       Arcilio Guimarães
 // @match        https://*.popmundo.com/*
@@ -14781,6 +14781,7 @@
     const INTRO_WRAPPER_ID = "pm-char-intro-organizada";
     const PRES_WRAPPER_ID = "pm-char-pres-organizada";
     const FOCO_DRAWER_ID = "pm-cr-foco-drawer";
+    const ATITUDE_DRAWER_ID = "pm-cr-atitude-drawer";
     const STYLE_ID = "pm-char-resumo-styles";
     const STORAGE_KEY_VISUAL = "pm_utils_visual_jogo_v1";
     const BODY_CLASS_ADAPTADO = "pm-utils-modo-adaptado";
@@ -14790,6 +14791,10 @@
     let focoDocCache = null;
     let focoActionUrlCache = "";
     let focoEmRequisicao = false;
+    let atitudeUrlAtual = "";
+    let atitudeDocCache = null;
+    let atitudeActionUrlCache = "";
+    let atitudeEmRequisicao = false;
     function estaNaPaginaVisaoGeralPersonagem() {
       return /^\/World\/Popmundo\.aspx\/Character(?:\/\d+)?(?:\/)?$/i.test(window.location.pathname || "");
     }
@@ -14987,7 +14992,7 @@
                 border-color: #5f8bb7;
                 color: #144673 !important;
             }
-            #${FOCO_DRAWER_ID} {
+            #${WRAPPER_ID} .pm-cr-inline-drawer {
                 margin: 7px 0 0 0 !important;
                 padding: 8px 10px !important;
                 background-color: #eeeeee;
@@ -14997,32 +15002,35 @@
                 font-family: "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
                 font-size: 11px;
             }
-            #${FOCO_DRAWER_ID} .pm-cr-foco-row {
+            #${WRAPPER_ID} .pm-cr-inline-drawer .pm-cr-foco-row {
                 display: flex;
                 align-items: center;
                 gap: 6px;
                 margin-bottom: 6px;
             }
             @media (max-width: 520px) {
-                #${FOCO_DRAWER_ID} .pm-cr-foco-row {
+                #${WRAPPER_ID} .pm-cr-inline-drawer .pm-cr-foco-row {
                     flex-wrap: wrap;
                 }
             }
-            #${FOCO_DRAWER_ID} .pm-cr-foco-label {
+            #${WRAPPER_ID} .pm-cr-inline-drawer .pm-cr-foco-label {
                 font-weight: 700;
                 min-width: 74px;
                 color: #111827;
                 font-size: 11px;
                 flex-shrink: 0;
             }
-            #${FOCO_DRAWER_ID} .pm-cr-foco-selects {
+            #${WRAPPER_ID} .pm-cr-inline-drawer .pm-cr-atitude-label {
+                min-width: 112px;
+            }
+            #${WRAPPER_ID} .pm-cr-inline-drawer .pm-cr-foco-selects {
                 display: flex;
                 align-items: center;
                 gap: 5px;
                 flex: 1;
                 min-width: 0;
             }
-            #${FOCO_DRAWER_ID} .pm-cr-foco-selects select {
+            #${WRAPPER_ID} .pm-cr-inline-drawer .pm-cr-foco-selects select {
                 flex: 1 1 0;
                 min-width: 0;
                 max-width: 100%;
@@ -15033,7 +15041,7 @@
                 background: #ffffff;
                 color: #111827;
             }
-            #${FOCO_DRAWER_ID} .pm-cr-foco-btn {
+            #${WRAPPER_ID} .pm-cr-inline-drawer .pm-cr-foco-btn {
                 flex-shrink: 0;
                 padding: 3px 9px;
                 background: linear-gradient(to bottom, #ffffff 0%, #e6e6e6 100%);
@@ -15045,17 +15053,17 @@
                 cursor: pointer;
                 white-space: nowrap;
             }
-            #${FOCO_DRAWER_ID} .pm-cr-foco-btn:hover:not(:disabled) {
+            #${WRAPPER_ID} .pm-cr-inline-drawer .pm-cr-foco-btn:hover:not(:disabled) {
                 background: linear-gradient(to bottom, #f4f8fc 0%, #dce7f3 100%);
                 border-color: #7ea3c8;
                 color: #144673;
             }
-            #${FOCO_DRAWER_ID} .pm-cr-foco-btn:disabled,
-            #${FOCO_DRAWER_ID} select:disabled {
+            #${WRAPPER_ID} .pm-cr-inline-drawer .pm-cr-foco-btn:disabled,
+            #${WRAPPER_ID} .pm-cr-inline-drawer select:disabled {
                 opacity: 0.6;
                 cursor: wait;
             }
-            #${FOCO_DRAWER_ID} .pm-cr-foco-footer {
+            #${WRAPPER_ID} .pm-cr-inline-drawer .pm-cr-foco-footer {
                 display: flex;
                 align-items: center;
                 justify-content: space-between;
@@ -15063,17 +15071,17 @@
                 margin-top: 2px;
                 min-height: 15px;
             }
-            #${FOCO_DRAWER_ID} .pm-cr-foco-status {
+            #${WRAPPER_ID} .pm-cr-inline-drawer .pm-cr-foco-status {
                 font-size: 10.5px;
                 color: #4b5563;
             }
-            #${FOCO_DRAWER_ID} .pm-cr-foco-link {
+            #${WRAPPER_ID} .pm-cr-inline-drawer .pm-cr-foco-link {
                 font-size: 10px;
                 color: #1f5f99 !important;
                 text-decoration: none;
                 white-space: nowrap;
             }
-            #${FOCO_DRAWER_ID} .pm-cr-foco-link:hover {
+            #${WRAPPER_ID} .pm-cr-inline-drawer .pm-cr-foco-link:hover {
                 text-decoration: underline;
             }
             body.${BODY_CLASS_ADAPTADO} #ppm-content .box:not(.pm-cr-card):not(.pm-cr-vip-card):not(.pm-cr-auth-card),
@@ -15251,6 +15259,9 @@
       });
       const acoes = [];
       if (blocoAcoes) {
+        const ehMeuPersonagem = Boolean(
+          blocoAcoes.querySelector('a[href*="/Character/Focus"], a[href*="/Character/Improve"], a[href*="/User/Settings"]')
+        );
         const linhasAcoes = Array.from(blocoAcoes.querySelectorAll("tr")).filter((tr) => {
           if (tr.querySelector("table")) return false;
           const img = tr.querySelector("img");
@@ -15268,12 +15279,18 @@
           const link = tdTexto.querySelector("a");
           const texto = limparTexto2(link ? link.textContent : tdTexto.textContent);
           if (!texto) return;
+          const href = link ? link.getAttribute("href") || "" : "";
+          const idLink = link ? link.getAttribute("id") || "" : "";
+          const ehAtitude = Boolean(
+            link && ehMeuPersonagem && (/_lnkAttitude$/i.test(idLink) || /\/Character\/(?:Personalities|Attitude|Preferences)(?:\/|$|[?#])/i.test(href))
+          );
           acoes.push({
             icon: clonarSemIds(img),
             texto,
-            href: link ? link.getAttribute("href") || "" : "",
+            href,
             onclick: link ? link.getAttribute("onclick") || "" : "",
-            title: link && link.getAttribute("title") || img.getAttribute("title") || img.getAttribute("alt") || ""
+            title: link && link.getAttribute("title") || img.getAttribute("title") || img.getAttribute("alt") || "",
+            ehAtitude
           });
         });
       }
@@ -15642,7 +15659,7 @@
     function construirDrawerFoco(urlFoco) {
       const drawer = document.createElement("div");
       drawer.id = FOCO_DRAWER_ID;
-      drawer.className = "box pm-ba-ignore";
+      drawer.className = "box pm-cr-inline-drawer pm-ba-ignore";
       drawer.style.display = "none";
       const rowFree = document.createElement("div");
       rowFree.className = "pm-cr-foco-row";
@@ -15749,7 +15766,8 @@
             return;
           }
           atualizarTextoFocoNaTela("free", textoSelecionado);
-          definirEstadoDrawerCarregando(drawer, false, "Foco de tempo livre salvo!", "#166534");
+          definirEstadoDrawerCarregando(drawer, false, "Foco de tempo livre salvo! Atualizando tela...", "#166534");
+          window.location.reload();
         } catch (err) {
           definirEstadoDrawerCarregando(drawer, false, err.message || "Erro ao salvar foco.", "#b91c1c");
         }
@@ -15779,11 +15797,209 @@
             return;
           }
           atualizarTextoFocoNaTela("career", textoSelecionado);
-          definirEstadoDrawerCarregando(drawer, false, "Foco de carreira salvo!", "#166534");
+          definirEstadoDrawerCarregando(drawer, false, "Foco de carreira salvo! Atualizando tela...", "#166534");
+          window.location.reload();
         } catch (err) {
           definirEstadoDrawerCarregando(drawer, false, err.message || "Erro ao salvar foco.", "#b91c1c");
         }
       });
+      return drawer;
+    }
+    function obterRotuloCurtoAtitude(box, selects) {
+      const nomes = selects.map((s) => `${s.getAttribute("name") || ""} ${s.id || ""}`).join(" ");
+      if (/ddlAttitudes/i.test(nomes)) return "Atitude";
+      if (/ddlTourBusPreference/i.test(nomes)) return "Ônibus de turnê";
+      if (/ddlHotelBehaviours/i.test(nomes)) return "Hotel";
+      if (/ddlGroupies/i.test(nomes)) return "Groupies";
+      if (/ddlDefaultTravelPrimary|ddlDefaultTravelSecondary/i.test(nomes)) return "Transporte padrão";
+      if (/ddlArrivalOptions/i.test(nomes)) return "Chegada";
+      const h2 = box.querySelector(":scope > h2, h2");
+      const titulo = limparTexto2(h2 ? h2.textContent : "");
+      return titulo || "Preferência";
+    }
+    function extrairSecoesAtitude(doc, urlBase) {
+      const scope = doc.getElementById("ppm-content") || doc.body;
+      if (!scope) return { form: null, actionUrl: urlBase, secoes: [], textoErro: "" };
+      const form = scope.querySelector("form") || doc.querySelector("form");
+      const boxes = Array.from(scope.querySelectorAll(".box"));
+      const secoes = [];
+      boxes.forEach((box) => {
+        if (box.classList.contains("charPresBox")) return;
+        const selects = Array.from(box.querySelectorAll("select")).filter((sel) => sel.closest(".box") === box);
+        if (selects.length === 0) return;
+        const btnSubmit = box.querySelector('input[type="submit"], button[type="submit"]');
+        if (!btnSubmit) return;
+        secoes.push({
+          rotulo: obterRotuloCurtoAtitude(box, selects),
+          selects,
+          btnSubmit
+        });
+      });
+      const erros = Array.from(
+        doc.querySelectorAll(".error, .notification-error, .notificationError, .validation-summary-errors")
+      ).map((el) => limparTexto2(el.textContent)).filter(Boolean);
+      return {
+        form,
+        actionUrl: resolverActionFormularioFoco(form, urlBase),
+        secoes,
+        textoErro: erros.join(" ")
+      };
+    }
+    function definirEstadoDrawerAtitude(drawer, carregando, textoStatus = "", corStatus = "#4b5563") {
+      if (!drawer) return;
+      atitudeEmRequisicao = carregando;
+      drawer.querySelectorAll("select, button").forEach((el) => {
+        el.disabled = carregando;
+      });
+      const statusEl = drawer.querySelector(".pm-cr-foco-status");
+      if (statusEl && textoStatus !== null) {
+        statusEl.textContent = textoStatus;
+        statusEl.style.color = corStatus;
+      }
+    }
+    async function enviarRequisicaoAtitude(body) {
+      const targetUrl = atitudeActionUrlCache || atitudeUrlAtual;
+      const res = await fetch(targetUrl, {
+        method: "POST",
+        credentials: "include",
+        headers: {
+          "Content-Type": "application/x-www-form-urlencoded"
+        },
+        body: body.toString()
+      });
+      if (!res.ok) {
+        throw new Error(`Falha ao salvar preferência (HTTP ${res.status}).`);
+      }
+      const html = await res.text();
+      verificarSessaoAtivaFoco(res, html);
+      return new DOMParser().parseFromString(html, "text/html");
+    }
+    function renderizarSecoesDrawerAtitude(drawer, doc, urlBase) {
+      const rowsContainer = drawer.querySelector(".pm-cr-atitude-rows");
+      if (!rowsContainer) return null;
+      const info = extrairSecoesAtitude(doc, urlBase);
+      atitudeDocCache = doc;
+      atitudeActionUrlCache = info.actionUrl;
+      rowsContainer.innerHTML = "";
+      const mapaSelectsUI = /* @__PURE__ */ new Map();
+      info.secoes.forEach((secao) => {
+        const row = document.createElement("div");
+        row.className = "pm-cr-foco-row";
+        const lbl = document.createElement("span");
+        lbl.className = "pm-cr-foco-label pm-cr-atitude-label";
+        lbl.textContent = `${secao.rotulo}:`;
+        const selWrap = document.createElement("div");
+        selWrap.className = "pm-cr-foco-selects";
+        secao.selects.forEach((selOrig) => {
+          const selUI = document.createElement("select");
+          const chaveSel = selOrig.getAttribute("name") || selOrig.id;
+          popularSelectFoco(selUI, selOrig);
+          if (chaveSel) {
+            mapaSelectsUI.set(chaveSel, selUI);
+          }
+          const onchangeAttr = selOrig.getAttribute("onchange") || "";
+          if (/__doPostBack/i.test(onchangeAttr)) {
+            selUI.addEventListener("change", async () => {
+              if (!atitudeDocCache || atitudeEmRequisicao || !info.form) return;
+              const matchPb = onchangeAttr.match(/__doPostBack\(\\?['"]([^'"\\]+)\\?['"]\s*,\s*\\?['"]([^'"\\]*)\\?['"]\)/i);
+              const target = matchPb ? matchPb[1] : chaveSel;
+              const arg = matchPb ? matchPb[2] : "";
+              const body = coletarDadosFormularioFoco(atitudeDocCache, info.form);
+              mapaSelectsUI.forEach((s, k) => body.set(k, s.value));
+              if (target) body.set("__EVENTTARGET", target);
+              body.set("__EVENTARGUMENT", arg);
+              definirEstadoDrawerAtitude(drawer, true, `Atualizando ${secao.rotulo}...`, "#4b5563");
+              try {
+                const novoDoc = await enviarRequisicaoAtitude(body);
+                renderizarSecoesDrawerAtitude(drawer, novoDoc, atitudeUrlAtual);
+                definirEstadoDrawerAtitude(drawer, false, "", "#4b5563");
+              } catch (err) {
+                definirEstadoDrawerAtitude(drawer, false, err.message || "Erro ao atualizar opções.", "#b91c1c");
+              }
+            });
+          }
+          selWrap.appendChild(selUI);
+        });
+        const btnSave = document.createElement("button");
+        btnSave.type = "button";
+        btnSave.className = "pm-cr-foco-btn";
+        btnSave.textContent = "Salvar";
+        btnSave.title = `Salvar ${secao.rotulo}`;
+        btnSave.addEventListener("click", async () => {
+          if (!atitudeDocCache || atitudeEmRequisicao || !info.form) return;
+          const body = coletarDadosFormularioFoco(atitudeDocCache, info.form);
+          mapaSelectsUI.forEach((s, k) => body.set(k, s.value));
+          const nomeBtn = secao.btnSubmit.getAttribute("name") || secao.btnSubmit.id;
+          if (nomeBtn) {
+            body.set(nomeBtn, secao.btnSubmit.getAttribute("value") || "Salvar");
+          }
+          body.set("__EVENTTARGET", "");
+          body.set("__EVENTARGUMENT", "");
+          definirEstadoDrawerAtitude(drawer, true, `Salvando ${secao.rotulo}...`, "#4b5563");
+          try {
+            const novoDoc = await enviarRequisicaoAtitude(body);
+            const novaInfo = renderizarSecoesDrawerAtitude(drawer, novoDoc, atitudeUrlAtual);
+            if (novaInfo && novaInfo.textoErro) {
+              definirEstadoDrawerAtitude(drawer, false, novaInfo.textoErro, "#b91c1c");
+              return;
+            }
+            definirEstadoDrawerAtitude(drawer, false, `${secao.rotulo} salvo! Atualizando tela...`, "#166534");
+            window.location.reload();
+          } catch (err) {
+            definirEstadoDrawerAtitude(drawer, false, err.message || `Erro ao salvar ${secao.rotulo}.`, "#b91c1c");
+          }
+        });
+        row.appendChild(lbl);
+        row.appendChild(selWrap);
+        row.appendChild(btnSave);
+        rowsContainer.appendChild(row);
+      });
+      return info;
+    }
+    async function carregarOpcoesAtitude(drawer, forcarReload = false) {
+      if (!atitudeUrlAtual || atitudeEmRequisicao) return;
+      if (!forcarReload && atitudeDocCache) {
+        renderizarSecoesDrawerAtitude(drawer, atitudeDocCache, atitudeUrlAtual);
+        definirEstadoDrawerAtitude(drawer, false, "Pronto para alterar.", "#4b5563");
+        return;
+      }
+      definirEstadoDrawerAtitude(drawer, true, "Carregando opções de atitude e preferências...", "#4b5563");
+      try {
+        const res = await fetch(atitudeUrlAtual, { credentials: "include" });
+        if (!res.ok) {
+          throw new Error(`Falha ao abrir página de atitude (HTTP ${res.status}).`);
+        }
+        const html = await res.text();
+        verificarSessaoAtivaFoco(res, html);
+        const doc = new DOMParser().parseFromString(html, "text/html");
+        const info = renderizarSecoesDrawerAtitude(drawer, doc, atitudeUrlAtual);
+        if (!info || info.secoes.length === 0) {
+          throw new Error("Nenhuma opção encontrada na página de Atitude.");
+        }
+        definirEstadoDrawerAtitude(drawer, false, "", "#4b5563");
+      } catch (err) {
+        definirEstadoDrawerAtitude(drawer, false, err.message || "Erro ao carregar preferências.", "#b91c1c");
+      }
+    }
+    function construirDrawerAtitude(urlAtitude) {
+      const drawer = document.createElement("div");
+      drawer.id = ATITUDE_DRAWER_ID;
+      drawer.className = "box pm-cr-inline-drawer pm-ba-ignore";
+      drawer.style.display = "none";
+      const rowsContainer = document.createElement("div");
+      rowsContainer.className = "pm-cr-atitude-rows";
+      const footer = document.createElement("div");
+      footer.className = "pm-cr-foco-footer";
+      const statusEl = document.createElement("span");
+      statusEl.className = "pm-cr-foco-status";
+      const linkFull = document.createElement("a");
+      linkFull.className = "pm-cr-foco-link";
+      linkFull.href = urlAtitude;
+      linkFull.textContent = "Abrir página completa ↗";
+      footer.appendChild(statusEl);
+      footer.appendChild(linkFull);
+      drawer.appendChild(rowsContainer);
+      drawer.appendChild(footer);
       return drawer;
     }
     function alternarApresentacao(organizado) {
@@ -15928,9 +16144,14 @@
       actionsRow.className = "pm-cr-actions-row";
       let drawerFoco = null;
       let urlFocoDetectada = "";
+      let btnFocoEl = null;
+      let drawerAtitude = null;
+      let urlAtitudeDetectada = "";
+      let btnAtitudeEl = null;
       dados.acoes.forEach((acao) => {
         const temLink = Boolean(acao.href || acao.onclick);
         const ehBotaoFoco = Boolean(acao.href && /\/Character\/Focus(?:\/|$|[?#])/i.test(acao.href));
+        const ehBotaoAtitude = Boolean(acao.ehAtitude && acao.href);
         const el = document.createElement(temLink ? "a" : "span");
         el.className = temLink ? "pm-cr-action-btn" : "pm-cr-action-btn pm-cr-status-readonly";
         if (temLink) {
@@ -15953,11 +16174,14 @@
             urlFocoDetectada = acao.href;
           }
           focoUrlAtual = urlFocoDetectada;
+          btnFocoEl = el;
           el.setAttribute("title", "Abrir/fechar alteração rápida de Foco");
           el.addEventListener("click", (e) => {
             if (e.ctrlKey || e.metaKey || e.shiftKey) return;
             e.preventDefault();
             if (!drawerFoco) return;
+            if (drawerAtitude) drawerAtitude.style.display = "none";
+            if (btnAtitudeEl) btnAtitudeEl.classList.remove("pm-cr-btn-ativo");
             const abrir = drawerFoco.style.display === "none";
             drawerFoco.style.display = abrir ? "block" : "none";
             el.classList.toggle("pm-cr-btn-ativo", abrir);
@@ -15965,10 +16189,36 @@
               carregarOpcoesFoco(drawerFoco, false);
             }
           });
+        } else if (ehBotaoAtitude) {
+          try {
+            urlAtitudeDetectada = new URL(acao.href, window.location.origin).href;
+          } catch (_) {
+            urlAtitudeDetectada = acao.href;
+          }
+          atitudeUrlAtual = urlAtitudeDetectada;
+          btnAtitudeEl = el;
+          el.setAttribute("title", "Abrir/fechar alteração rápida de Atitude e preferências");
+          el.addEventListener("click", (e) => {
+            if (e.ctrlKey || e.metaKey || e.shiftKey) return;
+            e.preventDefault();
+            if (!drawerAtitude) return;
+            if (drawerFoco) drawerFoco.style.display = "none";
+            if (btnFocoEl) btnFocoEl.classList.remove("pm-cr-btn-ativo");
+            const abrir = drawerAtitude.style.display === "none";
+            drawerAtitude.style.display = abrir ? "block" : "none";
+            el.classList.toggle("pm-cr-btn-ativo", abrir);
+            if (abrir) {
+              carregarOpcoesAtitude(drawerAtitude, false);
+            }
+          });
         }
         actionsRow.appendChild(el);
       });
       wrapper.appendChild(actionsRow);
+      if (urlAtitudeDetectada) {
+        drawerAtitude = construirDrawerAtitude(urlAtitudeDetectada);
+        wrapper.appendChild(drawerAtitude);
+      }
       if (urlFocoDetectada) {
         drawerFoco = construirDrawerFoco(urlFocoDetectada);
         wrapper.appendChild(drawerFoco);
@@ -16017,7 +16267,7 @@
   })();
 
   // src/main.js
-  var VERSAO_SCRIPT = "1.3.54";
+  var VERSAO_SCRIPT = "1.3.55";
   var STORAGE_KEY_MODULO_ATIVO = "popmundo_utils_modulo_ativo_v1";
   var STORAGE_KEY_PAINEL_MIN = "popmundo_utils_painel_min_v1";
   var STORAGE_KEY_VISUAL_JOGO = "pm_utils_visual_jogo_v1";
