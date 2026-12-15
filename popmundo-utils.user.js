@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Popmundo Utils
 // @namespace    http://tampermonkey.net/
-// @version      1.3.53
+// @version      1.3.54
 // @description  Janela principal do Popmundo Utils com módulos isolados abrindo no canto inferior direito, suporte a módulos sempre ativos e botão Guias (Quests & Conquistas).
 // @author       Arcilio Guimarães
 // @match        https://*.popmundo.com/*
@@ -13341,19 +13341,22 @@
                 display: inline-flex;
                 align-items: center;
                 justify-content: center;
-                margin-left: 5px;
-                padding: 1px 6px;
-                border-radius: 4px;
+                margin-left: 4px;
+                padding: 0 4px;
+                height: 13px;
+                border-radius: 3px;
                 background: #ff0033;
                 color: #ffffff !important;
-                font-size: 10px;
+                font-size: 8px;
                 font-weight: 700;
                 font-family: "Segoe UI", Arial, sans-serif;
-                line-height: 1.4;
+                line-height: 1;
                 cursor: pointer;
-                vertical-align: middle;
+                vertical-align: baseline;
+                position: relative;
+                top: -1px;
                 border: none;
-                box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+                box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
                 transition: transform 0.12s ease, background 0.12s ease;
                 user-select: none;
             }
@@ -14265,7 +14268,22 @@
       "smiled at",
       "waved at",
       "cuddled",
-      "gossiped"
+      "gossiped",
+      "passamos um tempo",
+      "tempo muito gostoso",
+      "contou alguns segredos",
+      "confidenciou",
+      "chegou em mim e perguntou",
+      "aqueles dentinhos",
+      "demos uma volta",
+      "usou sua truta",
+      "deu com uma truta",
+      "cheirando a peixe",
+      "spent .*? time together",
+      "told .*? secrets",
+      "shared some secrets",
+      "hung out",
+      "slapped .*? trout"
     ].join("|"), "i");
     let emExecucao = false;
     let urlJaBuscadaDiary = "";
@@ -14308,6 +14326,8 @@
       if (/\bsms\b|torpedo|text message/i.test(t)) return "sms";
       if (/trote|prank call/i.test(t)) return "trote";
       if (/agradec|thanked/i.test(t)) return "agradecer";
+      if (/segredos|secrets|confidenciou/i.test(t)) return "segredos";
+      if (/truta|trout/i.test(t)) return "truta";
       if (/^(?:e\s+a[íi],|what's\s+up,)|me ligou|ligou para saber|called to check|called me/i.test(t)) {
         return "saudacao_chamada";
       }
@@ -14417,6 +14437,7 @@
         const lis = Array.from(box.querySelectorAll("ul > li, ol > li")).filter((li) => {
           if (li.closest('.pager, .pagination, [id*="Pager"]')) return false;
           if (li.querySelector("input, select, textarea, button, form")) return false;
+          if (li.querySelector("ul, ol, li")) return false;
           return true;
         });
         if (lis.length > 0) {
@@ -14547,21 +14568,34 @@
     function removerPrefixoHoraHtml(html) {
       const tmp = document.createElement("div");
       tmp.innerHTML = String(html || "");
-      const primeiro = tmp.firstChild;
-      if (primeiro && primeiro.nodeType === 1 && primeiro.tagName === "SPAN") {
-        const txtSpan = limparTexto2(primeiro.textContent);
-        if (/^(?:\d{1,2}\/\d{1,2}\/\d{2,4}[,\s]+)?\d{1,2}:\d{2}:?$/i.test(txtSpan)) {
-          primeiro.remove();
-        }
-      }
-      while (tmp.firstChild && tmp.firstChild.nodeType === 3) {
-        const atualizado = tmp.firstChild.nodeValue.replace(/^\s*(?:\d{1,2}\/\d{1,2}\/\d{2,4}[,\s]+)?\d{1,2}:\d{2}\s*:?\s*/i, "");
-        tmp.firstChild.nodeValue = atualizado;
-        if (!atualizado) {
-          tmp.firstChild.remove();
-        } else {
+      while (tmp.firstChild) {
+        const node = tmp.firstChild;
+        if (node.nodeType === 1) {
+          if (node.tagName === "BR") {
+            node.remove();
+            continue;
+          }
+          if (["SPAN", "B", "STRONG", "SMALL", "EM", "TIME"].includes(node.tagName)) {
+            const txtNode = limparTexto2(node.textContent);
+            if (/^(?:\d{1,2}\/\d{1,2}\/\d{2,4}(?:[,\s]+\d{1,2}:\d{2})?|\d{4}-\d{2}-\d{2}(?:[,\s]+\d{1,2}:\d{2})?|\d{1,2}:\d{2}):?$/i.test(txtNode)) {
+              node.remove();
+              continue;
+            }
+          }
           break;
         }
+        if (node.nodeType === 3) {
+          const atualizado = node.nodeValue.replace(/^\s*(?:\d{1,2}\/\d{1,2}\/\d{2,4}[,\s]*|\d{4}-\d{2}-\d{2}[,\s]*)?(?:\d{1,2}:\d{2}\s*:?)?\s*/i, "");
+          if (atualizado !== node.nodeValue) {
+            node.nodeValue = atualizado;
+          }
+          if (!atualizado.trim()) {
+            node.remove();
+            continue;
+          }
+          break;
+        }
+        break;
       }
       return tmp.innerHTML.trim();
     }
@@ -15983,7 +16017,7 @@
   })();
 
   // src/main.js
-  var VERSAO_SCRIPT = "1.3.53";
+  var VERSAO_SCRIPT = "1.3.54";
   var STORAGE_KEY_MODULO_ATIVO = "popmundo_utils_modulo_ativo_v1";
   var STORAGE_KEY_PAINEL_MIN = "popmundo_utils_painel_min_v1";
   var STORAGE_KEY_VISUAL_JOGO = "pm_utils_visual_jogo_v1";

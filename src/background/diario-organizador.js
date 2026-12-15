@@ -80,7 +80,22 @@ export const ModuloDiarioOrganizador = (() => {
         'smiled at',
         'waved at',
         'cuddled',
-        'gossiped'
+        'gossiped',
+        'passamos um tempo',
+        'tempo muito gostoso',
+        'contou alguns segredos',
+        'confidenciou',
+        'chegou em mim e perguntou',
+        'aqueles dentinhos',
+        'demos uma volta',
+        'usou sua truta',
+        'deu com uma truta',
+        'cheirando a peixe',
+        'spent .*? time together',
+        'told .*? secrets',
+        'shared some secrets',
+        'hung out',
+        'slapped .*? trout'
     ].join('|'), 'i');
 
     let emExecucao = false;
@@ -136,6 +151,8 @@ export const ModuloDiarioOrganizador = (() => {
         if (/\bsms\b|torpedo|text message/i.test(t)) return 'sms';
         if (/trote|prank call/i.test(t)) return 'trote';
         if (/agradec|thanked/i.test(t)) return 'agradecer';
+        if (/segredos|secrets|confidenciou/i.test(t)) return 'segredos';
+        if (/truta|trout/i.test(t)) return 'truta';
         if (/^(?:e\s+a[íi],|what's\s+up,)|me ligou|ligou para saber|called to check|called me/i.test(t)) {
             return 'saudacao_chamada';
         }
@@ -266,10 +283,11 @@ export const ModuloDiarioOrganizador = (() => {
             const tituloBox = limparTexto(h2 ? h2.textContent : '');
             if (tituloBox && REGEX_IGNORAR_BOX_DIARIO.test(tituloBox)) continue;
 
-            // 1. Lista (<ul><li>)
+            // 1. Lista (<ul><li>) — ignora <li> agrupador de dia que contém sublista
             const lis = Array.from(box.querySelectorAll('ul > li, ol > li')).filter(li => {
                 if (li.closest('.pager, .pagination, [id*="Pager"]')) return false;
                 if (li.querySelector('input, select, textarea, button, form')) return false;
+                if (li.querySelector('ul, ol, li')) return false;
                 return true;
             });
 
@@ -427,23 +445,35 @@ export const ModuloDiarioOrganizador = (() => {
         const tmp = document.createElement('div');
         tmp.innerHTML = String(html || '');
 
-        const primeiro = tmp.firstChild;
-        if (primeiro && primeiro.nodeType === 1 && primeiro.tagName === 'SPAN') {
-            const txtSpan = limparTexto(primeiro.textContent);
-            if (/^(?:\d{1,2}\/\d{1,2}\/\d{2,4}[,\s]+)?\d{1,2}:\d{2}:?$/i.test(txtSpan)) {
-                primeiro.remove();
-            }
-        }
-
-        while (tmp.firstChild && tmp.firstChild.nodeType === 3) {
-            const atualizado = tmp.firstChild.nodeValue
-                .replace(/^\s*(?:\d{1,2}\/\d{1,2}\/\d{2,4}[,\s]+)?\d{1,2}:\d{2}\s*:?\s*/i, '');
-            tmp.firstChild.nodeValue = atualizado;
-            if (!atualizado) {
-                tmp.firstChild.remove();
-            } else {
+        while (tmp.firstChild) {
+            const node = tmp.firstChild;
+            if (node.nodeType === 1) {
+                if (node.tagName === 'BR') {
+                    node.remove();
+                    continue;
+                }
+                if (['SPAN', 'B', 'STRONG', 'SMALL', 'EM', 'TIME'].includes(node.tagName)) {
+                    const txtNode = limparTexto(node.textContent);
+                    if (/^(?:\d{1,2}\/\d{1,2}\/\d{2,4}(?:[,\s]+\d{1,2}:\d{2})?|\d{4}-\d{2}-\d{2}(?:[,\s]+\d{1,2}:\d{2})?|\d{1,2}:\d{2}):?$/i.test(txtNode)) {
+                        node.remove();
+                        continue;
+                    }
+                }
                 break;
             }
+            if (node.nodeType === 3) {
+                const atualizado = node.nodeValue
+                    .replace(/^\s*(?:\d{1,2}\/\d{1,2}\/\d{2,4}[,\s]*|\d{4}-\d{2}-\d{2}[,\s]*)?(?:\d{1,2}:\d{2}\s*:?)?\s*/i, '');
+                if (atualizado !== node.nodeValue) {
+                    node.nodeValue = atualizado;
+                }
+                if (!atualizado.trim()) {
+                    node.remove();
+                    continue;
+                }
+                break;
+            }
+            break;
         }
 
         return tmp.innerHTML.trim();
