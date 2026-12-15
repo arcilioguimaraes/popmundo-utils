@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Popmundo Utils
 // @namespace    http://tampermonkey.net/
-// @version      1.3.62
+// @version      1.3.63
 // @description  Janela principal do Popmundo Utils com módulos isolados abrindo no canto inferior direito, suporte a módulos sempre ativos e botão Guias (Quests & Conquistas).
 // @author       Arcilio Guimarães
 // @match        https://*.popmundo.com/*
@@ -15339,6 +15339,33 @@
             body.${BODY_CLASS_ADAPTADO} .pm-cr-h2-icon svg {
                 display: block;
             }
+            body.${BODY_CLASS_ADAPTADO} .pm-cr-top-clock-2l {
+                display: inline-flex !important;
+                flex-direction: column !important;
+                align-items: center !important;
+                justify-content: center !important;
+                line-height: 1.08 !important;
+                height: 30px !important;
+                max-height: 32px !important;
+                padding-top: 0 !important;
+                padding-bottom: 0 !important;
+                margin-top: 0 !important;
+                margin-bottom: 0 !important;
+                vertical-align: middle !important;
+                white-space: nowrap !important;
+                box-sizing: border-box !important;
+            }
+            body.${BODY_CLASS_ADAPTADO} .pm-cr-top-clock-2l .pm-cr-clock-l1 {
+                display: block !important;
+                font-size: 9.5px !important;
+                line-height: 1.1 !important;
+                opacity: 0.92;
+            }
+            body.${BODY_CLASS_ADAPTADO} .pm-cr-top-clock-2l .pm-cr-clock-l2 {
+                display: block !important;
+                font-size: 10.5px !important;
+                line-height: 1.12 !important;
+            }
         `;
       document.head.appendChild(style);
     }
@@ -17183,9 +17210,12 @@
     function formatarTextoRelogioAdaptado(textoOriginal, calendario) {
       const limpo = limparTexto2(textoOriginal).replace(/-Feira\b/g, "-feira");
       if (!calendario || !Number.isInteger(calendario.gameDay) || !Number.isInteger(calendario.gameYear)) {
-        return limpo;
+        return { linha1: "", linha2: limpo };
       }
-      return `Dia ${calendario.gameDay} Ano ${calendario.gameYear} ${limpo}`;
+      return {
+        linha1: `Dia ${calendario.gameDay} Ano ${calendario.gameYear}`,
+        linha2: limpo
+      };
     }
     function encontrarElementoRelogioTopo() {
       if (relogioTopoElCache && document.contains(relogioTopoElCache)) {
@@ -17235,6 +17265,9 @@
       }
     }
     function obterOriginalRelogio(el) {
+      if (el.querySelector(".pm-cr-clock-l1")) {
+        return el.dataset.pmCrOriginalClock || "";
+      }
       const atual = limparTexto2(el.textContent);
       if (atual && !/^Dia\s+\d+\s+Ano\s+\d+\s+/i.test(atual) && REGEX_RELOGIO_TOPO.test(atual)) {
         el.dataset.pmCrOriginalClock = atual;
@@ -17280,17 +17313,40 @@
       if (!el || !document.body.classList.contains(BODY_CLASS_ADAPTADO)) return;
       const original = obterOriginalRelogio(el);
       if (!original) return;
-      const novoTexto = formatarTextoRelogioAdaptado(original, calendario);
-      if (el.textContent !== novoTexto) {
-        el.textContent = novoTexto;
+      const { linha1, linha2 } = formatarTextoRelogioAdaptado(original, calendario);
+      if (!linha1) {
+        el.classList.remove("pm-cr-top-clock-2l");
+        if (el.textContent !== linha2) {
+          el.textContent = linha2;
+        }
+        return;
       }
+      const span1Exist = el.querySelector(".pm-cr-clock-l1");
+      const span2Exist = el.querySelector(".pm-cr-clock-l2");
+      if (span1Exist && span2Exist) {
+        if (span1Exist.textContent !== linha1) span1Exist.textContent = linha1;
+        if (span2Exist.textContent !== linha2) span2Exist.textContent = linha2;
+        el.classList.add("pm-cr-top-clock-2l");
+        return;
+      }
+      const s1 = document.createElement("span");
+      s1.className = "pm-cr-clock-l1";
+      s1.textContent = linha1;
+      const s2 = document.createElement("span");
+      s2.className = "pm-cr-clock-l2";
+      s2.textContent = linha2;
+      el.textContent = "";
+      el.appendChild(s1);
+      el.appendChild(s2);
+      el.classList.add("pm-cr-top-clock-2l");
     }
     function observarRelogioTopo(el) {
       if (!el || observerRelogioTopo) return;
       observerRelogioTopo = new MutationObserver(() => {
         if (!document.body.classList.contains(BODY_CLASS_ADAPTADO)) return;
+        if (el.querySelector(".pm-cr-clock-l1")) return;
         const atual = limparTexto2(el.textContent);
-        if (!atual || /^Dia\s+\d+\s+Ano\s+\d+\s+/i.test(atual)) return;
+        if (!atual || /^Dia\s+\d+\s+Ano\s+\d+\s*/i.test(atual)) return;
         if (!REGEX_RELOGIO_TOPO.test(atual)) return;
         el.dataset.pmCrOriginalClock = atual;
         const dateKey = resolverDataLocalCidadePorRelogio(atual);
@@ -17313,7 +17369,8 @@
       if (!el) return;
       if (modo !== "adaptada") {
         pararObservarRelogioTopo();
-        if (el.dataset.pmCrOriginalClock && el.textContent !== el.dataset.pmCrOriginalClock) {
+        el.classList.remove("pm-cr-top-clock-2l");
+        if (el.dataset.pmCrOriginalClock && (el.querySelector(".pm-cr-clock-l1") || el.textContent !== el.dataset.pmCrOriginalClock)) {
           el.textContent = el.dataset.pmCrOriginalClock;
         }
         return;
@@ -18109,7 +18166,7 @@
   })();
 
   // src/main.js
-  var VERSAO_SCRIPT = "1.3.62";
+  var VERSAO_SCRIPT = "1.3.63";
   var STORAGE_KEY_MODULO_ATIVO = "popmundo_utils_modulo_ativo_v1";
   var STORAGE_KEY_PAINEL_MIN = "popmundo_utils_painel_min_v1";
   var STORAGE_KEY_VISUAL_JOGO = "pm_utils_visual_jogo_v1";

@@ -13,7 +13,7 @@ import { ModuloBestAppearance } from './background/best-appearance.js';
 import { ModuloDiarioOrganizador } from './background/diario-organizador.js';
 import { ModuloResumoPersonagem } from './background/resumo-personagem.js';
 
-const VERSAO_SCRIPT = '1.3.62';
+const VERSAO_SCRIPT = '1.3.63';
 const STORAGE_KEY_MODULO_ATIVO = 'popmundo_utils_modulo_ativo_v1';
 const STORAGE_KEY_PAINEL_MIN = 'popmundo_utils_painel_min_v1';
 const STORAGE_KEY_VISUAL_JOGO = 'pm_utils_visual_jogo_v1';
