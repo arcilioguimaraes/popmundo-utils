@@ -4,7 +4,7 @@
 // =========================================================================
 export const ModuloTelegramQuests = (() => {
     const WIDGET_ID = 'ppm-utils-tg-quests-top';
-    const STORAGE_WINDOW_KEY = 'ppm_tg_quests_window_state_v4';
+    const STORAGE_WINDOW_KEY = 'ppm_utils_tg_quests_window_state_v1';
     const STORAGE_DATA_KEY = 'ppm_tg_quests_chars_progress_v1';
 
     const QUESTS = [
@@ -704,9 +704,10 @@ export const ModuloTelegramQuests = (() => {
     let postsCache = {}; // { [slug]: Array<Post> }
     let termoBusca = '';
     let minimizado = false;
-    let fechado = false;
+    let fechado = true;
     let scrollSalvoAtual = 0;
     let carregando = false;
+    let telaInicializada = false;
 
     let appData = carregarDadosApp();
 
@@ -952,6 +953,9 @@ export const ModuloTelegramQuests = (() => {
                 flex-direction: column;
                 overflow: hidden;
                 box-sizing: border-box;
+            }
+            #${WIDGET_ID}.ppm-tg-fechado {
+                display: none !important;
             }
             #${WIDGET_ID}.minimizado {
                 height: 36px !important;
@@ -2493,6 +2497,7 @@ export const ModuloTelegramQuests = (() => {
     function aplicarVisibilidadeJanela() {
         const panel = document.getElementById(WIDGET_ID);
         if (!panel) return;
+        panel.classList.toggle('ppm-tg-fechado', fechado);
         panel.style.display = fechado ? 'none' : 'flex';
     }
 
@@ -2509,6 +2514,10 @@ export const ModuloTelegramQuests = (() => {
         const minBtn = panel.querySelector('[data-action="minimize"]');
         if (minBtn) minBtn.textContent = '_';
         aplicarVisibilidadeJanela();
+        if (!telaInicializada) {
+            telaInicializada = true;
+            restaurarTelaSalva(carregarEstadoJanela());
+        }
         salvarEstadoCompleto(panel);
     }
 
@@ -2550,6 +2559,7 @@ export const ModuloTelegramQuests = (() => {
         panel.style.top = `${Math.min(maxTop, Math.max(0, estado.top))}px`;
         panel.style.width = `${estado.width}px`;
         panel.style.height = `${estado.height}px`;
+        panel.classList.toggle('ppm-tg-fechado', fechado);
         panel.style.display = fechado ? 'none' : 'flex';
 
         panel.innerHTML = `
@@ -2645,7 +2655,16 @@ export const ModuloTelegramQuests = (() => {
 
         window.addEventListener('beforeunload', () => salvarEstadoCompleto(panel));
 
-        restaurarTelaSalva(estado);
+        if (!fechado) {
+            telaInicializada = true;
+            restaurarTelaSalva(estado);
+        } else {
+            telaAtual = estado.telaAtual || 'lista';
+            abaConquistas = estado.abaConquistas || '';
+            termoBusca = estado.termoBusca || '';
+            scrollSalvoAtual = estado.scrollTop || 0;
+            telaInicializada = false;
+        }
     }
 
     function init() {

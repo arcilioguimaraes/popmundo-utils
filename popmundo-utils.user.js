@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Popmundo Utils
 // @namespace    http://tampermonkey.net/
-// @version      1.3.66
+// @version      1.3.67
 // @description  Janela principal do Popmundo Utils com módulos isolados abrindo no canto inferior direito, suporte a módulos sempre ativos e botão Guias (Quests & Conquistas).
 // @author       Arcilio Guimarães
 // @match        https://*.popmundo.com/*
@@ -10885,7 +10885,7 @@
   // src/background/telegram-quests.js
   var ModuloTelegramQuests = (() => {
     const WIDGET_ID = "ppm-utils-tg-quests-top";
-    const STORAGE_WINDOW_KEY = "ppm_tg_quests_window_state_v4";
+    const STORAGE_WINDOW_KEY = "ppm_utils_tg_quests_window_state_v1";
     const STORAGE_DATA_KEY = "ppm_tg_quests_chars_progress_v1";
     const QUESTS = [
       { nome: "A Letra Escarlate", slug: "ppmaletraescarlate" },
@@ -11578,9 +11578,10 @@
     let postsCache = {};
     let termoBusca = "";
     let minimizado = false;
-    let fechado = false;
+    let fechado = true;
     let scrollSalvoAtual = 0;
     let carregando = false;
+    let telaInicializada = false;
     let appData = carregarDadosApp();
     function carregarDadosApp() {
       try {
@@ -11789,6 +11790,9 @@
                 flex-direction: column;
                 overflow: hidden;
                 box-sizing: border-box;
+            }
+            #${WIDGET_ID}.ppm-tg-fechado {
+                display: none !important;
             }
             #${WIDGET_ID}.minimizado {
                 height: 36px !important;
@@ -13183,6 +13187,7 @@
     function aplicarVisibilidadeJanela() {
       const panel = document.getElementById(WIDGET_ID);
       if (!panel) return;
+      panel.classList.toggle("ppm-tg-fechado", fechado);
       panel.style.display = fechado ? "none" : "flex";
     }
     function abrirJanela() {
@@ -13197,6 +13202,10 @@
       const minBtn = panel.querySelector('[data-action="minimize"]');
       if (minBtn) minBtn.textContent = "_";
       aplicarVisibilidadeJanela();
+      if (!telaInicializada) {
+        telaInicializada = true;
+        restaurarTelaSalva(carregarEstadoJanela());
+      }
       salvarEstadoCompleto(panel);
     }
     function fecharJanela() {
@@ -13232,6 +13241,7 @@
       panel.style.top = `${Math.min(maxTop, Math.max(0, estado.top))}px`;
       panel.style.width = `${estado.width}px`;
       panel.style.height = `${estado.height}px`;
+      panel.classList.toggle("ppm-tg-fechado", fechado);
       panel.style.display = fechado ? "none" : "flex";
       panel.innerHTML = `
             <div class="ppm-tg-header" title="Arraste para mover a janela">
@@ -13314,7 +13324,16 @@
         }
       });
       window.addEventListener("beforeunload", () => salvarEstadoCompleto(panel));
-      restaurarTelaSalva(estado);
+      if (!fechado) {
+        telaInicializada = true;
+        restaurarTelaSalva(estado);
+      } else {
+        telaAtual = estado.telaAtual || "lista";
+        abaConquistas = estado.abaConquistas || "";
+        termoBusca = estado.termoBusca || "";
+        scrollSalvoAtual = estado.scrollTop || 0;
+        telaInicializada = false;
+      }
     }
     function init() {
       if (!document.body) return;
@@ -19468,7 +19487,7 @@
   })();
 
   // src/main.js
-  var VERSAO_SCRIPT = "1.3.66";
+  var VERSAO_SCRIPT = "1.3.67";
   var STORAGE_KEY_MODULO_ATIVO = "popmundo_utils_modulo_ativo_v1";
   var STORAGE_KEY_PAINEL_MIN = "popmundo_utils_painel_min_v1";
   var STORAGE_KEY_VISUAL_JOGO = "pm_utils_visual_jogo_v1";
