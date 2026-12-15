@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Popmundo Utils
 // @namespace    http://tampermonkey.net/
-// @version      1.3.59
+// @version      1.3.60
 // @description  Janela principal do Popmundo Utils com módulos isolados abrindo no canto inferior direito, suporte a módulos sempre ativos e botão Guias (Quests & Conquistas).
 // @author       Arcilio Guimarães
 // @match        https://*.popmundo.com/*
@@ -17861,10 +17861,11 @@
   })();
 
   // src/main.js
-  var VERSAO_SCRIPT = "1.3.59";
+  var VERSAO_SCRIPT = "1.3.60";
   var STORAGE_KEY_MODULO_ATIVO = "popmundo_utils_modulo_ativo_v1";
   var STORAGE_KEY_PAINEL_MIN = "popmundo_utils_painel_min_v1";
   var STORAGE_KEY_VISUAL_JOGO = "pm_utils_visual_jogo_v1";
+  var STORAGE_KEY_VISUAL_CARD_MIN = "pm_utils_visual_card_min_v1";
   var modulos = [
     criarModuloCapturadorShows(),
     criarModuloManutencaoBanda(),
@@ -18079,9 +18080,27 @@
       "border:1px solid #2f364a",
       "border-radius:7px"
     ].join(";");
+    const cabecalhoVisual = document.createElement("div");
+    cabecalhoVisual.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:6px;";
     const labelVisual = document.createElement("div");
     labelVisual.textContent = "Escolha o visual do jogo:";
-    labelVisual.style.cssText = "font-size:11px;font-weight:600;color:#cbd5e1;margin-bottom:6px;";
+    labelVisual.style.cssText = "font-size:11px;font-weight:600;color:#cbd5e1;";
+    const btnVisualToggle = document.createElement("button");
+    btnVisualToggle.type = "button";
+    btnVisualToggle.style.cssText = [
+      "width:20px",
+      "height:20px",
+      "padding:0",
+      "display:inline-flex",
+      "align-items:center",
+      "justify-content:center",
+      "background:#2b303d",
+      "color:#cbd5e1",
+      "border:1px solid #3c4354",
+      "border-radius:5px",
+      "cursor:pointer",
+      "flex-shrink:0"
+    ].join(";");
     const linhaBotoesVisual = document.createElement("div");
     linhaBotoesVisual.style.cssText = "display:flex;gap:6px;";
     const btnVisualOriginal = document.createElement("button");
@@ -18090,6 +18109,19 @@
     const btnVisualAdaptada = document.createElement("button");
     btnVisualAdaptada.type = "button";
     btnVisualAdaptada.textContent = "Adaptada";
+    let visualCardMinimizado = Boolean(lerStorage(STORAGE_KEY_VISUAL_CARD_MIN, false));
+    function aplicarEstadoCardVisual() {
+      linhaBotoesVisual.style.display = visualCardMinimizado ? "none" : "flex";
+      cabecalhoVisual.style.marginBottom = visualCardMinimizado ? "0" : "6px";
+      btnVisualToggle.title = visualCardMinimizado ? "Expandir opções de visual" : "Minimizar opções de visual";
+      btnVisualToggle.innerHTML = visualCardMinimizado ? '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="18 15 12 9 6 15"/></svg>' : '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>';
+    }
+    btnVisualToggle.onclick = (e) => {
+      e.stopPropagation();
+      visualCardMinimizado = !visualCardMinimizado;
+      salvarStorage(STORAGE_KEY_VISUAL_CARD_MIN, visualCardMinimizado);
+      aplicarEstadoCardVisual();
+    };
     function lerVisualPreferido() {
       try {
         return localStorage.getItem(STORAGE_KEY_VISUAL_JOGO) === "adaptada" ? "adaptada" : "original";
@@ -18127,11 +18159,14 @@
       }
     }
     aplicarEstiloBotoesVisual(lerVisualPreferido());
+    aplicarEstadoCardVisual();
     btnVisualOriginal.onclick = () => alterarVisualJogo("original");
     btnVisualAdaptada.onclick = () => alterarVisualJogo("adaptada");
+    cabecalhoVisual.appendChild(labelVisual);
+    cabecalhoVisual.appendChild(btnVisualToggle);
     linhaBotoesVisual.appendChild(btnVisualOriginal);
     linhaBotoesVisual.appendChild(btnVisualAdaptada);
-    caixaVisual.appendChild(labelVisual);
+    caixaVisual.appendChild(cabecalhoVisual);
     caixaVisual.appendChild(linhaBotoesVisual);
     const rodape = document.createElement("div");
     rodape.textContent = "Criado por Arcilio";
