@@ -15,10 +15,15 @@ export const ModuloResumoPersonagem = (() => {
     const TEXTOS_DRAWER_ID = 'pm-cr-textos-drawer';
     const STYLE_ID = 'pm-char-resumo-styles';
     const STORAGE_KEY_VISUAL = 'pm_utils_visual_jogo_v1';
+    const STORAGE_KEY_CALENDARIO = 'pm_utils_calendario_jogo_v1';
     const BODY_CLASS_ADAPTADO = 'pm-utils-modo-adaptado';
 
     let estruturaCache = null;
     let presCache = null;
+    let relogioTopoElCache = null;
+    let observerRelogioTopo = null;
+    let calendarioFetchPromise = null;
+    let calendarioUltimaTentativaMs = 0;
     let focoUrlAtual = '';
     let focoDocCache = null;
     let focoActionUrlCache = '';
@@ -2681,6 +2686,275 @@ export const ModuloResumoPersonagem = (() => {
         }
     }
 
+    const REGEX_RELOGIO_TOPO = /^(?:Domingo|Segunda(?:-Feira)?|Ter[çc]a(?:-Feira)?|Quarta(?:-Feira)?|Quinta(?:-Feira)?|Sexta(?:-Feira)?|S[áa]bado|Sunday|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday)\s+\d{1,2}:\d{2}$/i;
+
+    function extrairIndiceDiaSemana(texto) {
+        const t = limparTexto(texto);
+        if (/^(?:domingo|sunday)\b/i.test(t)) return 0;
+        if (/^(?:segunda(?:-feira)?|monday)\b/i.test(t)) return 1;
+        if (/^(?:ter[çc]a(?:-feira)?|tuesday)\b/i.test(t)) return 2;
+        if (/^(?:quarta(?:-feira)?|wednesday)\b/i.test(t)) return 3;
+        if (/^(?:quinta(?:-feira)?|thursday)\b/i.test(t)) return 4;
+        if (/^(?:sexta(?:-feira)?|friday)\b/i.test(t)) return 5;
+        if (/^(?:s[áa]bado|saturday)\b/i.test(t)) return 6;
+        return -1;
+    }
+
+    function formatarDataIsoUtc(dt) {
+        const y = dt.getUTCFullYear();
+        const m = String(dt.getUTCMonth() + 1).padStart(2, '0');
+        const d = String(dt.getUTCDate()).padStart(2, '0');
+        return `${y}-${m}-${d}`;
+    }
+
+    function resolverDataLocalCidadePorRelogio(textoRelogio) {
+        const wd = extrairIndiceDiaSemana(textoRelogio);
+        if (wd < 0) return '';
+        const agora = new Date();
+        const candidatos = [-1, 0, 1].map(offset => new Date(Date.UTC(
+            agora.getUTCFullYear(),
+            agora.getUTCMonth(),
+            agora.getUTCDate() + offset
+        )));
+        const match = candidatos.find(dt => dt.getUTCDay() === wd);
+        return match ? formatarDataIsoUtc(match) : '';
+    }
+
+    function lerCacheCalendarioJogo() {
+        try {
+            const raw = localStorage.getItem(STORAGE_KEY_CALENDARIO);
+            if (!raw) return null;
+            const obj = JSON.parse(raw);
+            if (!obj || !Number.isInteger(obj.gameYear) || !Number.isInteger(obj.gameDay) || !obj.dateKey) {
+                return null;
+            }
+            return obj;
+        } catch (_) {
+            return null;
+        }
+    }
+
+    function salvarCacheCalendarioJogo(dados) {
+        if (!dados || !Number.isInteger(dados.gameYear) || !Number.isInteger(dados.gameDay) || !dados.dateKey) return;
+        try {
+            localStorage.setItem(STORAGE_KEY_CALENDARIO, JSON.stringify({
+                dateKey: dados.dateKey,
+                gameYear: dados.gameYear,
+                gameDay: dados.gameDay,
+                fetchedAt: Date.now()
+            }));
+        } catch (_) { /* ignore */ }
+    }
+
+    function extrairDataIsoDeTextoCalendario(texto) {
+        const t = limparTexto(texto);
+        let m = t.match(/(\d{2})\/(\d{2})\/(\d{4})/);
+        if (m) return `${m[3]}-${m[2]}-${m[1]}`;
+        m = t.match(/(\d{4})-(\d{2})-(\d{2})/);
+        if (m) return `${m[1]}-${m[2]}-${m[3]}`;
+        return '';
+    }
+
+    function parsearCalendarioCidadeDoc(doc) {
+        if (!doc) return null;
+        const ppmContent = doc.getElementById('ppm-content') || doc.body;
+        if (!ppmContent) return null;
+
+        const tabelas = Array.from(ppmContent.querySelectorAll('table')).filter(t => t.id !== 'tablecalendar');
+        for (const tbl of tabelas) {
+            const linhas = Array.from(tbl.querySelectorAll('tr')).filter(tr => !tr.querySelector('table'));
+            if (linhas.length !== 3) continue;
+            const valores = linhas.map(tr => {
+                const tds = Array.from(tr.children).filter(c => c.tagName === 'TD');
+                return tds.length >= 2 ? limparTexto(tds[1].textContent) : '';
+            });
+            const dateKey = extrairDataIsoDeTextoCalendario(valores[0]);
+            const gameYear = parseInt(valores[1].replace(/[^\d]/g, ''), 10);
+            const gameDay = parseInt(valores[2].replace(/[^\d]/g, ''), 10);
+            if (dateKey && Number.isInteger(gameYear) && gameYear > 0 && Number.isInteger(gameDay) && gameDay > 0) {
+                return { dateKey, gameYear, gameDay };
+            }
+        }
+        return null;
+    }
+
+    function formatarTextoRelogioAdaptado(textoOriginal, calendario) {
+        const limpo = limparTexto(textoOriginal).replace(/-Feira\b/g, '-feira');
+        if (!calendario || !Number.isInteger(calendario.gameDay) || !Number.isInteger(calendario.gameYear)) {
+            return limpo;
+        }
+        return `Dia ${calendario.gameDay} Ano ${calendario.gameYear} ${limpo}`;
+    }
+
+    function encontrarElementoRelogioTopo() {
+        if (relogioTopoElCache && document.contains(relogioTopoElCache)) {
+            return relogioTopoElCache;
+        }
+        const raiz = document.getElementById('ppm-wrapper') || document.body;
+        if (!raiz) return null;
+
+        const candidatos = Array.from(raiz.querySelectorAll('div, span, a, p, td, strong')).filter(el => {
+            if (el.closest('#ppm-content, #ppm-sidemenu, #ppm-footer, .box, .pm-ba-ignore, select')) return false;
+            if (el.children.length > 0) return false;
+            const txt = limparTexto(el.textContent);
+            if (!txt || !REGEX_RELOGIO_TOPO.test(txt)) return false;
+            try {
+                const rect = el.getBoundingClientRect();
+                if (rect.top > 130) return false;
+            } catch (_) { /* ignore */ }
+            return true;
+        });
+
+        if (candidatos.length > 0) {
+            relogioTopoElCache = candidatos[0];
+            return relogioTopoElCache;
+        }
+
+        const walker = document.createTreeWalker(raiz, NodeFilter.SHOW_TEXT);
+        let textNode;
+        while ((textNode = walker.nextNode())) {
+            const parent = textNode.parentElement;
+            if (!parent || parent.closest('#ppm-content, #ppm-sidemenu, #ppm-footer, .box, .pm-ba-ignore, select, script, style')) continue;
+            const txt = limparTexto(textNode.nodeValue);
+            if (!txt || !REGEX_RELOGIO_TOPO.test(txt)) continue;
+            try {
+                if (parent.getBoundingClientRect().top > 130) continue;
+            } catch (_) { /* ignore */ }
+            const spanWrap = document.createElement('span');
+            spanWrap.textContent = txt;
+            parent.replaceChild(spanWrap, textNode);
+            relogioTopoElCache = spanWrap;
+            return relogioTopoElCache;
+        }
+
+        return null;
+    }
+
+    function pararObservarRelogioTopo() {
+        if (observerRelogioTopo) {
+            observerRelogioTopo.disconnect();
+            observerRelogioTopo = null;
+        }
+    }
+
+    function obterOriginalRelogio(el) {
+        const atual = limparTexto(el.textContent);
+        if (atual && !/^Dia\s+\d+\s+Ano\s+\d+\s+/i.test(atual) && REGEX_RELOGIO_TOPO.test(atual)) {
+            el.dataset.pmCrOriginalClock = atual;
+        }
+        return el.dataset.pmCrOriginalClock || atual;
+    }
+
+    function calibrarCalendarioSeNecessario(dateKeyCidade) {
+        if (!dateKeyCidade) return Promise.resolve(null);
+        if (/^\/World\/Popmundo\.aspx\/City\/Calendar(?:\/\d+)?(?:\/)?$/i.test(window.location.pathname || '')) {
+            const localDoc = parsearCalendarioCidadeDoc(document);
+            if (localDoc) {
+                salvarCacheCalendarioJogo(localDoc);
+                return Promise.resolve(localDoc);
+            }
+        }
+
+        const cacheAtual = lerCacheCalendarioJogo();
+        if (cacheAtual && cacheAtual.dateKey === dateKeyCidade) {
+            return Promise.resolve(cacheAtual);
+        }
+
+        const agora = Date.now();
+        if (calendarioFetchPromise) return calendarioFetchPromise;
+        if (agora - calendarioUltimaTentativaMs < 60000) {
+            return Promise.resolve(null);
+        }
+        calendarioUltimaTentativaMs = agora;
+
+        calendarioFetchPromise = fetch('/World/Popmundo.aspx/City/Calendar', { credentials: 'include' })
+            .then(res => (res.ok ? res.text() : ''))
+            .then(html => {
+                if (!html || /id=["'][^"']*btnLogin["']|name=["'][^"']*btnLogin["']/i.test(html)) {
+                    return null;
+                }
+                const doc = new DOMParser().parseFromString(html, 'text/html');
+                const parsed = parsearCalendarioCidadeDoc(doc);
+                if (parsed) {
+                    salvarCacheCalendarioJogo(parsed);
+                    return parsed;
+                }
+                return null;
+            })
+            .catch(() => null)
+            .finally(() => {
+                calendarioFetchPromise = null;
+            });
+
+        return calendarioFetchPromise;
+    }
+
+    function aplicarTextoRelogioAdaptado(el, calendario) {
+        if (!el || !document.body.classList.contains(BODY_CLASS_ADAPTADO)) return;
+        const original = obterOriginalRelogio(el);
+        if (!original) return;
+        const novoTexto = formatarTextoRelogioAdaptado(original, calendario);
+        if (el.textContent !== novoTexto) {
+            el.textContent = novoTexto;
+        }
+    }
+
+    function observarRelogioTopo(el) {
+        if (!el || observerRelogioTopo) return;
+        observerRelogioTopo = new MutationObserver(() => {
+            if (!document.body.classList.contains(BODY_CLASS_ADAPTADO)) return;
+            const atual = limparTexto(el.textContent);
+            if (!atual || /^Dia\s+\d+\s+Ano\s+\d+\s+/i.test(atual)) return;
+            if (!REGEX_RELOGIO_TOPO.test(atual)) return;
+
+            el.dataset.pmCrOriginalClock = atual;
+            const dateKey = resolverDataLocalCidadePorRelogio(atual);
+            const cache = lerCacheCalendarioJogo();
+            if (cache && cache.dateKey === dateKey) {
+                aplicarTextoRelogioAdaptado(el, cache);
+            } else {
+                aplicarTextoRelogioAdaptado(el, null);
+                calibrarCalendarioSeNecessario(dateKey).then(cal => {
+                    if (cal && cal.dateKey === resolverDataLocalCidadePorRelogio(obterOriginalRelogio(el))) {
+                        aplicarTextoRelogioAdaptado(el, cal);
+                    }
+                });
+            }
+        });
+        observerRelogioTopo.observe(el, { characterData: true, childList: true, subtree: true });
+    }
+
+    function atualizarRelogioTopoPorModo(modo) {
+        const el = encontrarElementoRelogioTopo();
+        if (!el) return;
+
+        if (modo !== 'adaptada') {
+            pararObservarRelogioTopo();
+            if (el.dataset.pmCrOriginalClock && el.textContent !== el.dataset.pmCrOriginalClock) {
+                el.textContent = el.dataset.pmCrOriginalClock;
+            }
+            return;
+        }
+
+        const original = obterOriginalRelogio(el);
+        const dateKey = resolverDataLocalCidadePorRelogio(original);
+        const cache = lerCacheCalendarioJogo();
+
+        if (cache && cache.dateKey === dateKey) {
+            aplicarTextoRelogioAdaptado(el, cache);
+        } else {
+            aplicarTextoRelogioAdaptado(el, null);
+            calibrarCalendarioSeNecessario(dateKey).then(cal => {
+                if (!document.body.classList.contains(BODY_CLASS_ADAPTADO)) return;
+                const keyAtual = resolverDataLocalCidadePorRelogio(obterOriginalRelogio(el));
+                if (cal && (!keyAtual || cal.dateKey === keyAtual)) {
+                    aplicarTextoRelogioAdaptado(el, cal);
+                }
+            });
+        }
+        observarRelogioTopo(el);
+    }
+
     function observarTitulosJanelas() {
         const ppmContent = document.getElementById('ppm-content');
         if (!ppmContent || observerTitulosJanelas) return;
@@ -3497,6 +3771,7 @@ export const ModuloResumoPersonagem = (() => {
     function ativarModoOriginal() {
         pararObservarTitulosJanelas();
         aplicarClasseVisualGlobal('original');
+        atualizarRelogioTopoPorModo('original');
         alternarApresentacao(false);
 
         const grid = document.getElementById(WRAPPER_ID);
@@ -3510,6 +3785,7 @@ export const ModuloResumoPersonagem = (() => {
 
     function ativarModoOrganizado() {
         aplicarClasseVisualGlobal('adaptada');
+        atualizarRelogioTopoPorModo('adaptada');
         alternarApresentacao(true);
         aplicarIconesJanelas();
         observarTitulosJanelas();
@@ -3539,6 +3815,7 @@ export const ModuloResumoPersonagem = (() => {
     function setModo(modo) {
         injetarEstilos();
         aplicarClasseVisualGlobal(modo);
+        atualizarRelogioTopoPorModo(modo);
 
         const naVisaoGeral = estaNaPaginaVisaoGeralPersonagem();
         if (naVisaoGeral && !estruturaCache) {
@@ -3562,6 +3839,7 @@ export const ModuloResumoPersonagem = (() => {
         const modoAtual = lerModoPreferido();
         injetarEstilos();
         aplicarClasseVisualGlobal(modoAtual);
+        atualizarRelogioTopoPorModo(modoAtual);
 
         estruturaCache = estaNaPaginaVisaoGeralPersonagem() ? encontrarBlocosResumoOriginal() : null;
         presCache = encontrarApresentacaoOriginal();
