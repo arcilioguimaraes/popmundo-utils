@@ -11,6 +11,7 @@ export const ModuloResumoPersonagem = (() => {
     const PRES_WRAPPER_ID = 'pm-char-pres-organizada';
     const FOCO_DRAWER_ID = 'pm-cr-foco-drawer';
     const ATITUDE_DRAWER_ID = 'pm-cr-atitude-drawer';
+    const APRIMORAR_DRAWER_ID = 'pm-cr-aprimorar-drawer';
     const STYLE_ID = 'pm-char-resumo-styles';
     const STORAGE_KEY_VISUAL = 'pm_utils_visual_jogo_v1';
     const BODY_CLASS_ADAPTADO = 'pm-utils-modo-adaptado';
@@ -25,6 +26,10 @@ export const ModuloResumoPersonagem = (() => {
     let atitudeDocCache = null;
     let atitudeActionUrlCache = '';
     let atitudeEmRequisicao = false;
+    let aprimorarUrlAtual = '';
+    let aprimorarDocCache = null;
+    let aprimorarActionUrlCache = '';
+    let aprimorarEmRequisicao = false;
 
     function estaNaPaginaVisaoGeralPersonagem() {
         return /^\/World\/Popmundo\.aspx\/Character(?:\/\d+)?(?:\/)?$/i.test(window.location.pathname || '');
@@ -318,6 +323,45 @@ export const ModuloResumoPersonagem = (() => {
             #${WRAPPER_ID} .pm-cr-inline-drawer .pm-cr-foco-link:hover {
                 text-decoration: underline;
             }
+            #${APRIMORAR_DRAWER_ID} .pm-cr-aprimorar-xp {
+                margin-bottom: 6px;
+                font-size: 11px;
+                color: #111827;
+            }
+            #${APRIMORAR_DRAWER_ID} .pm-cr-attr-table {
+                width: 100%;
+                border-collapse: collapse;
+                margin-bottom: 8px;
+                background: #ffffff;
+                border: 1px solid #c5c5c5;
+                border-radius: 4px;
+                overflow: hidden;
+                font-size: 10.5px;
+            }
+            #${APRIMORAR_DRAWER_ID} .pm-cr-attr-table th {
+                text-align: left;
+                padding: 4px 6px;
+                background: linear-gradient(to bottom, #8c96a0 0%, #6d7782 100%);
+                color: #ffffff;
+                font-size: 10.5px;
+                font-weight: 700;
+            }
+            #${APRIMORAR_DRAWER_ID} .pm-cr-attr-table td {
+                padding: 3px 6px;
+                vertical-align: middle;
+                border-top: 1px solid #e2e5e9;
+            }
+            #${APRIMORAR_DRAWER_ID} .pm-cr-attr-table tr:nth-child(even) td {
+                background: #f5f6f8;
+            }
+            #${APRIMORAR_DRAWER_ID} .pm-cr-attr-table td.pm-cr-attr-action {
+                text-align: right;
+                white-space: nowrap;
+            }
+            #${APRIMORAR_DRAWER_ID} .pm-cr-attr-table div[class*="rogressBar"] {
+                width: 115px !important;
+                margin: 0 !important;
+            }
             body.${BODY_CLASS_ADAPTADO} #ppm-content .box:not(.pm-cr-card):not(.pm-cr-vip-card):not(.pm-cr-auth-card),
             body.${BODY_CLASS_ADAPTADO} #ppm-sidemenu .box:not(.pm-cr-card):not(.pm-cr-vip-card):not(.pm-cr-auth-card),
             body.${BODY_CLASS_ADAPTADO} #ppm-wrapper .box:not(.pm-cr-card):not(.pm-cr-vip-card):not(.pm-cr-auth-card) {
@@ -562,6 +606,9 @@ export const ModuloResumoPersonagem = (() => {
                         /\/Character\/(?:Personalities|Attitude|Preferences)(?:\/|$|[?#])/i.test(href)
                     )
                 );
+                const ehAprimorar = Boolean(
+                    link && ehMeuPersonagem && /\/Character\/Improve(?:Character)?(?:\/|$|[?#])/i.test(href)
+                );
 
                 acoes.push({
                     icon: clonarSemIds(img),
@@ -569,7 +616,8 @@ export const ModuloResumoPersonagem = (() => {
                     href,
                     onclick: link ? (link.getAttribute('onclick') || '') : '',
                     title: (link && link.getAttribute('title')) || img.getAttribute('title') || img.getAttribute('alt') || '',
-                    ehAtitude
+                    ehAtitude,
+                    ehAprimorar
                 });
             });
         }
@@ -1439,6 +1487,394 @@ export const ModuloResumoPersonagem = (() => {
         return drawer;
     }
 
+    function formatarNivelAtributoClonado(celulaNivel) {
+        const clone = clonarSemIds(celulaNivel);
+        if (!clone) return document.createElement('span');
+
+        clone.querySelectorAll('a[href*="Scoring"]').forEach(link => {
+            const title = (link.getAttribute('title') || '').trim();
+            const match = title.match(/^(\d+)\s*\/\s*\d+/);
+            if (!match) return;
+            const sufixo = `(${match[1]})`;
+            const txt = limparTexto(link.textContent);
+            if (txt && !txt.endsWith(sufixo)) {
+                link.textContent = `${txt} ${sufixo}`;
+            }
+        });
+
+        clone.querySelectorAll('div[class*="rogressBar"]').forEach(barra => {
+            const title = (barra.getAttribute('title') || '').trim();
+            const match = title.match(/(-?\d+(?:[.,]\d+)?)\s*%/);
+            if (!match) return;
+            const inner = Array.from(barra.children).find(ch => ch.tagName === 'DIV');
+            if (!inner || inner.querySelector('.pm-ba-pct')) return;
+            const span = document.createElement('span');
+            span.className = 'pm-ba-pct';
+            span.style.cssText = 'text-align:center;font-weight:400;font-size:smaller;white-space:nowrap;';
+            span.textContent = `\u00A0${match[1]}%`;
+            inner.appendChild(span);
+        });
+
+        return clone;
+    }
+
+    function obterRotuloCurtoSecaoAprimorar(box, selects, btnSubmit) {
+        const nomes = selects.map(s => `${s.getAttribute('name') || ''} ${s.id || ''}`).join(' ');
+        const h2 = box.querySelector(':scope > h2, h2');
+        const titulo = limparTexto(h2 ? h2.textContent : '');
+        const btnTexto = limparTexto(btnSubmit ? (btnSubmit.value || btnSubmit.textContent) : '');
+
+        if (/ddlSkills/i.test(nomes) || /habilidades|skills/i.test(titulo)) return 'Habilidades';
+        if (/song/i.test(nomes) || /m[úu]sicas|songs/i.test(titulo)) return 'Músicas';
+        if (/recipe/i.test(nomes) || /receita|recipe/i.test(titulo) || /receita|recipe/i.test(btnTexto)) return 'Receita';
+        return titulo || 'Aprimorar';
+    }
+
+    function extrairEstruturaAprimorar(doc, urlBase) {
+        const scope = doc.getElementById('ppm-content') || doc.body;
+        if (!scope) return { form: null, actionUrl: urlBase, xpTexto: '', atributos: [], secoesSelects: [], textoErro: '' };
+
+        const form = scope.querySelector('form') || doc.querySelector('form');
+        const tableAttr = doc.getElementById('tableattributes');
+        const boxAttr = tableAttr ? tableAttr.closest('.box') : null;
+
+        let xpTexto = '';
+        if (tableAttr && tableAttr.previousElementSibling) {
+            const prev = tableAttr.previousElementSibling;
+            const strong = prev.querySelector('strong');
+            const mXp = limparTexto(prev.textContent).match(/(\d+)\s*(?:xp|pontos?\s+de\s+experi[êe]ncia|experience\s+points)/i);
+            if (strong && /^\d+$/.test(limparTexto(strong.textContent))) {
+                xpTexto = limparTexto(strong.textContent);
+            } else if (mXp && mXp[1]) {
+                xpTexto = mXp[1];
+            }
+        }
+
+        const atributos = [];
+        if (tableAttr) {
+            Array.from(tableAttr.querySelectorAll('tr')).forEach(tr => {
+                if (tr.querySelector('th')) return;
+                const tds = Array.from(tr.children).filter(c => c.tagName === 'TD');
+                if (tds.length < 2) return;
+
+                const btnBoost = tr.querySelector('input[name$="btnBoostAttribute"], input[type="submit"], button[type="submit"]');
+                atributos.push({
+                    nomeNode: clonarSemIds(tds[0]),
+                    nivelNode: formatarNivelAtributoClonado(tds[1]),
+                    custoTexto: tds[2] ? limparTexto(tds[2].textContent) : '',
+                    btnBoost
+                });
+            });
+        }
+
+        const secoesSelects = [];
+        Array.from(scope.querySelectorAll('.box')).forEach(box => {
+            if (box.classList.contains('charPresBox') || box === boxAttr) return;
+            const selects = Array.from(box.querySelectorAll('select')).filter(sel => sel.closest('.box') === box);
+            if (selects.length === 0) return;
+
+            const btnSubmit = box.querySelector('input[type="submit"], button[type="submit"]');
+            if (!btnSubmit) return;
+
+            const rotulo = obterRotuloCurtoSecaoAprimorar(box, selects, btnSubmit);
+            const btnLabelRaw = limparTexto(btnSubmit.getAttribute('value') || btnSubmit.textContent || 'Aprimorar');
+            const textoBotao = /receita|recipe/i.test(btnLabelRaw) ? btnLabelRaw : 'Aprimorar';
+
+            secoesSelects.push({
+                rotulo,
+                selects,
+                btnSubmit,
+                textoBotao
+            });
+        });
+
+        const erros = Array.from(
+            doc.querySelectorAll('.error, .notification-error, .notificationError, .validation-summary-errors')
+        ).map(el => limparTexto(el.textContent)).filter(Boolean);
+
+        return {
+            form,
+            actionUrl: resolverActionFormularioFoco(form, urlBase),
+            xpTexto,
+            atributos,
+            secoesSelects,
+            textoErro: erros.join(' ')
+        };
+    }
+
+    function definirEstadoDrawerAprimorar(drawer, carregando, textoStatus = '', corStatus = '#4b5563') {
+        if (!drawer) return;
+        aprimorarEmRequisicao = carregando;
+        drawer.querySelectorAll('select, button').forEach(el => {
+            el.disabled = carregando;
+        });
+        const statusEl = drawer.querySelector('.pm-cr-foco-status');
+        if (statusEl && textoStatus !== null) {
+            statusEl.textContent = textoStatus;
+            statusEl.style.color = corStatus;
+        }
+    }
+
+    async function enviarRequisicaoAprimorar(body) {
+        const targetUrl = aprimorarActionUrlCache || aprimorarUrlAtual;
+        const res = await fetch(targetUrl, {
+            method: 'POST',
+            credentials: 'include',
+            headers: {
+                'Content-Type': 'application/x-www-form-urlencoded'
+            },
+            body: body.toString()
+        });
+        if (!res.ok) {
+            throw new Error(`Falha ao enviar aprimoramento (HTTP ${res.status}).`);
+        }
+        const html = await res.text();
+        verificarSessaoAtivaFoco(res, html);
+        return new DOMParser().parseFromString(html, 'text/html');
+    }
+
+    function renderizarDrawerAprimorar(drawer, doc, urlBase) {
+        const corpoContainer = drawer.querySelector('.pm-cr-aprimorar-body');
+        if (!corpoContainer) return null;
+
+        const info = extrairEstruturaAprimorar(doc, urlBase);
+        aprimorarDocCache = doc;
+        aprimorarActionUrlCache = info.actionUrl;
+        corpoContainer.innerHTML = '';
+
+        const mapaSelectsUI = new Map();
+
+        if (info.xpTexto) {
+            const xpBar = document.createElement('div');
+            xpBar.className = 'pm-cr-aprimorar-xp';
+            xpBar.innerHTML = `<strong>XP disponível:</strong> ${info.xpTexto}`;
+            corpoContainer.appendChild(xpBar);
+        }
+
+        // Janela 1: Tabela de atributos
+        if (info.atributos.length > 0) {
+            const table = document.createElement('table');
+            table.className = 'pm-cr-attr-table';
+
+            const thead = document.createElement('thead');
+            thead.innerHTML = '<tr><th>Atributo</th><th>Nível</th><th>Custo</th><th></th></tr>';
+            table.appendChild(thead);
+
+            const tbody = document.createElement('tbody');
+            info.atributos.forEach(attr => {
+                const tr = document.createElement('tr');
+
+                const tdNome = document.createElement('td');
+                while (attr.nomeNode.firstChild) tdNome.appendChild(attr.nomeNode.firstChild);
+
+                const tdNivel = document.createElement('td');
+                while (attr.nivelNode.firstChild) tdNivel.appendChild(attr.nivelNode.firstChild);
+
+                const tdCusto = document.createElement('td');
+                tdCusto.textContent = attr.custoTexto;
+
+                const tdAcao = document.createElement('td');
+                tdAcao.className = 'pm-cr-attr-action';
+
+                if (attr.btnBoost && info.form) {
+                    const btnAttr = document.createElement('button');
+                    btnAttr.type = 'button';
+                    btnAttr.className = 'pm-cr-foco-btn';
+                    btnAttr.textContent = limparTexto(attr.btnBoost.getAttribute('value') || 'Aprimorar');
+                    btnAttr.addEventListener('click', async () => {
+                        if (!aprimorarDocCache || aprimorarEmRequisicao) return;
+                        const body = coletarDadosFormularioFoco(aprimorarDocCache, info.form);
+                        mapaSelectsUI.forEach((s, k) => body.set(k, s.value));
+
+                        const nomeBtn = attr.btnBoost.getAttribute('name') || attr.btnBoost.id;
+                        const onclickBtn = attr.btnBoost.getAttribute('onclick') || '';
+                        if (nomeBtn) {
+                            body.set(nomeBtn, attr.btnBoost.getAttribute('value') || 'Aprimorar');
+                            body.set('__EVENTTARGET', '');
+                            body.set('__EVENTARGUMENT', '');
+                        } else if (/__doPostBack/i.test(onclickBtn)) {
+                            const matchPb = onclickBtn.match(/__doPostBack\(\\?['"]([^'"\\]+)\\?['"]\s*,\s*\\?['"]([^'"\\]*)\\?['"]\)/i);
+                            if (matchPb) {
+                                body.set('__EVENTTARGET', matchPb[1]);
+                                body.set('__EVENTARGUMENT', matchPb[2] || '');
+                            }
+                        }
+
+                        definirEstadoDrawerAprimorar(drawer, true, 'Aprimorando atributo...', '#4b5563');
+                        try {
+                            const novoDoc = await enviarRequisicaoAprimorar(body);
+                            const novaInfo = renderizarDrawerAprimorar(drawer, novoDoc, aprimorarUrlAtual);
+                            if (novaInfo && novaInfo.textoErro) {
+                                definirEstadoDrawerAprimorar(drawer, false, novaInfo.textoErro, '#b91c1c');
+                                return;
+                            }
+                            definirEstadoDrawerAprimorar(drawer, false, 'Atributo aprimorado! Atualizando tela...', '#166534');
+                            window.location.reload();
+                        } catch (err) {
+                            definirEstadoDrawerAprimorar(drawer, false, err.message || 'Erro ao aprimorar atributo.', '#b91c1c');
+                        }
+                    });
+                    tdAcao.appendChild(btnAttr);
+                }
+
+                tr.appendChild(tdNome);
+                tr.appendChild(tdNivel);
+                tr.appendChild(tdCusto);
+                tr.appendChild(tdAcao);
+                tbody.appendChild(tr);
+            });
+
+            table.appendChild(tbody);
+            corpoContainer.appendChild(table);
+        }
+
+        // Janelas 2, 3 e 4: Habilidades, Músicas e Descobrir Receita
+        info.secoesSelects.forEach(secao => {
+            const row = document.createElement('div');
+            row.className = 'pm-cr-foco-row';
+
+            const lbl = document.createElement('span');
+            lbl.className = 'pm-cr-foco-label pm-cr-atitude-label';
+            lbl.textContent = `${secao.rotulo}:`;
+
+            const selWrap = document.createElement('div');
+            selWrap.className = 'pm-cr-foco-selects';
+
+            secao.selects.forEach(selOrig => {
+                const selUI = document.createElement('select');
+                const chaveSel = selOrig.getAttribute('name') || selOrig.id;
+                popularSelectFoco(selUI, selOrig);
+                if (chaveSel) {
+                    mapaSelectsUI.set(chaveSel, selUI);
+                }
+
+                const onchangeAttr = selOrig.getAttribute('onchange') || '';
+                if (/__doPostBack/i.test(onchangeAttr)) {
+                    selUI.addEventListener('change', async () => {
+                        if (!aprimorarDocCache || aprimorarEmRequisicao || !info.form) return;
+                        const matchPb = onchangeAttr.match(/__doPostBack\(\\?['"]([^'"\\]+)\\?['"]\s*,\s*\\?['"]([^'"\\]*)\\?['"]\)/i);
+                        const target = matchPb ? matchPb[1] : chaveSel;
+                        const arg = matchPb ? matchPb[2] : '';
+
+                        const body = coletarDadosFormularioFoco(aprimorarDocCache, info.form);
+                        mapaSelectsUI.forEach((s, k) => body.set(k, s.value));
+                        if (target) body.set('__EVENTTARGET', target);
+                        body.set('__EVENTARGUMENT', arg);
+
+                        definirEstadoDrawerAprimorar(drawer, true, `Atualizando ${secao.rotulo}...`, '#4b5563');
+                        try {
+                            const novoDoc = await enviarRequisicaoAprimorar(body);
+                            renderizarDrawerAprimorar(drawer, novoDoc, aprimorarUrlAtual);
+                            definirEstadoDrawerAprimorar(drawer, false, '', '#4b5563');
+                        } catch (err) {
+                            definirEstadoDrawerAprimorar(drawer, false, err.message || 'Erro ao atualizar opções.', '#b91c1c');
+                        }
+                    });
+                }
+
+                selWrap.appendChild(selUI);
+            });
+
+            const btnSecao = document.createElement('button');
+            btnSecao.type = 'button';
+            btnSecao.className = 'pm-cr-foco-btn';
+            btnSecao.textContent = secao.textoBotao;
+            btnSecao.title = secao.textoBotao;
+
+            btnSecao.addEventListener('click', async () => {
+                if (!aprimorarDocCache || aprimorarEmRequisicao || !info.form) return;
+
+                const body = coletarDadosFormularioFoco(aprimorarDocCache, info.form);
+                mapaSelectsUI.forEach((s, k) => body.set(k, s.value));
+
+                const nomeBtn = secao.btnSubmit.getAttribute('name') || secao.btnSubmit.id;
+                if (nomeBtn) {
+                    body.set(nomeBtn, secao.btnSubmit.getAttribute('value') || secao.textoBotao);
+                }
+                body.set('__EVENTTARGET', '');
+                body.set('__EVENTARGUMENT', '');
+
+                definirEstadoDrawerAprimorar(drawer, true, `Processando ${secao.rotulo}...`, '#4b5563');
+                try {
+                    const novoDoc = await enviarRequisicaoAprimorar(body);
+                    const novaInfo = renderizarDrawerAprimorar(drawer, novoDoc, aprimorarUrlAtual);
+                    if (novaInfo && novaInfo.textoErro) {
+                        definirEstadoDrawerAprimorar(drawer, false, novaInfo.textoErro, '#b91c1c');
+                        return;
+                    }
+                    definirEstadoDrawerAprimorar(drawer, false, `${secao.rotulo} atualizado! Atualizando tela...`, '#166534');
+                    window.location.reload();
+                } catch (err) {
+                    definirEstadoDrawerAprimorar(drawer, false, err.message || `Erro em ${secao.rotulo}.`, '#b91c1c');
+                }
+            });
+
+            row.appendChild(lbl);
+            row.appendChild(selWrap);
+            row.appendChild(btnSecao);
+            corpoContainer.appendChild(row);
+        });
+
+        return info;
+    }
+
+    async function carregarOpcoesAprimorar(drawer, forcarReload = false) {
+        if (!aprimorarUrlAtual || aprimorarEmRequisicao) return;
+        if (!forcarReload && aprimorarDocCache) {
+            renderizarDrawerAprimorar(drawer, aprimorarDocCache, aprimorarUrlAtual);
+            definirEstadoDrawerAprimorar(drawer, false, 'Pronto para aprimorar.', '#4b5563');
+            return;
+        }
+
+        definirEstadoDrawerAprimorar(drawer, true, 'Carregando opções de aprimoramento...', '#4b5563');
+        try {
+            const res = await fetch(aprimorarUrlAtual, { credentials: 'include' });
+            if (!res.ok) {
+                throw new Error(`Falha ao abrir página Aprimorar (HTTP ${res.status}).`);
+            }
+            const html = await res.text();
+            verificarSessaoAtivaFoco(res, html);
+            const doc = new DOMParser().parseFromString(html, 'text/html');
+            const info = renderizarDrawerAprimorar(drawer, doc, aprimorarUrlAtual);
+
+            if (!info || (info.atributos.length === 0 && info.secoesSelects.length === 0)) {
+                throw new Error('Nenhuma opção encontrada na página Aprimorar.');
+            }
+            definirEstadoDrawerAprimorar(drawer, false, '', '#4b5563');
+        } catch (err) {
+            definirEstadoDrawerAprimorar(drawer, false, err.message || 'Erro ao carregar página Aprimorar.', '#b91c1c');
+        }
+    }
+
+    function construirDrawerAprimorar(urlAprimorar) {
+        const drawer = document.createElement('div');
+        drawer.id = APRIMORAR_DRAWER_ID;
+        drawer.className = 'box pm-cr-inline-drawer pm-ba-ignore';
+        drawer.style.display = 'none';
+
+        const corpoContainer = document.createElement('div');
+        corpoContainer.className = 'pm-cr-aprimorar-body';
+
+        const footer = document.createElement('div');
+        footer.className = 'pm-cr-foco-footer';
+
+        const statusEl = document.createElement('span');
+        statusEl.className = 'pm-cr-foco-status';
+
+        const linkFull = document.createElement('a');
+        linkFull.className = 'pm-cr-foco-link';
+        linkFull.href = urlAprimorar;
+        linkFull.textContent = 'Abrir página completa ↗';
+
+        footer.appendChild(statusEl);
+        footer.appendChild(linkFull);
+
+        drawer.appendChild(corpoContainer);
+        drawer.appendChild(footer);
+
+        return drawer;
+    }
+
     function alternarApresentacao(organizado) {
         if (!presCache) return;
 
@@ -1606,7 +2042,7 @@ export const ModuloResumoPersonagem = (() => {
 
         wrapper.appendChild(topRow);
 
-        // 4. Abaixo: Botões em única linha no design nativo + painéis inline de Atitude e Foco
+        // 4. Abaixo: Botões em única linha no design nativo + painéis inline de Atitude, Aprimorar e Foco
         const actionsRow = document.createElement('div');
         actionsRow.className = 'pm-cr-actions-row';
 
@@ -1618,10 +2054,30 @@ export const ModuloResumoPersonagem = (() => {
         let urlAtitudeDetectada = '';
         let btnAtitudeEl = null;
 
+        let drawerAprimorar = null;
+        let urlAprimorarDetectada = '';
+        let btnAprimorarEl = null;
+
+        const fecharOutrosDrawers = (exceto) => {
+            if (exceto !== 'foco') {
+                if (drawerFoco) drawerFoco.style.display = 'none';
+                if (btnFocoEl) btnFocoEl.classList.remove('pm-cr-btn-ativo');
+            }
+            if (exceto !== 'atitude') {
+                if (drawerAtitude) drawerAtitude.style.display = 'none';
+                if (btnAtitudeEl) btnAtitudeEl.classList.remove('pm-cr-btn-ativo');
+            }
+            if (exceto !== 'aprimorar') {
+                if (drawerAprimorar) drawerAprimorar.style.display = 'none';
+                if (btnAprimorarEl) btnAprimorarEl.classList.remove('pm-cr-btn-ativo');
+            }
+        };
+
         dados.acoes.forEach(acao => {
             const temLink = Boolean(acao.href || acao.onclick);
             const ehBotaoFoco = Boolean(acao.href && /\/Character\/Focus(?:\/|$|[?#])/i.test(acao.href));
             const ehBotaoAtitude = Boolean(acao.ehAtitude && acao.href);
+            const ehBotaoAprimorar = Boolean(acao.ehAprimorar && acao.href);
             const el = document.createElement(temLink ? 'a' : 'span');
             el.className = temLink
                 ? 'pm-cr-action-btn'
@@ -1655,8 +2111,7 @@ export const ModuloResumoPersonagem = (() => {
                     if (e.ctrlKey || e.metaKey || e.shiftKey) return;
                     e.preventDefault();
                     if (!drawerFoco) return;
-                    if (drawerAtitude) drawerAtitude.style.display = 'none';
-                    if (btnAtitudeEl) btnAtitudeEl.classList.remove('pm-cr-btn-ativo');
+                    fecharOutrosDrawers('foco');
                     const abrir = drawerFoco.style.display === 'none';
                     drawerFoco.style.display = abrir ? 'block' : 'none';
                     el.classList.toggle('pm-cr-btn-ativo', abrir);
@@ -1677,13 +2132,33 @@ export const ModuloResumoPersonagem = (() => {
                     if (e.ctrlKey || e.metaKey || e.shiftKey) return;
                     e.preventDefault();
                     if (!drawerAtitude) return;
-                    if (drawerFoco) drawerFoco.style.display = 'none';
-                    if (btnFocoEl) btnFocoEl.classList.remove('pm-cr-btn-ativo');
+                    fecharOutrosDrawers('atitude');
                     const abrir = drawerAtitude.style.display === 'none';
                     drawerAtitude.style.display = abrir ? 'block' : 'none';
                     el.classList.toggle('pm-cr-btn-ativo', abrir);
                     if (abrir) {
                         carregarOpcoesAtitude(drawerAtitude, false);
+                    }
+                });
+            } else if (ehBotaoAprimorar) {
+                try {
+                    urlAprimorarDetectada = new URL(acao.href, window.location.origin).href;
+                } catch (_) {
+                    urlAprimorarDetectada = acao.href;
+                }
+                aprimorarUrlAtual = urlAprimorarDetectada;
+                btnAprimorarEl = el;
+                el.setAttribute('title', 'Abrir/fechar tela rápida de Aprimorar (XP)');
+                el.addEventListener('click', (e) => {
+                    if (e.ctrlKey || e.metaKey || e.shiftKey) return;
+                    e.preventDefault();
+                    if (!drawerAprimorar) return;
+                    fecharOutrosDrawers('aprimorar');
+                    const abrir = drawerAprimorar.style.display === 'none';
+                    drawerAprimorar.style.display = abrir ? 'block' : 'none';
+                    el.classList.toggle('pm-cr-btn-ativo', abrir);
+                    if (abrir) {
+                        carregarOpcoesAprimorar(drawerAprimorar, false);
                     }
                 });
             }
@@ -1696,6 +2171,10 @@ export const ModuloResumoPersonagem = (() => {
         if (urlAtitudeDetectada) {
             drawerAtitude = construirDrawerAtitude(urlAtitudeDetectada);
             wrapper.appendChild(drawerAtitude);
+        }
+        if (urlAprimorarDetectada) {
+            drawerAprimorar = construirDrawerAprimorar(urlAprimorarDetectada);
+            wrapper.appendChild(drawerAprimorar);
         }
         if (urlFocoDetectada) {
             drawerFoco = construirDrawerFoco(urlFocoDetectada);
