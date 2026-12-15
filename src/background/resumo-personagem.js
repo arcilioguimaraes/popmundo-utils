@@ -36,6 +36,7 @@ export const ModuloResumoPersonagem = (() => {
     let textosActionUrlCache = '';
     let textosEmRequisicao = false;
     let textosAbaAtiva = '';
+    let observerTitulosJanelas = null;
 
     function estaNaPaginaVisaoGeralPersonagem() {
         return /^\/World\/Popmundo\.aspx\/Character(?:\/\d+)?(?:\/)?$/i.test(window.location.pathname || '');
@@ -391,6 +392,9 @@ export const ModuloResumoPersonagem = (() => {
                 gap: 6px;
             }
             #${TEXTOS_DRAWER_ID} .pm-cr-textos-tab-btn {
+                display: inline-flex;
+                align-items: center;
+                gap: 4px;
                 padding: 4px 10px;
                 background: linear-gradient(to bottom, #ffffff 0%, #e6e6e6 100%);
                 border: 1px solid #b5b5b5;
@@ -400,6 +404,10 @@ export const ModuloResumoPersonagem = (() => {
                 font-weight: 600;
                 cursor: pointer;
                 white-space: nowrap;
+            }
+            #${TEXTOS_DRAWER_ID} .pm-cr-textos-tab-btn svg {
+                display: block;
+                flex-shrink: 0;
             }
             #${TEXTOS_DRAWER_ID} .pm-cr-textos-tab-btn:hover:not(:disabled) {
                 background: linear-gradient(to bottom, #f4f8fc 0%, #dce7f3 100%);
@@ -543,6 +551,22 @@ export const ModuloResumoPersonagem = (() => {
             body.${BODY_CLASS_ADAPTADO} #ppm-sidemenu .box:not(.pm-cr-card):not(.pm-cr-vip-card):not(.pm-cr-auth-card),
             body.${BODY_CLASS_ADAPTADO} #ppm-wrapper .box:not(.pm-cr-card):not(.pm-cr-vip-card):not(.pm-cr-auth-card) {
                 box-shadow: 0 0 0 1px #b5b5b5, 0 1px 2px rgba(0, 0, 0, 0.06) !important;
+            }
+            .pm-cr-h2-icon {
+                display: none;
+            }
+            body.${BODY_CLASS_ADAPTADO} .pm-cr-h2-icon {
+                display: inline-flex;
+                align-items: center;
+                vertical-align: middle;
+                margin-left: 6px;
+                margin-top: -2px;
+                color: currentColor;
+                opacity: 0.92;
+                pointer-events: none;
+            }
+            body.${BODY_CLASS_ADAPTADO} .pm-cr-h2-icon svg {
+                display: block;
             }
         `;
         document.head.appendChild(style);
@@ -2337,7 +2361,17 @@ export const ModuloResumoPersonagem = (() => {
     function extrairDadosCaixaTexto(box, tipoPadrao) {
         if (!box) return null;
         const h2 = box.querySelector('h2');
-        const titulo = limparTexto(h2 ? h2.textContent : (tipoPadrao === 'declaracao' ? 'Declaração pública' : 'Trivialidades'));
+        const tituloBruto = h2 ? h2.textContent : (tipoPadrao === 'declaracao' ? 'Declaração pública' : 'Trivialidades');
+        const temEstrela = Boolean(
+            h2 && (
+                /\bstar\b|★|☆/i.test(tituloBruto || '') ||
+                h2.querySelector('img[alt*="star" i], img[src*="star" i], [class*="star" i]')
+            )
+        );
+        const tituloLimpo = limparTexto(
+            String(tituloBruto || '').replace(/\s*(?:★|☆|\bstar\b)\s*$/i, '')
+        );
+        const titulo = tituloLimpo || (tipoPadrao === 'declaracao' ? 'Declaração pública' : 'Trivialidades');
         const textarea = box.querySelector('textarea');
         if (!textarea) return null;
 
@@ -2448,6 +2482,7 @@ export const ModuloResumoPersonagem = (() => {
         return {
             box,
             titulo,
+            temEstrela,
             descricao,
             textarea,
             nameTextarea,
@@ -2582,6 +2617,88 @@ export const ModuloResumoPersonagem = (() => {
         }
     }
 
+    const SVGS_MONOCROMATICOS = {
+        estrela: '<svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor" aria-hidden="true"><path d="M12 2.5l2.93 5.94 6.56.95-4.74 4.62 1.12 6.53L12 17.45l-5.87 3.09 1.12-6.53L2.51 9.39l6.56-.95L12 2.5z"/></svg>',
+        blog: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="14" y2="17"/></svg>',
+        diario: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/><line x1="9" y1="7" x2="16" y2="7"/><line x1="9" y1="11" x2="14" y2="11"/></svg>',
+        interacoes: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="3"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a3 3 0 0 1 0 5.75"/></svg>',
+        rastros: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 10c0 6-9 12-9 12s-9-6-9-12a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>',
+        roupas: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.38 3.46L16 2a4 4 0 0 1-8 0L3.62 3.46a2 2 0 0 0-1.34 2.23l.58 3.47a1 1 0 0 0 .99.84H6v10c0 1.1.9 2 2 2h8a2 2 0 0 0 2-2V10h2.15a1 1 0 0 0 .99-.84l.58-3.47a2 2 0 0 0-1.34-2.23z"/></svg>'
+    };
+
+    function criarIconeMonocromaticoSpan(tipo, classe = 'pm-cr-h2-icon') {
+        const span = document.createElement('span');
+        span.className = classe;
+        span.dataset.pmCrIcon = tipo;
+        span.setAttribute('aria-hidden', 'true');
+        span.innerHTML = SVGS_MONOCROMATICOS[tipo] || '';
+        return span;
+    }
+
+    function identificarTipoIconeJanela(tituloTexto, boxEl) {
+        const t = limparTexto(tituloTexto);
+        if (/[úu]ltima\s+postagem\s+no\s+blog|latest\s+blog|blog\s+(?:entry|post)/i.test(t)) return 'blog';
+        if ((boxEl && boxEl.id === 'pm-diary-box-outros') || /registros\s+do\s+di[áa]rio|diary\s+entries|recent\s+diary/i.test(t)) return 'diario';
+        if ((boxEl && boxEl.id === 'pm-diary-box-interacoes') || /intera[çc][õo]es\s+e\s+aten[çc][ãa]o|recent\s+(?:interactions|attention)/i.test(t)) return 'interacoes';
+        if (/[úu]ltimos\s+rastros|hot\s+trace|last\s+seen|whereabouts/i.test(t) || (boxEl && boxEl.querySelector('[id$="_pnlHotTrace"]'))) return 'rastros';
+        if (/roupas\s+e\s+tatuagens|clothes\s+and\s+tattoos|featured\s+items/i.test(t)) return 'roupas';
+        return '';
+    }
+
+    function aplicarIconesJanelas() {
+        const ppmContent = document.getElementById('ppm-content');
+        if (!ppmContent) return;
+
+        const boxes = Array.from(ppmContent.querySelectorAll('.box'));
+        boxes.forEach(box => {
+            if (box.id === WRAPPER_ID || box.closest(`#${WRAPPER_ID}`) || box.classList.contains('pm-cr-inline-drawer')) return;
+            const h2 = box.querySelector(':scope > h2');
+            if (!h2) return;
+
+            const tipo = identificarTipoIconeJanela(h2.textContent, box);
+            if (!tipo) return;
+
+            const existente = h2.querySelector('.pm-cr-h2-icon');
+            if (existente && existente.dataset.pmCrIcon === tipo) return;
+            if (existente) existente.remove();
+
+            const iconSpan = criarIconeMonocromaticoSpan(tipo, 'pm-cr-h2-icon');
+            const statusSpan = Array.from(h2.children).find(ch =>
+                !ch.classList.contains('pm-cr-h2-icon') && /carregando|loading/i.test(ch.textContent || '')
+            );
+            if (statusSpan) {
+                h2.insertBefore(iconSpan, statusSpan);
+            } else {
+                h2.appendChild(iconSpan);
+            }
+        });
+    }
+
+    function pararObservarTitulosJanelas() {
+        if (observerTitulosJanelas) {
+            observerTitulosJanelas.disconnect();
+            observerTitulosJanelas = null;
+        }
+    }
+
+    function observarTitulosJanelas() {
+        const ppmContent = document.getElementById('ppm-content');
+        if (!ppmContent || observerTitulosJanelas) return;
+
+        let agendado = false;
+        observerTitulosJanelas = new MutationObserver(() => {
+            if (agendado || !document.body.classList.contains(BODY_CLASS_ADAPTADO)) return;
+            agendado = true;
+            window.requestAnimationFrame(() => {
+                agendado = false;
+                if (document.body.classList.contains(BODY_CLASS_ADAPTADO)) {
+                    aplicarIconesJanelas();
+                }
+            });
+        });
+        observerTitulosJanelas.observe(ppmContent, { childList: true, subtree: true });
+    }
+
     function renderizarDrawerTextos(drawer, doc, urlBase, rascunhoPreservado = null) {
         if (!drawer) return null;
         const info = extrairEstruturaTextos(doc, urlBase);
@@ -2606,7 +2723,13 @@ export const ModuloResumoPersonagem = (() => {
         const btnTabDecl = document.createElement('button');
         btnTabDecl.type = 'button';
         btnTabDecl.className = 'pm-cr-textos-tab-btn';
-        btnTabDecl.textContent = (info.declaracao && info.declaracao.titulo) ? info.declaracao.titulo.replace(/\s*★\s*$/, '') : 'Declaração pública';
+        btnTabDecl.textContent = (info.declaracao && info.declaracao.titulo) ? info.declaracao.titulo : 'Declaração pública';
+        if (!info.declaracao || info.declaracao.temEstrela) {
+            const starSpan = document.createElement('span');
+            starSpan.style.cssText = 'display:inline-flex;align-items:center;';
+            starSpan.innerHTML = SVGS_MONOCROMATICOS.estrela;
+            btnTabDecl.appendChild(starSpan);
+        }
 
         const btnTabTriv = document.createElement('button');
         btnTabTriv.type = 'button';
@@ -2995,6 +3118,12 @@ export const ModuloResumoPersonagem = (() => {
             b.type = 'button';
             b.className = 'pm-cr-textos-tab-btn';
             b.textContent = rot;
+            if (idx === 0) {
+                const starSpan = document.createElement('span');
+                starSpan.style.cssText = 'display:inline-flex;align-items:center;';
+                starSpan.innerHTML = SVGS_MONOCROMATICOS.estrela;
+                b.appendChild(starSpan);
+            }
             b.addEventListener('click', () => {
                 const chave = idx === 0 ? 'declaracao' : 'trivialidades';
                 textosAbaAtiva = textosAbaAtiva === chave ? '' : chave;
@@ -3080,6 +3209,7 @@ export const ModuloResumoPersonagem = (() => {
     }
 
     function ativarModoOriginal() {
+        pararObservarTitulosJanelas();
         aplicarClasseVisualGlobal('original');
         alternarApresentacao(false);
 
@@ -3095,6 +3225,8 @@ export const ModuloResumoPersonagem = (() => {
     function ativarModoOrganizado() {
         aplicarClasseVisualGlobal('adaptada');
         alternarApresentacao(true);
+        aplicarIconesJanelas();
+        observarTitulosJanelas();
 
         if (!estruturaCache) return;
 
