@@ -235,6 +235,16 @@ export const ModuloOrganizadorRepertorio = (() => {
                 color: #b91c1c;
                 font-weight: 600;
             }
+            #${PANEL_ID} .pm-br-intro-balloon {
+                margin: 0 0 8px 0;
+                padding: 6px 9px;
+                background-color: #ffffff;
+                border: 1px solid #d1d5db;
+                border-radius: 5px;
+                font-size: 10.5px;
+                line-height: 1.4;
+                color: #374151;
+            }
             #${PANEL_ID} .pm-br-info-balloon {
                 margin-top: 6px;
                 padding: 6px 9px;
@@ -481,6 +491,11 @@ export const ModuloOrganizadorRepertorio = (() => {
 
         const panelBody = document.createElement('div');
         panelBody.className = 'pm-br-body';
+
+        const introBalloon = document.createElement('div');
+        introBalloon.className = 'pm-br-intro-balloon';
+        introBalloon.textContent = 'No primeiro uso o organizador irá identificar as músicas e catalogar, ficando salvo. Ao incluir novas músicas no repertório, ele identificará e catalogará elas também.';
+        panelBody.appendChild(introBalloon);
 
         // Linha 1: Cores
         const rowCores = document.createElement('div');

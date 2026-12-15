@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Popmundo Utils
 // @namespace    http://tampermonkey.net/
-// @version      1.3.64
+// @version      1.3.65
 // @description  Janela principal do Popmundo Utils com módulos isolados abrindo no canto inferior direito, suporte a módulos sempre ativos e botão Guias (Quests & Conquistas).
 // @author       Arcilio Guimarães
 // @match        https://*.popmundo.com/*
@@ -14991,15 +14991,15 @@
                 cursor: default;
             }
             #${PRES_WRAPPER_ID} {
-                margin: 8px 0;
-                padding: 6px 10px;
+                margin: 7px 0;
+                padding: 5px 9px;
                 background-color: #ffffff;
                 border: 1px solid #d0d0d0;
                 border-radius: 7px;
                 text-align: center;
-                font-size: 11px;
-                line-height: 1.45;
-                color: #1f2937;
+                font-size: 9.5px;
+                line-height: 1.38;
+                color: #374151;
                 box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
             }
             #${PRES_WRAPPER_ID} .pm-cp-line {
@@ -18387,6 +18387,16 @@
                 color: #b91c1c;
                 font-weight: 600;
             }
+            #${PANEL_ID} .pm-br-intro-balloon {
+                margin: 0 0 8px 0;
+                padding: 6px 9px;
+                background-color: #ffffff;
+                border: 1px solid #d1d5db;
+                border-radius: 5px;
+                font-size: 10.5px;
+                line-height: 1.4;
+                color: #374151;
+            }
             #${PANEL_ID} .pm-br-info-balloon {
                 margin-top: 6px;
                 padding: 6px 9px;
@@ -18610,6 +18620,10 @@
       panel.appendChild(h2);
       const panelBody = document.createElement("div");
       panelBody.className = "pm-br-body";
+      const introBalloon = document.createElement("div");
+      introBalloon.className = "pm-br-intro-balloon";
+      introBalloon.textContent = "No primeiro uso o organizador irá identificar as músicas e catalogar, ficando salvo. Ao incluir novas músicas no repertório, ele identificará e catalogará elas também.";
+      panelBody.appendChild(introBalloon);
       const rowCores = document.createElement("div");
       rowCores.className = "pm-br-row";
       const lblPropria = document.createElement("label");
@@ -19450,7 +19464,7 @@
   })();
 
   // src/main.js
-  var VERSAO_SCRIPT = "1.3.64";
+  var VERSAO_SCRIPT = "1.3.65";
   var STORAGE_KEY_MODULO_ATIVO = "popmundo_utils_modulo_ativo_v1";
   var STORAGE_KEY_PAINEL_MIN = "popmundo_utils_painel_min_v1";
   var STORAGE_KEY_VISUAL_JOGO = "pm_utils_visual_jogo_v1";

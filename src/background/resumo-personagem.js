@@ -224,15 +224,15 @@ export const ModuloResumoPersonagem = (() => {
                 cursor: default;
             }
             #${PRES_WRAPPER_ID} {
-                margin: 8px 0;
-                padding: 6px 10px;
+                margin: 7px 0;
+                padding: 5px 9px;
                 background-color: #ffffff;
                 border: 1px solid #d0d0d0;
                 border-radius: 7px;
                 text-align: center;
-                font-size: 11px;
-                line-height: 1.45;
-                color: #1f2937;
+                font-size: 9.5px;
+                line-height: 1.38;
+                color: #374151;
                 box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
             }
             #${PRES_WRAPPER_ID} .pm-cp-line {
