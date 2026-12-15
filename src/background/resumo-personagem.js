@@ -9,12 +9,17 @@ export const ModuloResumoPersonagem = (() => {
     const WRAPPER_ID = 'pm-char-resumo-grid';
     const INTRO_WRAPPER_ID = 'pm-char-intro-organizada';
     const PRES_WRAPPER_ID = 'pm-char-pres-organizada';
+    const FOCO_DRAWER_ID = 'pm-cr-foco-drawer';
     const STYLE_ID = 'pm-char-resumo-styles';
     const STORAGE_KEY_VISUAL = 'pm_utils_visual_jogo_v1';
     const BODY_CLASS_ADAPTADO = 'pm-utils-modo-adaptado';
 
     let estruturaCache = null;
     let presCache = null;
+    let focoUrlAtual = '';
+    let focoDocCache = null;
+    let focoActionUrlCache = '';
+    let focoEmRequisicao = false;
 
     function estaNaPaginaVisaoGeralPersonagem() {
         return /^\/World\/Popmundo\.aspx\/Character(?:\/\d+)?(?:\/)?$/i.test(window.location.pathname || '');
@@ -210,6 +215,100 @@ export const ModuloResumoPersonagem = (() => {
             }
             #${PRES_WRAPPER_ID} .pm-cp-line {
                 margin: 0;
+            }
+            #${WRAPPER_ID} a.pm-cr-action-btn.pm-cr-btn-ativo {
+                background: linear-gradient(to bottom, #e8f1fa 0%, #cfe0f2 100%);
+                border-color: #5f8bb7;
+                color: #144673 !important;
+            }
+            #${FOCO_DRAWER_ID} {
+                margin: 7px 0 0 0 !important;
+                padding: 8px 10px !important;
+                background-color: #eeeeee;
+                border: 1px solid #b5b5b5;
+                border-radius: 7px;
+                color: #1f2937;
+                font-family: "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
+                font-size: 11px;
+            }
+            #${FOCO_DRAWER_ID} .pm-cr-foco-row {
+                display: flex;
+                align-items: center;
+                gap: 6px;
+                margin-bottom: 6px;
+            }
+            @media (max-width: 520px) {
+                #${FOCO_DRAWER_ID} .pm-cr-foco-row {
+                    flex-wrap: wrap;
+                }
+            }
+            #${FOCO_DRAWER_ID} .pm-cr-foco-label {
+                font-weight: 700;
+                min-width: 74px;
+                color: #111827;
+                font-size: 11px;
+                flex-shrink: 0;
+            }
+            #${FOCO_DRAWER_ID} .pm-cr-foco-selects {
+                display: flex;
+                align-items: center;
+                gap: 5px;
+                flex: 1;
+                min-width: 0;
+            }
+            #${FOCO_DRAWER_ID} .pm-cr-foco-selects select {
+                flex: 1 1 0;
+                min-width: 0;
+                max-width: 100%;
+                padding: 3px 5px;
+                font-size: 11px;
+                border: 1px solid #b5b5b5;
+                border-radius: 4px;
+                background: #ffffff;
+                color: #111827;
+            }
+            #${FOCO_DRAWER_ID} .pm-cr-foco-btn {
+                flex-shrink: 0;
+                padding: 3px 9px;
+                background: linear-gradient(to bottom, #ffffff 0%, #e6e6e6 100%);
+                border: 1px solid #b5b5b5;
+                border-radius: 5px;
+                color: #1f5f99;
+                font-size: 10.5px;
+                font-weight: 600;
+                cursor: pointer;
+                white-space: nowrap;
+            }
+            #${FOCO_DRAWER_ID} .pm-cr-foco-btn:hover:not(:disabled) {
+                background: linear-gradient(to bottom, #f4f8fc 0%, #dce7f3 100%);
+                border-color: #7ea3c8;
+                color: #144673;
+            }
+            #${FOCO_DRAWER_ID} .pm-cr-foco-btn:disabled,
+            #${FOCO_DRAWER_ID} select:disabled {
+                opacity: 0.6;
+                cursor: wait;
+            }
+            #${FOCO_DRAWER_ID} .pm-cr-foco-footer {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 8px;
+                margin-top: 2px;
+                min-height: 15px;
+            }
+            #${FOCO_DRAWER_ID} .pm-cr-foco-status {
+                font-size: 10.5px;
+                color: #4b5563;
+            }
+            #${FOCO_DRAWER_ID} .pm-cr-foco-link {
+                font-size: 10px;
+                color: #1f5f99 !important;
+                text-decoration: none;
+                white-space: nowrap;
+            }
+            #${FOCO_DRAWER_ID} .pm-cr-foco-link:hover {
+                text-decoration: underline;
             }
             body.${BODY_CLASS_ADAPTADO} #ppm-content .box:not(.pm-cr-card):not(.pm-cr-vip-card):not(.pm-cr-auth-card),
             body.${BODY_CLASS_ADAPTADO} #ppm-sidemenu .box:not(.pm-cr-card):not(.pm-cr-vip-card):not(.pm-cr-auth-card),
@@ -692,6 +791,394 @@ export const ModuloResumoPersonagem = (() => {
         return wrap;
     }
 
+    function minusculaInicialFoco(texto) {
+        const str = limparTexto(texto);
+        if (!str) return '';
+        return str.charAt(0).toLowerCase() + str.slice(1);
+    }
+
+    function atualizarTextoFocoNaTela(tipo, textoOpcao) {
+        const valorFormatado = minusculaInicialFoco(textoOpcao);
+        if (!valorFormatado) return;
+
+        const balaoFocos = document.getElementById(PRES_WRAPPER_ID);
+        if (balaoFocos) {
+            const linhas = Array.from(balaoFocos.querySelectorAll('.pm-cp-line'));
+            const linhaAlvo = tipo === 'free' ? linhas[0] : linhas[1];
+            if (linhaAlvo) {
+                const strongLabel = linhaAlvo.querySelector('strong');
+                if (strongLabel) {
+                    linhaAlvo.textContent = '';
+                    linhaAlvo.appendChild(strongLabel);
+                    linhaAlvo.appendChild(document.createTextNode(` ${valorFormatado}`));
+                }
+            }
+        }
+
+        if (presCache && presCache.pFocus) {
+            const strongsOrig = presCache.pFocus.querySelectorAll('strong, b');
+            const alvoOrig = tipo === 'free' ? strongsOrig[0] : strongsOrig[1];
+            if (alvoOrig) {
+                alvoOrig.textContent = valorFormatado;
+            }
+        }
+    }
+
+    function coletarDadosFormularioFoco(doc, form) {
+        const body = new URLSearchParams();
+        if (!form) return body;
+
+        form.querySelectorAll('input, select, textarea').forEach(el => {
+            const nome = el.getAttribute('name');
+            if (!nome) return;
+            const tipo = String(el.getAttribute('type') || '').toLowerCase();
+            if ((tipo === 'checkbox' || tipo === 'radio') && !el.checked) return;
+            if (tipo === 'submit' || tipo === 'button' || tipo === 'image') return;
+            body.set(nome, el.value || '');
+        });
+
+        ['__VIEWSTATE', '__VIEWSTATEGENERATOR', '__EVENTVALIDATION', '__PREVIOUSPAGE'].forEach(nome => {
+            const el = doc.querySelector(`input[name="${nome}"]`);
+            if (el) body.set(nome, el.value || '');
+        });
+
+        return body;
+    }
+
+    function resolverActionFormularioFoco(form, fallbackUrl) {
+        const action = form ? form.getAttribute('action') : '';
+        if (!action) return fallbackUrl;
+        try {
+            return new URL(action, fallbackUrl).href;
+        } catch (_) {
+            return fallbackUrl;
+        }
+    }
+
+    function verificarSessaoAtivaFoco(res, html) {
+        const finalUrl = String((res && res.url) || '');
+        if (/\/Default\.aspx(?:$|[?#])/i.test(finalUrl) || /Login\.aspx/i.test(finalUrl)) {
+            throw new Error('Sessão do Popmundo expirada. Faça login novamente.');
+        }
+        if (typeof html === 'string' && /id=["'][^"']*btnLogin["']|name=["'][^"']*btnLogin["']/i.test(html)) {
+            throw new Error('Sessão do Popmundo expirada. Faça login novamente.');
+        }
+    }
+
+    function extrairEstruturaFoco(doc, urlBase) {
+        const ddlFree = doc.querySelector('select[id$="ddlPriorities"], select[name$="$ddlPriorities"]');
+        const ddlCareer = doc.querySelector('select[id$="ddlWorkTypes"], select[name$="$ddlWorkTypes"]');
+        const ddlExtras = doc.querySelector('select[id$="ddlExtras"], select[name$="$ddlExtras"]');
+        const form = (ddlFree && ddlFree.closest('form')) || (ddlCareer && ddlCareer.closest('form')) || doc.querySelector('form');
+
+        const boxFree = ddlFree ? ddlFree.closest('.box') : null;
+        const boxCareer = ddlCareer ? ddlCareer.closest('.box') : null;
+        const submitsForm = form ? Array.from(form.querySelectorAll('input[type="submit"], button[type="submit"]')) : [];
+
+        const btnFree = (boxFree && boxFree.querySelector('input[type="submit"], button[type="submit"]')) || submitsForm[0] || null;
+        const btnCareer = (boxCareer && boxCareer.querySelector('input[type="submit"], button[type="submit"]')) || submitsForm[1] || submitsForm[0] || null;
+
+        const erros = Array.from(
+            doc.querySelectorAll('.error, .notification-error, .notificationError, .validation-summary-errors')
+        ).map(el => limparTexto(el.textContent)).filter(Boolean);
+
+        return {
+            doc,
+            form,
+            actionUrl: resolverActionFormularioFoco(form, urlBase),
+            ddlFree,
+            ddlCareer,
+            ddlExtras,
+            btnFree,
+            btnCareer,
+            textoErro: erros.join(' ')
+        };
+    }
+
+    function popularSelectFoco(selectDestino, selectOrigem) {
+        if (!selectDestino) return;
+        selectDestino.innerHTML = '';
+        if (!selectOrigem) {
+            selectDestino.style.display = 'none';
+            return;
+        }
+        selectDestino.style.display = '';
+        Array.from(selectOrigem.options).forEach(optOrig => {
+            const opt = document.createElement('option');
+            opt.value = optOrig.value;
+            opt.textContent = limparTexto(optOrig.textContent);
+            opt.selected = optOrig.selected;
+            selectDestino.appendChild(opt);
+        });
+    }
+
+    function sincronizarDrawerComDoc(doc, urlBase) {
+        const drawer = document.getElementById(FOCO_DRAWER_ID);
+        if (!drawer) return null;
+
+        const info = extrairEstruturaFoco(doc, urlBase);
+        focoDocCache = doc;
+        focoActionUrlCache = info.actionUrl;
+
+        const selFree = drawer.querySelector('#pm-cr-foco-free-select');
+        const selCareer = drawer.querySelector('#pm-cr-foco-career-select');
+        const selExtras = drawer.querySelector('#pm-cr-foco-extras-select');
+
+        popularSelectFoco(selFree, info.ddlFree);
+        popularSelectFoco(selCareer, info.ddlCareer);
+        popularSelectFoco(selExtras, info.ddlExtras);
+
+        return info;
+    }
+
+    function definirEstadoDrawerCarregando(drawer, carregando, textoStatus = '', corStatus = '#4b5563') {
+        if (!drawer) return;
+        focoEmRequisicao = carregando;
+        drawer.querySelectorAll('select, button').forEach(el => {
+            el.disabled = carregando;
+        });
+        const statusEl = drawer.querySelector('.pm-cr-foco-status');
+        if (statusEl && textoStatus !== null) {
+            statusEl.textContent = textoStatus;
+            statusEl.style.color = corStatus;
+        }
+    }
+
+    async function enviarRequisicaoFoco(body) {
+        const targetUrl = focoActionUrlCache || focoUrlAtual;
+        const res = await fetch(targetUrl, {
+            method: 'POST',
+            credentials: 'include',
+            headers: {
+                'Content-Type': 'application/x-www-form-urlencoded'
+            },
+            body: body.toString()
+        });
+        if (!res.ok) {
+            throw new Error(`Falha ao comunicar com o servidor (HTTP ${res.status}).`);
+        }
+        const html = await res.text();
+        verificarSessaoAtivaFoco(res, html);
+        return new DOMParser().parseFromString(html, 'text/html');
+    }
+
+    async function carregarOpcoesFoco(drawer, forcarReload = false) {
+        if (!focoUrlAtual || focoEmRequisicao) return;
+        if (!forcarReload && focoDocCache) {
+            sincronizarDrawerComDoc(focoDocCache, focoUrlAtual);
+            definirEstadoDrawerCarregando(drawer, false, 'Pronto para alterar.', '#4b5563');
+            return;
+        }
+
+        definirEstadoDrawerCarregando(drawer, true, 'Carregando opções de foco...', '#4b5563');
+        try {
+            const res = await fetch(focoUrlAtual, { credentials: 'include' });
+            if (!res.ok) {
+                throw new Error(`Falha ao abrir Foco (HTTP ${res.status}).`);
+            }
+            const html = await res.text();
+            verificarSessaoAtivaFoco(res, html);
+            const doc = new DOMParser().parseFromString(html, 'text/html');
+            const info = sincronizarDrawerComDoc(doc, focoUrlAtual);
+
+            if (!info || (!info.ddlFree && !info.ddlCareer)) {
+                throw new Error('Não foi possível localizar as opções na página de Foco.');
+            }
+            definirEstadoDrawerCarregando(drawer, false, '', '#4b5563');
+        } catch (err) {
+            definirEstadoDrawerCarregando(drawer, false, err.message || 'Erro ao carregar foco.', '#b91c1c');
+        }
+    }
+
+    function construirDrawerFoco(urlFoco) {
+        const drawer = document.createElement('div');
+        drawer.id = FOCO_DRAWER_ID;
+        drawer.className = 'box pm-ba-ignore';
+        drawer.style.display = 'none';
+
+        // Linha 1: Foco de tempo livre
+        const rowFree = document.createElement('div');
+        rowFree.className = 'pm-cr-foco-row';
+
+        const lblFree = document.createElement('span');
+        lblFree.className = 'pm-cr-foco-label';
+        lblFree.textContent = 'Tempo livre:';
+
+        const selFreeWrap = document.createElement('div');
+        selFreeWrap.className = 'pm-cr-foco-selects';
+        const selFree = document.createElement('select');
+        selFree.id = 'pm-cr-foco-free-select';
+        selFreeWrap.appendChild(selFree);
+
+        const btnFreeSave = document.createElement('button');
+        btnFreeSave.type = 'button';
+        btnFreeSave.id = 'pm-cr-foco-free-btn';
+        btnFreeSave.className = 'pm-cr-foco-btn';
+        btnFreeSave.textContent = 'Salvar';
+        btnFreeSave.title = 'Salvar foco de tempo livre';
+
+        rowFree.appendChild(lblFree);
+        rowFree.appendChild(selFreeWrap);
+        rowFree.appendChild(btnFreeSave);
+
+        // Linha 2: Foco de carreira (+ subselect ddlExtras quando aplicável)
+        const rowCareer = document.createElement('div');
+        rowCareer.className = 'pm-cr-foco-row';
+
+        const lblCareer = document.createElement('span');
+        lblCareer.className = 'pm-cr-foco-label';
+        lblCareer.textContent = 'Carreira:';
+
+        const selCareerWrap = document.createElement('div');
+        selCareerWrap.className = 'pm-cr-foco-selects';
+        const selCareer = document.createElement('select');
+        selCareer.id = 'pm-cr-foco-career-select';
+        const selExtras = document.createElement('select');
+        selExtras.id = 'pm-cr-foco-extras-select';
+        selExtras.style.display = 'none';
+        selCareerWrap.appendChild(selCareer);
+        selCareerWrap.appendChild(selExtras);
+
+        const btnCareerSave = document.createElement('button');
+        btnCareerSave.type = 'button';
+        btnCareerSave.id = 'pm-cr-foco-career-btn';
+        btnCareerSave.className = 'pm-cr-foco-btn';
+        btnCareerSave.textContent = 'Salvar';
+        btnCareerSave.title = 'Salvar foco de carreira';
+
+        rowCareer.appendChild(lblCareer);
+        rowCareer.appendChild(selCareerWrap);
+        rowCareer.appendChild(btnCareerSave);
+
+        // Rodapé discreto (status + link opcional para página completa)
+        const footer = document.createElement('div');
+        footer.className = 'pm-cr-foco-footer';
+
+        const statusEl = document.createElement('span');
+        statusEl.className = 'pm-cr-foco-status';
+
+        const linkFull = document.createElement('a');
+        linkFull.className = 'pm-cr-foco-link';
+        linkFull.href = urlFoco;
+        linkFull.textContent = 'Abrir página completa ↗';
+
+        footer.appendChild(statusEl);
+        footer.appendChild(linkFull);
+
+        drawer.appendChild(rowFree);
+        drawer.appendChild(rowCareer);
+        drawer.appendChild(footer);
+
+        // PostBack ao trocar foco de carreira (para carregar/ocultar ddlExtras quando necessário)
+        selCareer.addEventListener('change', async () => {
+            if (!focoDocCache || focoEmRequisicao) return;
+            const info = extrairEstruturaFoco(focoDocCache, focoUrlAtual);
+            if (!info.ddlCareer || !info.form) return;
+
+            const onchangeAttr = info.ddlCareer.getAttribute('onchange') || '';
+            if (!/__doPostBack/i.test(onchangeAttr)) return;
+
+            const matchPb = onchangeAttr.match(/__doPostBack\(\\?['"]([^'"\\]+)\\?['"]\s*,\s*\\?['"]([^'"\\]*)\\?['"]\)/i);
+            const target = matchPb ? matchPb[1] : (info.ddlCareer.getAttribute('name') || info.ddlCareer.id);
+            const arg = matchPb ? matchPb[2] : '';
+
+            const body = coletarDadosFormularioFoco(focoDocCache, info.form);
+            const nomeFree = info.ddlFree && (info.ddlFree.getAttribute('name') || info.ddlFree.id);
+            const nomeCareer = info.ddlCareer.getAttribute('name') || info.ddlCareer.id;
+            if (nomeFree) body.set(nomeFree, selFree.value);
+            if (nomeCareer) body.set(nomeCareer, selCareer.value);
+            if (target) body.set('__EVENTTARGET', target);
+            body.set('__EVENTARGUMENT', arg);
+
+            definirEstadoDrawerCarregando(drawer, true, 'Atualizando opções de carreira...', '#4b5563');
+            try {
+                const novoDoc = await enviarRequisicaoFoco(body);
+                sincronizarDrawerComDoc(novoDoc, focoUrlAtual);
+                definirEstadoDrawerCarregando(drawer, false, '', '#4b5563');
+            } catch (err) {
+                definirEstadoDrawerCarregando(drawer, false, err.message || 'Falha ao atualizar opções.', '#b91c1c');
+            }
+        });
+
+        // Salvar foco de tempo livre
+        btnFreeSave.addEventListener('click', async () => {
+            if (!focoDocCache || focoEmRequisicao) return;
+            const info = extrairEstruturaFoco(focoDocCache, focoUrlAtual);
+            if (!info.ddlFree || !info.btnFree || !info.form) return;
+
+            const textoSelecionado = selFree.options[selFree.selectedIndex]
+                ? selFree.options[selFree.selectedIndex].textContent
+                : '';
+
+            const body = coletarDadosFormularioFoco(focoDocCache, info.form);
+            const nomeFree = info.ddlFree.getAttribute('name') || info.ddlFree.id;
+            const nomeCareer = info.ddlCareer && (info.ddlCareer.getAttribute('name') || info.ddlCareer.id);
+            const nomeExtras = info.ddlExtras && (info.ddlExtras.getAttribute('name') || info.ddlExtras.id);
+            const nomeBtn = info.btnFree.getAttribute('name') || info.btnFree.id;
+
+            if (nomeFree) body.set(nomeFree, selFree.value);
+            if (nomeCareer) body.set(nomeCareer, selCareer.value);
+            if (nomeExtras && selExtras.style.display !== 'none') body.set(nomeExtras, selExtras.value);
+            if (nomeBtn) body.set(nomeBtn, info.btnFree.getAttribute('value') || 'Selecionar');
+            body.set('__EVENTTARGET', '');
+            body.set('__EVENTARGUMENT', '');
+
+            definirEstadoDrawerCarregando(drawer, true, 'Salvando foco de tempo livre...', '#4b5563');
+            try {
+                const novoDoc = await enviarRequisicaoFoco(body);
+                const novaInfo = sincronizarDrawerComDoc(novoDoc, focoUrlAtual);
+                if (novaInfo && novaInfo.textoErro) {
+                    definirEstadoDrawerCarregando(drawer, false, novaInfo.textoErro, '#b91c1c');
+                    return;
+                }
+                atualizarTextoFocoNaTela('free', textoSelecionado);
+                definirEstadoDrawerCarregando(drawer, false, 'Foco de tempo livre salvo!', '#166534');
+            } catch (err) {
+                definirEstadoDrawerCarregando(drawer, false, err.message || 'Erro ao salvar foco.', '#b91c1c');
+            }
+        });
+
+        // Salvar foco de carreira
+        btnCareerSave.addEventListener('click', async () => {
+            if (!focoDocCache || focoEmRequisicao) return;
+            const info = extrairEstruturaFoco(focoDocCache, focoUrlAtual);
+            if (!info.ddlCareer || !info.btnCareer || !info.form) return;
+
+            const textoSelecionado = selCareer.options[selCareer.selectedIndex]
+                ? selCareer.options[selCareer.selectedIndex].textContent
+                : '';
+
+            const body = coletarDadosFormularioFoco(focoDocCache, info.form);
+            const nomeFree = info.ddlFree && (info.ddlFree.getAttribute('name') || info.ddlFree.id);
+            const nomeCareer = info.ddlCareer.getAttribute('name') || info.ddlCareer.id;
+            const nomeExtras = info.ddlExtras && (info.ddlExtras.getAttribute('name') || info.ddlExtras.id);
+            const nomeBtn = info.btnCareer.getAttribute('name') || info.btnCareer.id;
+
+            if (nomeFree) body.set(nomeFree, selFree.value);
+            if (nomeCareer) body.set(nomeCareer, selCareer.value);
+            if (nomeExtras && selExtras.style.display !== 'none') body.set(nomeExtras, selExtras.value);
+            if (nomeBtn) body.set(nomeBtn, info.btnCareer.getAttribute('value') || 'Selecionar');
+            body.set('__EVENTTARGET', '');
+            body.set('__EVENTARGUMENT', '');
+
+            definirEstadoDrawerCarregando(drawer, true, 'Salvando foco de carreira...', '#4b5563');
+            try {
+                const novoDoc = await enviarRequisicaoFoco(body);
+                const novaInfo = sincronizarDrawerComDoc(novoDoc, focoUrlAtual);
+                if (novaInfo && novaInfo.textoErro) {
+                    definirEstadoDrawerCarregando(drawer, false, novaInfo.textoErro, '#b91c1c');
+                    return;
+                }
+                atualizarTextoFocoNaTela('career', textoSelecionado);
+                definirEstadoDrawerCarregando(drawer, false, 'Foco de carreira salvo!', '#166534');
+            } catch (err) {
+                definirEstadoDrawerCarregando(drawer, false, err.message || 'Erro ao salvar foco.', '#b91c1c');
+            }
+        });
+
+        return drawer;
+    }
+
     function alternarApresentacao(organizado) {
         if (!presCache) return;
 
@@ -859,12 +1346,16 @@ export const ModuloResumoPersonagem = (() => {
 
         wrapper.appendChild(topRow);
 
-        // 4. Abaixo: Botões em única linha no design do Popmundo Utils + botão "Ver original"
+        // 4. Abaixo: Botões em única linha no design nativo + painel inline de Foco
         const actionsRow = document.createElement('div');
         actionsRow.className = 'pm-cr-actions-row';
 
+        let drawerFoco = null;
+        let urlFocoDetectada = '';
+
         dados.acoes.forEach(acao => {
             const temLink = Boolean(acao.href || acao.onclick);
+            const ehBotaoFoco = Boolean(acao.href && /\/Character\/Focus(?:\/|$|[?#])/i.test(acao.href));
             const el = document.createElement(temLink ? 'a' : 'span');
             el.className = temLink
                 ? 'pm-cr-action-btn'
@@ -885,10 +1376,36 @@ export const ModuloResumoPersonagem = (() => {
             spanTxt.textContent = acao.texto;
             el.appendChild(spanTxt);
 
+            if (ehBotaoFoco) {
+                try {
+                    urlFocoDetectada = new URL(acao.href, window.location.origin).href;
+                } catch (_) {
+                    urlFocoDetectada = acao.href;
+                }
+                focoUrlAtual = urlFocoDetectada;
+                el.setAttribute('title', 'Abrir/fechar alteração rápida de Foco');
+                el.addEventListener('click', (e) => {
+                    if (e.ctrlKey || e.metaKey || e.shiftKey) return;
+                    e.preventDefault();
+                    if (!drawerFoco) return;
+                    const abrir = drawerFoco.style.display === 'none';
+                    drawerFoco.style.display = abrir ? 'block' : 'none';
+                    el.classList.toggle('pm-cr-btn-ativo', abrir);
+                    if (abrir) {
+                        carregarOpcoesFoco(drawerFoco, false);
+                    }
+                });
+            }
+
             actionsRow.appendChild(el);
         });
 
         wrapper.appendChild(actionsRow);
+
+        if (urlFocoDetectada) {
+            drawerFoco = construirDrawerFoco(urlFocoDetectada);
+            wrapper.appendChild(drawerFoco);
+        }
 
         return wrapper;
     }
