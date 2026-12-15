@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Popmundo Utils
 // @namespace    http://tampermonkey.net/
-// @version      1.3.60
+// @version      1.3.61
 // @description  Janela principal do Popmundo Utils com módulos isolados abrindo no canto inferior direito, suporte a módulos sempre ativos e botão Guias (Quests & Conquistas).
 // @author       Arcilio Guimarães
 // @match        https://*.popmundo.com/*
@@ -17861,11 +17861,10 @@
   })();
 
   // src/main.js
-  var VERSAO_SCRIPT = "1.3.60";
+  var VERSAO_SCRIPT = "1.3.61";
   var STORAGE_KEY_MODULO_ATIVO = "popmundo_utils_modulo_ativo_v1";
   var STORAGE_KEY_PAINEL_MIN = "popmundo_utils_painel_min_v1";
   var STORAGE_KEY_VISUAL_JOGO = "pm_utils_visual_jogo_v1";
-  var STORAGE_KEY_VISUAL_CARD_MIN = "pm_utils_visual_card_min_v1";
   var modulos = [
     criarModuloCapturadorShows(),
     criarModuloManutencaoBanda(),
@@ -18109,17 +18108,16 @@
     const btnVisualAdaptada = document.createElement("button");
     btnVisualAdaptada.type = "button";
     btnVisualAdaptada.textContent = "Adaptada";
-    let visualCardMinimizado = Boolean(lerStorage(STORAGE_KEY_VISUAL_CARD_MIN, false));
+    let visualCardMinimizado = true;
     function aplicarEstadoCardVisual() {
       linhaBotoesVisual.style.display = visualCardMinimizado ? "none" : "flex";
       cabecalhoVisual.style.marginBottom = visualCardMinimizado ? "0" : "6px";
       btnVisualToggle.title = visualCardMinimizado ? "Expandir opções de visual" : "Minimizar opções de visual";
-      btnVisualToggle.innerHTML = visualCardMinimizado ? '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="18 15 12 9 6 15"/></svg>' : '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>';
+      btnVisualToggle.innerHTML = visualCardMinimizado ? '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>' : '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="18 15 12 9 6 15"/></svg>';
     }
     btnVisualToggle.onclick = (e) => {
       e.stopPropagation();
       visualCardMinimizado = !visualCardMinimizado;
-      salvarStorage(STORAGE_KEY_VISUAL_CARD_MIN, visualCardMinimizado);
       aplicarEstadoCardVisual();
     };
     function lerVisualPreferido() {

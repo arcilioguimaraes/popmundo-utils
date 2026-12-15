@@ -13,11 +13,10 @@ import { ModuloBestAppearance } from './background/best-appearance.js';
 import { ModuloDiarioOrganizador } from './background/diario-organizador.js';
 import { ModuloResumoPersonagem } from './background/resumo-personagem.js';
 
-const VERSAO_SCRIPT = '1.3.60';
+const VERSAO_SCRIPT = '1.3.61';
 const STORAGE_KEY_MODULO_ATIVO = 'popmundo_utils_modulo_ativo_v1';
 const STORAGE_KEY_PAINEL_MIN = 'popmundo_utils_painel_min_v1';
 const STORAGE_KEY_VISUAL_JOGO = 'pm_utils_visual_jogo_v1';
-const STORAGE_KEY_VISUAL_CARD_MIN = 'pm_utils_visual_card_min_v1';
 
 // =========================================================================
 // REGISTRO DE MÓDULOS VISÍVEIS NO DROPDOWN (ordem alfabética por nome)
@@ -301,21 +300,20 @@ function montarJanelaPrincipal() {
     btnVisualAdaptada.type = 'button';
     btnVisualAdaptada.textContent = 'Adaptada';
 
-    let visualCardMinimizado = Boolean(lerStorage(STORAGE_KEY_VISUAL_CARD_MIN, false));
+    let visualCardMinimizado = true;
 
     function aplicarEstadoCardVisual() {
         linhaBotoesVisual.style.display = visualCardMinimizado ? 'none' : 'flex';
         cabecalhoVisual.style.marginBottom = visualCardMinimizado ? '0' : '6px';
         btnVisualToggle.title = visualCardMinimizado ? 'Expandir opções de visual' : 'Minimizar opções de visual';
         btnVisualToggle.innerHTML = visualCardMinimizado
-            ? '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="18 15 12 9 6 15"/></svg>'
-            : '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>';
+            ? '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>'
+            : '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="18 15 12 9 6 15"/></svg>';
     }
 
     btnVisualToggle.onclick = (e) => {
         e.stopPropagation();
         visualCardMinimizado = !visualCardMinimizado;
-        salvarStorage(STORAGE_KEY_VISUAL_CARD_MIN, visualCardMinimizado);
         aplicarEstadoCardVisual();
     };
 
