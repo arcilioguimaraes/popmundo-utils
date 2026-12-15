@@ -8,6 +8,8 @@ import { criarJanelaModuloDireita } from '../core/window.js';
 export function criarModuloControleBlog() {
     const ID_JANELA_MODULO = 'popmundo-modulo-char-controle-blog';
     const KEY_BLOG_TAB = 'popmundo_utils_blog_tab_v1';
+    const KEY_BLOG_REL_CACHE = 'popmundo_utils_blog_rel_cache_v1';
+    const BLOG_REL_CACHE_TTL_MS = 15 * 60 * 1000;
 
     const BLOG_PATHS = {
         followers: '/World/Popmundo.aspx/Character/BlogFollowers',
@@ -320,11 +322,48 @@ export function criarModuloControleBlog() {
         }
     }
 
-    async function refreshBlogRelationships(announce = true) {
+    function salvarCacheListasBlog() {
+        try {
+            localStorage.setItem(KEY_BLOG_REL_CACHE, JSON.stringify({
+                followers: Array.from(blogState.followers.values()),
+                bookmarks: Array.from(blogState.bookmarks.values()),
+                savedAt: Date.now()
+            }));
+        } catch (_) {}
+    }
+
+    function restaurarCacheListasBlog() {
+        try {
+            const raw = localStorage.getItem(KEY_BLOG_REL_CACHE);
+            if (!raw) return false;
+            const obj = JSON.parse(raw);
+            if (!obj || !Array.isArray(obj.followers) || !Array.isArray(obj.bookmarks)) return false;
+            if (typeof obj.savedAt !== 'number' || Date.now() - obj.savedAt > BLOG_REL_CACHE_TTL_MS) {
+                return false;
+            }
+            blogState.followers = new Map(obj.followers.filter(p => p && p.id).map(p => [Number(p.id), p]));
+            blogState.bookmarks = new Map(obj.bookmarks.filter(p => p && p.id).map(p => [Number(p.id), p]));
+            blogState.loaded = true;
+            return true;
+        } catch (_) {
+            return false;
+        }
+    }
+
+    async function refreshBlogRelationships(announce = true, forcar = false) {
         if (blogState.refreshPromise) {
             return blogState.refreshPromise;
         }
         if (blogState.busyCharacterId) return;
+
+        if (!forcar && restaurarCacheListasBlog()) {
+            setBlogManagerStatus(
+                `${blogState.followers.size} seguidor(es), ${mutualCountBlog()} mútuo(s) e ${notFollowingBackListBlog().length} não te segue.`,
+                'success'
+            );
+            updateAllBlogViews();
+            return;
+        }
 
         blogState.loading = true;
         updateAllBlogViews();
@@ -335,14 +374,14 @@ export function criarModuloControleBlog() {
 
         blogState.refreshPromise = (async () => {
             try {
-                const [followersHtml, bookmarksHtml] = await Promise.all([
-                    buscarPaginaBackground(BLOG_PATHS.followers),
-                    buscarPaginaBackground(BLOG_PATHS.bookmarks)
-                ]);
+                const followersHtml = await buscarPaginaBackground(BLOG_PATHS.followers);
+                await sleep(450);
+                const bookmarksHtml = await buscarPaginaBackground(BLOG_PATHS.bookmarks);
 
                 blogState.followers = parseFollowersBlog(parseHTML(followersHtml));
                 blogState.bookmarks = parseBookmarksBlog(parseHTML(bookmarksHtml));
                 blogState.loaded = true;
+                salvarCacheListasBlog();
 
                 setBlogManagerStatus(
                     `${blogState.followers.size} seguidor(es), ${mutualCountBlog()} mútuo(s) e ${notFollowingBackListBlog().length} não te segue.`,
@@ -566,6 +605,7 @@ export function criarModuloControleBlog() {
     async function verifyBlogBookmarks() {
         const bookmarksHtml = await buscarPaginaBackground(BLOG_PATHS.bookmarks);
         blogState.bookmarks = parseBookmarksBlog(parseHTML(bookmarksHtml));
+        if (blogState.loaded) salvarCacheListasBlog();
         return blogState.bookmarks;
     }
 
@@ -1327,11 +1367,14 @@ export function criarModuloControleBlog() {
 
         ensureBlogManagerStyles();
         installBlogGlobalListeners();
+        restaurarCacheListasBlog();
         if (isBlogPage) {
             annotateBlogComments();
             observeBlogComments();
+            if (!blogState.loaded) {
+                refreshBlogRelationships(false, false);
+            }
         }
-        refreshBlogRelationships(false);
     }
 
     function montar(opcoes = {}) {
@@ -1411,7 +1454,7 @@ export function criarModuloControleBlog() {
             'font-size:11px',
             'font-weight:700'
         ].join(';');
-        btnAtualizar.onclick = () => refreshBlogRelationships(true);
+        btnAtualizar.onclick = () => refreshBlogRelationships(true, true);
 
         const listBox = document.createElement('div');
         listBox.id = 'pmbr-list';
@@ -1444,7 +1487,13 @@ export function criarModuloControleBlog() {
 
         showBlogManagerTab(blogState.activeTab);
         if (!blogState.loaded && !blogState.loading) {
-            refreshBlogRelationships(false);
+            refreshBlogRelationships(false, false);
+        } else if (blogState.loaded) {
+            setBlogManagerStatus(
+                `${blogState.followers.size} seguidor(es), ${mutualCountBlog()} mútuo(s) e ${notFollowingBackListBlog().length} não te segue.`,
+                'success'
+            );
+            updateAllBlogViews();
         }
 
         const controlador = {
