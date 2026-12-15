@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Popmundo Utils
 // @namespace    http://tampermonkey.net/
-// @version      1.3.56
+// @version      1.3.57
 // @description  Janela principal do Popmundo Utils com módulos isolados abrindo no canto inferior direito, suporte a módulos sempre ativos e botão Guias (Quests & Conquistas).
 // @author       Arcilio Guimarães
 // @match        https://*.popmundo.com/*
@@ -14783,6 +14783,7 @@
     const FOCO_DRAWER_ID = "pm-cr-foco-drawer";
     const ATITUDE_DRAWER_ID = "pm-cr-atitude-drawer";
     const APRIMORAR_DRAWER_ID = "pm-cr-aprimorar-drawer";
+    const TEXTOS_DRAWER_ID = "pm-cr-textos-drawer";
     const STYLE_ID = "pm-char-resumo-styles";
     const STORAGE_KEY_VISUAL = "pm_utils_visual_jogo_v1";
     const BODY_CLASS_ADAPTADO = "pm-utils-modo-adaptado";
@@ -14800,6 +14801,11 @@
     let aprimorarDocCache = null;
     let aprimorarActionUrlCache = "";
     let aprimorarEmRequisicao = false;
+    let textosUrlAtual = "";
+    let textosDocCache = null;
+    let textosActionUrlCache = "";
+    let textosEmRequisicao = false;
+    let textosAbaAtiva = "";
     function estaNaPaginaVisaoGeralPersonagem() {
       return /^\/World\/Popmundo\.aspx\/Character(?:\/\d+)?(?:\/)?$/i.test(window.location.pathname || "");
     }
@@ -15128,6 +15134,177 @@
                 width: 115px !important;
                 margin: 0 !important;
             }
+            body.${BODY_CLASS_ADAPTADO} .charPresBox .pm-cr-speech-bubble {
+                border: 1px solid #c5c5c5 !important;
+                box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06) !important;
+            }
+            #${TEXTOS_DRAWER_ID} .pm-cr-textos-prompt {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                flex-wrap: wrap;
+                gap: 8px;
+            }
+            #${TEXTOS_DRAWER_ID} .pm-cr-textos-question {
+                font-size: 11px;
+                font-weight: 700;
+                color: #111827;
+            }
+            #${TEXTOS_DRAWER_ID} .pm-cr-textos-tabs {
+                display: flex;
+                align-items: center;
+                flex-wrap: wrap;
+                gap: 6px;
+            }
+            #${TEXTOS_DRAWER_ID} .pm-cr-textos-tab-btn {
+                padding: 4px 10px;
+                background: linear-gradient(to bottom, #ffffff 0%, #e6e6e6 100%);
+                border: 1px solid #b5b5b5;
+                border-radius: 5px;
+                color: #1f5f99;
+                font-size: 10.5px;
+                font-weight: 600;
+                cursor: pointer;
+                white-space: nowrap;
+            }
+            #${TEXTOS_DRAWER_ID} .pm-cr-textos-tab-btn:hover:not(:disabled) {
+                background: linear-gradient(to bottom, #f4f8fc 0%, #dce7f3 100%);
+                border-color: #7ea3c8;
+                color: #144673;
+            }
+            #${TEXTOS_DRAWER_ID} .pm-cr-textos-tab-btn.pm-cr-btn-ativo {
+                background: linear-gradient(to bottom, #e8f1fa 0%, #cfe0f2 100%);
+                border-color: #5f8bb7;
+                color: #144673;
+            }
+            #${TEXTOS_DRAWER_ID} .pm-cr-textos-panel {
+                margin-top: 8px;
+                padding-top: 8px;
+                border-top: 1px solid #d1d5db;
+            }
+            #${TEXTOS_DRAWER_ID} .pm-cr-textos-desc {
+                margin: 0 0 6px 0;
+                font-size: 10.5px;
+                line-height: 1.38;
+                color: #374151;
+            }
+            #${TEXTOS_DRAWER_ID} .pm-cr-bbcode-bar {
+                display: flex;
+                flex-wrap: wrap;
+                gap: 3px;
+                margin-bottom: 5px;
+            }
+            #${TEXTOS_DRAWER_ID} .pm-cr-bbcode-btn {
+                padding: 2px 6px;
+                background: linear-gradient(to bottom, #ffffff 0%, #e6e6e6 100%);
+                border: 1px solid #b5b5b5;
+                border-radius: 4px;
+                color: #1f2937;
+                font-size: 10px;
+                font-weight: 600;
+                cursor: pointer;
+                line-height: 1.3;
+            }
+            #${TEXTOS_DRAWER_ID} .pm-cr-bbcode-btn:hover:not(:disabled) {
+                background: linear-gradient(to bottom, #f4f8fc 0%, #dce7f3 100%);
+                border-color: #7ea3c8;
+                color: #144673;
+            }
+            #${TEXTOS_DRAWER_ID} .pm-cr-emoji-bar {
+                display: flex;
+                flex-wrap: wrap;
+                align-items: center;
+                gap: 3px;
+                margin-bottom: 5px;
+            }
+            #${TEXTOS_DRAWER_ID} .pm-cr-emoji-btn {
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                padding: 2px 3px;
+                background: #ffffff;
+                border: 1px solid #c5c5c5;
+                border-radius: 4px;
+                cursor: pointer;
+                min-width: 22px;
+                min-height: 22px;
+            }
+            #${TEXTOS_DRAWER_ID} .pm-cr-emoji-btn:hover:not(:disabled) {
+                border-color: #7ea3c8;
+                background: #f4f8fc;
+            }
+            #${TEXTOS_DRAWER_ID} .pm-cr-emoji-btn img {
+                display: block;
+                max-width: 16px;
+                max-height: 16px;
+            }
+            #${TEXTOS_DRAWER_ID} .pm-cr-preview-row {
+                display: flex;
+                justify-content: flex-end;
+                margin-bottom: 5px;
+            }
+            #${TEXTOS_DRAWER_ID} .pm-cr-preview-btn {
+                display: inline-flex;
+                align-items: center;
+                gap: 4px;
+            }
+            #${TEXTOS_DRAWER_ID} .pm-cr-preview-btn img {
+                display: block;
+                max-height: 13px;
+            }
+            #${TEXTOS_DRAWER_ID} .pm-cr-textos-preview {
+                margin-bottom: 6px;
+                padding: 7px 9px;
+                background: #ffffff;
+                border: 1px solid #c5c5c5;
+                border-radius: 5px;
+                font-size: 11px;
+                line-height: 1.42;
+                color: #111827;
+                max-height: 220px;
+                overflow-y: auto;
+                word-break: break-word;
+            }
+            #${TEXTOS_DRAWER_ID} .pm-cr-textos-preview blockquote {
+                margin: 4px 0;
+                padding: 4px 8px;
+                background: #f3f4f6;
+                border-left: 3px solid #9ca3af;
+            }
+            #${TEXTOS_DRAWER_ID} .pm-cr-textos-textarea {
+                width: 100%;
+                padding: 6px 8px;
+                font-size: 11px;
+                font-family: inherit;
+                line-height: 1.4;
+                border: 1px solid #b5b5b5;
+                border-radius: 5px;
+                background: #ffffff;
+                color: #111827;
+                resize: vertical;
+                box-sizing: border-box;
+            }
+            #${TEXTOS_DRAWER_ID} .pm-cr-textos-textarea:disabled {
+                opacity: 0.65;
+                cursor: wait;
+            }
+            #${TEXTOS_DRAWER_ID} .pm-cr-textos-actions {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                flex-wrap: wrap;
+                gap: 8px;
+                margin-top: 6px;
+                margin-bottom: 4px;
+            }
+            #${TEXTOS_DRAWER_ID} .pm-cr-textos-counter {
+                font-size: 10.5px;
+                color: #374151;
+            }
+            #${TEXTOS_DRAWER_ID} .pm-cr-textos-counter.pm-cr-over {
+                color: #b91c1c;
+                font-weight: 700;
+            }
             body.${BODY_CLASS_ADAPTADO} #ppm-content .box:not(.pm-cr-card):not(.pm-cr-vip-card):not(.pm-cr-auth-card),
             body.${BODY_CLASS_ADAPTADO} #ppm-sidemenu .box:not(.pm-cr-card):not(.pm-cr-vip-card):not(.pm-cr-auth-card),
             body.${BODY_CLASS_ADAPTADO} #ppm-wrapper .box:not(.pm-cr-card):not(.pm-cr-vip-card):not(.pm-cr-auth-card) {
@@ -15344,29 +15521,125 @@
       }
       return { barras, dinheiro, vipLink, autoridade, infosDireita, acoes };
     }
+    function encontrarDeclaracaoOriginal(presBox) {
+      if (!presBox) return { balao: null, linkCanetinha: null, urlTextos: "" };
+      const charPresBox = presBox.closest(".charPresBox") || presBox.parentElement || presBox;
+      const filtrarLinksPres = (raiz) => Array.from(raiz.querySelectorAll("a[href]")).filter((a) => {
+        if (a.closest(`#${INTRO_WRAPPER_ID}, #${PRES_WRAPPER_ID}`)) return false;
+        if (a.closest('h2, .idHolder, .avatar, [class*="portrait" i]')) return false;
+        return true;
+      });
+      const buscarCanetinhaEm = (links) => {
+        let link = links.find((a) => {
+          const href = a.getAttribute("href") || "";
+          return /\/Character\/(?:EditTexts|Texts|CharacterTexts|EditStatement|PublicStatement|EditCharacterTexts|MiscTexts|EditProfile)(?:\/|$|[?#])/i.test(href);
+        }) || null;
+        if (!link) {
+          link = links.find((a) => {
+            const href = a.getAttribute("href") || "";
+            if (!/\/Character\//i.test(href)) return false;
+            if (/\/Character\/(?:\d+|Focus|Improve|Attitude|Personalities|Preferences|Diary|History|Skills|Recipes|Achievements|DaysPlayed|OnlineStatus|Friends|Relationships|Items)/i.test(href)) {
+              return false;
+            }
+            const img = a.querySelector("img");
+            const meta = `${a.getAttribute("title") || ""} ${img ? img.getAttribute("src") || "" : ""} ${img ? img.getAttribute("alt") || "" : ""} ${img ? img.getAttribute("title") || "" : ""}`;
+            return /pencil|edit|write|pen|note|txt|caneta|editar|alterar|declara|text|status/i.test(meta);
+          }) || null;
+        }
+        if (!link) {
+          link = links.find((a) => {
+            const img = a.querySelector("img");
+            if (!img) return false;
+            const href = a.getAttribute("href") || "";
+            if (/\/(?:Artist|City|Locale)\//i.test(href)) return false;
+            const dentroBolha = Boolean(a.closest('[class*="bubble" i], [class*="speech" i], [class*="quote" i], [class*="talk" i], [class*="balloon" i]'));
+            return dentroBolha || /\/Character\//i.test(href);
+          }) || null;
+        }
+        return link;
+      };
+      const linkCanetinha = buscarCanetinhaEm(filtrarLinksPres(presBox)) || (charPresBox !== presBox ? buscarCanetinhaEm(filtrarLinksPres(charPresBox)) : null);
+      let balao = null;
+      if (linkCanetinha) {
+        let atual = linkCanetinha.parentElement;
+        let candidatoDireto = null;
+        let candidatoBranco = null;
+        while (atual && atual !== presBox && atual !== charPresBox && atual !== document.body) {
+          if (atual.id !== INTRO_WRAPPER_ID && atual.id !== PRES_WRAPPER_ID) {
+            const cls = String(atual.className || "");
+            if (/bubble|speech|quote|talk|balloon|statement/i.test(cls)) {
+              balao = atual;
+              break;
+            }
+            try {
+              if (window.getComputedStyle(atual).backgroundColor === "rgb(255, 255, 255)") {
+                candidatoBranco = atual;
+              }
+            } catch (_) {
+            }
+            if ((atual.parentElement === presBox || atual.parentElement === charPresBox) && /^(DIV|BLOCKQUOTE|P)$/i.test(atual.tagName)) {
+              candidatoDireto = atual;
+            }
+          }
+          atual = atual.parentElement;
+        }
+        balao = balao || candidatoBranco || candidatoDireto || null;
+      }
+      if (!balao) {
+        const candidatosBolha = Array.from(charPresBox.querySelectorAll("div, blockquote, p")).filter((el) => {
+          if (el === presBox || el === charPresBox) return false;
+          if (el.id === INTRO_WRAPPER_ID || el.id === PRES_WRAPPER_ID) return false;
+          if (el.closest(`#${INTRO_WRAPPER_ID}, #${PRES_WRAPPER_ID}`)) return false;
+          const cls = String(el.className || "");
+          if (/bubble|speech|quote|talk|balloon|statement/i.test(cls)) return true;
+          try {
+            const bg = window.getComputedStyle(el).backgroundColor;
+            if (bg === "rgb(255, 255, 255)" && limparTexto2(el.textContent)) return true;
+          } catch (_) {
+          }
+          return false;
+        });
+        balao = candidatosBolha[0] || null;
+      }
+      let urlTextos = "";
+      if (linkCanetinha) {
+        const hrefBruto = linkCanetinha.getAttribute("href") || "";
+        if (hrefBruto) {
+          try {
+            urlTextos = new URL(hrefBruto, window.location.origin).href;
+          } catch (_) {
+            urlTextos = hrefBruto;
+          }
+        }
+      }
+      return { balao, linkCanetinha, urlTextos };
+    }
     function encontrarApresentacaoOriginal() {
       const ppmContent = document.getElementById("ppm-content") || document.body;
       if (!ppmContent) return null;
       const presBox = ppmContent.querySelector(".charPresBox .characterPresentation") || ppmContent.querySelector(".characterPresentation");
       if (!presBox) return null;
+      const declaracao = encontrarDeclaracaoOriginal(presBox);
       const paragrafos = Array.from(presBox.children).filter((el) => el.tagName === "P");
       const listaPs = paragrafos.length > 0 ? paragrafos : Array.from(presBox.querySelectorAll("p")).filter((p) => !p.closest(`#${PRES_WRAPPER_ID}`));
-      if (listaPs.length === 0) return null;
       const pIntro = listaPs.find(
-        (p) => p.id !== INTRO_WRAPPER_ID && /tem\s+\d+\s+anos|is\s+\d+\s+years\s+old|\best[áa]\s+em\b|\bis\s+in\b|usa\s+tamb[ée]m\s+o\s+nome|also\s+goes\s+by/i.test(
+        (p) => p.id !== INTRO_WRAPPER_ID && (!declaracao.balao || !declaracao.balao.contains(p)) && /tem\s+\d+\s+anos|is\s+\d+\s+years\s+old|\best[áa]\s+em\b|\bis\s+in\b|usa\s+tamb[ée]m\s+o\s+nome|also\s+goes\s+by/i.test(
           limparTexto2(p.textContent)
         )
-      ) || listaPs.find((p) => p.id !== INTRO_WRAPPER_ID) || null;
+      ) || listaPs.find((p) => p.id !== INTRO_WRAPPER_ID && (!declaracao.balao || !declaracao.balao.contains(p))) || null;
       const pFocus = listaPs.find(
-        (p) => p !== pIntro && p.id !== INTRO_WRAPPER_ID && !p.closest('[class*="bubble"], [class*="quote"]') && !p.querySelector("img") && (/horas vagas|sucesso profissional|durante suas horas|esfor[çc]a para|free time|spare time|career|professional success/i.test(
+        (p) => p !== pIntro && p.id !== INTRO_WRAPPER_ID && (!declaracao.balao || !declaracao.balao.contains(p)) && !p.closest('[class*="bubble"], [class*="quote"]') && !p.querySelector("img") && (/horas vagas|sucesso profissional|durante suas horas|esfor[çc]a para|free time|spare time|career|professional success/i.test(
           limparTexto2(p.textContent)
         ) || p.querySelectorAll("strong, b").length >= 2)
       ) || null;
-      if (!pIntro && !pFocus) return null;
+      if (!pIntro && !pFocus && !declaracao.balao && !declaracao.urlTextos) return null;
       return {
         container: presBox,
         pIntro,
-        pFocus
+        pFocus,
+        balaoDeclaracao: declaracao.balao,
+        linkCanetinha: declaracao.linkCanetinha,
+        urlTextos: declaracao.urlTextos
       };
     }
     function dividirSentencasPreservandoLinks(pEl) {
@@ -16375,8 +16648,736 @@
       drawer.appendChild(footer);
       return drawer;
     }
+    const FALLBACK_BBCODE_POR_ROTULO = [
+      [/^negrito$|^bold$/i, "[b]", "[/b]"],
+      [/^it[áa]lico$|^italic$/i, "[i]", "[/i]"],
+      [/^sublinhado$|^underline$/i, "[u]", "[/u]"],
+      [/^quebra$|^break$|^line\s*break$/i, "[br]", ""],
+      [/^r[ée]gua\s+horizontal$|^horizontal\s+rule$|^rule$/i, "[hr]", ""],
+      [/^cita[çc][ãa]o$|^quote$/i, "[quote]", "[/quote]"],
+      [/^fixo$|^fixed$|^monospace/i, "[fixed]", "[/fixed]"],
+      [/^texto\s+oculto$|^spoiler$|^hidden\s*text$/i, "[spoiler]", "[/spoiler]"],
+      [/^link\s+em\s+imagem$|^image\s+link$/i, "[url=https://][img]", "[/img][/url]"],
+      [/^link$|^url$/i, "[url=https://]", "[/url]"],
+      [/^imagem$|^image$/i, "[img]", "[/img]"],
+      [/^artista$|^artist$/i, "[artistid= name=]", ""],
+      [/^blog$/i, "[blogid= name=]", ""],
+      [/^atividade$|^activity$/i, "[activityid= name=]", ""],
+      [/^personagem$|^character$/i, "[charid= name=]", ""],
+      [/^cidade$|^city$/i, "[cityid= name=]", ""],
+      [/^companhia$|^company$/i, "[companyid= name=]", ""],
+      [/^competi[çc][ãa]o$|^competition$/i, "[competitionid= name=]", ""],
+      [/^local$|^locale$/i, "[localeid= name=]", ""],
+      [/^mensagem$|^message$/i, "[messageid= name=]", ""],
+      [/^disco$|^record$|^album$/i, "[recordid= name=]", ""],
+      [/^can[çc][ãa]o$|^song$/i, "[songid= name=]", ""],
+      [/^clube\s+social$|^social\s+club$|^club$/i, "[clubid= name=]", ""],
+      [/^casamento$|^marriage$/i, "[marriageid= name=]", ""],
+      [/^artigo$|^article$/i, "[articleid= name=]", ""]
+    ];
+    const FALLBACK_EMOJI_POR_CHAVE = [
+      [/wink/i, ";)"],
+      [/grin|bigsmile|happy/i, ":D"],
+      [/cool|sunglass/i, "8)"],
+      [/kiss|heart/i, ":*"],
+      [/neutral|straight/i, ":|"],
+      [/confus|unsure|slant/i, ":/"],
+      [/sad|frown/i, ":("],
+      [/laugh|lol|xd/i, ":))"],
+      [/cry|tear/i, ";("],
+      [/angry|mad/i, ":@"],
+      [/roll|eye/i, "8|"],
+      [/blush|shy|red/i, ":$"],
+      [/sleep|tired|zzz/i, "|-)"],
+      [/evil|devil/i, ">:)"],
+      [/grimace|tooth|teeth|eek/i, ":E"],
+      [/tongue|razz/i, ":P"],
+      [/smile/i, ":)"]
+    ];
+    function inserirTextoNoTextarea(textarea, abertura, fechamento = "") {
+      if (!textarea) return;
+      const start = typeof textarea.selectionStart === "number" ? textarea.selectionStart : textarea.value.length;
+      const end = typeof textarea.selectionEnd === "number" ? textarea.selectionEnd : textarea.value.length;
+      const scrollTop = textarea.scrollTop;
+      const antes = textarea.value.slice(0, start);
+      const selecionado = textarea.value.slice(start, end);
+      const depois = textarea.value.slice(end);
+      const insercao = fechamento ? `${abertura}${selecionado}${fechamento}` : abertura;
+      textarea.value = `${antes}${insercao}${depois}`;
+      if (fechamento) {
+        const novoPos = selecionado ? start + insercao.length : start + abertura.length;
+        textarea.selectionStart = novoPos;
+        textarea.selectionEnd = novoPos;
+      } else {
+        const novoPos = start + insercao.length;
+        textarea.selectionStart = novoPos;
+        textarea.selectionEnd = novoPos;
+      }
+      textarea.scrollTop = scrollTop;
+      textarea.focus();
+      textarea.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+    function extrairLiteraisTexto(codigo) {
+      const literais = [];
+      if (!codigo) return literais;
+      const rx = /(['"])((?:\\.|(?!\1).)*)\1/g;
+      let m;
+      while ((m = rx.exec(codigo)) !== null) {
+        const val = m[2].replace(/\\(['"\\])/g, "$1");
+        literais.push(val);
+      }
+      return literais;
+    }
+    function resolverInsercaoToolbar(el, ehEmoji, rotulo) {
+      const dataOpen = el.getAttribute("data-open") || el.getAttribute("data-tag") || el.getAttribute("data-bbcode") || "";
+      const dataClose = el.getAttribute("data-close") || "";
+      const dataSmiley = el.getAttribute("data-smiley") || el.getAttribute("data-insert") || "";
+      if (dataOpen) return { open: dataOpen, close: dataClose };
+      if (dataSmiley) return { open: dataSmiley, close: "" };
+      const handlerStr = `${el.getAttribute("onclick") || ""} ${el.getAttribute("href") || ""}`;
+      const literais = extrairLiteraisTexto(handlerStr);
+      if (!ehEmoji) {
+        const tags = literais.filter((s) => /^\[[^\]]+\]$/.test(s.trim()) || /\[[^\]]+\]/.test(s));
+        if (tags.length >= 2) {
+          return { open: tags[0], close: tags[1] };
+        }
+        if (tags.length === 1) {
+          const t = tags[0];
+          if (/^\[[a-z]+\]$/i.test(t) && !/^\[(?:br|hr)\]$/i.test(t)) {
+            return { open: t, close: t.replace(/^\[/, "[/") };
+          }
+          return { open: t, close: "" };
+        }
+        const rotuloLimpo = limparTexto2(rotulo);
+        for (const [rx, open, close] of FALLBACK_BBCODE_POR_ROTULO) {
+          if (rx.test(rotuloLimpo)) {
+            return { open, close };
+          }
+        }
+        return null;
+      }
+      const smileysHandler = literais.filter((s) => {
+        const t = s.trim();
+        if (!t || t.length > 10) return false;
+        if (/^(?:ctl\d+|txt|btn|void|return|false|true|javascript)/i.test(t)) return false;
+        return /[:;8x=|>\(\)\[\]\*\-\/]/i.test(t);
+      });
+      if (smileysHandler.length > 0) {
+        return { open: ` ${smileysHandler[0].trim()} `, close: "" };
+      }
+      const img = el.tagName === "IMG" ? el : el.querySelector("img");
+      const altTitle = limparTexto2(
+        el.getAttribute("title") || el.getAttribute("alt") || (img ? img.getAttribute("alt") || img.getAttribute("title") || "" : "")
+      );
+      if (altTitle && altTitle.length <= 8 && /[:;8x=|>\(\)\*\-\/]/i.test(altTitle)) {
+        return { open: ` ${altTitle} `, close: "" };
+      }
+      const chaveSrc = `${altTitle} ${img ? img.getAttribute("src") || "" : ""}`;
+      for (const [rx, code] of FALLBACK_EMOJI_POR_CHAVE) {
+        if (rx.test(chaveSrc)) {
+          return { open: ` ${code} `, close: "" };
+        }
+      }
+      return altTitle ? { open: ` ${altTitle} `, close: "" } : { open: " :) ", close: "" };
+    }
+    function normalizarTextoSeguro(str) {
+      return String(str || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    }
+    function renderizarPreviewBBCodeFallback(texto) {
+      let html = normalizarTextoSeguro(texto || "");
+      html = html.replace(/\[hr\]/gi, '<hr style="border:0;border-top:1px solid #d1d5db;margin:6px 0;">').replace(/\[br\]/gi, "<br>").replace(/\[b\]([\s\S]*?)\[\/b\]/gi, "<strong>$1</strong>").replace(/\[i\]([\s\S]*?)\[\/i\]/gi, "<em>$1</em>").replace(/\[u\]([\s\S]*?)\[\/u\]/gi, '<span style="text-decoration:underline;">$1</span>').replace(/\[fixed\]([\s\S]*?)\[\/fixed\]/gi, '<code style="font-family:monospace;">$1</code>').replace(/\[quote\]([\s\S]*?)\[\/quote\]/gi, "<blockquote>$1</blockquote>").replace(/\[spoiler\]([\s\S]*?)\[\/spoiler\]/gi, '<span style="background:#d1d5db;color:#111827;padding:0 3px;border-radius:2px;">$1</span>').replace(/\[url=([^\]]+)\]([\s\S]*?)\[\/url\]/gi, '<a href="$1" target="_blank" rel="noopener noreferrer">$2</a>').replace(/\[img\]([\s\S]*?)\[\/img\]/gi, '<img src="$1" alt="imagem" style="max-width:100%;">').replace(/\[(artistid|charid|characterid|cityid|localeid|blogid|activityid|companyid|competitionid|messageid|recordid|songid|clubid|marriageid|articleid)=([^\s\]]+)\s+name=([^\]]+)\]/gi, "<strong>$3</strong>").replace(/\r?\n/g, "<br>");
+      return html || "<em>(Vazio)</em>";
+    }
+    function extrairDadosCaixaTexto(box, tipoPadrao) {
+      if (!box) return null;
+      const h2 = box.querySelector("h2");
+      const titulo = limparTexto2(h2 ? h2.textContent : tipoPadrao === "declaracao" ? "Declaração pública" : "Trivialidades");
+      const textarea = box.querySelector("textarea");
+      if (!textarea) return null;
+      const nameTextarea = textarea.getAttribute("name") || textarea.id || "";
+      const valorAtual = textarea.value || "";
+      const paragrafosIntro = Array.from(box.querySelectorAll("p")).filter(
+        (p) => !p.querySelector("textarea, input, button") && !/caracteres\s+restantes|remaining|characters\s+left/i.test(limparTexto2(p.textContent))
+      );
+      const descricao = paragrafosIntro.length > 0 ? limparTexto2(paragrafosIntro[0].textContent) : "";
+      let maxChars = parseInt(textarea.getAttribute("maxlength") || "", 10);
+      if (!Number.isFinite(maxChars) || maxChars <= 0) {
+        const textoBox = limparTexto2(box.textContent);
+        const matchRest = textoBox.match(/(?:caracteres\s+restantes|characters\s+remaining|remaining\s+characters)\s*:\s*(-?\d+)/i);
+        if (matchRest) {
+          const restante = parseInt(matchRest[1], 10);
+          const maxMatch = textoBox.match(/\b(100|1000|2000|500)\b/);
+          if (maxMatch) {
+            maxChars = parseInt(maxMatch[1], 10);
+          } else if (Number.isFinite(restante)) {
+            maxChars = valorAtual.length + restante;
+          }
+        }
+      }
+      if (!Number.isFinite(maxChars) || maxChars <= 0) {
+        maxChars = tipoPadrao === "declaracao" ? 100 : 1e3;
+      }
+      const botoesSubmit = Array.from(box.querySelectorAll('input[type="submit"], button[type="submit"], a[onclick*="__doPostBack"], a[href*="__doPostBack"]'));
+      const btnPreview = botoesSubmit.find((b) => {
+        const meta = `${b.id || ""} ${b.getAttribute("name") || ""} ${b.getAttribute("value") || ""} ${limparTexto2(b.textContent)}`;
+        return /preview|visualiz/i.test(meta);
+      }) || null;
+      const submitsSalvar = botoesSubmit.filter((b) => b !== btnPreview);
+      const btnSalvar = submitsSalvar[submitsSalvar.length - 1] || null;
+      const botoesBBCode = [];
+      const botoesEmoji = [];
+      const vistos = /* @__PURE__ */ new Set();
+      const candidatosToolbar = Array.from(box.querySelectorAll('input[type="button"], input[type="image"], button[type="button"], a'));
+      candidatosToolbar.forEach((el) => {
+        if (el === btnSalvar || el === btnPreview) return;
+        if (paragrafosIntro.some((p) => p.contains(el))) return;
+        if (el.closest('div[id*="preview" i], div[class*="preview" i]')) return;
+        const img = el.tagName === "IMG" ? el : el.querySelector("img");
+        const href = el.getAttribute("href") || "";
+        const onclick = el.getAttribute("onclick") || "";
+        const ehLinkNavegacaoPura = el.tagName === "A" && href && !/^javascript:/i.test(href) && !/__doPostBack|insert|bb|smiley|emoticon|tag/i.test(onclick) && !img;
+        if (ehLinkNavegacaoPura) return;
+        if (el.tagName === "INPUT" && el.type === "image") {
+          const acao2 = resolverInsercaoToolbar(el, true, "");
+          if (acao2 && !vistos.has(el)) {
+            vistos.add(el);
+            botoesEmoji.push({ el, imgSrc: el.getAttribute("src") || "", alt: el.getAttribute("alt") || el.getAttribute("title") || "", acao: acao2 });
+          }
+          return;
+        }
+        if (img && (!limparTexto2(el.textContent) || el.tagName === "A")) {
+          const src = img.getAttribute("src") || "";
+          if (/preview|visualiz|glasses|eye/i.test(`${src} ${el.id || ""}`)) return;
+          const acao2 = resolverInsercaoToolbar(el, true, "");
+          if (acao2 && !vistos.has(el)) {
+            vistos.add(el);
+            botoesEmoji.push({
+              el,
+              imgSrc: src,
+              alt: img.getAttribute("alt") || img.getAttribute("title") || el.getAttribute("title") || "",
+              acao: acao2
+            });
+          }
+          return;
+        }
+        const rotulo = limparTexto2(el.tagName === "INPUT" ? el.getAttribute("value") || "" : el.textContent);
+        if (!rotulo) return;
+        const acao = resolverInsercaoToolbar(el, false, rotulo);
+        if (acao && !vistos.has(el)) {
+          vistos.add(el);
+          botoesBBCode.push({ el, rotulo, title: el.getAttribute("title") || rotulo, acao });
+        }
+      });
+      let previewHtml = "";
+      const previewEl = Array.from(box.querySelectorAll("div, p, blockquote")).find((el) => {
+        if (el === h2 || paragrafosIntro.includes(el)) return false;
+        if (el.contains(textarea)) return false;
+        const meta = `${el.id || ""} ${el.className || ""}`;
+        if (/preview|visualiz/i.test(meta) && !el.querySelector('textarea, input[type="submit"], button[type="submit"]')) {
+          return Boolean(limparTexto2(el.textContent) || el.querySelector("img, hr"));
+        }
+        return false;
+      }) || null;
+      if (previewEl) {
+        const clonePrev = clonarSemIds(previewEl);
+        previewHtml = clonePrev.innerHTML;
+      }
+      return {
+        box,
+        titulo,
+        descricao,
+        textarea,
+        nameTextarea,
+        valorAtual,
+        maxChars,
+        btnSalvar,
+        btnPreview,
+        botoesBBCode,
+        botoesEmoji,
+        previewHtml
+      };
+    }
+    function extrairEstruturaTextos(doc, urlBase) {
+      const escopo = doc.getElementById("ppm-content") || doc.body;
+      const boxesComTextarea = Array.from(escopo.querySelectorAll(".box")).filter((b) => b.querySelector("textarea"));
+      let boxDecl = boxesComTextarea.find((b) => {
+        const h2 = limparTexto2((b.querySelector("h2") || {}).textContent || "");
+        const ta = b.querySelector("textarea");
+        const meta = `${h2} ${ta && (ta.id || ta.getAttribute("name")) || ""}`;
+        return /declara|statement|public|speech|status/i.test(meta);
+      }) || boxesComTextarea[0] || null;
+      let boxTriv = boxesComTextarea.find((b) => {
+        if (b === boxDecl) return false;
+        const h2 = limparTexto2((b.querySelector("h2") || {}).textContent || "");
+        const ta = b.querySelector("textarea");
+        const meta = `${h2} ${ta && (ta.id || ta.getAttribute("name")) || ""}`;
+        return /trivial|trivia|misc|bio/i.test(meta);
+      }) || boxesComTextarea.find((b) => b !== boxDecl) || null;
+      if (!boxDecl && boxesComTextarea.length > 0) boxDecl = boxesComTextarea[0];
+      if (!boxTriv && boxesComTextarea.length > 1) boxTriv = boxesComTextarea[1];
+      const form = boxDecl && boxDecl.closest("form") || boxTriv && boxTriv.closest("form") || doc.querySelector("form");
+      const erros = Array.from(
+        doc.querySelectorAll(".error, .notification-error, .notificationError, .validation-summary-errors")
+      ).map((el) => limparTexto2(el.textContent)).filter(Boolean);
+      return {
+        doc,
+        form,
+        actionUrl: resolverActionFormularioFoco(form, urlBase),
+        declaracao: extrairDadosCaixaTexto(boxDecl, "declaracao"),
+        trivialidades: extrairDadosCaixaTexto(boxTriv, "trivialidades"),
+        textoErro: erros.join(" ")
+      };
+    }
+    function definirEstadoDrawerTextos(drawer, carregando, textoStatus = "", corStatus = "#4b5563") {
+      if (!drawer) return;
+      textosEmRequisicao = carregando;
+      drawer.querySelectorAll("button, textarea").forEach((el) => {
+        el.disabled = carregando;
+      });
+      const statusEl = drawer.querySelector(".pm-cr-foco-status");
+      if (statusEl && textoStatus !== null) {
+        statusEl.textContent = textoStatus;
+        statusEl.style.color = corStatus;
+      }
+    }
+    async function enviarRequisicaoTextos(body) {
+      const targetUrl = textosActionUrlCache || textosUrlAtual;
+      const res = await fetch(targetUrl, {
+        method: "POST",
+        credentials: "include",
+        headers: {
+          "Content-Type": "application/x-www-form-urlencoded"
+        },
+        body: body.toString()
+      });
+      if (!res.ok) {
+        throw new Error(`Falha ao comunicar com o servidor (HTTP ${res.status}).`);
+      }
+      const html = await res.text();
+      verificarSessaoAtivaFoco(res, html);
+      return new DOMParser().parseFromString(html, "text/html");
+    }
+    function aplicarTriggerBotaoPostback(body, btnEl, fallbackLabel) {
+      if (!btnEl) return;
+      const nomeBtn = btnEl.getAttribute("name");
+      const onclickBtn = btnEl.getAttribute("onclick") || "";
+      const hrefBtn = btnEl.getAttribute("href") || "";
+      const handlerPb = `${onclickBtn} ${hrefBtn}`;
+      if (nomeBtn && btnEl.tagName !== "A") {
+        body.set(nomeBtn, btnEl.getAttribute("value") || fallbackLabel || "");
+        body.set("__EVENTTARGET", "");
+        body.set("__EVENTARGUMENT", "");
+        return;
+      }
+      if (/__doPostBack/i.test(handlerPb)) {
+        const matchPb = handlerPb.match(/__doPostBack\(\\?['"]([^'"\\]+)\\?['"]\s*,\s*\\?['"]([^'"\\]*)\\?['"]\)/i);
+        if (matchPb) {
+          body.set("__EVENTTARGET", matchPb[1]);
+          body.set("__EVENTARGUMENT", matchPb[2] || "");
+          return;
+        }
+      }
+      if (btnEl.id) {
+        body.set("__EVENTTARGET", btnEl.id.replace(/_/g, "$"));
+        body.set("__EVENTARGUMENT", "");
+      }
+    }
+    function atualizarTextoDeclaracaoNaTela(novoTexto) {
+      if (!presCache || !presCache.balaoDeclaracao) return;
+      const balao = presCache.balaoDeclaracao;
+      const textoLimpo = String(novoTexto || "").trim();
+      const link = presCache.linkCanetinha;
+      if (!link) return;
+      const filhos = Array.from(balao.childNodes);
+      let atualizou = false;
+      filhos.forEach((node) => {
+        if (node.nodeType === 3 && limparTexto2(node.nodeValue)) {
+          if (!atualizou) {
+            node.nodeValue = textoLimpo ? `${textoLimpo} ` : "";
+            atualizou = true;
+          } else {
+            node.nodeValue = "";
+          }
+        }
+      });
+      if (!atualizou && textoLimpo) {
+        balao.insertBefore(document.createTextNode(`${textoLimpo} `), link);
+      }
+    }
+    function renderizarDrawerTextos(drawer, doc, urlBase, rascunhoPreservado = null) {
+      if (!drawer) return null;
+      const info = extrairEstruturaTextos(doc, urlBase);
+      textosDocCache = doc;
+      textosActionUrlCache = info.actionUrl;
+      const corpoContainer = drawer.querySelector(".pm-cr-textos-body");
+      if (!corpoContainer) return info;
+      corpoContainer.innerHTML = "";
+      const promptRow = document.createElement("div");
+      promptRow.className = "pm-cr-textos-prompt";
+      const questionEl = document.createElement("span");
+      questionEl.className = "pm-cr-textos-question";
+      questionEl.textContent = "Qual texto do personagem deseja editar?";
+      const tabsWrap = document.createElement("div");
+      tabsWrap.className = "pm-cr-textos-tabs";
+      const btnTabDecl = document.createElement("button");
+      btnTabDecl.type = "button";
+      btnTabDecl.className = "pm-cr-textos-tab-btn";
+      btnTabDecl.textContent = info.declaracao && info.declaracao.titulo ? info.declaracao.titulo.replace(/\s*★\s*$/, "") : "Declaração pública";
+      const btnTabTriv = document.createElement("button");
+      btnTabTriv.type = "button";
+      btnTabTriv.className = "pm-cr-textos-tab-btn";
+      btnTabTriv.textContent = info.trivialidades && info.trivialidades.titulo || "Trivialidades";
+      tabsWrap.appendChild(btnTabDecl);
+      tabsWrap.appendChild(btnTabTriv);
+      promptRow.appendChild(questionEl);
+      promptRow.appendChild(tabsWrap);
+      corpoContainer.appendChild(promptRow);
+      const subPanelDecl = document.createElement("div");
+      subPanelDecl.className = "pm-cr-textos-panel";
+      subPanelDecl.style.display = "none";
+      const subPanelTriv = document.createElement("div");
+      subPanelTriv.className = "pm-cr-textos-panel";
+      subPanelTriv.style.display = "none";
+      let taDeclUI = null;
+      let taTrivUI = null;
+      const atualizarVisibilidadeAbas = () => {
+        btnTabDecl.classList.toggle("pm-cr-btn-ativo", textosAbaAtiva === "declaracao");
+        btnTabTriv.classList.toggle("pm-cr-btn-ativo", textosAbaAtiva === "trivialidades");
+        subPanelDecl.style.display = textosAbaAtiva === "declaracao" ? "block" : "none";
+        subPanelTriv.style.display = textosAbaAtiva === "trivialidades" ? "block" : "none";
+      };
+      btnTabDecl.addEventListener("click", () => {
+        textosAbaAtiva = textosAbaAtiva === "declaracao" ? "" : "declaracao";
+        atualizarVisibilidadeAbas();
+      });
+      btnTabTriv.addEventListener("click", () => {
+        textosAbaAtiva = textosAbaAtiva === "trivialidades" ? "" : "trivialidades";
+        atualizarVisibilidadeAbas();
+      });
+      const sincronizarValoresNoBody = (body) => {
+        if (info.declaracao && info.declaracao.nameTextarea) {
+          const valDecl = taDeclUI ? taDeclUI.value : info.declaracao.valorAtual;
+          body.set(info.declaracao.nameTextarea, valDecl);
+        }
+        if (info.trivialidades && info.trivialidades.nameTextarea) {
+          const valTriv = taTrivUI ? taTrivUI.value : info.trivialidades.valorAtual;
+          body.set(info.trivialidades.nameTextarea, valTriv);
+        }
+      };
+      if (info.declaracao) {
+        const decl = info.declaracao;
+        if (decl.descricao) {
+          const pDesc = document.createElement("p");
+          pDesc.className = "pm-cr-textos-desc";
+          pDesc.textContent = decl.descricao;
+          subPanelDecl.appendChild(pDesc);
+        }
+        taDeclUI = document.createElement("textarea");
+        taDeclUI.className = "pm-cr-textos-textarea";
+        taDeclUI.rows = 3;
+        taDeclUI.value = rascunhoPreservado && typeof rascunhoPreservado.decl === "string" ? rascunhoPreservado.decl : decl.valorAtual;
+        subPanelDecl.appendChild(taDeclUI);
+        const actionsDecl = document.createElement("div");
+        actionsDecl.className = "pm-cr-textos-actions";
+        const counterDecl = document.createElement("span");
+        counterDecl.className = "pm-cr-textos-counter";
+        const atualizarContadorDecl = () => {
+          const restante = decl.maxChars - taDeclUI.value.length;
+          counterDecl.textContent = `Caracteres restantes: ${restante}`;
+          counterDecl.classList.toggle("pm-cr-over", restante < 0);
+        };
+        taDeclUI.addEventListener("input", atualizarContadorDecl);
+        atualizarContadorDecl();
+        const btnSalvarDecl = document.createElement("button");
+        btnSalvarDecl.type = "button";
+        btnSalvarDecl.className = "pm-cr-foco-btn";
+        btnSalvarDecl.textContent = limparTexto2(decl.btnSalvar && (decl.btnSalvar.getAttribute("value") || decl.btnSalvar.textContent) || "Atualizar declaração pública");
+        btnSalvarDecl.addEventListener("click", async () => {
+          if (!textosDocCache || textosEmRequisicao || !info.form) return;
+          const restante = decl.maxChars - taDeclUI.value.length;
+          if (restante < 0) {
+            definirEstadoDrawerTextos(drawer, false, `Limite de ${decl.maxChars} caracteres excedido.`, "#b91c1c");
+            return;
+          }
+          const body = coletarDadosFormularioFoco(textosDocCache, info.form);
+          sincronizarValoresNoBody(body);
+          aplicarTriggerBotaoPostback(body, decl.btnSalvar, btnSalvarDecl.textContent);
+          const rascunhoAtual = {
+            decl: taDeclUI.value,
+            triv: taTrivUI ? taTrivUI.value : info.trivialidades ? info.trivialidades.valorAtual : ""
+          };
+          definirEstadoDrawerTextos(drawer, true, "Salvando declaração pública...", "#4b5563");
+          try {
+            const novoDoc = await enviarRequisicaoTextos(body);
+            const errosNovo = Array.from(
+              novoDoc.querySelectorAll(".error, .notification-error, .notificationError, .validation-summary-errors")
+            ).map((el) => limparTexto2(el.textContent)).filter(Boolean).join(" ");
+            if (errosNovo) {
+              renderizarDrawerTextos(drawer, novoDoc, textosUrlAtual, rascunhoAtual);
+              definirEstadoDrawerTextos(drawer, false, errosNovo, "#b91c1c");
+              return;
+            }
+            atualizarTextoDeclaracaoNaTela(taDeclUI.value);
+            definirEstadoDrawerTextos(drawer, false, "Declaração pública atualizada! Atualizando tela...", "#166534");
+            window.location.reload();
+          } catch (err) {
+            definirEstadoDrawerTextos(drawer, false, err.message || "Erro ao salvar declaração pública.", "#b91c1c");
+          }
+        });
+        actionsDecl.appendChild(counterDecl);
+        actionsDecl.appendChild(btnSalvarDecl);
+        subPanelDecl.appendChild(actionsDecl);
+      } else {
+        const pSemDecl = document.createElement("p");
+        pSemDecl.className = "pm-cr-textos-desc";
+        pSemDecl.textContent = "Campo de declaração pública não disponível para este personagem.";
+        subPanelDecl.appendChild(pSemDecl);
+      }
+      if (info.trivialidades) {
+        const triv = info.trivialidades;
+        if (triv.descricao) {
+          const pDesc = document.createElement("p");
+          pDesc.className = "pm-cr-textos-desc";
+          pDesc.textContent = triv.descricao;
+          subPanelTriv.appendChild(pDesc);
+        }
+        taTrivUI = document.createElement("textarea");
+        taTrivUI.className = "pm-cr-textos-textarea";
+        taTrivUI.rows = 8;
+        taTrivUI.value = rascunhoPreservado && typeof rascunhoPreservado.triv === "string" ? rascunhoPreservado.triv : triv.valorAtual;
+        if (triv.botoesBBCode.length > 0) {
+          const bbBar = document.createElement("div");
+          bbBar.className = "pm-cr-bbcode-bar";
+          triv.botoesBBCode.forEach((item) => {
+            const b = document.createElement("button");
+            b.type = "button";
+            b.className = "pm-cr-bbcode-btn";
+            b.textContent = item.rotulo;
+            b.title = item.title;
+            b.addEventListener("click", () => {
+              inserirTextoNoTextarea(taTrivUI, item.acao.open, item.acao.close);
+            });
+            bbBar.appendChild(b);
+          });
+          subPanelTriv.appendChild(bbBar);
+        }
+        if (triv.botoesEmoji.length > 0) {
+          const emojiBar = document.createElement("div");
+          emojiBar.className = "pm-cr-emoji-bar";
+          triv.botoesEmoji.forEach((item) => {
+            const b = document.createElement("button");
+            b.type = "button";
+            b.className = "pm-cr-emoji-btn";
+            b.title = item.alt || item.acao.open.trim();
+            if (item.imgSrc) {
+              const img = document.createElement("img");
+              img.src = item.imgSrc;
+              img.alt = item.alt || "";
+              b.appendChild(img);
+            } else {
+              b.textContent = item.alt || item.acao.open.trim();
+            }
+            b.addEventListener("click", () => {
+              inserirTextoNoTextarea(taTrivUI, item.acao.open, "");
+            });
+            emojiBar.appendChild(b);
+          });
+          subPanelTriv.appendChild(emojiBar);
+        }
+        const previewRow = document.createElement("div");
+        previewRow.className = "pm-cr-preview-row";
+        const btnPreviewUI = document.createElement("button");
+        btnPreviewUI.type = "button";
+        btnPreviewUI.className = "pm-cr-foco-btn pm-cr-preview-btn";
+        if (triv.btnPreview) {
+          const imgPrevOrig = triv.btnPreview.querySelector("img");
+          if (imgPrevOrig) {
+            const imgClone = clonarSemIds(imgPrevOrig);
+            btnPreviewUI.appendChild(imgClone);
+          }
+        }
+        const spanPrevTxt = document.createElement("span");
+        spanPrevTxt.textContent = limparTexto2(triv.btnPreview && (triv.btnPreview.getAttribute("value") || triv.btnPreview.textContent) || "Visualização");
+        btnPreviewUI.appendChild(spanPrevTxt);
+        previewRow.appendChild(btnPreviewUI);
+        subPanelTriv.appendChild(previewRow);
+        const previewBoxUI = document.createElement("div");
+        previewBoxUI.className = "pm-cr-textos-preview";
+        if (triv.previewHtml) {
+          previewBoxUI.innerHTML = triv.previewHtml;
+          previewBoxUI.style.display = "block";
+        } else {
+          previewBoxUI.style.display = "none";
+        }
+        subPanelTriv.appendChild(previewBoxUI);
+        btnPreviewUI.addEventListener("click", async () => {
+          if (!textosDocCache || textosEmRequisicao) return;
+          if (!triv.btnPreview || !info.form) {
+            previewBoxUI.innerHTML = renderizarPreviewBBCodeFallback(taTrivUI.value);
+            previewBoxUI.style.display = "block";
+            return;
+          }
+          const body = coletarDadosFormularioFoco(textosDocCache, info.form);
+          sincronizarValoresNoBody(body);
+          aplicarTriggerBotaoPostback(body, triv.btnPreview, spanPrevTxt.textContent);
+          const rascunhoAtual = {
+            decl: taDeclUI ? taDeclUI.value : info.declaracao ? info.declaracao.valorAtual : "",
+            triv: taTrivUI.value
+          };
+          definirEstadoDrawerTextos(drawer, true, "Gerando visualização...", "#4b5563");
+          try {
+            const novoDoc = await enviarRequisicaoTextos(body);
+            const novaInfo = renderizarDrawerTextos(drawer, novoDoc, textosUrlAtual, rascunhoAtual);
+            const novoPreviewEl = drawer.querySelector(".pm-cr-textos-preview");
+            const novoTaTriv = drawer.querySelectorAll(".pm-cr-textos-textarea")[1] || drawer.querySelector(".pm-cr-textos-textarea");
+            if (novaInfo && novaInfo.textoErro) {
+              definirEstadoDrawerTextos(drawer, false, novaInfo.textoErro, "#b91c1c");
+              return;
+            }
+            if (novoPreviewEl && (!novaInfo || !novaInfo.trivialidades || !novaInfo.trivialidades.previewHtml)) {
+              novoPreviewEl.innerHTML = renderizarPreviewBBCodeFallback(novoTaTriv ? novoTaTriv.value : rascunhoAtual.triv);
+              novoPreviewEl.style.display = "block";
+            }
+            definirEstadoDrawerTextos(drawer, false, "Visualização atualizada.", "#4b5563");
+          } catch (err) {
+            previewBoxUI.innerHTML = renderizarPreviewBBCodeFallback(taTrivUI.value);
+            previewBoxUI.style.display = "block";
+            definirEstadoDrawerTextos(drawer, false, err.message ? `Visualização local (${err.message})` : "Visualização local exibida.", "#4b5563");
+          }
+        });
+        subPanelTriv.appendChild(taTrivUI);
+        const actionsTriv = document.createElement("div");
+        actionsTriv.className = "pm-cr-textos-actions";
+        const counterTriv = document.createElement("span");
+        counterTriv.className = "pm-cr-textos-counter";
+        const atualizarContadorTriv = () => {
+          const restante = triv.maxChars - taTrivUI.value.length;
+          counterTriv.textContent = `Caracteres restantes: ${restante}`;
+          counterTriv.classList.toggle("pm-cr-over", restante < 0);
+        };
+        taTrivUI.addEventListener("input", atualizarContadorTriv);
+        atualizarContadorTriv();
+        const btnSalvarTriv = document.createElement("button");
+        btnSalvarTriv.type = "button";
+        btnSalvarTriv.className = "pm-cr-foco-btn";
+        btnSalvarTriv.textContent = limparTexto2(triv.btnSalvar && (triv.btnSalvar.getAttribute("value") || triv.btnSalvar.textContent) || "Atualizar trivialidades");
+        btnSalvarTriv.addEventListener("click", async () => {
+          if (!textosDocCache || textosEmRequisicao || !info.form) return;
+          const restante = triv.maxChars - taTrivUI.value.length;
+          if (restante < 0) {
+            definirEstadoDrawerTextos(drawer, false, `Limite de ${triv.maxChars} caracteres excedido.`, "#b91c1c");
+            return;
+          }
+          const body = coletarDadosFormularioFoco(textosDocCache, info.form);
+          sincronizarValoresNoBody(body);
+          aplicarTriggerBotaoPostback(body, triv.btnSalvar, btnSalvarTriv.textContent);
+          const rascunhoAtual = {
+            decl: taDeclUI ? taDeclUI.value : info.declaracao ? info.declaracao.valorAtual : "",
+            triv: taTrivUI.value
+          };
+          definirEstadoDrawerTextos(drawer, true, "Salvando trivialidades...", "#4b5563");
+          try {
+            const novoDoc = await enviarRequisicaoTextos(body);
+            const errosNovo = Array.from(
+              novoDoc.querySelectorAll(".error, .notification-error, .notificationError, .validation-summary-errors")
+            ).map((el) => limparTexto2(el.textContent)).filter(Boolean).join(" ");
+            if (errosNovo) {
+              renderizarDrawerTextos(drawer, novoDoc, textosUrlAtual, rascunhoAtual);
+              definirEstadoDrawerTextos(drawer, false, errosNovo, "#b91c1c");
+              return;
+            }
+            definirEstadoDrawerTextos(drawer, false, "Trivialidades atualizadas! Atualizando tela...", "#166534");
+            window.location.reload();
+          } catch (err) {
+            definirEstadoDrawerTextos(drawer, false, err.message || "Erro ao salvar trivialidades.", "#b91c1c");
+          }
+        });
+        actionsTriv.appendChild(counterTriv);
+        actionsTriv.appendChild(btnSalvarTriv);
+        subPanelTriv.appendChild(actionsTriv);
+      } else {
+        const pSemTriv = document.createElement("p");
+        pSemTriv.className = "pm-cr-textos-desc";
+        pSemTriv.textContent = "Campo de trivialidades não disponível para este personagem.";
+        subPanelTriv.appendChild(pSemTriv);
+      }
+      corpoContainer.appendChild(subPanelDecl);
+      corpoContainer.appendChild(subPanelTriv);
+      atualizarVisibilidadeAbas();
+      return info;
+    }
+    async function carregarOpcoesTextos(drawer, forcarReload = false) {
+      if (!textosUrlAtual || textosEmRequisicao) return;
+      if (!forcarReload && textosDocCache) {
+        renderizarDrawerTextos(drawer, textosDocCache, textosUrlAtual);
+        definirEstadoDrawerTextos(drawer, false, "", "#4b5563");
+        return;
+      }
+      definirEstadoDrawerTextos(drawer, true, "Carregando editor de textos do personagem...", "#4b5563");
+      try {
+        const res = await fetch(textosUrlAtual, { credentials: "include" });
+        if (!res.ok) {
+          throw new Error(`Falha ao abrir Editar textos (HTTP ${res.status}).`);
+        }
+        const html = await res.text();
+        verificarSessaoAtivaFoco(res, html);
+        const doc = new DOMParser().parseFromString(html, "text/html");
+        const info = renderizarDrawerTextos(drawer, doc, textosUrlAtual);
+        if (!info || !info.declaracao && !info.trivialidades) {
+          throw new Error("Não foi possível localizar os campos de texto do personagem.");
+        }
+        definirEstadoDrawerTextos(drawer, false, "", "#4b5563");
+      } catch (err) {
+        definirEstadoDrawerTextos(drawer, false, err.message || "Erro ao carregar textos do personagem.", "#b91c1c");
+      }
+    }
+    function construirDrawerTextos(urlTextos) {
+      const drawer = document.createElement("div");
+      drawer.id = TEXTOS_DRAWER_ID;
+      drawer.className = "box pm-cr-inline-drawer pm-ba-ignore";
+      drawer.style.display = "none";
+      const corpoContainer = document.createElement("div");
+      corpoContainer.className = "pm-cr-textos-body";
+      const promptInicial = document.createElement("div");
+      promptInicial.className = "pm-cr-textos-prompt";
+      const qInicial = document.createElement("span");
+      qInicial.className = "pm-cr-textos-question";
+      qInicial.textContent = "Qual texto do personagem deseja editar?";
+      const tabsInicial = document.createElement("div");
+      tabsInicial.className = "pm-cr-textos-tabs";
+      ["Declaração pública", "Trivialidades"].forEach((rot, idx) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "pm-cr-textos-tab-btn";
+        b.textContent = rot;
+        b.addEventListener("click", () => {
+          const chave = idx === 0 ? "declaracao" : "trivialidades";
+          textosAbaAtiva = textosAbaAtiva === chave ? "" : chave;
+        });
+        tabsInicial.appendChild(b);
+      });
+      promptInicial.appendChild(qInicial);
+      promptInicial.appendChild(tabsInicial);
+      corpoContainer.appendChild(promptInicial);
+      const footer = document.createElement("div");
+      footer.className = "pm-cr-foco-footer";
+      const statusEl = document.createElement("span");
+      statusEl.className = "pm-cr-foco-status";
+      const linkFull = document.createElement("a");
+      linkFull.className = "pm-cr-foco-link";
+      linkFull.href = urlTextos;
+      linkFull.textContent = "Abrir página completa ↗";
+      footer.appendChild(statusEl);
+      footer.appendChild(linkFull);
+      drawer.appendChild(corpoContainer);
+      drawer.appendChild(footer);
+      return drawer;
+    }
     function alternarApresentacao(organizado) {
       if (!presCache) return;
+      if (presCache.balaoDeclaracao) {
+        presCache.balaoDeclaracao.classList.toggle("pm-cr-speech-bubble", Boolean(organizado));
+      }
       if (presCache.pIntro) {
         const introAdaptada = document.getElementById(INTRO_WRAPPER_ID);
         if (organizado) {
@@ -16524,6 +17525,8 @@
       let drawerAprimorar = null;
       let urlAprimorarDetectada = "";
       let btnAprimorarEl = null;
+      let drawerTextos = null;
+      const urlTextosDetectada = presCache && presCache.urlTextos || "";
       const fecharOutrosDrawers = (exceto) => {
         if (exceto !== "foco") {
           if (drawerFoco) drawerFoco.style.display = "none";
@@ -16536,6 +17539,9 @@
         if (exceto !== "aprimorar") {
           if (drawerAprimorar) drawerAprimorar.style.display = "none";
           if (btnAprimorarEl) btnAprimorarEl.classList.remove("pm-cr-btn-ativo");
+        }
+        if (exceto !== "textos") {
+          if (drawerTextos) drawerTextos.style.display = "none";
         }
       };
       dados.acoes.forEach((acao) => {
@@ -16637,6 +17643,28 @@
         drawerFoco = construirDrawerFoco(urlFocoDetectada);
         wrapper.appendChild(drawerFoco);
       }
+      if (urlTextosDetectada && presCache && presCache.linkCanetinha) {
+        textosUrlAtual = urlTextosDetectada;
+        drawerTextos = construirDrawerTextos(urlTextosDetectada);
+        wrapper.appendChild(drawerTextos);
+        if (!presCache.linkCanetinha.dataset.pmCrTextosBound) {
+          presCache.linkCanetinha.dataset.pmCrTextosBound = "1";
+          presCache.linkCanetinha.setAttribute("title", "Editar declaração pública ou trivialidades");
+          presCache.linkCanetinha.addEventListener("click", (e) => {
+            if (!document.body.classList.contains(BODY_CLASS_ADAPTADO)) return;
+            if (e.ctrlKey || e.metaKey || e.shiftKey) return;
+            e.preventDefault();
+            const drawerAtual = document.getElementById(TEXTOS_DRAWER_ID) || drawerTextos;
+            if (!drawerAtual) return;
+            fecharOutrosDrawers("textos");
+            const abrir = drawerAtual.style.display === "none";
+            drawerAtual.style.display = abrir ? "block" : "none";
+            if (abrir) {
+              carregarOpcoesTextos(drawerAtual, false);
+            }
+          });
+        }
+      }
       return wrapper;
     }
     function setModo(modo) {
@@ -16681,7 +17709,7 @@
   })();
 
   // src/main.js
-  var VERSAO_SCRIPT = "1.3.56";
+  var VERSAO_SCRIPT = "1.3.57";
   var STORAGE_KEY_MODULO_ATIVO = "popmundo_utils_modulo_ativo_v1";
   var STORAGE_KEY_PAINEL_MIN = "popmundo_utils_painel_min_v1";
   var STORAGE_KEY_VISUAL_JOGO = "pm_utils_visual_jogo_v1";
