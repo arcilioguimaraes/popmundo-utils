@@ -4,6 +4,7 @@ import { criarModuloCapturadorShows } from './modules/banda-capturador-shows.js'
 import { criarModuloManutencaoBanda } from './modules/banda-manutencao.js';
 import { criarModuloControleBlog } from './modules/char-controle-blog.js';
 import { criarModuloAssistenteViagem } from './modules/char-assistente-viagem.js';
+import { criarModuloCharCasamentos } from './modules/char-casamentos.js';
 import { criarModuloCharColetorAutografos } from './modules/char-coletor-autografos.js';
 import { criarModuloCharInteracao } from './modules/char-interacao.js';
 import { criarModuloCharItensTrade } from './modules/char-itens-trade.js';
@@ -27,7 +28,7 @@ import { ModuloTheInsider } from './background/the-insider.js';
 import { ModuloLocalInfo } from './background/local-info.js';
 import { ModuloCompanhiaLista } from './background/companhia-lista.js';
 
-const VERSAO_SCRIPT = '1.7.6';
+const VERSAO_SCRIPT = '1.7.7';
 const STORAGE_KEY_MODULO_ATIVO = 'popmundo_utils_modulo_ativo_v1';
 const STORAGE_KEY_PAINEL_MIN = 'popmundo_utils_painel_min_v1';
 const STORAGE_KEY_PAINEL_POS = 'popmundo_utils_painel_pos_v1';
@@ -42,6 +43,7 @@ const modulos = [
     criarModuloManutencaoBanda(),
     criarModuloControleBlog(),
     criarModuloAssistenteViagem(),
+    criarModuloCharCasamentos(),
     criarModuloCharColetorAutografos(),
     criarModuloCharInteracao(),
     criarModuloCharItensTrade(),
