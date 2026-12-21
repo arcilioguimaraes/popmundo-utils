@@ -1,5 +1,6 @@
 import { sleep, parseHTML } from '../core/dom.js';
 import { criarJanelaModuloDireita } from '../core/window.js';
+import { tUtils, fmtUtils } from '../core/i18n.js';
 
 // =========================================================================
 // MÓDULO ISOLADO 2: Banda - Manutenção da banda (janela própria à direita)
@@ -14,7 +15,7 @@ export function criarModuloManutencaoBanda() {
 
     const ACOES_MANUTENCAO = [
         {
-            label: 'Consertar equipamento',
+            get label() { return tUtils('Consertar equipamento', 'Repair equipment'); },
             linkTexts: ['Equipamento', 'Equipment'],
             routeHints: ['/Equipment/'],
             fallbackBase: '/World/Popmundo.aspx/Artist/Equipment/',
@@ -39,7 +40,7 @@ export function criarModuloManutencaoBanda() {
             registrarValorReparo: true
         },
         {
-            label: 'Consertar transporte',
+            get label() { return tUtils('Consertar transporte', 'Repair vehicle'); },
             linkTexts: ['Transporte', 'Vehicle'],
             routeHints: ['/Vehicle/'],
             fallbackBase: '/World/Popmundo.aspx/Artist/Vehicle/',
@@ -64,7 +65,7 @@ export function criarModuloManutencaoBanda() {
             registrarValorReparo: true
         },
         {
-            label: 'Entregar bônus',
+            get label() { return tUtils('Entregar bônus', 'Give bonus'); },
             linkTexts: ['Equipe', 'Crew'],
             routeHints: ['/Crew/'],
             fallbackBase: '/World/Popmundo.aspx/Artist/Crew/',
@@ -115,9 +116,12 @@ export function criarModuloManutencaoBanda() {
                 /consertar este ve[íi]culo/i.test(txt) ||
                 /consertos e reparos/i.test(txt) ||
                 /consertando equipamento de palco/i.test(txt) ||
-                /mandar consertar o equipamento/i.test(txt)
+                /mandar consertar o equipamento/i.test(txt) ||
+                /repair this vehicle/i.test(txt) ||
+                /repairs?\s+and\s+maintenance/i.test(txt) ||
+                /repair(?:ing)?\s+(?:stage\s+)?equipment/i.test(txt)
             ) {
-                const matchCusto = txt.match(/ir[áa]\s+custar\s+([0-9.,]+\s*(?:M\$|\$|€|£)?)/i) ||
+                const matchCusto = txt.match(/(?:ir[áa]\s+custar|will\s+cost(?:\s+you)?)\s+([0-9.,]+\s*(?:M\$|\$|€|£)?)/i) ||
                     txt.match(/([0-9.,]+\s*(?:M\$|\$|€|£))/i);
                 if (matchCusto && matchCusto[1]) {
                     return matchCusto[1].trim();
@@ -339,7 +343,7 @@ export function criarModuloManutencaoBanda() {
     async function buscarPaginaBackground(url) {
         const res = await fetch(url, { credentials: 'include' });
         if (!res.ok) {
-            throw new Error(`Falha ao abrir página (HTTP ${res.status})`);
+            throw new Error(fmtUtils('Falha ao abrir página (HTTP {status})', 'Failed to open page (HTTP {status})', { status: res.status }));
         }
         const html = await res.text();
         return { html, urlFinal: res.url || url };
@@ -355,7 +359,7 @@ export function criarModuloManutencaoBanda() {
             body: body.toString()
         });
         if (!res.ok) {
-            throw new Error(`Falha ao enviar ação (HTTP ${res.status})`);
+            throw new Error(fmtUtils('Falha ao enviar ação (HTTP {status})', 'Failed to submit action (HTTP {status})', { status: res.status }));
         }
         return await res.text();
     }
@@ -403,7 +407,7 @@ export function criarModuloManutencaoBanda() {
         const selects = Array.from(doc.querySelectorAll('select'));
         for (const sel of selects) {
             const temSobrenatural = Array.from(sel.options || []).some(o =>
-                /sobrenatural/i.test(`${o.textContent || ''} ${o.value || ''}`)
+                /sobrenatural|supernatural/i.test(`${o.textContent || ''} ${o.value || ''}`)
             );
             if (temSobrenatural) {
                 return sel;
@@ -440,7 +444,7 @@ export function criarModuloManutencaoBanda() {
 
         const janelaShell = criarJanelaModuloDireita(
             ID_JANELA_MODULO,
-            'Banda - Manutenção da banda',
+            tUtils('Banda - Manutenção da banda', 'Band - Band maintenance'),
             '#34d399',
             () => {
                 if (instanciaAtiva) instanciaAtiva.desmontar();
@@ -452,7 +456,7 @@ export function criarModuloManutencaoBanda() {
         const corpo = document.createElement('div');
 
         const statusBox = document.createElement('div');
-        statusBox.textContent = 'Pronto para rodar em plano de fundo.';
+        statusBox.textContent = tUtils('Pronto para rodar em plano de fundo.', 'Ready to run in the background.');
         statusBox.style.cssText = [
             'background:#232836',
             'border:1px solid #394157',
@@ -476,7 +480,7 @@ export function criarModuloManutencaoBanda() {
         ].join(';');
 
         const rotuloDinheiro = document.createElement('span');
-        rotuloDinheiro.textContent = 'Saldo atual da banda';
+        rotuloDinheiro.textContent = tUtils('Saldo atual da banda', 'Current band balance');
         rotuloDinheiro.style.cssText = [
             'display:block',
             'font-size:10px',
@@ -545,13 +549,13 @@ export function criarModuloManutencaoBanda() {
         }
 
         const balaoGenero = criarBalaoSecundario(
-            'Gênero',
+            tUtils('Gênero', 'Genre'),
             'rgba(56, 189, 248, 0.5)',
             'rgba(12, 74, 110, 0.25)',
             '#7dd3fc'
         );
         const balaoRanking = criarBalaoSecundario(
-            'Ranking',
+            tUtils('Ranking', 'Rank'),
             'rgba(250, 204, 21, 0.5)',
             'rgba(113, 63, 18, 0.24)',
             '#facc15'
@@ -561,7 +565,7 @@ export function criarModuloManutencaoBanda() {
         linhaInfoInferior.appendChild(balaoRanking.balao);
 
         function aplicarInfoBanda(info) {
-            const dinheiroTexto = info.dinheiro || 'Sem informação';
+            const dinheiroTexto = info.dinheiro || tUtils('Sem informação', 'No info');
             valorDinheiroEl.textContent = dinheiroTexto;
 
             if (dinheiroEstaZerado(info.dinheiro)) {
@@ -619,7 +623,7 @@ export function criarModuloManutencaoBanda() {
 
         const btnExecutar = document.createElement('button');
         btnExecutar.type = 'button';
-        btnExecutar.textContent = 'Executar manutenção';
+        btnExecutar.textContent = tUtils('Executar manutenção', 'Run maintenance');
         btnExecutar.style.cssText = [
             'width:100%',
             'padding:7px 10px',
@@ -635,7 +639,7 @@ export function criarModuloManutencaoBanda() {
 
         const logArea = document.createElement('textarea');
         logArea.readOnly = true;
-        logArea.placeholder = 'Log das ações em plano de fundo...';
+        logArea.placeholder = tUtils('Log das ações em plano de fundo...', 'Background actions log...');
         logArea.style.cssText = [
             'width:100%',
             'height:105px',
@@ -651,7 +655,7 @@ export function criarModuloManutencaoBanda() {
         ].join(';');
 
         const rodapeAssinatura = document.createElement('div');
-        rodapeAssinatura.textContent = 'Criado por Arcilio';
+        rodapeAssinatura.textContent = tUtils('Criado por Arcilio', 'Created by Arcilio');
         rodapeAssinatura.style.cssText = [
             'margin-top:8px',
             'text-align:center',
@@ -668,31 +672,31 @@ export function criarModuloManutencaoBanda() {
 
         function limparLog() {
             logArea.value = '';
-            statusBox.textContent = 'Pronto para rodar em plano de fundo.';
+            statusBox.textContent = tUtils('Pronto para rodar em plano de fundo.', 'Ready to run in the background.');
         }
 
         async function executarAcao(acao, artistIdResolvido) {
             const urlInicial = encontrarLinkBanda(acao, artistIdResolvido);
             statusBox.textContent = `${acao.label}...`;
-            registrarLog(`Abrindo ${acao.label} em segundo plano...`);
+            registrarLog(fmtUtils('Abrindo {label} em segundo plano...', 'Opening {label} in the background...', { label: acao.label }));
 
             const { html, urlFinal } = await buscarPaginaBackground(urlInicial);
             const doc = parseHTML(html);
             const botao = encontrarBotaoManutencao(doc, acao);
 
             if (!botao) {
-                registrarLog(`Ignorado: botão "${acao.label}" não encontrado.`);
+                registrarLog(fmtUtils('Ignorado: botão "{label}" não encontrado.', 'Skipped: button "{label}" not found.', { label: acao.label }));
                 return false;
             }
 
             if (botaoEstaDesabilitado(botao)) {
-                registrarLog(`Ignorado: botão "${acao.label}" indisponível/desabilitado (verifique o intervalo de 7 dias ou disponibilidade).`);
+                registrarLog(fmtUtils('Ignorado: botão "{label}" indisponível/desabilitado (verifique o intervalo de 7 dias ou disponibilidade).', 'Skipped: button "{label}" unavailable/disabled (check 7-day cooldown or availability).', { label: acao.label }));
                 return false;
             }
 
             const form = botao.closest('form') || doc.querySelector('form');
             if (!form) {
-                registrarLog(`Ignorado: formulário não encontrado para "${acao.label}".`);
+                registrarLog(fmtUtils('Ignorado: formulário não encontrado para "{label}".', 'Skipped: form not found for "{label}".', { label: acao.label }));
                 return false;
             }
 
@@ -703,14 +707,14 @@ export function criarModuloManutencaoBanda() {
                 const valorReparo = extrairValorReparo(doc, botao);
                 if (valorReparo) {
                     detalheValorLog = ` (${valorReparo})`;
-                    registrarLog(`Valor do reparo: ${valorReparo}.`);
+                    registrarLog(fmtUtils('Valor do reparo: {val}.', 'Repair cost: {val}.', { val: valorReparo }));
                 }
             }
 
             if (acao.exigirOpcaoSobrenatural) {
                 const selectBonus = encontrarSelectBonus(doc, acao);
                 if (!selectBonus) {
-                    registrarLog('Ignorado: caixa de seleção de bônus não encontrada.');
+                    registrarLog(tUtils('Ignorado: caixa de seleção de bônus não encontrada.', 'Skipped: bonus dropdown not found.'));
                     return false;
                 }
 
@@ -718,11 +722,11 @@ export function criarModuloManutencaoBanda() {
                 const opcaoSobrenatural = opcoes.find(o => {
                     const val = String(o.value ?? '').trim();
                     const txt = limparTextoLocal(o).toLowerCase();
-                    return val !== '' && !o.disabled && /sobrenatural/i.test(txt);
+                    return val !== '' && !o.disabled && /sobrenatural|supernatural/i.test(txt);
                 });
 
                 if (!opcaoSobrenatural) {
-                    registrarLog('Ignorado: opção de bônus "sobrenatural" não encontrada na lista.');
+                    registrarLog(tUtils('Ignorado: opção de bônus "sobrenatural" não encontrada na lista.', 'Skipped: "supernatural" bonus option not found in list.'));
                     return false;
                 }
 
@@ -738,14 +742,14 @@ export function criarModuloManutencaoBanda() {
                 }
                 const textoOpcao = limparTextoLocal(opcaoSobrenatural);
                 detalheValorLog = ` (${textoOpcao})`;
-                registrarLog(`Selecionado bônus: "${textoOpcao}".`);
+                registrarLog(fmtUtils('Selecionado bônus: "{opt}".', 'Selected bonus: "{opt}".', { opt: textoOpcao }));
             }
 
             const nomeBotao = botao.getAttribute('name') || botao.getAttribute('id');
             const valorBotao = botao.getAttribute('value') || acao.label;
 
             if (!nomeBotao) {
-                registrarLog(`Ignorado: nome do botão ausente para "${acao.label}".`);
+                registrarLog(fmtUtils('Ignorado: nome do botão ausente para "{label}".', 'Skipped: missing button name for "{label}".', { label: acao.label }));
                 return false;
             }
 
@@ -760,26 +764,26 @@ export function criarModuloManutencaoBanda() {
                 throw new Error(erroResposta);
             }
 
-            registrarLog(`Concluído: ${acao.label}${detalheValorLog}.`);
+            registrarLog(fmtUtils('Concluído: {label}{det}.', 'Done: {label}{det}.', { label: acao.label, det: detalheValorLog }));
             return true;
         }
 
         btnExecutar.onclick = async () => {
             if (manutencaoRodando) {
-                statusBox.textContent = 'Manutenção já em andamento...';
+                statusBox.textContent = tUtils('Manutenção já em andamento...', 'Maintenance already running...');
                 return;
             }
 
             manutencaoRodando = true;
             btnExecutar.disabled = true;
-            btnExecutar.textContent = 'Executando...';
+            btnExecutar.textContent = tUtils('Executando...', 'Running...');
             limparLog();
 
             let concluidos = 0;
             let falhas = 0;
 
             try {
-                registrarLog('Iniciando manutenção da banda...');
+                registrarLog(tUtils('Iniciando manutenção da banda...', 'Starting band maintenance...'));
                 const artistIdResolvido = (infoBandaSalva && infoBandaSalva.artistId)
                     ? infoBandaSalva.artistId
                     : await resolverIdArtistaPersonagemAtual();
@@ -795,17 +799,17 @@ export function criarModuloManutencaoBanda() {
                         else falhas++;
                     } catch (err) {
                         falhas++;
-                        registrarLog(`Erro em "${acao.label}": ${err.message}`);
+                        registrarLog(fmtUtils('Erro em "{label}": {msg}', 'Error in "{label}": {msg}', { label: acao.label, msg: err.message }));
                     }
                 }
 
-                const resumo = `Finalizado. OK: ${concluidos} | Ignorados/Erros: ${falhas}.`;
+                const resumo = fmtUtils('Finalizado. OK: {ok} | Ignorados/Erros: {err}.', 'Finished. OK: {ok} | Skipped/Errors: {err}.', { ok: concluidos, err: falhas });
                 statusBox.textContent = resumo;
                 registrarLog(resumo);
             } finally {
                 manutencaoRodando = false;
                 btnExecutar.disabled = false;
-                btnExecutar.textContent = 'Executar manutenção';
+                btnExecutar.textContent = tUtils('Executar manutenção', 'Run maintenance');
             }
         };
 
@@ -843,8 +847,15 @@ export function criarModuloManutencaoBanda() {
 
     return {
         id: 'banda-manutencao-banda',
-        nome: 'Banda - Manutenção da banda',
-        descricao: 'Mostra saldo, gênero e ranking da banda, além de consertar equipamentos, transporte e escolher o bônus sobrenatural para entregar à equipe em segundo plano.',
+        get nome() {
+            return tUtils('Banda - Manutenção da banda', 'Band - Band maintenance');
+        },
+        get descricao() {
+            return tUtils(
+                'Mostra saldo, gênero e ranking da banda, além de consertar equipamentos, transporte e escolher o bônus sobrenatural para entregar à equipe em segundo plano.',
+                'Shows band balance, genre and rank, and repairs equipment, vehicle and delivers the supernatural bonus to the crew in the background.'
+            );
+        },
         corDestaque: '#34d399',
         montar,
         desmontar

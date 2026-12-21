@@ -1,3 +1,5 @@
+import { tUtils, fmtUtils } from '../core/i18n.js';
+
 // =========================================================================
 // MÓDULO ISOLADO 9: Char - Itens trade (integralmente isolado)
 // =========================================================================
@@ -80,10 +82,10 @@ export function criarModuloCharItensTrade() {
     function verificarSessaoAtiva(res, html) {
         const finalUrl = String((res && res.url) || '');
         if (/\/Default\.aspx(?:$|[?#])/i.test(finalUrl)) {
-            throw new Error('Sessão do Popmundo expirada. Faça login novamente.');
+            throw new Error(tUtils('Sessão do Popmundo expirada. Faça login novamente.', 'Popmundo session expired. Please log in again.'));
         }
         if (typeof html === 'string' && /id=["'][^"']*btnLogin["']|name=["'][^"']*btnLogin["']/i.test(html)) {
-            throw new Error('Sessão do Popmundo expirada. Faça login novamente.');
+            throw new Error(tUtils('Sessão do Popmundo expirada. Faça login novamente.', 'Popmundo session expired. Please log in again.'));
         }
     }
 
@@ -97,7 +99,7 @@ export function criarModuloCharItensTrade() {
 
         const res = await fetch(url, { credentials: 'include' });
         if (!res.ok) {
-            throw new Error(`Falha ao abrir página (HTTP ${res.status})`);
+            throw new Error(fmtUtils('Falha ao abrir página (HTTP {status})', 'Failed to open page (HTTP {status})', { status: res.status }));
         }
         const html = await res.text();
         verificarSessaoAtiva(res, html);
@@ -114,7 +116,7 @@ export function criarModuloCharItensTrade() {
             body: body.toString()
         });
         if (!res.ok) {
-            throw new Error(`Falha ao enviar ação (HTTP ${res.status})`);
+            throw new Error(fmtUtils('Falha ao enviar ação (HTTP {status})', 'Failed to submit action (HTTP {status})', { status: res.status }));
         }
         const html = await res.text();
         verificarSessaoAtiva(res, html);
@@ -204,8 +206,8 @@ export function criarModuloCharItensTrade() {
             },
             formatarResumo(total, destino) {
                 return destino
-                    ? `${total} itens transferidos com sucesso para ${destino}.`
-                    : `${total} itens transferidos com sucesso.`;
+                    ? fmtUtils('{total} itens transferidos com sucesso para {dest}.', '{total} items successfully transferred to {dest}.', { total, dest: destino })
+                    : fmtUtils('{total} itens transferidos com sucesso.', '{total} items successfully transferred.', { total });
             },
             ocultarSeUnica: () => deveOcultarNotificacaoUnica()
         },
@@ -221,11 +223,11 @@ export function criarModuloCharItensTrade() {
             },
             formatarResumo(total, destino, modo) {
                 const complemento = modo === 'aceitar'
-                    ? 'Agora cabe a ele ou ela aceitá-los.'
-                    : 'Agora cabe a ele ou ela completar a transação.';
+                    ? tUtils('Agora cabe a ele ou ela aceitá-los.', 'Now it is up to them to accept them.')
+                    : tUtils('Agora cabe a ele ou ela completar a transação.', 'Now it is up to them to complete the transaction.');
                 return destino
-                    ? `Os itens foram ofertados a ${destino}. ${complemento}`
-                    : `Os itens foram ofertados. ${complemento}`;
+                    ? fmtUtils('Os itens foram ofertados a {dest}. {comp}', 'The items were offered to {dest}. {comp}', { dest: destino, comp: complemento })
+                    : fmtUtils('Os itens foram ofertados. {comp}', 'The items were offered. {comp}', { comp: complemento });
             },
             ocultarSeUnica: () => false
         },
@@ -237,8 +239,8 @@ export function criarModuloCharItensTrade() {
             },
             formatarResumo(total) {
                 return total === 1
-                    ? 'Você cancelou 1 oferta.'
-                    : `Você cancelou ${total} ofertas.`;
+                    ? tUtils('Você cancelou 1 oferta.', 'You cancelled 1 offer.')
+                    : fmtUtils('Você cancelou {total} ofertas.', 'You cancelled {total} offers.', { total });
             },
             ocultarSeUnica: () => false
         }
@@ -358,10 +360,10 @@ export function criarModuloCharItensTrade() {
             if (entries.length > 0) {
                 let ultimaBarra = null;
                 entries.forEach(([remetente, qtd], idx) => {
-                    const rotuloQtd = Number(qtd) === 1 ? '1 item' : `${qtd} itens`;
+                    const rotuloQtd = Number(qtd) === 1 ? tUtils('1 item', '1 item') : fmtUtils('{qtd} itens', '{qtd} items', { qtd });
                     const textoLinha = remetente
-                        ? `Você aceitou ${rotuloQtd} de ${remetente}`
-                        : `Você aceitou ${rotuloQtd}`;
+                        ? fmtUtils('Você aceitou {qtd} de {rem}', 'You accepted {qtd} from {rem}', { qtd: rotuloQtd, rem: remetente })
+                        : fmtUtils('Você aceitou {qtd}', 'You accepted {qtd}', { qtd: rotuloQtd });
 
                     let barra = visiveis[idx];
                     if (!barra) {
@@ -392,10 +394,10 @@ export function criarModuloCharItensTrade() {
             const totalAnterior = parseInt(jaExisteResumo.dataset.pmTradeTotal || '1', 10) || 1;
             const novoTotal = totalAnterior + visiveis.length;
             jaExisteResumo.dataset.pmTradeTotal = String(novoTotal);
-            if (!/ de /.test(jaExisteResumo.textContent || '')) {
+            if (!/ (?:de|from) /i.test(jaExisteResumo.textContent || '')) {
                 jaExisteResumo.textContent = novoTotal === 1
-                    ? 'Você aceitou 1 item'
-                    : `Você aceitou ${novoTotal} itens`;
+                    ? tUtils('Você aceitou 1 item', 'You accepted 1 item')
+                    : fmtUtils('Você aceitou {n} itens', 'You accepted {n} items', { n: novoTotal });
             }
             visiveis.forEach(el => {
                 el.style.setProperty('display', 'none', 'important');
@@ -407,7 +409,7 @@ export function criarModuloCharItensTrade() {
             const barraPrincipal = visiveis[0];
             barraPrincipal.dataset.pmTradeCompactado = 'aceite';
             barraPrincipal.dataset.pmTradeTotal = String(visiveis.length);
-            barraPrincipal.textContent = `Você aceitou ${visiveis.length} itens`;
+            barraPrincipal.textContent = fmtUtils('Você aceitou {n} itens', 'You accepted {n} items', { n: visiveis.length });
 
             for (let i = 1; i < visiveis.length; i++) {
                 visiveis[i].style.setProperty('display', 'none', 'important');
@@ -723,7 +725,7 @@ export function criarModuloCharItensTrade() {
         const valorBruto = match[1].trim();
         const ehGratis = /^(grátis|gratis|free|0,00(?:\s*m\$)?|0\.00(?:\s*m\$)?)$/i.test(valorBruto);
 
-        return ehGratis ? 'Grátis' : valorBruto;
+        return ehGratis ? tUtils('Grátis', 'Free') : valorBruto;
     }
 
     function coletarErrosTextoDocumento(doc) {
@@ -905,7 +907,7 @@ export function criarModuloCharItensTrade() {
             }
             const custoRotulo = extrairCustoOferta(container);
             const partesDesc = [nomeItem];
-            if (destinatario) partesDesc.push(`para ${destinatario}`);
+            if (destinatario) partesDesc.push(fmtUtils('para {dest}', 'to {dest}', { dest: destinatario }));
             if (custoRotulo) partesDesc.push(custoRotulo);
             const descricao = partesDesc.join(' - ');
 
@@ -986,13 +988,13 @@ export function criarModuloCharItensTrade() {
         ].join(';');
 
         const titulo = document.createElement('span');
-        titulo.textContent = 'Char - Itens trade';
+        titulo.textContent = tUtils('Char - Itens trade', 'Char - Item trade');
         titulo.style.cssText = 'font-size:14px;font-weight:700;color:#ffffff;';
 
         const btnMin = document.createElement('button');
         btnMin.type = 'button';
         btnMin.textContent = '−';
-        btnMin.title = 'Minimizar ou expandir painel';
+        btnMin.title = tUtils('Minimizar ou expandir painel', 'Minimize or expand panel');
         btnMin.style.cssText = [
             'background:#252b3a',
             'color:#ffffff',
@@ -1007,7 +1009,7 @@ export function criarModuloCharItensTrade() {
         const btnFechar = document.createElement('button');
         btnFechar.type = 'button';
         btnFechar.textContent = '×';
-        btnFechar.title = 'Fechar módulo';
+        btnFechar.title = tUtils('Fechar módulo', 'Close module');
         btnFechar.style.cssText = [
             'background:#3a1f24',
             'color:#fecdd3',
@@ -1050,7 +1052,7 @@ export function criarModuloCharItensTrade() {
         };
 
         const statusBox = document.createElement('div');
-        statusBox.textContent = 'Pronto para operar em segundo plano.';
+        statusBox.textContent = tUtils('Pronto para operar em segundo plano.', 'Ready to run in background.');
         statusBox.style.cssText = [
             'background:#232836',
             'border:1px solid #394157',
@@ -1068,11 +1070,11 @@ export function criarModuloCharItensTrade() {
 
         const tabEnviar = document.createElement('button');
         tabEnviar.type = 'button';
-        tabEnviar.textContent = '📤 Enviar Item';
+        tabEnviar.textContent = tUtils('📤 Enviar Item', '📤 Send Item');
 
         const tabReceber = document.createElement('button');
         tabReceber.type = 'button';
-        tabReceber.textContent = '📥 Recebidos';
+        tabReceber.textContent = tUtils('📥 Recebidos', '📥 Received');
 
         tabsRow.appendChild(tabEnviar);
         tabsRow.appendChild(tabReceber);
@@ -1087,18 +1089,18 @@ export function criarModuloCharItensTrade() {
             if (targetCharId) {
                 alvoInfo.style.cssText = 'font-size:11px;font-weight:700;color:#7dd3fc;margin-bottom:7px;line-height:1.35;';
                 const linhaId = document.createElement('div');
-                linhaId.textContent = `Personagem alvo detectado: ID ${targetCharId}`;
+                linhaId.textContent = fmtUtils('Personagem alvo detectado: ID {id}', 'Target character detected: ID {id}', { id: targetCharId });
                 alvoInfo.appendChild(linhaId);
 
                 if (targetCharName) {
                     const linhaNome = document.createElement('div');
-                    linhaNome.textContent = `Nome: ${targetCharName}`;
+                    linhaNome.textContent = fmtUtils('Nome: {nome}', 'Name: {nome}', { nome: targetCharName });
                     linhaNome.style.cssText = 'color:#e0f2fe;font-weight:600;margin-top:2px;';
                     alvoInfo.appendChild(linhaNome);
                 }
             } else if (urlOfferItem) {
                 alvoInfo.style.cssText = 'font-size:11px;font-weight:700;color:#7dd3fc;margin-bottom:7px;line-height:1.35;';
-                alvoInfo.textContent = 'Destino OfferItem detectado';
+                alvoInfo.textContent = tUtils('Destino OfferItem detectado', 'OfferItem destination detected');
             } else {
                 alvoInfo.style.cssText = [
                     'background:#2d2616',
@@ -1113,14 +1115,14 @@ export function criarModuloCharItensTrade() {
                     'line-height:1.35',
                     'box-shadow:0 2px 6px rgba(0,0,0,0.25)'
                 ].join(';');
-                alvoInfo.textContent = 'Abra a página do outro personagem para poder enviar itens.';
+                alvoInfo.textContent = tUtils('Abra a página do outro personagem para poder enviar itens.', 'Open the other character\'s page to send items.');
             }
         }
         atualizarTextoAlvoInfo();
 
         const filtroEnviarInput = document.createElement('input');
         filtroEnviarInput.type = 'search';
-        filtroEnviarInput.placeholder = 'Filtrar itens (ex: Bebida, Mate...)';
+        filtroEnviarInput.placeholder = tUtils('Filtrar itens (ex: Bebida, Mate...)', 'Filter items (e.g. Drink, Mate...)');
         filtroEnviarInput.style.cssText = [
             'width:100%',
             'padding:5px 8px',
@@ -1144,25 +1146,25 @@ export function criarModuloCharItensTrade() {
             'margin-bottom:8px',
             'font-size:11px'
         ].join(';');
-        listaEnviarBox.textContent = 'Carregando itens do OfferItem em segundo plano...';
+        listaEnviarBox.textContent = tUtils('Carregando itens do OfferItem em segundo plano...', 'Loading OfferItem items in background...');
 
         const acoesSelecaoEnviar = document.createElement('div');
         acoesSelecaoEnviar.style.cssText = 'display:flex;gap:6px;margin-bottom:8px;';
 
         const btnMarcarTodosEnviar = document.createElement('button');
         btnMarcarTodosEnviar.type = 'button';
-        btnMarcarTodosEnviar.textContent = 'Marcar filtrados';
+        btnMarcarTodosEnviar.textContent = tUtils('Marcar filtrados', 'Check filtered');
         btnMarcarTodosEnviar.style.cssText = 'flex:1;padding:4px 7px;background:#282f40;color:#fff;border:1px solid #454f69;border-radius:6px;font-size:10px;font-weight:600;cursor:pointer;';
 
         const btnLimparSelEnviar = document.createElement('button');
         btnLimparSelEnviar.type = 'button';
-        btnLimparSelEnviar.textContent = 'Limpar seleção';
+        btnLimparSelEnviar.textContent = tUtils('Limpar seleção', 'Clear selection');
         btnLimparSelEnviar.style.cssText = 'flex:1;padding:4px 7px;background:#282f40;color:#fff;border:1px solid #454f69;border-radius:6px;font-size:10px;font-weight:600;cursor:pointer;';
 
         const btnRecarregarEnviar = document.createElement('button');
         btnRecarregarEnviar.type = 'button';
         btnRecarregarEnviar.textContent = '↻';
-        btnRecarregarEnviar.title = 'Recarregar itens do OfferItem';
+        btnRecarregarEnviar.title = tUtils('Recarregar itens do OfferItem', 'Reload OfferItem items');
         btnRecarregarEnviar.style.cssText = 'padding:4px 8px;background:#282f40;color:#fff;border:1px solid #454f69;border-radius:6px;font-size:11px;font-weight:700;cursor:pointer;';
 
         acoesSelecaoEnviar.appendChild(btnMarcarTodosEnviar);
@@ -1177,12 +1179,12 @@ export function criarModuloCharItensTrade() {
         precoEnviarInput.min = '0';
         precoEnviarInput.step = '1';
         precoEnviarInput.value = '0';
-        precoEnviarInput.placeholder = 'Preço';
-        precoEnviarInput.title = 'Preço';
+        precoEnviarInput.placeholder = tUtils('Preço', 'Price');
+        precoEnviarInput.title = tUtils('Preço', 'Price');
         precoEnviarInput.style.cssText = 'flex:1;padding:5px 7px;background:#232733;color:#fff;border:1px solid #444c61;border-radius:6px;font-size:11px;';
 
         const lblPreco = document.createElement('span');
-        lblPreco.textContent = 'Preço:';
+        lblPreco.textContent = tUtils('Preço:', 'Price:');
         lblPreco.style.cssText = 'font-size:11px;color:#e5e7eb;';
 
         const lblEntregaEnviar = document.createElement('label');
@@ -1190,7 +1192,7 @@ export function criarModuloCharItensTrade() {
         const chkEntregaEnviar = document.createElement('input');
         chkEntregaEnviar.type = 'checkbox';
         lblEntregaEnviar.appendChild(chkEntregaEnviar);
-        lblEntregaEnviar.appendChild(document.createTextNode('Pagar entrega'));
+        lblEntregaEnviar.appendChild(document.createTextNode(tUtils('Pagar entrega', 'Pay delivery')));
 
         configEnviarRow.appendChild(lblPreco);
         configEnviarRow.appendChild(precoEnviarInput);
@@ -1201,12 +1203,12 @@ export function criarModuloCharItensTrade() {
 
         const btnEnviarSelecionados = document.createElement('button');
         btnEnviarSelecionados.type = 'button';
-        btnEnviarSelecionados.textContent = 'Enviar selecionados';
+        btnEnviarSelecionados.textContent = tUtils('Enviar selecionados', 'Send selected');
         btnEnviarSelecionados.style.cssText = 'flex:1;padding:7px 9px;background:#2563eb;color:#fff;border:1px solid #3b82f6;border-radius:7px;font-size:11px;font-weight:700;cursor:pointer;';
 
         const btnPararTrade = document.createElement('button');
         btnPararTrade.type = 'button';
-        btnPararTrade.textContent = 'Parar';
+        btnPararTrade.textContent = tUtils('Parar', 'Stop');
         btnPararTrade.style.cssText = 'padding:7px 10px;background:#7f1d1d;color:#fef2f2;border:1px solid #ef4444;border-radius:7px;font-size:11px;font-weight:700;cursor:pointer;';
 
         botoesRodarEnviar.appendChild(btnEnviarSelecionados);
@@ -1230,11 +1232,11 @@ export function criarModuloCharItensTrade() {
         const chkTodosRecebidos = document.createElement('input');
         chkTodosRecebidos.type = 'checkbox';
         lblMarcarTodosRec.appendChild(chkTodosRecebidos);
-        lblMarcarTodosRec.appendChild(document.createTextNode('Selecionar todos'));
+        lblMarcarTodosRec.appendChild(document.createTextNode(tUtils('Selecionar todos', 'Select all')));
 
         const btnAtualizarRecebidos = document.createElement('button');
         btnAtualizarRecebidos.type = 'button';
-        btnAtualizarRecebidos.textContent = '↻ Atualizar';
+        btnAtualizarRecebidos.textContent = tUtils('↻ Atualizar', '↻ Refresh');
         btnAtualizarRecebidos.style.cssText = 'padding:4px 8px;background:#282f40;color:#fff;border:1px solid #454f69;border-radius:6px;font-size:10px;font-weight:700;cursor:pointer;';
 
         barraReceber.appendChild(lblMarcarTodosRec);
@@ -1251,24 +1253,24 @@ export function criarModuloCharItensTrade() {
             'margin-bottom:8px',
             'font-size:11px'
         ].join(';');
-        listaRecebidosBox.textContent = 'Carregando itens recebidos em segundo plano...';
+        listaRecebidosBox.textContent = tUtils('Carregando itens recebidos em segundo plano...', 'Loading received items in background...');
 
         const botoesAcaoRecebidos = document.createElement('div');
         botoesAcaoRecebidos.style.cssText = 'display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;';
 
         const btnAceitarSel = document.createElement('button');
         btnAceitarSel.type = 'button';
-        btnAceitarSel.textContent = 'Aceitar';
+        btnAceitarSel.textContent = tUtils('Aceitar', 'Accept');
         btnAceitarSel.style.cssText = 'padding:6px 6px;background:#047857;color:#ecfdf5;border:1px solid #10b981;border-radius:7px;font-size:11px;font-weight:700;cursor:pointer;';
 
         const btnAceitarPagarSel = document.createElement('button');
         btnAceitarPagarSel.type = 'button';
-        btnAceitarPagarSel.textContent = '+ Pagar';
+        btnAceitarPagarSel.textContent = tUtils('+ Pagar', '+ Pay');
         btnAceitarPagarSel.style.cssText = 'padding:6px 6px;background:#0369a1;color:#e0f2fe;border:1px solid #38bdf8;border-radius:7px;font-size:11px;font-weight:700;cursor:pointer;';
 
         const btnRejeitarSel = document.createElement('button');
         btnRejeitarSel.type = 'button';
-        btnRejeitarSel.textContent = 'Rejeitar';
+        btnRejeitarSel.textContent = tUtils('Rejeitar', 'Reject');
         btnRejeitarSel.style.cssText = 'padding:6px 6px;background:#9f1239;color:#ffe4e6;border:1px solid #f43f5e;border-radius:7px;font-size:11px;font-weight:700;cursor:pointer;';
 
         botoesAcaoRecebidos.appendChild(btnAceitarSel);
@@ -1286,7 +1288,7 @@ export function criarModuloCharItensTrade() {
         tituloOfertadosRow.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:6px;';
 
         const tituloOfertados = document.createElement('div');
-        tituloOfertados.textContent = '↩ Itens que você está ofertando (0)';
+        tituloOfertados.textContent = tUtils('↩ Itens que você está ofertando (0)', '↩ Items you are offering (0)');
         tituloOfertados.style.cssText = 'font-size:11px;font-weight:700;color:#fcd34d;';
 
         const lblMarcarTodosOfertados = document.createElement('label');
@@ -1294,7 +1296,7 @@ export function criarModuloCharItensTrade() {
         const chkTodosOfertados = document.createElement('input');
         chkTodosOfertados.type = 'checkbox';
         lblMarcarTodosOfertados.appendChild(chkTodosOfertados);
-        lblMarcarTodosOfertados.appendChild(document.createTextNode('Selecionar todos'));
+        lblMarcarTodosOfertados.appendChild(document.createTextNode(tUtils('Selecionar todos', 'Select all')));
 
         tituloOfertadosRow.appendChild(tituloOfertados);
 
@@ -1315,17 +1317,17 @@ export function criarModuloCharItensTrade() {
 
         const btnRetirarSel = document.createElement('button');
         btnRetirarSel.type = 'button';
-        btnRetirarSel.textContent = 'Retirar selecionados';
+        btnRetirarSel.textContent = tUtils('Retirar selecionados', 'Withdraw selected');
         btnRetirarSel.style.cssText = 'flex:1;padding:6px 7px;background:#b45309;color:#fffbeb;border:1px solid #f59e0b;border-radius:7px;font-size:11px;font-weight:700;cursor:pointer;';
 
         const btnRetirarTodas = document.createElement('button');
         btnRetirarTodas.type = 'button';
-        btnRetirarTodas.textContent = 'Retirar todas';
+        btnRetirarTodas.textContent = tUtils('Retirar todas', 'Withdraw all');
         btnRetirarTodas.style.cssText = 'flex:1;padding:6px 7px;background:#9f1239;color:#ffe4e6;border:1px solid #f43f5e;border-radius:7px;font-size:11px;font-weight:700;cursor:pointer;';
 
         const btnPararOfertados = document.createElement('button');
         btnPararOfertados.type = 'button';
-        btnPararOfertados.textContent = 'Parar';
+        btnPararOfertados.textContent = tUtils('Parar', 'Stop');
         btnPararOfertados.style.cssText = 'padding:6px 9px;background:#7f1d1d;color:#fef2f2;border:1px solid #ef4444;border-radius:7px;font-size:11px;font-weight:700;cursor:pointer;';
 
         botoesRetirarOfertas.appendChild(btnRetirarSel);
@@ -1339,7 +1341,7 @@ export function criarModuloCharItensTrade() {
 
         const logArea = document.createElement('textarea');
         logArea.readOnly = true;
-        logArea.placeholder = 'Log das operações em segundo plano...';
+        logArea.placeholder = tUtils('Log das operações em segundo plano...', 'Background operations log...');
         logArea.style.cssText = [
             'width:100%',
             'height:82px',
@@ -1356,7 +1358,7 @@ export function criarModuloCharItensTrade() {
         ].join(';');
 
         const rodapeAssinatura = document.createElement('div');
-        rodapeAssinatura.textContent = 'Criado por Arcilio';
+        rodapeAssinatura.textContent = tUtils('Criado por Arcilio', 'Created by Arcilio');
         rodapeAssinatura.style.cssText = [
             'margin-top:8px',
             'text-align:center',
@@ -1430,7 +1432,7 @@ export function criarModuloCharItensTrade() {
             }
             listaEnviarBox.style.display = 'block';
             if (!filtrados.length) {
-                listaEnviarBox.textContent = 'Nenhum item disponível encontrado.';
+                listaEnviarBox.textContent = tUtils('Nenhum item disponível encontrado.', 'No available items found.');
                 return;
             }
 
@@ -1443,7 +1445,7 @@ export function criarModuloCharItensTrade() {
                 chk.onchange = () => {
                     if (chk.checked) valoresOfferSelecionados.add(item.value);
                     else valoresOfferSelecionados.delete(item.value);
-                    statusBox.textContent = `Selecionados para envio: ${valoresOfferSelecionados.size}`;
+                    statusBox.textContent = fmtUtils('Selecionados para envio: {n}', 'Selected to send: {n}', { n: valoresOfferSelecionados.size });
                 };
                 const span = document.createElement('span');
                 span.textContent = item.text;
@@ -1455,14 +1457,14 @@ export function criarModuloCharItensTrade() {
 
         async function carregarItensOfferEmSegundoPlano() {
             if (tradeEmExecucao) {
-                statusBox.textContent = 'Aguarde a operação atual terminar antes de recarregar.';
+                statusBox.textContent = tUtils('Aguarde a operação atual terminar antes de recarregar.', 'Wait for current operation to finish before reloading.');
                 return;
             }
             if (!urlOfferItem) {
                 renderizarListaOffer();
                 return;
             }
-            statusBox.textContent = 'Carregando itens do OfferItem em segundo plano...';
+            statusBox.textContent = tUtils('Carregando itens do OfferItem em segundo plano...', 'Loading OfferItem items in background...');
             try {
                 const html = await buscarPaginaBackground(urlOfferItem);
                 const doc = parseHTML(html);
@@ -1476,18 +1478,18 @@ export function criarModuloCharItensTrade() {
                     if (!valoresAtuais.has(v)) valoresOfferSelecionados.delete(v);
                 });
                 renderizarListaOffer();
-                statusBox.textContent = `Itens disponíveis no Itens Trade: ${itensOfferCarregados.length}`;
+                statusBox.textContent = fmtUtils('Itens disponíveis no Itens Trade: {n}', 'Available items in Item Trade: {n}', { n: itensOfferCarregados.length });
             } catch (err) {
                 listaEnviarBox.style.display = 'block';
-                listaEnviarBox.textContent = `Erro ao carregar OfferItem: ${err.message}`;
-                statusBox.textContent = `Erro: ${err.message}`;
+                listaEnviarBox.textContent = fmtUtils('Erro ao carregar OfferItem: {err}', 'Error loading OfferItem: {err}', { err: err.message });
+                statusBox.textContent = fmtUtils('Erro: {err}', 'Error: {err}', { err: err.message });
             }
         }
 
         function renderizarListaRecebidos() {
             listaRecebidosBox.innerHTML = '';
             if (!ofertasRecebidasCarregadas.length) {
-                listaRecebidosBox.textContent = 'Nenhuma oferta de item pendente encontrada.';
+                listaRecebidosBox.textContent = tUtils('Nenhuma oferta de item pendente encontrada.', 'No pending item offers found.');
                 chkTodosRecebidos.checked = false;
                 return;
             }
@@ -1504,7 +1506,7 @@ export function criarModuloCharItensTrade() {
                     else chavesRecebidasSelecionadas.delete(of.key);
                     chkTodosRecebidos.checked = ofertasRecebidasCarregadas.length > 0 &&
                         ofertasRecebidasCarregadas.every(x => chavesRecebidasSelecionadas.has(x.key));
-                    statusBox.textContent = `Itens recebidos selecionados: ${chavesRecebidasSelecionadas.size}`;
+                    statusBox.textContent = fmtUtils('Itens recebidos selecionados: {n}', 'Received items selected: {n}', { n: chavesRecebidasSelecionadas.size });
                 };
                 const span = document.createElement('span');
                 const nomeBase = of.custoRotulo
@@ -1516,7 +1518,7 @@ export function criarModuloCharItensTrade() {
                 if (of.custoRotulo) {
                     const tagCusto = document.createElement('strong');
                     tagCusto.textContent = ` — ${of.custoRotulo}`;
-                    tagCusto.style.cssText = of.custoRotulo === 'Grátis'
+                    tagCusto.style.cssText = of.custoRotulo === tUtils('Grátis', 'Free')
                         ? 'color:#34d399;font-weight:700;'
                         : 'color:#fbbf24;font-weight:700;';
                     span.appendChild(tagCusto);
@@ -1536,7 +1538,7 @@ export function criarModuloCharItensTrade() {
                 return;
             }
 
-            tituloOfertados.textContent = `↩ Itens que você está ofertando (${ofertasEnviadasCarregadas.length})`;
+            tituloOfertados.textContent = fmtUtils('↩ Itens que você está ofertando ({n})', '↩ Items you are offering ({n})', { n: ofertasEnviadasCarregadas.length });
             chkTodosOfertados.checked = ofertasEnviadasCarregadas.length > 0 &&
                 ofertasEnviadasCarregadas.every(x => chavesOfertadosSelecionadas.has(x.key));
 
@@ -1552,7 +1554,7 @@ export function criarModuloCharItensTrade() {
                     else chavesOfertadosSelecionadas.delete(of.key);
                     chkTodosOfertados.checked = ofertasEnviadasCarregadas.length > 0 &&
                         ofertasEnviadasCarregadas.every(x => chavesOfertadosSelecionadas.has(x.key));
-                    statusBox.textContent = `Ofertas marcadas para retirar: ${chavesOfertadosSelecionadas.size}`;
+                    statusBox.textContent = fmtUtils('Ofertas marcadas para retirar: {n}', 'Offers selected to withdraw: {n}', { n: chavesOfertadosSelecionadas.size });
                 };
 
                 const span = document.createElement('span');
@@ -1566,7 +1568,7 @@ export function criarModuloCharItensTrade() {
                 if (of.custoRotulo) {
                     const tagCusto = document.createElement('strong');
                     tagCusto.textContent = ` — ${of.custoRotulo}`;
-                    tagCusto.style.cssText = of.custoRotulo === 'Grátis'
+                    tagCusto.style.cssText = of.custoRotulo === tUtils('Grátis', 'Free')
                         ? 'color:#34d399;font-weight:700;'
                         : 'color:#fbbf24;font-weight:700;';
                     span.appendChild(tagCusto);
@@ -1590,10 +1592,10 @@ export function criarModuloCharItensTrade() {
 
         async function carregarRecebidosEmSegundoPlano() {
             if (tradeEmExecucao) {
-                statusBox.textContent = 'Aguarde a operação atual terminar antes de atualizar.';
+                statusBox.textContent = tUtils('Aguarde a operação atual terminar antes de atualizar.', 'Wait for current operation to finish before refreshing.');
                 return;
             }
-            statusBox.textContent = 'Carregando itens recebidos em segundo plano...';
+            statusBox.textContent = tUtils('Carregando itens recebidos em segundo plano...', 'Loading received items in background...');
             try {
                 const html = await buscarPaginaBackground(urlItemsOffered);
                 const doc = parseHTML(html);
@@ -1605,11 +1607,11 @@ export function criarModuloCharItensTrade() {
                 renderizarListaRecebidos();
                 atualizarOfertasEnviadasDoDoc(doc);
                 statusBox.textContent = ofertasEnviadasCarregadas.length > 0 && ehPaginaItemsOffered
-                    ? `Ofertas recebidas: ${ofertasRecebidasCarregadas.length} | Ofertados: ${ofertasEnviadasCarregadas.length}`
-                    : `Ofertas recebidas: ${ofertasRecebidasCarregadas.length}`;
+                    ? fmtUtils('Ofertas recebidas: {rec} | Ofertados: {env}', 'Received offers: {rec} | Offered: {env}', { rec: ofertasRecebidasCarregadas.length, env: ofertasEnviadasCarregadas.length })
+                    : fmtUtils('Ofertas recebidas: {rec}', 'Received offers: {rec}', { rec: ofertasRecebidasCarregadas.length });
             } catch (err) {
-                listaRecebidosBox.textContent = `Erro ao carregar recebidos: ${err.message}`;
-                statusBox.textContent = `Erro: ${err.message}`;
+                listaRecebidosBox.textContent = fmtUtils('Erro ao carregar recebidos: {err}', 'Error loading received offers: {err}', { err: err.message });
+                statusBox.textContent = fmtUtils('Erro: {err}', 'Error: {err}', { err: err.message });
             }
         }
 
@@ -1620,13 +1622,13 @@ export function criarModuloCharItensTrade() {
                 : itensOfferCarregados;
             filtrados.forEach(it => valoresOfferSelecionados.add(it.value));
             renderizarListaOffer();
-            statusBox.textContent = `Selecionados para envio: ${valoresOfferSelecionados.size}`;
+            statusBox.textContent = fmtUtils('Selecionados para envio: {n}', 'Selected to send: {n}', { n: valoresOfferSelecionados.size });
         };
 
         btnLimparSelEnviar.onclick = () => {
             valoresOfferSelecionados.clear();
             renderizarListaOffer();
-            statusBox.textContent = 'Seleção de envio limpa.';
+            statusBox.textContent = tUtils('Seleção de envio limpa.', 'Send selection cleared.');
         };
 
         btnRecarregarEnviar.onclick = () => {
@@ -1640,7 +1642,7 @@ export function criarModuloCharItensTrade() {
                 chavesRecebidasSelecionadas.clear();
             }
             renderizarListaRecebidos();
-            statusBox.textContent = `Itens recebidos selecionados: ${chavesRecebidasSelecionadas.size}`;
+            statusBox.textContent = fmtUtils('Itens recebidos selecionados: {n}', 'Received items selected: {n}', { n: chavesRecebidasSelecionadas.size });
         };
 
         btnAtualizarRecebidos.onclick = () => {
@@ -1650,8 +1652,8 @@ export function criarModuloCharItensTrade() {
         btnPararTrade.onclick = () => {
             if (tradeEmExecucao) {
                 tradeCancelarSolicitado = true;
-                statusBox.textContent = 'Cancelando operação em segundo plano...';
-                registrarLog('Cancelamento solicitado.');
+                statusBox.textContent = tUtils('Cancelando operação em segundo plano...', 'Cancelling background operation...');
+                registrarLog(tUtils('Cancelamento solicitado.', 'Cancellation requested.'));
             }
         };
 
@@ -1664,18 +1666,18 @@ export function criarModuloCharItensTrade() {
                 chavesOfertadosSelecionadas.clear();
             }
             renderizarListaOfertados();
-            statusBox.textContent = `Ofertas marcadas para retirar: ${chavesOfertadosSelecionadas.size}`;
+            statusBox.textContent = fmtUtils('Ofertas marcadas para retirar: {n}', 'Offers selected to withdraw: {n}', { n: chavesOfertadosSelecionadas.size });
         };
 
         btnEnviarSelecionados.onclick = async () => {
             if (tradeEmExecucao) return;
             if (!urlOfferItem) {
-                statusBox.textContent = 'Abra a página do outro personagem para usar OfferItem.';
+                statusBox.textContent = tUtils('Abra a página do outro personagem para usar OfferItem.', 'Open the other character\'s page to use OfferItem.');
                 return;
             }
             const selecionados = Array.from(valoresOfferSelecionados);
             if (!selecionados.length) {
-                statusBox.textContent = 'Selecione ao menos um item para enviar.';
+                statusBox.textContent = tUtils('Selecione ao menos um item para enviar.', 'Select at least one item to send.');
                 return;
             }
 
@@ -1687,22 +1689,22 @@ export function criarModuloCharItensTrade() {
             let transferidosDireto = 0;
 
             try {
-                registrarLog(`Iniciando envio de ${selecionados.length} item(ns) via OfferItem em segundo plano...`);
+                registrarLog(fmtUtils('Iniciando envio de {n} item(ns) via OfferItem em segundo plano...', 'Starting background send of {n} item(s) via OfferItem...', { n: selecionados.length }));
                 for (let i = 0; i < selecionados.length; i++) {
                     if (tradeCancelarSolicitado) {
-                        registrarLog('Envio interrompido.');
+                        registrarLog(tUtils('Envio interrompido.', 'Sending stopped.'));
                         break;
                     }
                     if (i > 0) {
                         await sleep(randomDelay(DELAY_ENVIAR_MIN_MS, DELAY_ENVIAR_MAX_MS));
                         if (tradeCancelarSolicitado) {
-                            registrarLog('Envio interrompido.');
+                            registrarLog(tUtils('Envio interrompido.', 'Sending stopped.'));
                             break;
                         }
                     }
 
                     const valItem = selecionados[i];
-                    statusBox.textContent = `Enviando ${i + 1}/${selecionados.length} em segundo plano...`;
+                    statusBox.textContent = fmtUtils('Enviando {cur}/{tot} em segundo plano...', 'Sending {cur}/{tot} in background...', { cur: i + 1, tot: selecionados.length });
 
                     let htmlAtual = await buscarPaginaBackground(urlOfferItem, { usarDelay: false });
                     let docAtual = parseHTML(htmlAtual);
@@ -1711,13 +1713,13 @@ export function criarModuloCharItensTrade() {
 
                     if (!ddl || !form) {
                         const erroPagina = coletarErrosTextoDocumento(docAtual);
-                        registrarLog(`Item ${valItem}: formulário do OfferItem não encontrado${erroPagina ? ` (${erroPagina})` : ''}.`);
+                        registrarLog(fmtUtils('Item {val}: formulário do OfferItem não encontrado{err}.', 'Item {val}: OfferItem form not found{err}.', { val: valItem, err: erroPagina ? ` (${erroPagina})` : '' }));
                         continue;
                     }
 
                     const opcaoAlvo = Array.from(ddl.options).find(o => String(o.value) === String(valItem));
                     if (!opcaoAlvo) {
-                        registrarLog(`Item ${valItem} não está mais disponível na lista de oferta.`);
+                        registrarLog(fmtUtils('Item {val} não está mais disponível na lista de oferta.', 'Item {val} is no longer available in offer list.', { val: valItem }));
                         valoresOfferSelecionados.delete(valItem);
                         continue;
                     }
@@ -1733,7 +1735,7 @@ export function criarModuloCharItensTrade() {
                         form = (ddl && ddl.closest('form')) || docAtual.querySelector('form') || form;
                         const opcaoAposPb = ddl && Array.from(ddl.options).find(o => String(o.value) === String(valItem));
                         if (!opcaoAposPb) {
-                            registrarLog(`Item ${nomeItem} indisponível após atualizar seleção.`);
+                            registrarLog(fmtUtils('Item {name} indisponível após atualizar seleção.', 'Item {name} unavailable after refreshing selection.', { name: nomeItem }));
                             valoresOfferSelecionados.delete(valItem);
                             continue;
                         }
@@ -1742,7 +1744,7 @@ export function criarModuloCharItensTrade() {
 
                     const btnGive = encontrarBotaoOfertarItem(docAtual);
                     if (!btnGive) {
-                        registrarLog(`Item ${nomeItem}: botão "Ofertar item" não encontrado.`);
+                        registrarLog(fmtUtils('Item {name}: botão "Ofertar item" não encontrado.', 'Item {name}: "Give item" button not found.', { name: nomeItem }));
                         continue;
                     }
 
@@ -1815,8 +1817,10 @@ export function criarModuloCharItensTrade() {
                     );
 
                     if (!confirmouEnvio) {
-                        const detalheErro = textoErroExplicito || (!ddlResposta ? 'resposta inesperada da página' : 'item ainda presente sem confirmação');
-                        registrarLog(`Falha ao ofertar (${i + 1}/${selecionados.length}): ${nomeItem} (${detalheErro})`);
+                        const detalheErro = textoErroExplicito || (!ddlResposta
+                            ? tUtils('resposta inesperada da página', 'unexpected page response')
+                            : tUtils('item ainda presente sem confirmação', 'item still present without confirmation'));
+                        registrarLog(fmtUtils('Falha ao ofertar ({cur}/{tot}): {name} ({det})', 'Failed to offer ({cur}/{tot}): {name} ({det})', { cur: i + 1, tot: selecionados.length, name: nomeItem, det: detalheErro }));
                     } else {
                         enviados++;
                         valoresOfferSelecionados.delete(valItem);
@@ -1824,29 +1828,29 @@ export function criarModuloCharItensTrade() {
 
                         if (ehOfertaPendente) {
                             enviadosPendentes++;
-                            const trechoValor = precoNum > 0 ? ` (valor: ${precoNum})` : '';
-                            registrarLog(`Ofertado com sucesso, pendente de aceitação (${i + 1}/${selecionados.length}): ${nomeItem}${trechoValor}`);
+                            const trechoValor = precoNum > 0 ? fmtUtils(' (valor: {val})', ' (price: {val})', { val: precoNum }) : '';
+                            registrarLog(fmtUtils('Ofertado com sucesso, pendente de aceitação ({cur}/{tot}): {name}{val}', 'Successfully offered, pending acceptance ({cur}/{tot}): {name}{val}', { cur: i + 1, tot: selecionados.length, name: nomeItem, val: trechoValor }));
                         } else {
                             transferidosDireto++;
-                            registrarLog(`Transferido com sucesso (${i + 1}/${selecionados.length}): ${nomeItem}`);
+                            registrarLog(fmtUtils('Transferido com sucesso ({cur}/{tot}): {name}', 'Successfully transferred ({cur}/{tot}): {name}', { cur: i + 1, tot: selecionados.length, name: nomeItem }));
                         }
                     }
                 }
 
                 if (transferidosDireto > 0) {
                     marcarLimpezaNotificacaoRecente();
-                    statusBox.textContent = 'Limpando notificações de transferência em segundo plano...';
+                    statusBox.textContent = tUtils('Limpando notificações de transferência em segundo plano...', 'Clearing transfer notifications in background...');
                     await sleep(randomDelay(DELAY_ENVIAR_MIN_MS, DELAY_ENVIAR_MAX_MS));
                     await consumirFilaNotificacoesSessaoBackground(urlOfferItem, REGEX_NOTIF_TRANSFERENCIA);
                 }
 
                 const resumoStatus = enviadosPendentes > 0 && transferidosDireto === 0
-                    ? `Envio concluído: ${enviados}/${selecionados.length} item(ns) ofertado(s) — pendente(s) de aceitação.`
-                    : `Envio concluído: ${enviados}/${selecionados.length} item(ns) ofertado(s).`;
+                    ? fmtUtils('Envio concluído: {ok}/{tot} item(ns) ofertado(s) — pendente(s) de aceitação.', 'Send finished: {ok}/{tot} item(s) offered — pending acceptance.', { ok: enviados, tot: selecionados.length })
+                    : fmtUtils('Envio concluído: {ok}/{tot} item(ns) ofertado(s).', 'Send finished: {ok}/{tot} item(s) offered.', { ok: enviados, tot: selecionados.length });
                 statusBox.textContent = resumoStatus;
             } catch (err) {
-                statusBox.textContent = `Erro no envio: ${err.message}`;
-                registrarLog(`Erro no envio: ${err.message}`);
+                statusBox.textContent = fmtUtils('Erro no envio: {err}', 'Send error: {err}', { err: err.message });
+                registrarLog(fmtUtils('Erro no envio: {err}', 'Send error: {err}', { err: err.message }));
             } finally {
                 tradeEmExecucao = false;
                 tradeCancelarSolicitado = false;
@@ -1856,8 +1860,8 @@ export function criarModuloCharItensTrade() {
             if (urlOfferItem) {
                 await carregarItensOfferEmSegundoPlano();
                 statusBox.textContent = enviadosPendentes > 0 && transferidosDireto === 0
-                    ? `Envio concluído: ${enviados}/${selecionados.length} item(ns) ofertado(s) — pendente(s) de aceitação.`
-                    : `Envio concluído: ${enviados}/${selecionados.length} item(ns) ofertado(s).`;
+                    ? fmtUtils('Envio concluído: {ok}/{tot} item(ns) ofertado(s) — pendente(s) de aceitação.', 'Send finished: {ok}/{tot} item(s) offered — pending acceptance.', { ok: enviados, tot: selecionados.length })
+                    : fmtUtils('Envio concluído: {ok}/{tot} item(ns) ofertado(s).', 'Send finished: {ok}/{tot} item(s) offered.', { ok: enviados, tot: selecionados.length });
             }
         };
 
@@ -1865,7 +1869,7 @@ export function criarModuloCharItensTrade() {
             if (tradeEmExecucao) return;
             const selecionadosSnapshot = ofertasRecebidasCarregadas.filter(o => chavesRecebidasSelecionadas.has(o.key));
             if (!selecionadosSnapshot.length) {
-                statusBox.textContent = 'Marque os itens recebidos que deseja processar.';
+                statusBox.textContent = tUtils('Marque os itens recebidos que deseja processar.', 'Select the received items you want to process.');
                 return;
             }
 
@@ -1878,23 +1882,23 @@ export function criarModuloCharItensTrade() {
             const aceitosPorRemetente = new Map();
 
             try {
-                registrarLog(`Processando ${selecionadosSnapshot.length} item(ns) selecionado(s) [${modo}] em segundo plano...`);
+                registrarLog(fmtUtils('Processando {n} item(ns) selecionado(s) [{modo}] em segundo plano...', 'Processing {n} selected item(s) [{modo}] in background...', { n: selecionadosSnapshot.length, modo }));
 
                 for (let i = 0; i < selecionadosSnapshot.length; i++) {
                     if (tradeCancelarSolicitado) {
-                        registrarLog('Operação de recebidos interrompida.');
+                        registrarLog(tUtils('Operação de recebidos interrompida.', 'Received operation stopped.'));
                         break;
                     }
                     if (i > 0) {
                         await sleep(randomDelay(DELAY_RECEBER_MIN_MS, DELAY_RECEBER_MAX_MS));
                         if (tradeCancelarSolicitado) {
-                            registrarLog('Operação de recebidos interrompida.');
+                            registrarLog(tUtils('Operação de recebidos interrompida.', 'Received operation stopped.'));
                             break;
                         }
                     }
 
                     const alvoSnapshot = selecionadosSnapshot[i];
-                    statusBox.textContent = `Processando ${i + 1}/${selecionadosSnapshot.length} em segundo plano...`;
+                    statusBox.textContent = fmtUtils('Processando {cur}/{tot} em segundo plano...', 'Processing {cur}/{tot} in background...', { cur: i + 1, tot: selecionadosSnapshot.length });
 
                     const htmlAtual = await buscarPaginaBackground(urlItemsOffered, { usarDelay: false });
                     const docAtual = parseHTML(htmlAtual);
@@ -1903,7 +1907,7 @@ export function criarModuloCharItensTrade() {
                     const ofertaAlvo = resolverOfertaSnapshot(alvoSnapshot, ofertasAtuais, removidosPorDescricao);
 
                     if (!ofertaAlvo) {
-                        registrarLog(`Oferta não encontrada na lista atual (${alvoSnapshot.descricao}).`);
+                        registrarLog(fmtUtils('Oferta não encontrada na lista atual ({desc}).', 'Offer not found in current list ({desc}).', { desc: alvoSnapshot.descricao }));
                         chavesRecebidasSelecionadas.delete(alvoSnapshot.key);
                         continue;
                     }
@@ -1923,8 +1927,8 @@ export function criarModuloCharItensTrade() {
                     }
 
                     if (!campoNome) {
-                        const rotuloModo = modo === 'acceptPay' ? '+ Pagar' : modo;
-                        registrarLog(`Ação "${rotuloModo}" indisponível para: ${ofertaAlvo.descricao}`);
+                        const rotuloModo = modo === 'acceptPay' ? tUtils('+ Pagar', '+ Pay') : modo;
+                        registrarLog(fmtUtils('Ação "{modo}" indisponível para: {desc}', 'Action "{modo}" unavailable for: {desc}', { modo: rotuloModo, desc: ofertaAlvo.descricao }));
                         continue;
                     }
 
@@ -1932,7 +1936,7 @@ export function criarModuloCharItensTrade() {
                     const form = (botaoDoc && botaoDoc.closest('form')) || docAtual.querySelector('form');
 
                     if (!form) {
-                        registrarLog(`Formulário indisponível para: ${ofertaAlvo.descricao}`);
+                        registrarLog(fmtUtils('Formulário indisponível para: {desc}', 'Form unavailable for: {desc}', { desc: ofertaAlvo.descricao }));
                         continue;
                     }
 
@@ -1963,8 +1967,8 @@ export function criarModuloCharItensTrade() {
                     const confirmouAcao = !teveErroResp && (ofertaSumiu || REGEX_NOTIF_TRADE_GERAL.test(textoResp));
 
                     if (!confirmouAcao) {
-                        const detalhe = erroExplicit || 'oferta permaneceu na lista sem confirmação';
-                        registrarLog(`Falha (${modo}): ${ofertaAlvo.descricao} (${detalhe})`);
+                        const detalhe = erroExplicit || tUtils('oferta permaneceu na lista sem confirmação', 'offer remained on list without confirmation');
+                        registrarLog(fmtUtils('Falha ({modo}): {desc} ({det})', 'Failed ({modo}): {desc} ({det})', { modo, desc: ofertaAlvo.descricao, det: detalhe }));
                     } else {
                         processados++;
                         chavesRecebidasSelecionadas.delete(alvoSnapshot.key);
@@ -1988,15 +1992,15 @@ export function criarModuloCharItensTrade() {
                 }
 
                 if (processados > 0 && !ehAceite) {
-                    statusBox.textContent = 'Limpando notificações de recebidos em segundo plano...';
+                    statusBox.textContent = tUtils('Limpando notificações de recebidos em segundo plano...', 'Clearing received notifications in background...');
                     await sleep(randomDelay(DELAY_RECEBER_MIN_MS, DELAY_RECEBER_MAX_MS));
                     await consumirFilaNotificacoesSessaoBackground(urlItemsOffered, REGEX_NOTIF_TRADE_GERAL);
                 }
 
-                statusBox.textContent = `Concluído: ${processados}/${selecionadosSnapshot.length} item(ns) processado(s).`;
+                statusBox.textContent = fmtUtils('Concluído: {ok}/{tot} item(ns) processado(s).', 'Done: {ok}/{tot} item(s) processed.', { ok: processados, tot: selecionadosSnapshot.length });
             } catch (err) {
-                statusBox.textContent = `Erro ao processar recebidos: ${err.message}`;
-                registrarLog(`Erro ao processar recebidos: ${err.message}`);
+                statusBox.textContent = fmtUtils('Erro ao processar recebidos: {err}', 'Error processing received: {err}', { err: err.message });
+                registrarLog(fmtUtils('Erro ao processar recebidos: {err}', 'Error processing received: {err}', { err: err.message }));
             } finally {
                 tradeEmExecucao = false;
                 tradeCancelarSolicitado = false;
@@ -2004,13 +2008,13 @@ export function criarModuloCharItensTrade() {
             }
 
             if (ehPaginaItemsOffered && processados > 0) {
-                statusBox.textContent = `Concluído: ${processados}/${selecionadosSnapshot.length} item(ns) processado(s). Atualizando página...`;
+                statusBox.textContent = fmtUtils('Concluído: {ok}/{tot} item(ns) processado(s). Atualizando página...', 'Done: {ok}/{tot} item(s) processed. Reloading page...', { ok: processados, tot: selecionadosSnapshot.length });
                 window.location.reload();
                 return;
             }
 
             await carregarRecebidosEmSegundoPlano();
-            statusBox.textContent = `Concluído: ${processados}/${selecionadosSnapshot.length} item(ns) processado(s).`;
+            statusBox.textContent = fmtUtils('Concluído: {ok}/{tot} item(ns) processado(s).', 'Done: {ok}/{tot} item(s) processed.', { ok: processados, tot: selecionadosSnapshot.length });
         }
 
         async function executarRetirarOfertas(retirarTodas) {
@@ -2020,7 +2024,7 @@ export function criarModuloCharItensTrade() {
                 : ofertasEnviadasCarregadas.filter(o => chavesOfertadosSelecionadas.has(o.key));
 
             if (!selecionadosSnapshot.length) {
-                statusBox.textContent = 'Marque ao menos uma oferta para retirar.';
+                statusBox.textContent = tUtils('Marque ao menos uma oferta para retirar.', 'Select at least one offer to withdraw.');
                 return;
             }
 
@@ -2032,24 +2036,26 @@ export function criarModuloCharItensTrade() {
             const removidosPorDescricao = new Map();
 
             try {
-                const rotuloAcao = retirarTodas ? 'todas as ofertas' : 'ofertas selecionadas';
-                registrarLog(`Retirando ${selecionadosSnapshot.length} item(ns) [${rotuloAcao}] em segundo plano...`);
+                const rotuloAcao = retirarTodas
+                    ? tUtils('todas as ofertas', 'all offers')
+                    : tUtils('ofertas selecionadas', 'selected offers');
+                registrarLog(fmtUtils('Retirando {n} item(ns) [{rotulo}] em segundo plano...', 'Withdrawing {n} item(s) [{rotulo}] in background...', { n: selecionadosSnapshot.length, rotulo: rotuloAcao }));
 
                 for (let i = 0; i < selecionadosSnapshot.length; i++) {
                     if (tradeCancelarSolicitado) {
-                        registrarLog('Retirada de ofertas interrompida.');
+                        registrarLog(tUtils('Retirada de ofertas interrompida.', 'Offer withdrawal stopped.'));
                         break;
                     }
                     if (i > 0) {
                         await sleep(randomDelay(DELAY_RECEBER_MIN_MS, DELAY_RECEBER_MAX_MS));
                         if (tradeCancelarSolicitado) {
-                            registrarLog('Retirada de ofertas interrompida.');
+                            registrarLog(tUtils('Retirada de ofertas interrompida.', 'Offer withdrawal stopped.'));
                             break;
                         }
                     }
 
                     const alvoSnapshot = selecionadosSnapshot[i];
-                    statusBox.textContent = `Retirando ${i + 1}/${selecionadosSnapshot.length} em segundo plano...`;
+                    statusBox.textContent = fmtUtils('Retirando {cur}/{tot} em segundo plano...', 'Withdrawing {cur}/{tot} in background...', { cur: i + 1, tot: selecionadosSnapshot.length });
 
                     const htmlAtual = await buscarPaginaBackground(urlItemsOffered, { usarDelay: false });
                     const docAtual = parseHTML(htmlAtual);
@@ -2057,7 +2063,7 @@ export function criarModuloCharItensTrade() {
                     const ofertaAlvo = resolverOfertaSnapshot(alvoSnapshot, ofertasAtuais, removidosPorDescricao);
 
                     if (!ofertaAlvo) {
-                        registrarLog(`Oferta não encontrada na lista atual (${alvoSnapshot.descricao}).`);
+                        registrarLog(fmtUtils('Oferta não encontrada na lista atual ({desc}).', 'Offer not found in current list ({desc}).', { desc: alvoSnapshot.descricao }));
                         chavesOfertadosSelecionadas.delete(alvoSnapshot.key);
                         continue;
                     }
@@ -2067,7 +2073,7 @@ export function criarModuloCharItensTrade() {
                     const form = (botaoDoc && botaoDoc.closest('form')) || docAtual.querySelector('form');
 
                     if (!form) {
-                        registrarLog(`Formulário indisponível para retirar: ${ofertaAlvo.descricao}`);
+                        registrarLog(fmtUtils('Formulário indisponível para retirar: {desc}', 'Form unavailable to withdraw: {desc}', { desc: ofertaAlvo.descricao }));
                         continue;
                     }
 
@@ -2099,8 +2105,8 @@ export function criarModuloCharItensTrade() {
 
                     const confirmou = !teveErroResp && (ofertaSumiu || REGEX_NOTIF_RETIRADA_BARRA.test(textoResp));
                     if (!confirmou) {
-                        const detalhe = erroExplicit || 'oferta permaneceu na lista sem confirmação';
-                        registrarLog(`Falha ao retirar (${i + 1}/${selecionadosSnapshot.length}): ${ofertaAlvo.descricao} (${detalhe})`);
+                        const detalhe = erroExplicit || tUtils('oferta permaneceu na lista sem confirmação', 'offer remained on list without confirmation');
+                        registrarLog(fmtUtils('Falha ao retirar ({cur}/{tot}): {desc} ({det})', 'Failed to withdraw ({cur}/{tot}): {desc} ({det})', { cur: i + 1, tot: selecionadosSnapshot.length, desc: ofertaAlvo.descricao, det: detalhe }));
                     } else {
                         retiradas++;
                         chavesOfertadosSelecionadas.delete(alvoSnapshot.key);
@@ -2110,14 +2116,14 @@ export function criarModuloCharItensTrade() {
                                 (removidosPorDescricao.get(alvoSnapshot.descricao) || 0) + 1
                             );
                         }
-                        registrarLog(`Retirada OK (${i + 1}/${selecionadosSnapshot.length}): ${ofertaAlvo.descricao}`);
+                        registrarLog(fmtUtils('Retirada OK ({cur}/{tot}): {desc}', 'Withdraw OK ({cur}/{tot}): {desc}', { cur: i + 1, tot: selecionadosSnapshot.length, desc: ofertaAlvo.descricao }));
                     }
                 }
 
-                statusBox.textContent = `Retirada concluída: ${retiradas}/${selecionadosSnapshot.length} oferta(s) retirada(s).`;
+                statusBox.textContent = fmtUtils('Retirada concluída: {ok}/{tot} oferta(s) retirada(s).', 'Withdrawal done: {ok}/{tot} offer(s) withdrawn.', { ok: retiradas, tot: selecionadosSnapshot.length });
             } catch (err) {
-                statusBox.textContent = `Erro ao retirar ofertas: ${err.message}`;
-                registrarLog(`Erro ao retirar ofertas: ${err.message}`);
+                statusBox.textContent = fmtUtils('Erro ao retirar ofertas: {err}', 'Error withdrawing offers: {err}', { err: err.message });
+                registrarLog(fmtUtils('Erro ao retirar ofertas: {err}', 'Error withdrawing offers: {err}', { err: err.message }));
             } finally {
                 tradeEmExecucao = false;
                 tradeCancelarSolicitado = false;
@@ -2125,7 +2131,7 @@ export function criarModuloCharItensTrade() {
             }
 
             if (ehPaginaItemsOffered && retiradas > 0) {
-                statusBox.textContent = `Retirada concluída: ${retiradas}/${selecionadosSnapshot.length} oferta(s) retirada(s). Atualizando página...`;
+                statusBox.textContent = fmtUtils('Retirada concluída: {ok}/{tot} oferta(s) retirada(s). Atualizando página...', 'Withdrawal done: {ok}/{tot} offer(s) withdrawn. Reloading page...', { ok: retiradas, tot: selecionadosSnapshot.length });
                 window.location.reload();
                 return;
             }
@@ -2142,7 +2148,7 @@ export function criarModuloCharItensTrade() {
 
         tabEnviar.onclick = () => {
             if (tradeEmExecucao) {
-                statusBox.textContent = 'Aguarde a operação atual terminar antes de trocar de aba.';
+                statusBox.textContent = tUtils('Aguarde a operação atual terminar antes de trocar de aba.', 'Wait for current operation to finish before switching tabs.');
                 return;
             }
             aplicarEstiloAbas('enviar');
@@ -2151,7 +2157,7 @@ export function criarModuloCharItensTrade() {
 
         tabReceber.onclick = () => {
             if (tradeEmExecucao) {
-                statusBox.textContent = 'Aguarde a operação atual terminar antes de trocar de aba.';
+                statusBox.textContent = tUtils('Aguarde a operação atual terminar antes de trocar de aba.', 'Wait for current operation to finish before switching tabs.');
                 return;
             }
             aplicarEstiloAbas('receber');
@@ -2220,8 +2226,15 @@ export function criarModuloCharItensTrade() {
 
     return {
         id: 'char-itens-trade',
-        nome: 'Char - Itens trade',
-        descricao: 'Envia itens em lote via OfferItem, gerencia ofertas recebidas e retira ofertas enviadas em ItemsOffered em segundo plano.',
+        get nome() {
+            return tUtils('Char - Itens trade', 'Char - Item trade');
+        },
+        get descricao() {
+            return tUtils(
+                'Envia itens em lote via OfferItem, gerencia ofertas recebidas e retira ofertas enviadas em ItemsOffered em segundo plano.',
+                'Batch-sends items via OfferItem, manages received offers, and withdraws sent offers on ItemsOffered in the background.'
+            );
+        },
         corDestaque: '#f472b6',
         iniciarSegundoPlano,
         montar,

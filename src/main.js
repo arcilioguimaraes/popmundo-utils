@@ -1,4 +1,5 @@
-import { lerStorage, salvarStorage } from './core/storage.js';
+import { lerStorage, salvarStorage, lerModoVisualJogo, salvarModoVisualJogo } from './core/storage.js';
+import { lerIdiomaUtils, salvarIdiomaUtils, tUtils, localeUtils } from './core/i18n.js';
 import { criarModuloCapturadorShows } from './modules/banda-capturador-shows.js';
 import { criarModuloManutencaoBanda } from './modules/banda-manutencao.js';
 import { criarModuloControleBlog } from './modules/char-controle-blog.js';
@@ -6,18 +7,32 @@ import { criarModuloAssistenteViagem } from './modules/char-assistente-viagem.js
 import { criarModuloCharColetorAutografos } from './modules/char-coletor-autografos.js';
 import { criarModuloCharInteracao } from './modules/char-interacao.js';
 import { criarModuloCharItensTrade } from './modules/char-itens-trade.js';
+import { criarModuloCharJoystickMapas } from './modules/char-joystick-mapas.js';
+import { criarModuloCharUsoItens } from './modules/char-uso-itens.js';
+import { criarModuloCharPichador } from './modules/char-pichador.js';
 import { criarModuloManutencaoCompanhia } from './modules/cia-manutencao.js';
+import { criarModuloCiaConvitesBandas, inicializarFrameOcultoCiaConvites } from './modules/cia-convites-bandas.js';
 import { ModuloTelegramQuests } from './background/telegram-quests.js';
 import { ModuloYouTubeMiniPlayer } from './background/youtube-mini-player.js';
 import { ModuloBestAppearance } from './background/best-appearance.js';
 import { ModuloDiarioOrganizador } from './background/diario-organizador.js';
 import { ModuloResumoPersonagem } from './background/resumo-personagem.js';
 import { ModuloOrganizadorRepertorio } from './background/organizador-repertorio.js';
+import { ModuloPainelArtista } from './background/painel-artista.js';
+import { ModuloFamiliaArvore } from './background/familia-arvore.js';
+import { ModuloHistoricoDiversos } from './background/historico-diversos.js';
+import { ModuloCorpoSaude } from './background/corpo-saude.js';
+import { ModuloRoupasTatuagens } from './background/roupas-tatuagens.js';
+import { ModuloTheInsider } from './background/the-insider.js';
+import { ModuloLocalInfo } from './background/local-info.js';
+import { ModuloCompanhiaLista } from './background/companhia-lista.js';
 
-const VERSAO_SCRIPT = '1.3.68';
+const VERSAO_SCRIPT = '1.7.6';
 const STORAGE_KEY_MODULO_ATIVO = 'popmundo_utils_modulo_ativo_v1';
 const STORAGE_KEY_PAINEL_MIN = 'popmundo_utils_painel_min_v1';
-const STORAGE_KEY_VISUAL_JOGO = 'pm_utils_visual_jogo_v1';
+const STORAGE_KEY_PAINEL_POS = 'popmundo_utils_painel_pos_v1';
+let solicitarMinimizacaoPrincipal = null;
+let solicitarAlternarIdiomaPrincipal = null;
 
 // =========================================================================
 // REGISTRO DE MÓDULOS VISÍVEIS NO DROPDOWN (ordem alfabética por nome)
@@ -30,11 +45,21 @@ const modulos = [
     criarModuloCharColetorAutografos(),
     criarModuloCharInteracao(),
     criarModuloCharItensTrade(),
-    criarModuloManutencaoCompanhia()
-].sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR', { sensitivity: 'base' }));
+    criarModuloCharJoystickMapas(),
+    criarModuloCharUsoItens(),
+    criarModuloCharPichador(),
+    criarModuloManutencaoCompanhia(),
+    criarModuloCiaConvitesBandas()
+];
+
+function obterModulosOrdenados() {
+    const loc = localeUtils();
+    return [...modulos].sort((a, b) => a.nome.localeCompare(b.nome, loc, { sensitivity: 'base' }));
+}
 
 const modulosPorId = new Map(modulos.map(m => [m.id, m]));
 let moduloMontadoAtual = null;
+let idModuloMontadoAtual = '';
 
 function inicializarModulosSempreAtivos() {
     for (const mod of modulos) {
@@ -48,6 +73,13 @@ function inicializarModulosSempreAtivos() {
     }
 }
 
+function textoPlaceholderModulo() {
+    return tUtils(
+        'Selecione um módulo acima para abri-lo em uma janela independente à direita.',
+        'Select a module above to open it in an independent window on the right.'
+    );
+}
+
 function desmontarModuloAtual(limparPersistencia = false) {
     if (moduloMontadoAtual) {
         try {
@@ -59,6 +91,7 @@ function desmontarModuloAtual(limparPersistencia = false) {
         }
         moduloMontadoAtual = null;
     }
+    idModuloMontadoAtual = '';
     if (limparPersistencia) {
         salvarStorage(STORAGE_KEY_MODULO_ATIVO, '');
     }
@@ -71,7 +104,7 @@ function ativarModuloPorId(idModulo, selectEl = null, descEl = null) {
         salvarStorage(STORAGE_KEY_MODULO_ATIVO, '');
         if (selectEl) selectEl.value = '';
         if (descEl) {
-            descEl.textContent = 'Selecione um módulo acima para abri-lo em uma janela independente à direita.';
+            descEl.textContent = textoPlaceholderModulo();
             descEl.style.color = '#9ca3af';
         }
         return;
@@ -79,6 +112,7 @@ function ativarModuloPorId(idModulo, selectEl = null, descEl = null) {
 
     const mod = modulosPorId.get(idModulo);
     salvarStorage(STORAGE_KEY_MODULO_ATIVO, idModulo);
+    idModuloMontadoAtual = idModulo;
 
     if (selectEl) selectEl.value = idModulo;
     if (descEl) {
@@ -88,11 +122,21 @@ function ativarModuloPorId(idModulo, selectEl = null, descEl = null) {
 
     moduloMontadoAtual = mod.montar({
         confirmar: (msg) => window.confirm(msg),
+        minimizarPrincipal: () => {
+            if (typeof solicitarMinimizacaoPrincipal === 'function') {
+                solicitarMinimizacaoPrincipal();
+            }
+        },
+        onAlternarIdioma: (novoIdioma) => {
+            if (typeof solicitarAlternarIdiomaPrincipal === 'function') {
+                solicitarAlternarIdiomaPrincipal(novoIdioma);
+            }
+        },
         onFechar: () => {
             desmontarModuloAtual(true);
             if (selectEl) selectEl.value = '';
             if (descEl) {
-                descEl.textContent = 'Selecione um módulo acima para abri-lo em uma janela independente à direita.';
+                descEl.textContent = textoPlaceholderModulo();
                 descEl.style.color = '#9ca3af';
             }
         }
@@ -103,6 +147,12 @@ function ativarModuloPorId(idModulo, selectEl = null, descEl = null) {
 // JANELA PRINCIPAL DO POPMUNDO UTILS (canto inferior esquerdo)
 // =========================================================================
 function montarJanelaPrincipal() {
+    if (window.self !== window.top) {
+        if (window.name === 'pm-unified-invites-frame-v3') {
+            inicializarFrameOcultoCiaConvites();
+        }
+        return;
+    }
     if (document.getElementById('popmundo-utils-janela-principal')) return;
     const alvo = document.body || document.documentElement;
     if (!alvo) return;
@@ -114,6 +164,14 @@ function montarJanelaPrincipal() {
     ModuloDiarioOrganizador.init();
     ModuloResumoPersonagem.init();
     ModuloOrganizadorRepertorio.init();
+    ModuloPainelArtista.init();
+    ModuloFamiliaArvore.init();
+    ModuloHistoricoDiversos.init();
+    ModuloCorpoSaude.init();
+    ModuloRoupasTatuagens.init();
+    ModuloTheInsider.init();
+    ModuloLocalInfo.init();
+    ModuloCompanhiaLista.init();
 
     const janela = document.createElement('div');
     janela.id = 'popmundo-utils-janela-principal';
@@ -163,8 +221,8 @@ function montarJanelaPrincipal() {
 
     const btnGuias = document.createElement('button');
     btnGuias.type = 'button';
-    btnGuias.textContent = 'Guias';
-    btnGuias.title = 'Abrir ou fechar Quests & Conquistas';
+    btnGuias.textContent = tUtils('Guias', 'Guides');
+    btnGuias.title = tUtils('Abrir ou fechar Quests & Conquistas', 'Open or close Quests & Achievements');
     btnGuias.style.cssText = [
         'height:24px',
         'padding:0 8px',
@@ -186,10 +244,27 @@ function montarJanelaPrincipal() {
         ModuloTelegramQuests.alternar();
     };
 
+    const btnPos = document.createElement('button');
+    btnPos.type = 'button';
+    btnPos.style.cssText = [
+        'width:26px',
+        'height:24px',
+        'display:inline-flex',
+        'align-items:center',
+        'justify-content:center',
+        'background:#2b303d',
+        'color:#cbd5e1',
+        'border:1px solid #3c4354',
+        'border-radius:6px',
+        'padding:0',
+        'cursor:pointer',
+        'flex-shrink:0'
+    ].join(';');
+
     const btnMin = document.createElement('button');
     btnMin.type = 'button';
     btnMin.textContent = '−';
-    btnMin.title = 'Minimizar ou expandir';
+    btnMin.title = tUtils('Minimizar ou expandir', 'Minimize or expand');
     btnMin.style.cssText = [
         'width:28px',
         'height:24px',
@@ -210,7 +285,7 @@ function montarJanelaPrincipal() {
     corpo.style.cssText = 'padding:11px 12px 12px 12px;';
 
     const labelModulo = document.createElement('div');
-    labelModulo.textContent = 'Selecione o módulo:';
+    labelModulo.textContent = tUtils('Selecione o módulo:', 'Select module:');
     labelModulo.style.cssText = 'font-size:11px;font-weight:600;color:#cbd5e1;margin-bottom:6px;';
 
     const selectModulo = document.createElement('select');
@@ -227,26 +302,33 @@ function montarJanelaPrincipal() {
         'box-sizing:border-box'
     ].join(';');
 
-    const optNenhum = document.createElement('option');
-    optNenhum.value = '';
-    optNenhum.textContent = '— Nenhum módulo selecionado —';
-    optNenhum.style.backgroundColor = '#232733';
-    optNenhum.style.color = '#ffffff';
-    optNenhum.style.fontSize = '11px';
-    selectModulo.appendChild(optNenhum);
+    function popularSelectModulos(idSelecionado = '') {
+        selectModulo.innerHTML = '';
+        const optNenhum = document.createElement('option');
+        optNenhum.value = '';
+        optNenhum.textContent = tUtils('— Nenhum módulo selecionado —', '— No module selected —');
+        optNenhum.style.backgroundColor = '#232733';
+        optNenhum.style.color = '#ffffff';
+        optNenhum.style.fontSize = '11px';
+        selectModulo.appendChild(optNenhum);
 
-    modulos.forEach(mod => {
-        const opt = document.createElement('option');
-        opt.value = mod.id;
-        opt.textContent = mod.nome;
-        opt.style.backgroundColor = '#232733';
-        opt.style.color = '#ffffff';
-        opt.style.fontSize = '11px';
-        selectModulo.appendChild(opt);
-    });
+        obterModulosOrdenados().forEach(mod => {
+            const opt = document.createElement('option');
+            opt.value = mod.id;
+            opt.textContent = mod.nome;
+            opt.style.backgroundColor = '#232733';
+            opt.style.color = '#ffffff';
+            opt.style.fontSize = '11px';
+            selectModulo.appendChild(opt);
+        });
+
+        selectModulo.value = idSelecionado && modulosPorId.has(idSelecionado) ? idSelecionado : '';
+    }
+
+    popularSelectModulos('');
 
     const caixaDescricao = document.createElement('div');
-    caixaDescricao.textContent = 'Selecione um módulo acima para abri-lo em uma janela independente à direita.';
+    caixaDescricao.textContent = textoPlaceholderModulo();
     caixaDescricao.style.cssText = [
         'margin-top:8px',
         'padding:7px 9px',
@@ -271,7 +353,7 @@ function montarJanelaPrincipal() {
     cabecalhoVisual.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:6px;';
 
     const labelVisual = document.createElement('div');
-    labelVisual.textContent = 'Escolha o visual do jogo:';
+    labelVisual.textContent = tUtils('Escolha o visual do jogo:', 'Choose game visual:');
     labelVisual.style.cssText = 'font-size:11px;font-weight:600;color:#cbd5e1;';
 
     const btnVisualToggle = document.createElement('button');
@@ -300,14 +382,16 @@ function montarJanelaPrincipal() {
 
     const btnVisualAdaptada = document.createElement('button');
     btnVisualAdaptada.type = 'button';
-    btnVisualAdaptada.textContent = 'Adaptada';
+    btnVisualAdaptada.textContent = tUtils('Adaptada', 'Adapted');
 
     let visualCardMinimizado = true;
 
     function aplicarEstadoCardVisual() {
         linhaBotoesVisual.style.display = visualCardMinimizado ? 'none' : 'flex';
         cabecalhoVisual.style.marginBottom = visualCardMinimizado ? '0' : '6px';
-        btnVisualToggle.title = visualCardMinimizado ? 'Expandir opções de visual' : 'Minimizar opções de visual';
+        btnVisualToggle.title = visualCardMinimizado
+            ? tUtils('Expandir opções de visual', 'Expand visual options')
+            : tUtils('Minimizar opções de visual', 'Minimize visual options');
         btnVisualToggle.innerHTML = visualCardMinimizado
             ? '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>'
             : '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="18 15 12 9 6 15"/></svg>';
@@ -320,11 +404,7 @@ function montarJanelaPrincipal() {
     };
 
     function lerVisualPreferido() {
-        try {
-            return localStorage.getItem(STORAGE_KEY_VISUAL_JOGO) === 'adaptada' ? 'adaptada' : 'original';
-        } catch (_) {
-            return 'original';
-        }
+        return lerModoVisualJogo();
     }
 
     function aplicarEstiloBotoesVisual(modoAtual) {
@@ -345,18 +425,37 @@ function montarJanelaPrincipal() {
     }
 
     function alterarVisualJogo(novoModo) {
-        const modo = novoModo === 'original' ? 'original' : 'adaptada';
-        try {
-            localStorage.setItem(STORAGE_KEY_VISUAL_JOGO, modo);
-        } catch (_) {
-            // Ignora erro de localStorage
-        }
+        const modo = salvarModoVisualJogo(novoModo);
         aplicarEstiloBotoesVisual(modo);
         if (typeof ModuloResumoPersonagem.setModo === 'function') {
             ModuloResumoPersonagem.setModo(modo);
         }
         if (typeof ModuloDiarioOrganizador.setModo === 'function') {
             ModuloDiarioOrganizador.setModo(modo);
+        }
+        if (typeof ModuloPainelArtista.setModo === 'function') {
+            ModuloPainelArtista.setModo(modo);
+        }
+        if (typeof ModuloFamiliaArvore.setModo === 'function') {
+            ModuloFamiliaArvore.setModo(modo);
+        }
+        if (typeof ModuloHistoricoDiversos.setModo === 'function') {
+            ModuloHistoricoDiversos.setModo(modo);
+        }
+        if (typeof ModuloCorpoSaude.setModo === 'function') {
+            ModuloCorpoSaude.setModo(modo);
+        }
+        if (typeof ModuloRoupasTatuagens.setModo === 'function') {
+            ModuloRoupasTatuagens.setModo(modo);
+        }
+        if (typeof ModuloTheInsider.setModo === 'function') {
+            ModuloTheInsider.setModo(modo);
+        }
+        if (typeof ModuloLocalInfo.setModo === 'function') {
+            ModuloLocalInfo.setModo(modo);
+        }
+        if (typeof ModuloCompanhiaLista.setModo === 'function') {
+            ModuloCompanhiaLista.setModo(modo);
         }
     }
 
@@ -372,8 +471,191 @@ function montarJanelaPrincipal() {
     caixaVisual.appendChild(cabecalhoVisual);
     caixaVisual.appendChild(linhaBotoesVisual);
 
+    const caixaIdioma = document.createElement('div');
+    caixaIdioma.style.cssText = [
+        'margin-top:8px',
+        'padding:7px 9px',
+        'background:#1e2330',
+        'border:1px solid #2f364a',
+        'border-radius:7px'
+    ].join(';');
+
+    const cabecalhoIdioma = document.createElement('div');
+    cabecalhoIdioma.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:6px;';
+
+    const labelIdioma = document.createElement('div');
+    labelIdioma.textContent = tUtils('Escolha o idioma do Utils:', 'Choose Utils language:');
+    labelIdioma.style.cssText = 'font-size:11px;font-weight:600;color:#cbd5e1;';
+
+    const btnIdiomaToggle = document.createElement('button');
+    btnIdiomaToggle.type = 'button';
+    btnIdiomaToggle.style.cssText = [
+        'width:20px',
+        'height:20px',
+        'padding:0',
+        'display:inline-flex',
+        'align-items:center',
+        'justify-content:center',
+        'background:#2b303d',
+        'color:#cbd5e1',
+        'border:1px solid #3c4354',
+        'border-radius:5px',
+        'cursor:pointer',
+        'flex-shrink:0'
+    ].join(';');
+
+    const linhaBotoesIdioma = document.createElement('div');
+    linhaBotoesIdioma.style.cssText = 'display:flex;gap:6px;';
+
+    const btnIdiomaPt = document.createElement('button');
+    btnIdiomaPt.type = 'button';
+    btnIdiomaPt.textContent = 'Português';
+
+    const btnIdiomaEn = document.createElement('button');
+    btnIdiomaEn.type = 'button';
+    btnIdiomaEn.textContent = 'English';
+
+    let idiomaCardMinimizado = true;
+
+    function aplicarEstadoCardIdioma() {
+        linhaBotoesIdioma.style.display = idiomaCardMinimizado ? 'none' : 'flex';
+        cabecalhoIdioma.style.marginBottom = idiomaCardMinimizado ? '0' : '6px';
+        btnIdiomaToggle.title = idiomaCardMinimizado
+            ? tUtils('Expandir opções de idioma', 'Expand language options')
+            : tUtils('Minimizar opções de idioma', 'Minimize language options');
+        btnIdiomaToggle.innerHTML = idiomaCardMinimizado
+            ? '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>'
+            : '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="18 15 12 9 6 15"/></svg>';
+    }
+
+    btnIdiomaToggle.onclick = (e) => {
+        e.stopPropagation();
+        idiomaCardMinimizado = !idiomaCardMinimizado;
+        aplicarEstadoCardIdioma();
+    };
+
+    function aplicarEstiloBotoesIdioma(idiomaAtual) {
+        const estiloBase = [
+            'flex:1',
+            'padding:4px 8px',
+            'border-radius:5px',
+            'font-size:10.5px',
+            'font-weight:600',
+            'cursor:pointer',
+            'transition:background 0.15s ease,border-color 0.15s ease,color 0.15s ease'
+        ];
+        const estiloInativo = [...estiloBase, 'background:#181b22', 'border:1px solid #2f364a', 'color:#9ca3af'].join(';');
+        const estiloAtivo = [...estiloBase, 'background:#26334d', 'border:1px solid #3b82f6', 'color:#f8fafc'].join(';');
+
+        btnIdiomaPt.style.cssText = idiomaAtual === 'pt' ? estiloAtivo : estiloInativo;
+        btnIdiomaEn.style.cssText = idiomaAtual === 'en' ? estiloAtivo : estiloInativo;
+    }
+
+    function alterarIdiomaUtils(novoIdioma) {
+        const idiomaAnterior = lerIdiomaUtils();
+        const idioma = salvarIdiomaUtils(novoIdioma);
+        aplicarEstiloBotoesIdioma(idioma);
+
+        btnGuias.textContent = tUtils('Guias', 'Guides');
+        btnGuias.title = tUtils('Abrir ou fechar Quests & Conquistas', 'Open or close Quests & Achievements');
+        btnMin.title = tUtils('Minimizar ou expandir', 'Minimize or expand');
+        labelModulo.textContent = tUtils('Selecione o módulo:', 'Select module:');
+        labelVisual.textContent = tUtils('Escolha o visual do jogo:', 'Choose game visual:');
+        btnVisualAdaptada.textContent = tUtils('Adaptada', 'Adapted');
+        labelIdioma.textContent = tUtils('Escolha o idioma do Utils:', 'Choose Utils language:');
+        rodape.textContent = tUtils('Criado por Arcilio', 'Created by Arcilio');
+
+        aplicarEstadoCardVisual();
+        aplicarEstadoCardIdioma();
+        aplicarPosicaoJanela();
+
+        const moduloAtualId = idModuloMontadoAtual || selectModulo.value || '';
+        popularSelectModulos(moduloAtualId);
+
+        if (moduloAtualId && modulosPorId.has(moduloAtualId)) {
+            const modAtual = modulosPorId.get(moduloAtualId);
+            caixaDescricao.textContent = modAtual.descricao || '';
+            caixaDescricao.style.color = '#e5e7eb';
+            if (typeof modAtual.setIdioma === 'function') {
+                try {
+                    modAtual.setIdioma(idioma);
+                } catch (e) {
+                    console.error('[Popmundo Utils] Erro ao atualizar idioma do módulo ativo:', e);
+                }
+            } else if (idioma !== idiomaAnterior) {
+                ativarModuloPorId(moduloAtualId, selectModulo, caixaDescricao);
+            }
+        } else {
+            caixaDescricao.textContent = textoPlaceholderModulo();
+            caixaDescricao.style.color = '#9ca3af';
+        }
+
+        const modulosBackground = [
+            ModuloTelegramQuests,
+            ModuloYouTubeMiniPlayer,
+            ModuloBestAppearance,
+            ModuloOrganizadorRepertorio,
+            ModuloResumoPersonagem,
+            ModuloDiarioOrganizador,
+            ModuloPainelArtista,
+            ModuloFamiliaArvore,
+            ModuloHistoricoDiversos,
+            ModuloCorpoSaude,
+            ModuloRoupasTatuagens,
+            ModuloTheInsider,
+            ModuloLocalInfo,
+            ModuloCompanhiaLista
+        ];
+        modulosBackground.forEach(modBg => {
+            if (modBg && typeof modBg.setIdioma === 'function') {
+                try {
+                    modBg.setIdioma(idioma);
+                } catch (e) {
+                    console.error('[Popmundo Utils] Erro ao atualizar idioma em segundo plano:', e);
+                }
+            }
+        });
+
+        if (idioma !== idiomaAnterior && lerModoVisualJogo() === 'adaptada') {
+            const modulosAdaptados = [
+                ModuloResumoPersonagem,
+                ModuloDiarioOrganizador,
+                ModuloPainelArtista,
+                ModuloFamiliaArvore,
+                ModuloHistoricoDiversos,
+                ModuloCorpoSaude,
+                ModuloRoupasTatuagens,
+                ModuloTheInsider,
+                ModuloLocalInfo,
+                ModuloCompanhiaLista
+            ];
+            modulosAdaptados.forEach(modBg => {
+                if (modBg && typeof modBg.setModo === 'function') {
+                    try {
+                        modBg.setModo('original');
+                        modBg.setModo('adaptada');
+                    } catch (e) {
+                        console.error('[Popmundo Utils] Erro ao reaplicar visual no novo idioma:', e);
+                    }
+                }
+            });
+        }
+    }
+
+    aplicarEstiloBotoesIdioma(lerIdiomaUtils());
+    aplicarEstadoCardIdioma();
+    btnIdiomaPt.onclick = () => alterarIdiomaUtils('pt');
+    btnIdiomaEn.onclick = () => alterarIdiomaUtils('en');
+
+    cabecalhoIdioma.appendChild(labelIdioma);
+    cabecalhoIdioma.appendChild(btnIdiomaToggle);
+    linhaBotoesIdioma.appendChild(btnIdiomaPt);
+    linhaBotoesIdioma.appendChild(btnIdiomaEn);
+    caixaIdioma.appendChild(cabecalhoIdioma);
+    caixaIdioma.appendChild(linhaBotoesIdioma);
+
     const rodape = document.createElement('div');
-    rodape.textContent = 'Criado por Arcilio';
+    rodape.textContent = tUtils('Criado por Arcilio', 'Created by Arcilio');
     rodape.style.cssText = [
         'margin-top:10px',
         'padding-top:7px',
@@ -384,6 +666,29 @@ function montarJanelaPrincipal() {
         'color:#9ca3af',
         'letter-spacing:0.3px'
     ].join(';');
+
+    let posicaoTopo = lerStorage(STORAGE_KEY_PAINEL_POS, 'bottom') === 'top';
+    function aplicarPosicaoJanela() {
+        if (posicaoTopo) {
+            janela.style.bottom = 'auto';
+            janela.style.top = '16px';
+            btnPos.title = tUtils('Mover para o canto inferior esquerdo', 'Move to bottom-left corner');
+            btnPos.innerHTML = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><polyline points="19 12 12 19 5 12"/></svg>';
+        } else {
+            janela.style.top = 'auto';
+            janela.style.bottom = '16px';
+            btnPos.title = tUtils('Mover para o canto superior esquerdo', 'Move to top-left corner');
+            btnPos.innerHTML = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg>';
+        }
+    }
+    aplicarPosicaoJanela();
+
+    btnPos.onclick = (e) => {
+        e.stopPropagation();
+        posicaoTopo = !posicaoTopo;
+        salvarStorage(STORAGE_KEY_PAINEL_POS, posicaoTopo ? 'top' : 'bottom');
+        aplicarPosicaoJanela();
+    };
 
     let minimizado = Boolean(lerStorage(STORAGE_KEY_PAINEL_MIN, false));
     function aplicarEstadoMinimizado() {
@@ -398,6 +703,17 @@ function montarJanelaPrincipal() {
         aplicarEstadoMinimizado();
     };
 
+    solicitarMinimizacaoPrincipal = () => {
+        if (!minimizado) {
+            minimizado = true;
+            salvarStorage(STORAGE_KEY_PAINEL_MIN, true);
+            aplicarEstadoMinimizado();
+        }
+    };
+    solicitarAlternarIdiomaPrincipal = (novoIdioma) => {
+        alterarIdiomaUtils(novoIdioma);
+    };
+
     selectModulo.onchange = () => {
         ativarModuloPorId(selectModulo.value, selectModulo, caixaDescricao);
     };
@@ -405,6 +721,7 @@ function montarJanelaPrincipal() {
     tituloWrap.appendChild(titulo);
     tituloWrap.appendChild(versaoSpan);
     botoesCabecalho.appendChild(btnGuias);
+    botoesCabecalho.appendChild(btnPos);
     botoesCabecalho.appendChild(btnMin);
     cabecalho.appendChild(tituloWrap);
     cabecalho.appendChild(botoesCabecalho);
@@ -413,6 +730,7 @@ function montarJanelaPrincipal() {
     corpo.appendChild(selectModulo);
     corpo.appendChild(caixaDescricao);
     corpo.appendChild(caixaVisual);
+    corpo.appendChild(caixaIdioma);
     corpo.appendChild(rodape);
 
     janela.appendChild(cabecalho);

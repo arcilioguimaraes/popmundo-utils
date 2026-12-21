@@ -1,3 +1,5 @@
+import { tUtils, fmtUtils, localeUtils } from '../core/i18n.js';
+
 // =========================================================================
 // MÓDULO ISOLADO 8: Char - Assistente de viagem (integralmente isolado)
 // =========================================================================
@@ -120,7 +122,7 @@ function coletarDadosFormulario(doc, form) {
 async function buscarPaginaBackground(url) {
     const res = await fetch(url, { credentials: 'include' });
     if (!res.ok) {
-        throw new Error(`Falha ao abrir página (HTTP ${res.status})`);
+        throw new Error(fmtUtils('Falha ao abrir página (HTTP {status})', 'Failed to open page (HTTP {status})', { status: res.status }));
     }
     return await res.text();
 }
@@ -135,7 +137,7 @@ async function enviarFormularioBackground(url, body) {
         body: body.toString()
     });
     if (!res.ok) {
-        throw new Error(`Falha ao enviar ação (HTTP ${res.status})`);
+        throw new Error(fmtUtils('Falha ao enviar ação (HTTP {status})', 'Failed to submit action (HTTP {status})', { status: res.status }));
     }
     return await res.text();
 }
@@ -153,24 +155,106 @@ function encontrarElementoMaisEspecificoPorTexto(doc, regex) {
 function encontrarLinkCidadeMenu(doc) {
     const root = doc || document;
     const links = Array.from(root.querySelectorAll('a[href]'));
-    const porTexto = links.find(a => /^cidade$/i.test(limparTexto(a)) || /\/World\/Popmundo\.aspx\/City/i.test(a.getAttribute('href') || ''));
-    if (porTexto && porTexto.href) return porTexto.href;
+    const porUrlExata = links.find(a => {
+        const href = a.getAttribute('href') || '';
+        if (!href) return false;
+        try {
+            const path = new URL(href, window.location.origin).pathname.toLowerCase().replace(/\/+$/, '');
+            return path === '/world/popmundo.aspx/city';
+        } catch (_) {
+            return /^\/world\/popmundo\.aspx\/city\/?$/i.test(href);
+        }
+    });
+    if (porUrlExata && porUrlExata.href) return porUrlExata.href;
     return `${window.location.origin}/World/Popmundo.aspx/City`;
 }
 
-function detectarCidadeAtual(doc) {
+function obterNomePersonagemBarraAtiva(doc) {
     const root = doc || document;
+    const ddl = root.querySelector("select[id$='_ucCharacterBar_ddlCurrentCharacter'], select[id*='ddlCurrentCharacter']");
+    if (!ddl || !ddl.options || ddl.selectedIndex < 0) return '';
+    const opt = ddl.options[ddl.selectedIndex];
+    return String(opt?.textContent || opt?.text || '')
+        .replace(/\s*\(\d+\s+(?:new|unread)\s+message(?:s)?\)\s*$/i, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+}
+
+function ehPaginaCidadePropria() {
+    const path = (window.location.pathname || '').replace(/\/+$/, '');
+    return /^\/World\/Popmundo\.aspx\/City$/i.test(path);
+}
+
+function ehPaginaPersonagemProprio(doc) {
+    const root = doc || document;
+    const path = (window.location.pathname || '').replace(/\/+$/, '');
+    if (/^\/World\/Popmundo\.aspx\/Character$/i.test(path)) return true;
+    if (!/^\/World\/Popmundo\.aspx\/Character\/\d+$/i.test(path)) return false;
+
+    const nomeAtivo = normalizarTextoComparacao(obterNomePersonagemBarraAtiva(root));
+    if (!nomeAtivo) return false;
+    const titulo = root.querySelector('#ppm-content h1, #ctl00_cphLeftColumn h1, .charPresBox h2, #ppm-sidemenu .box > h2');
+    const nomeTitulo = normalizarTextoComparacao(limparTexto(titulo));
+    return Boolean(nomeTitulo && (nomeTitulo === nomeAtivo || nomeTitulo.includes(nomeAtivo)));
+}
+
+function extrairCidadeDeDocPersonagem(doc) {
+    const root = doc || document;
+    const pres = root.querySelector('.charPresBox .characterPresentation, .characterPresentation');
+    if (!pres) return '';
+
+    const linksCidade = Array.from(pres.querySelectorAll('a[href*="/World/Popmundo.aspx/City/"]'));
+    for (const a of linksCidade) {
+        const txt = limparTexto(a);
+        if (txt && txt.length > 1 && txt.length < 60 && !/selecione|select/i.test(txt)) {
+            return txt;
+        }
+    }
+    return '';
+}
+
+function extrairCidadeDeDocCidade(doc) {
+    const root = doc || document;
+    const conteudo = root.querySelector('#ctl00_cphLeftColumn, #ppm-content') || root;
+
+    for (const h2 of Array.from(conteudo.querySelectorAll('.box h2, h2'))) {
+        if (h2.closest?.('#ppm-sidemenu')) continue;
+        const txt = limparTexto(h2);
+        const m101 = txt.match(/^(.+?)\s+101$/i);
+        if (m101 && m101[1] && m101[1].length > 1 && m101[1].length < 60) {
+            return m101[1].trim();
+        }
+    }
+
+    const sidemenu = root.querySelector('#ppm-sidemenu');
+    if (sidemenu) {
+        for (const h2 of Array.from(sidemenu.querySelectorAll('.box > h2'))) {
+            const txt = limparTexto(h2);
+            if (
+                txt &&
+                txt.length > 1 &&
+                txt.length < 60 &&
+                !/^(?:selecione\s+a\s+cidade|select\s+(?:the\s+)?city|choose\s+(?:a\s+)?city|cidade|city|menu)$/i.test(txt)
+            ) {
+                return txt;
+            }
+        }
+        const linkSide = sidemenu.querySelector('a[href*="/World/Popmundo.aspx/City/"]');
+        const txtSide = limparTexto(linkSide);
+        if (txtSide && txtSide.length > 1 && txtSide.length < 60 && !/selecione|select/i.test(txtSide)) {
+            return txtSide;
+        }
+    }
+
     const seletoresCandidatos = [
         '#ctl00_cphLeftColumn_ctl01_lnkCity',
         '#ctl00_cphLeftColumn_ctl01_lblCity',
-        'a[href*="/World/Popmundo.aspx/City/"]',
         '.cityName'
     ];
-
     for (const sel of seletoresCandidatos) {
         const el = root.querySelector(sel);
         const txt = limparTexto(el);
-        if (txt && txt.length > 1 && txt.length < 60 && !/selecione/i.test(txt)) {
+        if (txt && txt.length > 1 && txt.length < 60 && !/selecione|select/i.test(txt)) {
             return txt;
         }
     }
@@ -178,39 +262,87 @@ function detectarCidadeAtual(doc) {
     const selectOrigem = root.querySelector('select[id*="DepartureCity"], select[id*="OriginCity"], select[id*="FromCity"]');
     if (selectOrigem && selectOrigem.selectedOptions && selectOrigem.selectedOptions[0]) {
         const optTxt = limparTexto(selectOrigem.selectedOptions[0]);
-        if (optTxt && !/selecione/i.test(optTxt)) return optTxt;
+        if (optTxt && !/selecione|select/i.test(optTxt)) return optTxt;
     }
 
-    return 'Cidade atual';
+    return '';
+}
+
+function detectarCidadeAtualConfiavel(doc) {
+    const root = doc || document;
+    if (ehPaginaPersonagemProprio(root)) {
+        const viaPres = extrairCidadeDeDocPersonagem(root);
+        if (viaPres) return viaPres;
+    }
+    if (ehPaginaCidadePropria()) {
+        const viaCidade = extrairCidadeDeDocCidade(root);
+        if (viaCidade) return viaCidade;
+    }
+    return '';
+}
+
+function deveIgnorarSelectCidade(sel) {
+    if (!sel) return true;
+    if (sel.closest?.('#popmundo-utils-janela-principal, [id^="popmundo-modulo-"], #char-assistente-viagem-painel, #ppm-utils-tg-quests-top, #pm-unified-invites-panel-v3')) {
+        return true;
+    }
+    const idOuNome = `${sel.id || ''} ${sel.name || ''}`;
+    if (/(?:ucCharacterBar|ddlCurrentCharacter|CurrentCharacter)/i.test(idOuNome)) {
+        return true;
+    }
+    if (/character/i.test(idOuNome) && !/cit(?:y|ies)|cidades?|dest|travel|arrival/i.test(idOuNome)) {
+        return true;
+    }
+    const opcoes = Array.from(sel.options || []).slice(0, 8);
+    if (opcoes.some(opt => /^[0-9a-f]{8}-[0-9a-f]{4}-/i.test((opt.value || '').trim()))) {
+        return true;
+    }
+    return false;
+}
+
+function ehSelectCidadeValido(sel, permitirFallbackTamanho = false) {
+    if (deveIgnorarSelectCidade(sel)) return false;
+    const idOuNome = `${sel.id || ''} ${sel.name || ''}`.toLowerCase();
+    if (/cit(?:y|ies)|cidades?|dest|travel|arrival/i.test(idOuNome)) {
+        return (sel.options?.length || 0) > 1;
+    }
+    if (!permitirFallbackTamanho || (sel.options?.length || 0) < 15) {
+        return false;
+    }
+    const amostra = Array.from(sel.options || []).filter(opt => {
+        const val = (opt.value || '').trim();
+        return val && val !== '-1' && val !== '0';
+    });
+    return amostra.length >= 10 && amostra.every(opt => /^\d+$/.test((opt.value || '').trim()));
 }
 
 function encontrarSelectCidadeDireito(doc) {
     const root = doc || document;
-    const rotulo = encontrarElementoMaisEspecificoPorTexto(root, /selecione a cidade/i);
+    const rotulo = encontrarElementoMaisEspecificoPorTexto(root, /selecione a cidade|select (?:the )?city|choose (?:a )?city/i);
     if (rotulo) {
         let pai = rotulo.parentElement;
         while (pai && pai !== root.body) {
-            const sel = pai.querySelector('select');
-            if (sel && sel.options && sel.options.length > 1) return sel;
+            const sel = Array.from(pai.querySelectorAll('select')).find(s => !deveIgnorarSelectCidade(s) && s.options && s.options.length > 1);
+            if (sel) return sel;
             pai = pai.parentElement;
         }
     }
 
-    return Array.from(root.querySelectorAll('select')).find(
-        s => /city|cidade|dest|travel/i.test(`${s.id || ''} ${s.name || ''}`) || s.options.length >= 15
-    ) || null;
+    const ehDocCidade = ehPaginaCidadePropria() || /^\/World\/Popmundo\.aspx\/City/i.test(root?.location?.pathname || '');
+    return Array.from(root.querySelectorAll('select')).find(s => ehSelectCidadeValido(s, ehDocCidade)) || null;
 }
 
-function extrairCidadesDaPagina(doc) {
+function extrairCidadesDaPagina(doc, { permitirFallbackTamanho = false } = {}) {
     const root = doc || document;
     const cidades = [];
     const vistos = new Set();
 
-    root.querySelectorAll('select').forEach(sel => {
-        const idOuNome = `${sel.id || ''} ${sel.name || ''}`.toLowerCase();
-        const ehSelectCidade = /city|cidade|dest|travel/i.test(idOuNome) || sel.options.length >= 15;
-        if (!ehSelectCidade) return;
+    const selRotulo = encontrarSelectCidadeDireito(root);
+    const selectsCandidatos = Array.from(root.querySelectorAll('select')).filter(sel =>
+        sel === selRotulo || ehSelectCidadeValido(sel, permitirFallbackTamanho)
+    );
 
+    selectsCandidatos.forEach(sel => {
         Array.from(sel.options).forEach(opt => {
             const texto = limparTexto(opt);
             const val = (opt.value || '').trim();
@@ -280,7 +412,7 @@ function encontrarLinkVooPadrao(doc) {
     const encontrado = links.find(a => {
         const txt = limparTexto(a).toLowerCase();
         const href = (a.getAttribute('href') || '').toLowerCase();
-        return txt.includes('marcar voo padrão') || txt.includes('marcar voo padrao') || href.includes('flight');
+        return txt.includes('marcar voo padrão') || txt.includes('marcar voo padrao') || txt.includes('book regular flight') || txt.includes('regular flight') || href.includes('flight');
     });
     return encontrado && encontrado.href ? encontrado.href : null;
 }
@@ -572,9 +704,9 @@ function obterCamposFormularioVoo(doc, cidadeAtualFallback) {
     }
 
     let cidadeAtual = cidadeAtualFallback;
-    if ((!cidadeAtual || /cidade atual/i.test(cidadeAtual)) && selectCidadePartida && selectCidadePartida.selectedOptions && selectCidadePartida.selectedOptions[0]) {
+    if ((!cidadeAtual || /cidade atual|current city|detectando|detecting/i.test(cidadeAtual)) && selectCidadePartida && selectCidadePartida.selectedOptions && selectCidadePartida.selectedOptions[0]) {
         const txtOpt = limparTexto(selectCidadePartida.selectedOptions[0]);
-        if (txtOpt && !/selecione/i.test(txtOpt)) {
+        if (txtOpt && !/selecione|select/i.test(txtOpt)) {
             cidadeAtual = txtOpt;
         }
     }
@@ -713,12 +845,17 @@ async function sincronizarDadosVooEmBackground(docReferencia, cidadeDestino, dat
 function criarPainelViagem(alvoMontagem) {
     if (document.getElementById('char-assistente-viagem-painel')) return true;
 
-    const cidadeAtual = detectarCidadeAtual(document);
-    let cidadesDisponiveis = extrairCidadesDaPagina(document);
+    let cidadeAtual = detectarCidadeAtualConfiavel(document);
+    const precisaBuscarCidadeAtual = !cidadeAtual;
+    const textoCidadeFallback = tUtils('Cidade atual', 'Current city');
+    function obterCidadeExibicao() {
+        return cidadeAtual || textoCidadeFallback;
+    }
+    let cidadesDisponiveis = extrairCidadesDaPagina(document, { permitirFallbackTamanho: ehPaginaCidadePropria() });
     const datasPadrao = [];
     for (let i = 0; i < 30; i++) {
         const d = new Date(Date.now() + i * 86400000);
-        const br = d.toLocaleDateString('pt-BR');
+        const br = d.toLocaleDateString(localeUtils());
         datasPadrao.push({ value: br, label: br });
     }
 
@@ -768,13 +905,13 @@ function criarPainelViagem(alvoMontagem) {
     ].join(';');
 
     const titulo = document.createElement('span');
-    titulo.textContent = 'Char - Assistente de viagem';
+    titulo.textContent = tUtils('Char - Assistente de viagem', 'Char - Travel assistant');
     titulo.style.cssText = 'font-size:14px;font-weight:700;color:#ffffff;';
 
     const btnMin = document.createElement('button');
     btnMin.type = 'button';
     btnMin.textContent = '−';
-    btnMin.title = 'Minimizar ou expandir painel';
+    btnMin.title = tUtils('Minimizar ou expandir painel', 'Minimize or expand panel');
     btnMin.style.cssText = [
         'background:#252b3a',
         'color:#ffffff',
@@ -789,7 +926,7 @@ function criarPainelViagem(alvoMontagem) {
     const btnFechar = document.createElement('button');
     btnFechar.type = 'button';
     btnFechar.textContent = '×';
-    btnFechar.title = 'Fechar módulo';
+    btnFechar.title = tUtils('Fechar módulo', 'Close module');
     btnFechar.style.cssText = [
         'background:#3a1f24',
         'color:#fecdd3',
@@ -832,7 +969,7 @@ function criarPainelViagem(alvoMontagem) {
     };
 
     const lblCidade = document.createElement('div');
-    lblCidade.textContent = 'Escolha a cidade para onde quer viajar:';
+    lblCidade.textContent = tUtils('Escolha a cidade para onde quer viajar:', 'Choose destination city:');
     lblCidade.style.cssText = 'font-size:11px;font-weight:600;color:#f3f4f6;margin-bottom:6px;';
 
     const selectCidade = document.createElement('select');
@@ -854,7 +991,7 @@ function criarPainelViagem(alvoMontagem) {
 
         const optTopo = document.createElement('option');
         optTopo.value = '';
-        optTopo.textContent = 'Selecione a cidade';
+        optTopo.textContent = tUtils('Selecione a cidade', 'Select city');
         optTopo.style.backgroundColor = '#232733';
         optTopo.style.color = '#ffffff';
         selectCidade.appendChild(optTopo);
@@ -880,27 +1017,84 @@ function criarPainelViagem(alvoMontagem) {
     }
 
     const temSelectCidadeNaPaginaAtual = Array.from(document.querySelectorAll('select')).some(
-        sel => /city|cidade|dest|travel/i.test(`${sel.id || ''} ${sel.name || ''}`) || sel.options.length >= 15
+        sel => ehSelectCidadeValido(sel, ehPaginaCidadePropria())
     );
 
-    if (!temSelectCidadeNaPaginaAtual) {
-        buscarPaginaBackground(obterUrlBaseViagem())
-            .then(html => {
-                const doc = parseHTML(html);
-                const cidadesBg = extrairCidadesDaPagina(doc);
-                if (cidadesBg.length > 0) {
-                    cidadesDisponiveis = cidadesBg;
-                    popularSelectCidades(cidadesDisponiveis);
+    const statusBox = document.createElement('div');
+    statusBox.textContent = cidadeAtual
+        ? fmtUtils('Cidade atual detectada: {c}', 'Detected current city: {c}', { c: cidadeAtual })
+        : tUtils('Detectando cidade atual do personagem...', 'Detecting character\'s current city...');
+    statusBox.style.cssText = [
+        'background:#232836',
+        'border:1px solid #394157',
+        'border-left:3px solid #38bdf8',
+        'border-radius:7px',
+        'padding:6px 9px',
+        'font-size:11px',
+        'font-weight:600',
+        'color:#ffffff'
+    ].join(';');
+
+    function sincronizarCidadeAtualNaUi(novaCidade) {
+        if (!novaCidade) return;
+        cidadeAtual = novaCidade;
+
+        if (!viagemRodando && (!selectForma.value || selectForma.value === 'outros_veiculos' || /detectando|detecting|cidade atual/i.test(statusBox.textContent || ''))) {
+            statusBox.textContent = fmtUtils('Cidade atual detectada: {c}', 'Detected current city: {c}', { c: cidadeAtual });
+        }
+
+        const spanBanda = boxOpcoesDinamicas.querySelector('[data-jato-tpl="banda"]');
+        if (spanBanda) {
+            spanBanda.textContent = fmtUtils('Trazer junto os membros da banda que estiverem em {c}', 'Bring along band members currently in {c}', { c: cidadeAtual });
+        }
+        const spanCriancas = boxOpcoesDinamicas.querySelector('[data-jato-tpl="criancas"]');
+        if (spanCriancas) {
+            spanCriancas.textContent = fmtUtils('Trazer junto as crianças que estiverem em {c} e seguindo os passageiros deste voo', 'Bring along children currently in {c} following passengers on this flight', { c: cidadeAtual });
+        }
+        const tituloVooEl = boxOpcoesDinamicas.querySelector('#cav-titulo-voo');
+        if (tituloVooEl) {
+            tituloVooEl.textContent = fmtUtils('Marcar voo padrão (Origem: {c}):', 'Book regular flight (Origin: {c}):', { c: cidadeAtual });
+        }
+    }
+
+    if (!temSelectCidadeNaPaginaAtual || precisaBuscarCidadeAtual) {
+        (async () => {
+            try {
+                let detectada = '';
+                const htmlCid = await buscarPaginaBackground(obterUrlBaseViagem());
+                const docCid = parseHTML(htmlCid);
+                if (!temSelectCidadeNaPaginaAtual) {
+                    const cidadesBg = extrairCidadesDaPagina(docCid, { permitirFallbackTamanho: true });
+                    if (cidadesBg.length > 0) {
+                        cidadesDisponiveis = cidadesBg;
+                        popularSelectCidades(cidadesDisponiveis);
+                    }
                 }
-            })
-            .catch(() => {});
+                if (precisaBuscarCidadeAtual) {
+                    detectada = extrairCidadeDeDocCidade(docCid);
+                    if (!detectada) {
+                        const htmlChar = await buscarPaginaBackground(`${window.location.origin}/World/Popmundo.aspx/Character`);
+                        detectada = extrairCidadeDeDocPersonagem(parseHTML(htmlChar));
+                    }
+                    if (detectada) {
+                        sincronizarCidadeAtualNaUi(detectada);
+                    } else if (!viagemRodando) {
+                        statusBox.textContent = fmtUtils('Cidade atual detectada: {c}', 'Detected current city: {c}', { c: obterCidadeExibicao() });
+                    }
+                }
+            } catch (_) {
+                if (precisaBuscarCidadeAtual && !viagemRodando) {
+                    statusBox.textContent = fmtUtils('Cidade atual detectada: {c}', 'Detected current city: {c}', { c: obterCidadeExibicao() });
+                }
+            }
+        })();
     }
 
     const espaco = document.createElement('div');
     espaco.style.cssText = 'height:12px;';
 
     const lblForma = document.createElement('div');
-    lblForma.textContent = 'Escolha a forma da viagem:';
+    lblForma.textContent = tUtils('Escolha a forma da viagem:', 'Choose travel mode:');
     lblForma.style.cssText = 'font-size:11px;font-weight:600;color:#f3f4f6;margin-bottom:6px;';
 
     const selectForma = document.createElement('select');
@@ -918,10 +1112,10 @@ function criarPainelViagem(alvoMontagem) {
     ].join(';');
 
     const opcoesForma = [
-        { value: '', label: '— Selecione a forma de viagem —' },
-        { value: 'jato_vip', label: 'Alugar Jato VIP' },
-        { value: 'voo_padrao', label: 'Marcar voo padrão' },
-        { value: 'outros_veiculos', label: 'Outros veículos' }
+        { value: '', label: tUtils('— Selecione a forma de viagem —', '— Select travel mode —') },
+        { value: 'jato_vip', label: tUtils('Alugar Jato VIP', 'Charter VIP Jet') },
+        { value: 'voo_padrao', label: tUtils('Marcar voo padrão', 'Book regular flight') },
+        { value: 'outros_veiculos', label: tUtils('Outros veículos', 'Other vehicles') }
     ];
 
     opcoesForma.forEach(item => {
@@ -943,21 +1137,8 @@ function criarPainelViagem(alvoMontagem) {
         'margin-bottom:10px'
     ].join(';');
 
-    const statusBox = document.createElement('div');
-    statusBox.textContent = `Cidade atual detectada: ${cidadeAtual}`;
-    statusBox.style.cssText = [
-        'background:#232836',
-        'border:1px solid #394157',
-        'border-left:3px solid #38bdf8',
-        'border-radius:7px',
-        'padding:6px 9px',
-        'font-size:11px',
-        'font-weight:600',
-        'color:#ffffff'
-    ].join(';');
-
     const rodapeAssinatura = document.createElement('div');
-    rodapeAssinatura.textContent = 'Criado por Arcilio';
+    rodapeAssinatura.textContent = tUtils('Criado por Arcilio', 'Created by Arcilio');
     rodapeAssinatura.style.cssText = [
         'margin-top:8px',
         'text-align:center',
@@ -967,7 +1148,7 @@ function criarPainelViagem(alvoMontagem) {
         'letter-spacing:0.3px'
     ].join(';');
 
-    function criarBotaoViajar(textoBotao = 'Viajar') {
+    function criarBotaoViajar(textoBotao = tUtils('Viajar', 'Travel')) {
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.textContent = textoBotao;
@@ -1004,10 +1185,10 @@ function criarPainelViagem(alvoMontagem) {
             tituloJato.style.cssText = 'font-size:11px;font-weight:700;color:#7dd3fc;margin-bottom:8px;';
 
             const spanTituloJato = document.createElement('span');
-            spanTituloJato.textContent = 'Opções do Jato VIP: ';
+            spanTituloJato.textContent = tUtils('Opções do Jato VIP: ', 'VIP Jet options: ');
 
             const spanAvisoDuasOpcoes = document.createElement('span');
-            spanAvisoDuasOpcoes.textContent = '(Escolher somente duas opções)';
+            spanAvisoDuasOpcoes.textContent = tUtils('(Escolher somente duas opções)', '(Choose only two options)');
             spanAvisoDuasOpcoes.style.cssText = 'color:#f87171;font-weight:700;';
 
             tituloJato.appendChild(spanTituloJato);
@@ -1016,27 +1197,29 @@ function criarPainelViagem(alvoMontagem) {
 
             const opcoesJato = [
                 {
-                    text: `Trazer junto os membros da banda que estiverem em ${cidadeAtual}`,
+                    tpl: 'banda',
+                    text: fmtUtils('Trazer junto os membros da banda que estiverem em {c}', 'Bring along band members currently in {c}', { c: obterCidadeExibicao() }),
                     signature: 'banda'
                 },
                 {
-                    text: `Trazer junto as crianças que estiverem em ${cidadeAtual} e seguindo os passageiros deste voo`,
+                    tpl: 'criancas',
+                    text: fmtUtils('Trazer junto as crianças que estiverem em {c} e seguindo os passageiros deste voo', 'Bring along children currently in {c} following passengers on this flight', { c: obterCidadeExibicao() }),
                     signature: 'criancas'
                 },
                 {
-                    text: 'Convidar groupies/passar tempo conversando com fãs',
+                    text: tUtils('Convidar groupies/passar tempo conversando com fãs', 'Invite groupies / spend time chatting with fans'),
                     signature: 'groupies'
                 },
                 {
-                    text: 'Dormir um pouco durante o voo',
+                    text: tUtils('Dormir um pouco durante o voo', 'Get some sleep during the flight'),
                     signature: 'dormir'
                 },
                 {
-                    text: 'Fraternizar com o(a) comissário(a) de bordo',
+                    text: tUtils('Fraternizar com o(a) comissário(a) de bordo', 'Fraternize with the flight attendant'),
                     signature: 'comissario'
                 },
                 {
-                    text: 'Aproveitar um filminho bacana',
+                    text: tUtils('Aproveitar um filminho bacana', 'Enjoy a nice movie'),
                     signature: 'filminho'
                 }
             ];
@@ -1062,6 +1245,7 @@ function criarPainelViagem(alvoMontagem) {
                 chk.style.cssText = 'margin-top:2px;flex-shrink:0;cursor:pointer;';
 
                 const span = document.createElement('span');
+                if (opcaoObj.tpl) span.dataset.jatoTpl = opcaoObj.tpl;
                 span.textContent = opcaoObj.text;
 
                 label.appendChild(chk);
@@ -1075,12 +1259,12 @@ function criarPainelViagem(alvoMontagem) {
                 });
             });
 
-            const btnViajar = criarBotaoViajar('Viajar');
+            const btnViajar = criarBotaoViajar(tUtils('Viajar', 'Travel'));
             btnViajar.onclick = async () => {
                 if (viagemRodando) return;
                 const cidadeDestino = selectCidade.value;
                 if (!cidadeDestino) {
-                    statusBox.textContent = 'Selecione a cidade de destino.';
+                    statusBox.textContent = tUtils('Selecione a cidade de destino.', 'Select the destination city.');
                     return;
                 }
 
@@ -1094,8 +1278,8 @@ function criarPainelViagem(alvoMontagem) {
 
                 viagemRodando = true;
                 btnViajar.disabled = true;
-                btnViajar.textContent = 'Fretando em plano de fundo...';
-                statusBox.textContent = `Abrindo Cidade para ${cidadeDestino}...`;
+                btnViajar.textContent = tUtils('Fretando em plano de fundo...', 'Chartering in background...');
+                statusBox.textContent = fmtUtils('Abrindo Cidade para {c}...', 'Opening City for {c}...', { c: cidadeDestino });
 
                 try {
                     const urlCidade = encontrarLinkCidadeMenu(document);
@@ -1128,10 +1312,10 @@ function criarPainelViagem(alvoMontagem) {
                         }
                     }
 
-                    statusBox.textContent = `Indo para Alugar Jato VIP (${cidadeDestino})...`;
+                    statusBox.textContent = fmtUtils('Indo para Alugar Jato VIP ({c})...', 'Going to Charter VIP Jet ({c})...', { c: cidadeDestino });
                     const urlJato = encontrarLinkJatoVip(docCidade) || encontrarLinkJatoVip(document);
                     if (!urlJato) {
-                        throw new Error('Link "Alugar Jato VIP" não encontrado no menu.');
+                        throw new Error(tUtils('Link "Alugar Jato VIP" não encontrado no menu.', '"Charter VIP Jet" link not found in menu.'));
                     }
 
                     await sleep(DELAY_COMPANHIA_MS);
@@ -1139,7 +1323,7 @@ function criarPainelViagem(alvoMontagem) {
                     const docJato = parseHTML(htmlJato);
                     const formJato = docJato.querySelector('form');
                     if (!formJato) {
-                        throw new Error('Formulário "Fretar Jato privado" não encontrado.');
+                        throw new Error(tUtils('Formulário "Fretar Jato privado" não encontrado.', '"Charter private jet" form not found.'));
                     }
 
                     aplicarOpcoesJatoVipNoDocumento(docJato, formJato, opcoesSelecionadas);
@@ -1158,14 +1342,14 @@ function criarPainelViagem(alvoMontagem) {
                     await sleep(DELAY_COMPANHIA_MS);
                     await enviarFormularioBackground(urlJato, bodyJato);
 
-                    statusBox.textContent = `Jato VIP fretado para ${cidadeDestino}.`;
-                    alert('Fretou com sucesso um Jato VIP');
+                    statusBox.textContent = fmtUtils('Jato VIP fretado para {c}.', 'VIP Jet chartered to {c}.', { c: cidadeDestino });
+                    alert(tUtils('Fretou com sucesso um Jato VIP', 'Successfully chartered a VIP Jet'));
                 } catch (err) {
-                    statusBox.textContent = `Erro ao fretar Jato VIP: ${err.message}`;
+                    statusBox.textContent = fmtUtils('Erro ao fretar Jato VIP: {err}', 'Error chartering VIP Jet: {err}', { err: err.message });
                 } finally {
                     viagemRodando = false;
                     btnViajar.disabled = false;
-                    btnViajar.textContent = 'Viajar';
+                    btnViajar.textContent = tUtils('Viajar', 'Travel');
                 }
             };
 
@@ -1175,12 +1359,13 @@ function criarPainelViagem(alvoMontagem) {
 
         if (forma === 'voo_padrao') {
             const tituloVoo = document.createElement('div');
-            tituloVoo.textContent = `Marcar voo padrão (Origem: ${cidadeAtual}):`;
+            tituloVoo.id = 'cav-titulo-voo';
+            tituloVoo.textContent = fmtUtils('Marcar voo padrão (Origem: {c}):', 'Book regular flight (Origin: {c}):', { c: obterCidadeExibicao() });
             tituloVoo.style.cssText = 'font-size:11px;font-weight:700;color:#c4b5fd;margin-bottom:8px;';
             boxOpcoesDinamicas.appendChild(tituloVoo);
 
             const lblData = document.createElement('div');
-            lblData.textContent = 'Data:';
+            lblData.textContent = tUtils('Data:', 'Date:');
             lblData.style.cssText = 'font-size:11px;font-weight:600;color:#f3f4f6;margin-bottom:4px;';
 
             const selectData = document.createElement('select');
@@ -1214,7 +1399,7 @@ function criarPainelViagem(alvoMontagem) {
             }
 
             const lblHora = document.createElement('div');
-            lblHora.textContent = 'Horário:';
+            lblHora.textContent = tUtils('Horário:', 'Time:');
             lblHora.style.cssText = 'font-size:11px;font-weight:600;color:#f3f4f6;margin-bottom:4px;';
 
             const selectHora = document.createElement('select');
@@ -1256,29 +1441,29 @@ function criarPainelViagem(alvoMontagem) {
                 const cidadeDestinoAtual = selectCidade.value;
                 const dataAtualEscolhida = selectData.value;
                 statusBox.textContent = cidadeDestinoAtual
-                    ? `Lendo horários de voo para ${cidadeDestinoAtual}...`
-                    : 'Lendo horários disponíveis do voo padrão...';
+                    ? fmtUtils('Lendo horários de voo para {c}...', 'Reading flight times for {c}...', { c: cidadeDestinoAtual })
+                    : tUtils('Lendo horários disponíveis do voo padrão...', 'Reading available regular flight times...');
 
                 try {
                     const sync = await sincronizarDadosVooEmBackground(
                         document,
                         cidadeDestinoAtual,
                         dataAtualEscolhida,
-                        cidadeAtual
+                        obterCidadeExibicao()
                     );
                     if (sync.datas.length > 0) {
                         popularSelectDatas(sync.datas);
                     }
                     if (sync.horarios.length > 0) {
                         popularSelectHorarios(sync.horarios);
-                        statusBox.textContent = `Horários atualizados (${sync.horarios.join(', ')}).`;
+                        statusBox.textContent = fmtUtils('Horários atualizados ({h}).', 'Updated times ({h}).', { h: sync.horarios.join(', ') });
                     } else {
                         popularSelectHorarios(HORARIOS_VOO_PADRAO);
-                        statusBox.textContent = `Cidade atual detectada: ${cidadeAtual}`;
+                        statusBox.textContent = fmtUtils('Cidade atual detectada: {c}', 'Detected current city: {c}', { c: obterCidadeExibicao() });
                     }
                 } catch (_) {
                     popularSelectHorarios(HORARIOS_VOO_PADRAO);
-                    statusBox.textContent = `Cidade atual detectada: ${cidadeAtual}`;
+                    statusBox.textContent = fmtUtils('Cidade atual detectada: {c}', 'Detected current city: {c}', { c: obterCidadeExibicao() });
                 }
             }
 
@@ -1288,12 +1473,12 @@ function criarPainelViagem(alvoMontagem) {
             };
             lerHorariosAtualizados();
 
-            const btnViajar = criarBotaoViajar('Viajar');
+            const btnViajar = criarBotaoViajar(tUtils('Viajar', 'Travel'));
             btnViajar.onclick = async () => {
                 if (viagemRodando) return;
                 const cidadeDestino = selectCidade.value;
                 if (!cidadeDestino) {
-                    statusBox.textContent = 'Selecione a cidade de destino.';
+                    statusBox.textContent = tUtils('Selecione a cidade de destino.', 'Select the destination city.');
                     return;
                 }
 
@@ -1302,8 +1487,8 @@ function criarPainelViagem(alvoMontagem) {
 
                 viagemRodando = true;
                 btnViajar.disabled = true;
-                btnViajar.textContent = 'Comprando passagem...';
-                statusBox.textContent = `Abrindo Cidade (${cidadeDestino}) em plano de fundo...`;
+                btnViajar.textContent = tUtils('Comprando passagem...', 'Booking ticket...');
+                statusBox.textContent = fmtUtils('Abrindo Cidade ({c}) em plano de fundo...', 'Opening City ({c}) in background...', { c: cidadeDestino });
 
                 try {
                     const urlCidade = encontrarLinkCidadeMenu(document);
@@ -1337,10 +1522,10 @@ function criarPainelViagem(alvoMontagem) {
                         }
                     }
 
-                    statusBox.textContent = `Indo para Marcar voo padrão (${cidadeDestino})...`;
+                    statusBox.textContent = fmtUtils('Indo para Marcar voo padrão ({c})...', 'Going to Book regular flight ({c})...', { c: cidadeDestino });
                     const urlVooPadrao = encontrarLinkVooPadrao(docCidade) || encontrarLinkVooPadrao(document);
                     if (!urlVooPadrao) {
-                        throw new Error('Link de "Marcar voo padrão" não encontrado.');
+                        throw new Error(tUtils('Link de "Marcar voo padrão" não encontrado.', '"Book regular flight" link not found.'));
                     }
 
                     await sleep(DELAY_COMPANHIA_MS);
@@ -1348,13 +1533,13 @@ function criarPainelViagem(alvoMontagem) {
                     let docVoo = parseHTML(htmlVoo);
                     let formVoo = docVoo.querySelector('form');
                     if (!formVoo) {
-                        throw new Error('Formulário "Marcar voo" não encontrado.');
+                        throw new Error(tUtils('Formulário "Marcar voo" não encontrado.', '"Book flight" form not found.'));
                     }
 
-                    let camposVoo = obterCamposFormularioVoo(docVoo, cidadeAtual);
+                    let camposVoo = obterCamposFormularioVoo(docVoo, obterCidadeExibicao());
                     const cidadePartidaEfetiva = camposVoo.cidadeAtual;
 
-                    if (camposVoo.selectCidadePartida && cidadePartidaEfetiva && !/cidade atual/i.test(cidadePartidaEfetiva)) {
+                    if (camposVoo.selectCidadePartida && cidadePartidaEfetiva && !/cidade atual|current city/i.test(cidadePartidaEfetiva)) {
                         preencherSelectDestinoPorNome(camposVoo.selectCidadePartida, cidadePartidaEfetiva);
                         const pbCid = await dispararPostbackSelectSeNecessario(urlVooPadrao, docVoo, formVoo, camposVoo.selectCidadePartida);
                         if (pbCid.html) {
@@ -1368,7 +1553,7 @@ function criarPainelViagem(alvoMontagem) {
                     if (camposVoo.selectDataPartida) {
                         const okData = selecionarPorVariacoes(camposVoo.selectDataPartida, gerarVariacoesData(dataEscolhida));
                         if (!okData) {
-                            throw new Error(`Data (${dataEscolhida}) não encontrada na 2ª caixa de partida.`);
+                            throw new Error(fmtUtils('Data ({d}) não encontrada na 2ª caixa de partida.', 'Date ({d}) not found in departure date box.', { d: dataEscolhida }));
                         }
                         const pbData = await dispararPostbackSelectSeNecessario(urlVooPadrao, docVoo, formVoo, camposVoo.selectDataPartida);
                         if (pbData.html) {
@@ -1387,7 +1572,7 @@ function criarPainelViagem(alvoMontagem) {
                         }
                         const okHora = selecionarPorVariacoes(camposVoo.selectHoraPartida, gerarVariacoesHora(horaEscolhida));
                         if (!okHora) {
-                            throw new Error(`Hora (${horaEscolhida}) não encontrada na 3ª caixa de partida.`);
+                            throw new Error(fmtUtils('Hora ({h}) não encontrada na 3ª caixa de partida.', 'Time ({h}) not found in departure time box.', { h: horaEscolhida }));
                         }
                         const pbHora = await dispararPostbackSelectSeNecessario(urlVooPadrao, docVoo, formVoo, camposVoo.selectHoraPartida);
                         if (pbHora.html) {
@@ -1409,10 +1594,10 @@ function criarPainelViagem(alvoMontagem) {
                         ['btnSearch', 'btnFind', 'btnFlight', 'btnShow']
                     );
                     if (!btnVerPassagem) {
-                        throw new Error('Botão "Ver passagem" não encontrado.');
+                        throw new Error(tUtils('Botão "Ver passagem" não encontrado.', '"Find flight" button not found.'));
                     }
 
-                    statusBox.textContent = `Buscando passagem para ${cidadeDestino}...`;
+                    statusBox.textContent = fmtUtils('Buscando passagem para {c}...', 'Searching ticket to {c}...', { c: cidadeDestino });
                     const bodyVer = coletarDadosFormulario(docVoo, formVoo);
                     const nomeVer = btnVerPassagem.getAttribute('name');
                     if (nomeVer) {
@@ -1430,10 +1615,10 @@ function criarPainelViagem(alvoMontagem) {
                         ['btnBuy', 'btnPurchase', 'btnBook']
                     );
                     if (!btnComprar) {
-                        throw new Error('Botão "Comprar passagem" não encontrado na janela de passagens.');
+                        throw new Error(tUtils('Botão "Comprar passagem" não encontrado na janela de passagens.', '"Buy ticket" button not found on tickets page.'));
                     }
 
-                    statusBox.textContent = `Comprando passagem para ${cidadeDestino}...`;
+                    statusBox.textContent = fmtUtils('Comprando passagem para {c}...', 'Buying ticket to {c}...', { c: cidadeDestino });
                     const bodyComprar = coletarDadosFormulario(docPassagens, formComprar);
                     const nomeComprar = btnComprar.getAttribute('name');
                     if (nomeComprar) {
@@ -1443,14 +1628,14 @@ function criarPainelViagem(alvoMontagem) {
                     await sleep(DELAY_COMPANHIA_MS);
                     await enviarFormularioBackground(urlVooPadrao, bodyComprar);
 
-                    statusBox.textContent = `Passagem comprada para ${cidadeDestino} (${dataEscolhida} ${horaEscolhida}).`;
-                    alert('Comprou com sucesso uma passagem de voo padrão');
+                    statusBox.textContent = fmtUtils('Passagem comprada para {c} ({d} {h}).', 'Ticket purchased to {c} ({d} {h}).', { c: cidadeDestino, d: dataEscolhida, h: horaEscolhida });
+                    alert(tUtils('Comprou com sucesso uma passagem de voo padrão', 'Successfully bought a regular flight ticket'));
                 } catch (err) {
-                    statusBox.textContent = `Erro no voo padrão: ${err.message}`;
+                    statusBox.textContent = fmtUtils('Erro no voo padrão: {err}', 'Regular flight error: {err}', { err: err.message });
                 } finally {
                     viagemRodando = false;
                     btnViajar.disabled = false;
-                    btnViajar.textContent = 'Viajar';
+                    btnViajar.textContent = tUtils('Viajar', 'Travel');
                 }
             };
 
@@ -1464,22 +1649,22 @@ function criarPainelViagem(alvoMontagem) {
 
         if (forma === 'outros_veiculos') {
             const infoVeiculo = document.createElement('div');
-            infoVeiculo.textContent = 'Modo: Outros veículos (Pé na estrada!).';
+            infoVeiculo.textContent = tUtils('Modo: Outros veículos (Pé na estrada!).', 'Mode: Other vehicles (Hit the road!).');
             infoVeiculo.style.cssText = 'font-size:11px;font-weight:700;color:#34d399;margin-bottom:4px;';
 
-            const btnViajar = criarBotaoViajar('Viajar');
+            const btnViajar = criarBotaoViajar(tUtils('Viajar', 'Travel'));
             btnViajar.onclick = async () => {
                 if (viagemRodando) return;
                 const cidadeDestino = selectCidade.value;
                 if (!cidadeDestino) {
-                    statusBox.textContent = 'Selecione a cidade de destino.';
+                    statusBox.textContent = tUtils('Selecione a cidade de destino.', 'Select the destination city.');
                     return;
                 }
 
                 viagemRodando = true;
                 btnViajar.disabled = true;
-                btnViajar.textContent = 'Pegando a estrada...';
-                statusBox.textContent = `Abrindo Cidade para ${cidadeDestino}...`;
+                btnViajar.textContent = tUtils('Pegando a estrada...', 'Hitting the road...');
+                statusBox.textContent = fmtUtils('Abrindo Cidade para {c}...', 'Opening City for {c}...', { c: cidadeDestino });
 
                 try {
                     const urlCidade = encontrarLinkCidadeMenu(document);
@@ -1512,10 +1697,10 @@ function criarPainelViagem(alvoMontagem) {
                         }
                     }
 
-                    statusBox.textContent = `Indo para Outros veículos (${cidadeDestino})...`;
+                    statusBox.textContent = fmtUtils('Indo para Outros veículos ({c})...', 'Going to Other vehicles ({c})...', { c: cidadeDestino });
                     const urlOutrosVeiculos = encontrarLinkOutrosVeiculos(docCidade) || encontrarLinkOutrosVeiculos(document);
                     if (!urlOutrosVeiculos) {
-                        throw new Error('Link "Outros veículos" não encontrado no menu.');
+                        throw new Error(tUtils('Link "Outros veículos" não encontrado no menu.', '"Other vehicles" link not found in menu.'));
                     }
 
                     await sleep(DELAY_COMPANHIA_MS);
@@ -1523,7 +1708,7 @@ function criarPainelViagem(alvoMontagem) {
                     const docVeiculo = parseHTML(htmlVeiculo);
                     const formVeiculo = docVeiculo.querySelector('form');
                     if (!formVeiculo) {
-                        throw new Error('Formulário do veículo não encontrado.');
+                        throw new Error(tUtils('Formulário do veículo não encontrado.', 'Vehicle form not found.'));
                     }
 
                     const btnEstrada = encontrarBotaoPorTextoOuPadrao(
@@ -1532,7 +1717,7 @@ function criarPainelViagem(alvoMontagem) {
                         ['btnRoad', 'btnTravel', 'btnDrive']
                     );
                     if (!btnEstrada) {
-                        throw new Error('Botão "Pé na estrada!" não encontrado.');
+                        throw new Error(tUtils('Botão "Pé na estrada!" não encontrado.', '"Hit the road!" button not found.'));
                     }
 
                     const bodyVeiculo = coletarDadosFormulario(docVeiculo, formVeiculo);
@@ -1543,14 +1728,14 @@ function criarPainelViagem(alvoMontagem) {
                     await sleep(DELAY_COMPANHIA_MS);
                     await enviarFormularioBackground(urlOutrosVeiculos, bodyVeiculo);
 
-                    statusBox.textContent = `Viagem para ${cidadeDestino} iniciada (Pé na estrada!).`;
-                    alert('A viagem será realizada com o veículo selecionado.');
+                    statusBox.textContent = fmtUtils('Viagem para {c} iniciada (Pé na estrada!).', 'Travel to {c} started (Hit the road!).', { c: cidadeDestino });
+                    alert(tUtils('A viagem será realizada com o veículo selecionado.', 'Travel will take place with the selected vehicle.'));
                 } catch (err) {
-                    statusBox.textContent = `Erro em Outros veículos: ${err.message}`;
+                    statusBox.textContent = fmtUtils('Erro em Outros veículos: {err}', 'Other vehicles error: {err}', { err: err.message });
                 } finally {
                     viagemRodando = false;
                     btnViajar.disabled = false;
-                    btnViajar.textContent = 'Viajar';
+                    btnViajar.textContent = tUtils('Viajar', 'Travel');
                 }
             };
 
@@ -1615,8 +1800,15 @@ function criarPainelViagem(alvoMontagem) {
 
     return {
         id: 'char-assistente-viagem',
-        nome: 'Char - Assistente de viagem',
-        descricao: 'Automatiza o deslocamento entre cidades em segundo plano via Jato VIP, voo padrão ou outros veículos.',
+        get nome() {
+            return tUtils('Char - Assistente de viagem', 'Char - Travel assistant');
+        },
+        get descricao() {
+            return tUtils(
+                'Automatiza o deslocamento entre cidades em segundo plano via Jato VIP, voo padrão ou outros veículos.',
+                'Automates city travel in the background via VIP Jet, regular flight, or other vehicles.'
+            );
+        },
         corDestaque: '#38bdf8',
         montar,
         desmontar

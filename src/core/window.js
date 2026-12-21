@@ -1,3 +1,5 @@
+import { tUtils } from './i18n.js';
+
 export function criarJanelaModuloDireita(idJanela, tituloModulo, corDestaque = '#38bdf8', onFechar = null) {
     const anterior = document.getElementById(idJanela);
     if (anterior && anterior.parentNode) {
@@ -68,7 +70,7 @@ export function criarJanelaModuloDireita(idJanela, tituloModulo, corDestaque = '
     const btnMin = document.createElement('button');
     btnMin.type = 'button';
     btnMin.textContent = '−';
-    btnMin.title = 'Minimizar ou expandir';
+    btnMin.title = tUtils('Minimizar ou expandir', 'Minimize or expand');
     btnMin.style.cssText = [
         'width:26px',
         'height:24px',
@@ -87,7 +89,7 @@ export function criarJanelaModuloDireita(idJanela, tituloModulo, corDestaque = '
     const btnFechar = document.createElement('button');
     btnFechar.type = 'button';
     btnFechar.textContent = '×';
-    btnFechar.title = 'Fechar módulo';
+    btnFechar.title = tUtils('Fechar módulo', 'Close module');
     btnFechar.style.cssText = [
         'width:26px',
         'height:24px',
@@ -141,6 +143,9 @@ export function criarJanelaModuloDireita(idJanela, tituloModulo, corDestaque = '
     return {
         janela: janelaMod,
         corpo,
-        destruir
+        destruir,
+        definirTitulo: (novoTitulo) => {
+            tituloEl.textContent = novoTitulo;
+        }
     };
 }

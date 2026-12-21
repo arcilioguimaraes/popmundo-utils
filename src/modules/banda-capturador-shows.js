@@ -1,5 +1,6 @@
 import { parseHTML } from '../core/dom.js';
 import { criarJanelaModuloDireita } from '../core/window.js';
+import { tUtils, fmtUtils } from '../core/i18n.js';
 
 // =========================================================================
 // MÓDULO ISOLADO 1: Banda - Capturador de shows (janela própria à direita)
@@ -463,19 +464,19 @@ export function criarModuloCapturadorShows() {
 
     function exportarCSV(shows) {
         const cabecalho = [
-            'Artista',
-            'Local',
-            'Cidade',
-            'Horário',
-            'Público',
-            'Lucros do artista',
-            'Equipamento de palco',
-            'Exposição à mídia',
-            'Preço do ingresso',
-            'Músicas tocadas',
-            'Nota do show',
-            'Resenha do setlist',
-            'Avaliação dos integrantes',
+            tUtils('Artista', 'Artist'),
+            tUtils('Local', 'Venue'),
+            tUtils('Cidade', 'City'),
+            tUtils('Horário', 'Time'),
+            tUtils('Público', 'Audience'),
+            tUtils('Lucros do artista', 'Artist profit'),
+            tUtils('Equipamento de palco', 'Stage equipment'),
+            tUtils('Exposição à mídia', 'Media exposure'),
+            tUtils('Preço do ingresso', 'Ticket price'),
+            tUtils('Músicas tocadas', 'Songs played'),
+            tUtils('Nota do show', 'Show rating'),
+            tUtils('Resenha do setlist', 'Setlist review'),
+            tUtils('Avaliação dos integrantes', 'Band member ratings'),
             'URL'
         ];
 
@@ -529,7 +530,7 @@ export function criarModuloCapturadorShows() {
 
         const janelaShell = criarJanelaModuloDireita(
             ID_JANELA_MODULO,
-            'Banda - Capturador de shows',
+            tUtils('Banda - Capturador de shows', 'Band - Show capture'),
             '#38bdf8',
             () => {
                 if (instanciaAtiva) instanciaAtiva.desmontar();
@@ -611,7 +612,7 @@ export function criarModuloCapturadorShows() {
         const cardRapida = criarCardSecao();
 
         const fraseCapturaRapida = document.createElement('div');
-        fraseCapturaRapida.textContent = 'CAPTURA RÁPIDA';
+        fraseCapturaRapida.textContent = tUtils('CAPTURA RÁPIDA', 'QUICK CAPTURE');
         fraseCapturaRapida.style.cssText = [
             'font-size:11px',
             'font-weight:700',
@@ -624,13 +625,13 @@ export function criarModuloCapturadorShows() {
         linhaOpcoes.style.cssText = 'margin-bottom:8px;display:flex;align-items:center;gap:6px;flex-wrap:wrap;';
 
         const labelDir = document.createElement('span');
-        labelDir.textContent = 'Sentido:';
+        labelDir.textContent = tUtils('Sentido:', 'Direction:');
         labelDir.style.cssText = 'font-size:11px;font-weight:600;color:#ffffff;';
 
         const selectDir = document.createElement('select');
         selectDir.innerHTML = `
-            <option value="previous" style="background:#232733;color:#ffffff;">Anteriores («)</option>
-            <option value="next" style="background:#232733;color:#ffffff;">Próximos (»)</option>
+            <option value="previous" style="background:#232733;color:#ffffff;">${tUtils('Anteriores («)', 'Previous («)')}</option>
+            <option value="next" style="background:#232733;color:#ffffff;">${tUtils('Próximos (»)', 'Next (»)')}</option>
         `;
         selectDir.style.cssText = [
             'padding:3px 6px',
@@ -643,7 +644,7 @@ export function criarModuloCapturadorShows() {
         selectDir.value = ehPaginaProximos ? 'next' : 'previous';
 
         const labelQtd = document.createElement('span');
-        labelQtd.textContent = 'Qtd:';
+        labelQtd.textContent = tUtils('Qtd:', 'Qty:');
         labelQtd.style.cssText = 'font-size:11px;font-weight:600;color:#ffffff;';
 
         const inputQtd = document.createElement('input');
@@ -665,7 +666,11 @@ export function criarModuloCapturadorShows() {
         };
 
         const notaCapturaRapida = document.createElement('div');
-        notaCapturaRapida.textContent = `Aviso: após iniciar uma captura, se quiser alterar os parâmetros, clique em Parar e depois em Limpar (Qtd: ${QTD_MIN} a ${QTD_MAX}).`;
+        notaCapturaRapida.textContent = fmtUtils(
+            'Aviso: após iniciar uma captura, se quiser alterar os parâmetros, clique em Parar e depois em Limpar (Qtd: {min} a {max}).',
+            'Notice: after starting a capture, if you want to change parameters, click Stop and then Clear (Qty: {min} to {max}).',
+            { min: QTD_MIN, max: QTD_MAX }
+        );
         notaCapturaRapida.style.cssText = [
             'margin-top:7px',
             'font-size:10px',
@@ -676,7 +681,7 @@ export function criarModuloCapturadorShows() {
         const cardAprofundada = criarCardSecao();
 
         const fraseCapturaAprofundada = document.createElement('div');
-        fraseCapturaAprofundada.textContent = 'CAPTURA APROFUNDADA';
+        fraseCapturaAprofundada.textContent = tUtils('CAPTURA APROFUNDADA', 'RANGE CAPTURE');
         fraseCapturaAprofundada.style.cssText = [
             'font-size:11px',
             'font-weight:700',
@@ -692,7 +697,7 @@ export function criarModuloCapturadorShows() {
             return lbl;
         }
 
-        const fraseTiposShow = criarRotulo('Clique em quais tipos de show quer capturar:', '6px');
+        const fraseTiposShow = criarRotulo(tUtils('Clique em quais tipos de show quer capturar:', 'Choose which show types to capture:'), '6px');
 
         const linhaAtalhos = document.createElement('div');
         linhaAtalhos.style.cssText = 'margin-bottom:8px;display:flex;flex-wrap:wrap;gap:6px;';
@@ -712,12 +717,12 @@ export function criarModuloCapturadorShows() {
 
         const btnShowsPassados = document.createElement('button');
         btnShowsPassados.type = 'button';
-        btnShowsPassados.textContent = 'Shows passados';
+        btnShowsPassados.textContent = tUtils('Shows passados', 'Past shows');
         estilizarBotaoSecundario(btnShowsPassados);
 
         const btnProximosShows = document.createElement('button');
         btnProximosShows.type = 'button';
-        btnProximosShows.textContent = 'Próximos shows';
+        btnProximosShows.textContent = tUtils('Próximos shows', 'Upcoming shows');
         estilizarBotaoSecundario(btnProximosShows);
 
         function criarSelectShow() {
@@ -747,10 +752,10 @@ export function criarModuloCapturadorShows() {
             return opt;
         }
 
-        const fraseSelecionarShow = criarRotulo('Selecione o show em que a captura iniciará:', '6px');
+        const fraseSelecionarShow = criarRotulo(tUtils('Selecione o show em que a captura iniciará:', 'Select the show where capture will start:'), '6px');
         const selectShowInicial = criarSelectShow();
 
-        const fraseSelecionarShowFinal = criarRotulo('Selecione o show em que a captura terminará:', '6px');
+        const fraseSelecionarShowFinal = criarRotulo(tUtils('Selecione o show em que a captura terminará:', 'Select the show where capture will end:'), '6px');
         const selectShowFinal = criarSelectShow();
 
         function preencherSelectComShows(selectEl, shows, indicePadrao) {
@@ -758,7 +763,7 @@ export function criarModuloCapturadorShows() {
 
             if (!ehPaginaListaShows) {
                 selectEl.appendChild(
-                    criarOpcaoLista('', 'Abra "Shows passados" ou "Próximos shows"')
+                    criarOpcaoLista('', tUtils('Abra "Shows passados" ou "Próximos shows"', 'Open "Past shows" or "Upcoming shows"'))
                 );
                 selectEl.disabled = true;
                 selectEl.style.opacity = '0.7';
@@ -768,7 +773,7 @@ export function criarModuloCapturadorShows() {
 
             if (!shows.length) {
                 selectEl.appendChild(
-                    criarOpcaoLista('', 'Nenhum show com horário encontrado')
+                    criarOpcaoLista('', tUtils('Nenhum show com horário encontrado', 'No shows with time found'))
                 );
                 selectEl.disabled = true;
                 selectEl.style.opacity = '0.8';
@@ -801,7 +806,7 @@ export function criarModuloCapturadorShows() {
 
         const btnExportar = document.createElement('button');
         btnExportar.type = 'button';
-        btnExportar.textContent = 'Exportar CSV';
+        btnExportar.textContent = tUtils('Exportar CSV', 'Export CSV');
         btnExportar.style.cssText = [
             'width:100%',
             'padding:6px 10px',
@@ -873,17 +878,25 @@ export function criarModuloCapturadorShows() {
                 ultimaVersaoFilaVista = fila.versao ?? ultimaVersaoFilaVista;
             }
             if (fila && (fila.ativo || fila.pausado)) {
-                const sufixoStatus = fila.pausado ? ` (${mensagemExtra || 'pausado'})` : '';
+                const sufixoStatus = fila.pausado ? ` (${mensagemExtra || tUtils('pausado', 'paused')})` : '';
                 if (Array.isArray(fila.urlsAlvo) && fila.urlsAlvo.length > 0) {
                     const atual = Math.min(fila.pausado ? (fila.feitos || fila.indiceAtual || 0) : (fila.indiceAtual + 1), fila.urlsAlvo.length);
-                    linhaInfo.textContent = `Shows salvos: ${total}  |  Intervalo: ${atual}/${fila.urlsAlvo.length}${sufixoStatus}`;
+                    linhaInfo.textContent = fmtUtils(
+                        'Shows salvos: {total}  |  Intervalo: {atual}/{fim}{suf}',
+                        'Saved shows: {total}  |  Range: {atual}/{fim}{suf}',
+                        { total, atual, fim: fila.urlsAlvo.length, suf: sufixoStatus }
+                    );
                 } else {
-                    linhaInfo.textContent = `Shows salvos: ${total}  |  Auto: ${fila.feitos}/${fila.limite}${sufixoStatus}`;
+                    linhaInfo.textContent = fmtUtils(
+                        'Shows salvos: {total}  |  Auto: {feitos}/{lim}{suf}',
+                        'Saved shows: {total}  |  Auto: {feitos}/{lim}{suf}',
+                        { total, feitos: fila.feitos, lim: fila.limite, suf: sufixoStatus }
+                    );
                 }
             } else {
                 linhaInfo.textContent = mensagemExtra
-                    ? `Shows salvos: ${total} (${mensagemExtra})`
-                    : `Shows salvos: ${total}`;
+                    ? fmtUtils('Shows salvos: {total} ({msg})', 'Saved shows: {total} ({msg})', { total, msg: mensagemExtra })
+                    : fmtUtils('Shows salvos: {total}', 'Saved shows: {total}', { total });
             }
             atualizarEstadoBotaoCapturar();
             atualizarBotoesContinuar();
@@ -891,7 +904,11 @@ export function criarModuloCapturadorShows() {
 
         function concluirCapturaComAviso(statusCurto) {
             atualizarInterface(statusCurto);
-            mostrarAviso('Captura concluída! Agora clique em "Exportar CSV" para salvar a captura.', 'sucesso', 0);
+            mostrarAviso(
+                tUtils('Captura concluída! Agora clique em "Exportar CSV" para salvar a captura.', 'Capture finished! Click "Export CSV" to save the capture.'),
+                'sucesso',
+                0
+            );
         }
 
         let timerNavegacaoCaptura = null;
@@ -910,9 +927,13 @@ export function criarModuloCapturadorShows() {
             }
             const eraIntervalo = Array.isArray(filaAtual.urlsAlvo) && filaAtual.urlsAlvo.length > 0;
             if (eraIntervalo !== novoModoIntervalo) {
-                const origem = eraIntervalo ? 'de intervalo' : 'rápida';
-                const destino = novoModoIntervalo ? 'de intervalo' : 'rápida';
-                return fnConfirmar(`Já existe uma fila ${origem} em andamento ou pausada. Deseja substituir pela captura ${destino}?`);
+                const origem = eraIntervalo ? tUtils('de intervalo', 'range') : tUtils('rápida', 'quick');
+                const destino = novoModoIntervalo ? tUtils('de intervalo', 'range') : tUtils('rápida', 'quick');
+                return fnConfirmar(fmtUtils(
+                    'Já existe uma fila {origem} em andamento ou pausada. Deseja substituir pela captura {destino}?',
+                    'A {origem} queue is already running or paused. Replace it with {destino} capture?',
+                    { origem, destino }
+                ));
             }
             return true;
         }
@@ -936,9 +957,9 @@ export function criarModuloCapturadorShows() {
 
             const filaConcorrente = carregarFila();
             if (verificarConflitoOutraAba(filaConcorrente)) {
-                if (!fnConfirmar('Outra aba alterou a fila de captura recentemente. Deseja assumir o controle nesta aba?')) {
-                    atualizarInterface('conflito em outra aba');
-                    mostrarAviso('Captura mantida na outra aba.', 'alerta');
+                if (!fnConfirmar(tUtils('Outra aba alterou a fila de captura recentemente. Deseja assumir o controle nesta aba?', 'Another tab recently changed the capture queue. Take over in this tab?'))) {
+                    atualizarInterface(tUtils('conflito em outra aba', 'conflict in another tab'));
+                    mostrarAviso(tUtils('Captura mantida na outra aba.', 'Capture kept in the other tab.'), 'alerta');
                     return;
                 }
             }
@@ -970,7 +991,7 @@ export function criarModuloCapturadorShows() {
                     if (!urlsIntervalo.length) {
                         definirCapturarBloqueado(false);
                         atualizarEstadoBotaoCapturar();
-                        mostrarAviso('Não encontrei shows dentro do intervalo selecionado.', 'erro');
+                        mostrarAviso(tUtils('Não encontrei shows dentro do intervalo selecionado.', 'No shows found within the selected range.'), 'erro');
                         return;
                     }
                     salvarFila({
@@ -984,7 +1005,7 @@ export function criarModuloCapturadorShows() {
                         indiceAtual: 0,
                         proximaUrl: urlsIntervalo[0]
                     });
-                    atualizarInterface(`intervalo (${urlsIntervalo.length} shows)...`);
+                    atualizarInterface(fmtUtils('intervalo ({n} shows)...', 'range ({n} shows)...', { n: urlsIntervalo.length }));
                     window.location.href = urlsIntervalo[0];
                     return;
                 }
@@ -993,11 +1014,11 @@ export function criarModuloCapturadorShows() {
                 if (!primeiroShowUrl) {
                     definirCapturarBloqueado(false);
                     atualizarEstadoBotaoCapturar();
-                    mostrarAviso('Não encontrei links de Detalhes de shows nesta lista.', 'erro');
+                    mostrarAviso(tUtils('Não encontrei links de Detalhes de shows nesta lista.', 'No show Details links found in this list.'), 'erro');
                     return;
                 }
                 salvarFila({ ativo: true, pausado: false, direcao, limite, feitos: 0, urlsAlvo: null, urlsProcessadas: [], indiceAtual: 0, proximaUrl: primeiroShowUrl });
-                atualizarInterface('abrindo show escolhido...');
+                atualizarInterface(tUtils('abrindo show escolhido...', 'opening selected show...'));
                 window.location.href = primeiroShowUrl;
                 return;
             }
@@ -1018,7 +1039,7 @@ export function criarModuloCapturadorShows() {
             } else {
                 definirCapturarBloqueado(false);
                 atualizarEstadoBotaoCapturar();
-                mostrarAviso('Não foi possível detectar a banda do personagem. Abra a página da banda/artista e tente novamente.', 'alerta');
+                mostrarAviso(tUtils('Não foi possível detectar a banda do personagem. Abra a página da banda/artista e tente novamente.', 'Could not detect the character\'s band. Open the band/artist page and try again.'), 'alerta');
             }
         }
 
@@ -1027,8 +1048,8 @@ export function criarModuloCapturadorShows() {
             if (!podeContinuarFila(fila)) return;
 
             if (verificarConflitoOutraAba(fila)) {
-                if (!fnConfirmar('Outra aba atualizou esta fila recentemente. Deseja continuar mesmo assim?')) {
-                    atualizarInterface('pausado (conflito em outra aba)');
+                if (!fnConfirmar(tUtils('Outra aba atualizou esta fila recentemente. Deseja continuar mesmo assim?', 'Another tab recently updated this queue. Continue anyway?'))) {
+                    atualizarInterface(tUtils('pausado (conflito em outra aba)', 'paused (tab conflict)'));
                     return;
                 }
             }
@@ -1051,14 +1072,14 @@ export function criarModuloCapturadorShows() {
                     );
                     if (proximoIdxPendente < 0) {
                         limparFila();
-                        concluirCapturaComAviso('intervalo concluído');
+                        concluirCapturaComAviso(tUtils('intervalo concluído', 'range finished'));
                         return;
                     }
                     const destinoPendente = fila.urlsAlvo[proximoIdxPendente];
                     fila.indiceAtual = proximoIdxPendente;
                     fila.proximaUrl = destinoPendente;
                     salvarFila(fila);
-                    atualizarInterface('continuando...');
+                    atualizarInterface(tUtils('continuando...', 'resuming...'));
                     window.location.href = destinoPendente;
                     return;
                 }
@@ -1066,7 +1087,7 @@ export function criarModuloCapturadorShows() {
                 fila.indiceAtual = idx;
                 fila.proximaUrl = urlAlvo;
                 salvarFila(fila);
-                atualizarInterface('continuando...');
+                atualizarInterface(tUtils('continuando...', 'resuming...'));
                 if (ehPaginaDetalhes && urlAtualNorm === normalizarUrlShow(urlAlvo)) {
                     executarPassoDetalhes();
                 } else {
@@ -1078,13 +1099,13 @@ export function criarModuloCapturadorShows() {
             const destino = fila.proximaUrl || (ehPaginaDetalhes ? obterProximoLinkDetalhes(fila.direcao) : null);
             if (!destino) {
                 limparFila();
-                concluirCapturaComAviso('fim da lista');
+                concluirCapturaComAviso(tUtils('fim da lista', 'end of list'));
                 return;
             }
 
             fila.proximaUrl = destino;
             salvarFila(fila);
-            atualizarInterface('continuando...');
+            atualizarInterface(tUtils('continuando...', 'resuming...'));
             if (ehPaginaDetalhes && normalizarUrlShow(window.location.href) === normalizarUrlShow(destino)) {
                 executarPassoDetalhes();
             } else {
@@ -1109,22 +1130,22 @@ export function criarModuloCapturadorShows() {
                     fila.proximaUrl = obterProximoLinkDetalhes(fila.direcao) || window.location.href;
                 }
                 salvarFila(fila);
-                atualizarInterface('pausado');
-                mostrarAviso('Captura pausada. Clique em "Continuar" para retomar ou em "Limpar" para nova busca.', 'alerta');
+                atualizarInterface(tUtils('pausado', 'paused'));
+                mostrarAviso(tUtils('Captura pausada. Clique em "Continuar" para retomar ou em "Limpar" para nova busca.', 'Capture paused. Click "Resume" to continue or "Clear" for a new search.'), 'alerta');
             } else {
                 limparFila();
-                atualizarInterface('parado');
+                atualizarInterface(tUtils('parado', 'stopped'));
             }
         }
 
         function acionarLimpar() {
-            if (fnConfirmar('Apagar todos os shows salvos, parar a coleta automática e liberar o botão Capturar para uma nova busca?')) {
+            if (fnConfirmar(tUtils('Apagar todos os shows salvos, parar a coleta automática e liberar o botão Capturar para uma nova busca?', 'Delete all saved shows, stop auto-capture, and unlock the Capture button for a new search?'))) {
                 cancelarTimerNavegacaoCaptura();
                 limparFila();
                 salvarShows([]);
                 definirCapturarBloqueado(false);
                 atualizarInterface();
-                mostrarAviso('Dados limpos. O botão Capturar foi liberado para uma nova busca.', 'info');
+                mostrarAviso(tUtils('Dados limpos. O botão Capturar foi liberado para uma nova busca.', 'Data cleared. Capture button unlocked for a new search.'), 'info');
             }
         }
 
@@ -1134,7 +1155,7 @@ export function criarModuloCapturadorShows() {
 
             const btnCapturar = document.createElement('button');
             btnCapturar.type = 'button';
-            btnCapturar.textContent = 'Capturar';
+            btnCapturar.textContent = tUtils('Capturar', 'Capture');
             btnCapturar.style.cssText = [
                 'padding:5px 9px',
                 'cursor:pointer',
@@ -1150,7 +1171,7 @@ export function criarModuloCapturadorShows() {
 
             const btnContinuar = document.createElement('button');
             btnContinuar.type = 'button';
-            btnContinuar.textContent = 'Continuar';
+            btnContinuar.textContent = tUtils('Continuar', 'Resume');
             btnContinuar.disabled = true;
             btnContinuar.style.cssText = [
                 'padding:5px 8px',
@@ -1168,7 +1189,7 @@ export function criarModuloCapturadorShows() {
 
             const btnParar = document.createElement('button');
             btnParar.type = 'button';
-            btnParar.textContent = 'Parar';
+            btnParar.textContent = tUtils('Parar', 'Stop');
             btnParar.style.cssText = [
                 'padding:5px 8px',
                 'cursor:pointer',
@@ -1183,7 +1204,7 @@ export function criarModuloCapturadorShows() {
 
             const btnLimpar = document.createElement('button');
             btnLimpar.type = 'button';
-            btnLimpar.textContent = 'Limpar';
+            btnLimpar.textContent = tUtils('Limpar', 'Clear');
             btnLimpar.style.cssText = [
                 'padding:5px 8px',
                 'cursor:pointer',
@@ -1213,7 +1234,7 @@ export function criarModuloCapturadorShows() {
                 if (urlPassados) {
                     window.location.href = urlPassados;
                 } else {
-                    mostrarAviso('Não foi possível detectar a banda do personagem. Abra a página da banda/artista e tente novamente.', 'alerta');
+                    mostrarAviso(tUtils('Não foi possível detectar a banda do personagem. Abra a página da banda/artista e tente novamente.', 'Could not detect the character\'s band. Open the band/artist page and try again.'), 'alerta');
                 }
             } finally {
                 btnShowsPassados.disabled = false;
@@ -1227,7 +1248,7 @@ export function criarModuloCapturadorShows() {
                 if (urlProximos) {
                     window.location.href = urlProximos;
                 } else {
-                    mostrarAviso('Não foi possível detectar a banda do personagem. Abra a página da banda/artista e tente novamente.', 'alerta');
+                    mostrarAviso(tUtils('Não foi possível detectar a banda do personagem. Abra a página da banda/artista e tente novamente.', 'Could not detect the character\'s band. Open the band/artist page and try again.'), 'alerta');
                 }
             } finally {
                 btnProximosShows.disabled = false;
@@ -1237,11 +1258,11 @@ export function criarModuloCapturadorShows() {
         btnExportar.onclick = () => {
             const lista = carregarShows();
             if (!lista.length) {
-                mostrarAviso('Nenhum show salvo ainda para exportar.', 'alerta');
+                mostrarAviso(tUtils('Nenhum show salvo ainda para exportar.', 'No saved shows to export yet.'), 'alerta');
                 return;
             }
             exportarCSV(lista);
-            mostrarAviso(`Arquivo CSV exportado com ${lista.length} show(s).`, 'sucesso');
+            mostrarAviso(fmtUtils('Arquivo CSV exportado com {n} show(s).', 'CSV file exported with {n} show(s).', { n: lista.length }), 'sucesso');
         };
 
         linhaOpcoes.appendChild(labelDir);
@@ -1268,6 +1289,17 @@ export function criarModuloCapturadorShows() {
 
         linhaExportacao.appendChild(btnExportar);
 
+        const rodapeAssinatura = document.createElement('div');
+        rodapeAssinatura.textContent = tUtils('Criado por Arcilio', 'Created by Arcilio');
+        rodapeAssinatura.style.cssText = [
+            'margin-top:8px',
+            'text-align:center',
+            'font-size:10px',
+            'font-weight:600',
+            'color:#9ca3af',
+            'letter-spacing:0.3px'
+        ].join(';');
+
         corpoPainel.appendChild(linhaInfo);
         corpoPainel.appendChild(bannerAviso);
         corpoPainel.appendChild(cardRapida);
@@ -1275,6 +1307,7 @@ export function criarModuloCapturadorShows() {
         corpoPainel.appendChild(cardAprofundada);
         corpoPainel.appendChild(criarSeparador());
         corpoPainel.appendChild(linhaExportacao);
+        corpoPainel.appendChild(rodapeAssinatura);
 
         janelaShell.corpo.appendChild(corpoPainel);
         atualizarCaixasDataHora();
@@ -1295,8 +1328,8 @@ export function criarModuloCapturadorShows() {
                 fila.ativo = false;
                 fila.pausado = true;
                 salvarFila(fila);
-                atualizarInterface('pausado: conflito em outra aba');
-                mostrarAviso('Outra aba modificou a fila. Captura pausada nesta aba.', 'alerta', 0);
+                atualizarInterface(tUtils('pausado: conflito em outra aba', 'paused: conflict in another tab'));
+                mostrarAviso(tUtils('Outra aba modificou a fila. Captura pausada nesta aba.', 'Another tab modified the queue. Capture paused in this tab.'), 'alerta', 0);
                 return;
             }
 
@@ -1321,7 +1354,7 @@ export function criarModuloCapturadorShows() {
 
                 if (proximoIndice >= fila.urlsAlvo.length) {
                     limparFila();
-                    concluirCapturaComAviso('intervalo concluído');
+                    concluirCapturaComAviso(tUtils('intervalo concluído', 'range finished'));
                     return;
                 }
 
@@ -1329,7 +1362,7 @@ export function criarModuloCapturadorShows() {
                 fila.indiceAtual = proximoIndice;
                 fila.proximaUrl = proximoUrl;
                 salvarFila(fila);
-                atualizarInterface(`indo em ${ATRASO_MS / 1000}s...`);
+                atualizarInterface(fmtUtils('indo em {s}s...', 'next in {s}s...', { s: ATRASO_MS / 1000 }));
 
                 cancelarTimerNavegacaoCaptura();
                 timerNavegacaoCaptura = setTimeout(() => {
@@ -1345,20 +1378,20 @@ export function criarModuloCapturadorShows() {
             const limiteNormalizado = normalizarQuantidade(fila.limite);
             if (fila.feitos >= limiteNormalizado) {
                 limparFila();
-                concluirCapturaComAviso('limite atingido');
+                concluirCapturaComAviso(tUtils('limite atingido', 'limit reached'));
                 return;
             }
 
             const proximoUrl = obterProximoLinkDetalhes(fila.direcao);
             if (!proximoUrl) {
                 limparFila();
-                concluirCapturaComAviso('fim da lista');
+                concluirCapturaComAviso(tUtils('fim da lista', 'end of list'));
                 return;
             }
 
             fila.proximaUrl = proximoUrl;
             salvarFila(fila);
-            atualizarInterface(`indo em ${ATRASO_MS / 1000}s...`);
+            atualizarInterface(fmtUtils('indo em {s}s...', 'next in {s}s...', { s: ATRASO_MS / 1000 }));
 
             cancelarTimerNavegacaoCaptura();
             timerNavegacaoCaptura = setTimeout(() => {
@@ -1389,7 +1422,7 @@ export function criarModuloCapturadorShows() {
                         filaInicial.indiceAtual = idxPendente;
                         filaInicial.proximaUrl = filaInicial.urlsAlvo[idxPendente];
                         salvarFila(filaInicial);
-                        atualizarInterface('pausado ao voltar à lista');
+                        atualizarInterface(tUtils('pausado ao voltar à lista', 'paused when returning to list'));
                     } else {
                         window.location.href = filaInicial.urlsAlvo[idxPendente];
                     }
@@ -1397,7 +1430,7 @@ export function criarModuloCapturadorShows() {
                     filaInicial.ativo = false;
                     filaInicial.pausado = true;
                     salvarFila(filaInicial);
-                    atualizarInterface('pausado ao voltar à lista');
+                    atualizarInterface(tUtils('pausado ao voltar à lista', 'paused when returning to list'));
                 } else {
                     const showEscolhido = !selectShowInicial.disabled && selectShowInicial.value ? selectShowInicial.value : '';
                     const primeiroShowUrl = showEscolhido || obterLinkPrimeiroShowDaLista();
@@ -1406,7 +1439,7 @@ export function criarModuloCapturadorShows() {
                     } else {
                         limparFila();
                         definirCapturarBloqueado(false);
-                        atualizarInterface('sem shows na lista');
+                        atualizarInterface(tUtils('sem shows na lista', 'no shows in list'));
                     }
                 }
             } else {
@@ -1416,7 +1449,7 @@ export function criarModuloCapturadorShows() {
             definirCapturarBloqueado(true);
             selectDir.value = filaInicial.direcao || (ehPaginaProximos ? 'next' : 'previous');
             inputQtd.value = String(normalizarQuantidade(filaInicial.limite));
-            atualizarInterface('pausado');
+            atualizarInterface(tUtils('pausado', 'paused'));
         } else {
             atualizarInterface();
         }
@@ -1448,8 +1481,15 @@ export function criarModuloCapturadorShows() {
 
     return {
         id: 'banda-capturador-shows',
-        nome: 'Banda - Capturador de shows',
-        descricao: 'Passa pelos shows da banda (sozinho ou no trecho que você escolher) e anota cidade, horário, público, lucro, ingresso, músicas tocadas e avaliações em um arquivo CSV para abrir no Excel ou Google Sheets.',
+        get nome() {
+            return tUtils('Banda - Capturador de shows', 'Band - Show capture');
+        },
+        get descricao() {
+            return tUtils(
+                'Passa pelos shows da banda (sozinho ou no trecho que você escolher) e anota cidade, horário, público, lucro, ingresso, músicas tocadas e avaliações em um arquivo CSV para abrir no Excel ou Google Sheets.',
+                'Goes through band shows (automatically or within a chosen range) and records city, time, audience, profit, ticket price, songs played, and ratings into a CSV file for Excel or Google Sheets.'
+            );
+        },
         corDestaque: '#38bdf8',
         montar,
         desmontar

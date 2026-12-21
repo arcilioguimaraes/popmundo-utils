@@ -1,5 +1,6 @@
 import { sleep, parseHTML } from '../core/dom.js';
 import { criarJanelaModuloDireita } from '../core/window.js';
+import { tUtils, fmtUtils } from '../core/i18n.js';
 
 // =========================================================================
 // MÓDULO ISOLADO 4: Cia - Manutenção da companhia (janela própria à direita)
@@ -161,12 +162,12 @@ export function criarModuloManutencaoCompanhia() {
         const urlAbsoluta = new URL(url, window.location.origin).href;
         const res = await fetch(urlAbsoluta, { credentials: 'include' });
         if (!res.ok) {
-            throw new Error(`Falha ao abrir página (HTTP ${res.status})`);
+            throw new Error(fmtUtils('Falha ao abrir página (HTTP {status})', 'Failed to open page (HTTP {status})', { status: res.status }));
         }
         const html = await res.text();
         const doc = parseHTML(html);
         if (ehPaginaLogin(doc, html)) {
-            throw new Error('Sessão expirada ou redirecionada para login.');
+            throw new Error(tUtils('Sessão expirada ou redirecionada para login.', 'Session expired or redirected to login.'));
         }
         return html;
     }
@@ -182,12 +183,12 @@ export function criarModuloManutencaoCompanhia() {
             body: body.toString()
         });
         if (!res.ok) {
-            throw new Error(`Falha ao enviar ação (HTTP ${res.status})`);
+            throw new Error(fmtUtils('Falha ao enviar ação (HTTP {status})', 'Failed to submit action (HTTP {status})', { status: res.status }));
         }
         const html = await res.text();
         const doc = parseHTML(html);
         if (ehPaginaLogin(doc, html)) {
-            throw new Error('Sessão expirada ou redirecionada para login ao enviar o reparo.');
+            throw new Error(tUtils('Sessão expirada ou redirecionada para login ao enviar o reparo.', 'Session expired or redirected to login while submitting repair.'));
         }
         return html;
     }
@@ -274,7 +275,7 @@ export function criarModuloManutencaoCompanhia() {
 
         const janelaShell = criarJanelaModuloDireita(
             ID_JANELA_MODULO,
-            'Cia - Manutenção da companhia',
+            tUtils('Cia - Manutenção da companhia', 'Corp - Company maintenance'),
             '#f59e0b',
             () => {
                 if (instanciaAtiva) instanciaAtiva.desmontar();
@@ -286,7 +287,7 @@ export function criarModuloManutencaoCompanhia() {
         const corpo = document.createElement('div');
 
         const statusBox = document.createElement('div');
-        statusBox.textContent = 'Pronto para reparar locais em plano de fundo.';
+        statusBox.textContent = tUtils('Pronto para reparar locais em plano de fundo.', 'Ready to repair locales in the background.');
         statusBox.style.cssText = [
             'background:#232836',
             'border:1px solid #394157',
@@ -343,13 +344,13 @@ export function criarModuloManutencaoCompanhia() {
         }
 
         const balaoCompanhias = criarBalaoResumo(
-            'Companhias',
+            tUtils('Companhias', 'Companies'),
             'rgba(245, 158, 11, 0.55)',
             'rgba(120, 53, 15, 0.25)',
             '#fbbf24'
         );
         const balaoLocais = criarBalaoResumo(
-            'Locais',
+            tUtils('Locais', 'Locales'),
             'rgba(56, 189, 248, 0.55)',
             'rgba(12, 74, 110, 0.25)',
             '#7dd3fc'
@@ -365,7 +366,7 @@ export function criarModuloManutencaoCompanhia() {
 
         const btnReparar = document.createElement('button');
         btnReparar.type = 'button';
-        btnReparar.textContent = 'Reparar todos os locais';
+        btnReparar.textContent = tUtils('Reparar todos os locais', 'Repair all locales');
         btnReparar.style.cssText = [
             'width:100%',
             'padding:7px 10px',
@@ -381,7 +382,7 @@ export function criarModuloManutencaoCompanhia() {
 
         const logArea = document.createElement('textarea');
         logArea.readOnly = true;
-        logArea.placeholder = 'Log das companhias e locais em plano de fundo...';
+        logArea.placeholder = tUtils('Log das companhias e locais em plano de fundo...', 'Background companies and locales log...');
         logArea.style.cssText = [
             'width:100%',
             'height:95px',
@@ -397,7 +398,7 @@ export function criarModuloManutencaoCompanhia() {
         ].join(';');
 
         const rodapeAssinatura = document.createElement('div');
-        rodapeAssinatura.textContent = 'Criado por Arcilio';
+        rodapeAssinatura.textContent = tUtils('Criado por Arcilio', 'Created by Arcilio');
         rodapeAssinatura.style.cssText = [
             'margin-top:8px',
             'text-align:center',
@@ -414,12 +415,12 @@ export function criarModuloManutencaoCompanhia() {
 
         function aplicarEstiloBotaoReparar(rodando) {
             if (rodando) {
-                btnReparar.textContent = 'Parar reparo';
+                btnReparar.textContent = tUtils('Parar reparo', 'Stop repair');
                 btnReparar.style.background = '#991b1b';
                 btnReparar.style.color = '#fef2f2';
                 btnReparar.style.borderColor = '#ef4444';
             } else {
-                btnReparar.textContent = 'Reparar todos os locais';
+                btnReparar.textContent = tUtils('Reparar todos os locais', 'Repair all locales');
                 btnReparar.style.background = '#b45309';
                 btnReparar.style.color = '#fffbeb';
                 btnReparar.style.borderColor = '#f59e0b';
@@ -432,7 +433,7 @@ export function criarModuloManutencaoCompanhia() {
                 ? linkEscolha.href
                 : new URL('/World/Popmundo.aspx/ChooseCompany', window.location.origin).href;
 
-            registrarLog('Buscando lista de companhias em segundo plano...');
+            registrarLog(tUtils('Buscando lista de companhias em segundo plano...', 'Fetching company list in background...'));
             const html = await buscarPaginaBackground(urlEscolha);
             const doc = parseHTML(html);
             let ids = extrairIdsCompanhias(doc);
@@ -479,31 +480,31 @@ export function criarModuloManutencaoCompanhia() {
 
         async function repararLocaisDaCompanhia(companyId) {
             const urlLocales = new URL(`/World/Popmundo.aspx/Company/Locales/${companyId}`, window.location.origin).href;
-            registrarLog(`Companhia ${companyId}: verificando Locais...`);
+            registrarLog(fmtUtils('Companhia {id}: verificando Locais...', 'Company {id}: checking Locales...', { id: companyId }));
             const html = await buscarPaginaBackground(urlLocales);
             const doc = parseHTML(html);
 
             const qtdLocais = contarLocaisNaPagina(doc);
             const botao = encontrarBotaoRepararLocais(doc);
             if (!botao) {
-                registrarLog(`Companhia ${companyId} (${qtdLocais} local(is)): nenhum local precisa de reparo.`);
+                registrarLog(fmtUtils('Companhia {id} ({qtd} local(is)): nenhum local precisa de reparo.', 'Company {id} ({qtd} locale(s)): no locale needs repair.', { id: companyId, qtd: qtdLocais }));
                 return { reparado: false, qtdLocais };
             }
 
             if (!botaoDisponivel(botao)) {
-                registrarLog(`Companhia ${companyId} (${qtdLocais} local(is)): botão de reparo indisponível/desabilitado.`);
+                registrarLog(fmtUtils('Companhia {id} ({qtd} local(is)): botão de reparo indisponível/desabilitado.', 'Company {id} ({qtd} locale(s)): repair button unavailable/disabled.', { id: companyId, qtd: qtdLocais }));
                 return { reparado: false, qtdLocais };
             }
 
             const form = botao.closest('form') || doc.querySelector('form');
             if (!form) {
-                registrarLog(`Companhia ${companyId}: formulário de reparo não encontrado.`);
+                registrarLog(fmtUtils('Companhia {id}: formulário de reparo não encontrado.', 'Company {id}: repair form not found.', { id: companyId }));
                 return { reparado: false, qtdLocais };
             }
 
             const nomeBotao = botao.getAttribute('name') || botao.getAttribute('id');
             if (!nomeBotao) {
-                registrarLog(`Companhia ${companyId}: nome do botão de reparo ausente.`);
+                registrarLog(fmtUtils('Companhia {id}: nome do botão de reparo ausente.', 'Company {id}: repair button name missing.', { id: companyId }));
                 return { reparado: false, qtdLocais };
             }
 
@@ -515,25 +516,25 @@ export function criarModuloManutencaoCompanhia() {
 
             const erroPosPost = extrairMensagemErro(postDoc);
             if (erroPosPost) {
-                registrarLog(`Companhia ${companyId}: aviso/erro após envio — ${erroPosPost}`);
+                registrarLog(fmtUtils('Companhia {id}: aviso/erro após envio — {err}', 'Company {id}: warning/error after submit — {err}', { id: companyId, err: erroPosPost }));
                 return { reparado: false, qtdLocais };
             }
 
             const botaoPosPost = encontrarBotaoRepararLocais(postDoc);
             if (botaoPosPost && botaoDisponivel(botaoPosPost)) {
-                registrarLog(`Companhia ${companyId}: reparo pode não ter sido concluído.`);
+                registrarLog(fmtUtils('Companhia {id}: reparo pode não ter sido concluído.', 'Company {id}: repair may not have completed.', { id: companyId }));
                 return { reparado: false, qtdLocais };
             }
 
-            registrarLog(`Companhia ${companyId}: todos os locais reparados!`);
+            registrarLog(fmtUtils('Companhia {id}: todos os locais reparados!', 'Company {id}: all locales repaired!', { id: companyId }));
             return { reparado: true, qtdLocais };
         }
 
         btnReparar.onclick = async () => {
             if (reparoCompanhiaRodando) {
                 pararReparoCompanhia = true;
-                statusBox.textContent = 'Parando após a companhia atual...';
-                registrarLog('Parada solicitada pelo usuário.');
+                statusBox.textContent = tUtils('Parando após a companhia atual...', 'Stopping after current company...');
+                registrarLog(tUtils('Parada solicitada pelo usuário.', 'Stop requested by user.'));
                 return;
             }
 
@@ -553,13 +554,13 @@ export function criarModuloManutencaoCompanhia() {
                 if (!ids.length) {
                     atualizarBaloes(0, 0);
                     salvarResumo(0, 0);
-                    statusBox.textContent = 'Nenhuma companhia encontrada.';
-                    registrarLog('Nenhuma companhia encontrada.');
+                    statusBox.textContent = tUtils('Nenhuma companhia encontrada.', 'No companies found.');
+                    registrarLog(tUtils('Nenhuma companhia encontrada.', 'No companies found.'));
                     return;
                 }
 
-                statusBox.textContent = `Companhias encontradas: ${ids.length}`;
-                registrarLog(`Companhias encontradas: ${ids.length}`);
+                statusBox.textContent = fmtUtils('Companhias encontradas: {n}', 'Companies found: {n}', { n: ids.length });
+                registrarLog(fmtUtils('Companhias encontradas: {n}', 'Companies found: {n}', { n: ids.length }));
 
                 for (let i = 0; i < ids.length; i++) {
                     if (i > 0) {
@@ -567,12 +568,12 @@ export function criarModuloManutencaoCompanhia() {
                     }
 
                     if (pararReparoCompanhia) {
-                        registrarLog('Processo interrompido pelo usuário.');
+                        registrarLog(tUtils('Processo interrompido pelo usuário.', 'Process stopped by user.'));
                         break;
                     }
 
                     const id = ids[i];
-                    statusBox.textContent = `Companhia ${i + 1}/${ids.length} (${id})...`;
+                    statusBox.textContent = fmtUtils('Companhia {cur}/{total} ({id})...', 'Company {cur}/{total} ({id})...', { cur: i + 1, total: ids.length, id });
 
                     try {
                         const resCia = await repararLocaisDaCompanhia(id);
@@ -582,18 +583,22 @@ export function criarModuloManutencaoCompanhia() {
                         else ignoradosOuErros++;
                     } catch (err) {
                         ignoradosOuErros++;
-                        registrarLog(`Erro na companhia ${id}: ${err.message}`);
+                        registrarLog(fmtUtils('Erro na companhia {id}: {msg}', 'Error in company {id}: {msg}', { id, msg: err.message }));
                     }
                 }
 
                 atualizarBaloes(ids.length, totalLocaisAcumulado);
                 salvarResumo(ids.length, totalLocaisAcumulado);
-                const resumo = `Concluído. Reparados: ${reparados} | Sem reparo/Erros: ${ignoradosOuErros}.`;
+                const resumo = fmtUtils(
+                    'Concluído. Reparados: {rep} | Sem reparo/Erros: {ign}.',
+                    'Finished. Repaired: {rep} | No repair/Errors: {ign}.',
+                    { rep: reparados, ign: ignoradosOuErros }
+                );
                 statusBox.textContent = resumo;
                 registrarLog(resumo);
             } catch (err) {
-                statusBox.textContent = `Erro: ${err.message}`;
-                registrarLog(`Falha geral: ${err.message}`);
+                statusBox.textContent = fmtUtils('Erro: {msg}', 'Error: {msg}', { msg: err.message });
+                registrarLog(fmtUtils('Falha geral: {msg}', 'General failure: {msg}', { msg: err.message }));
             } finally {
                 reparoCompanhiaRodando = false;
                 pararReparoCompanhia = false;
@@ -633,8 +638,15 @@ export function criarModuloManutencaoCompanhia() {
 
     return {
         id: 'cia-manutencao-companhia',
-        nome: 'Cia - Manutenção da companhia',
-        descricao: 'Percorre todas as companhias do personagem em segundo plano e repara automaticamente os locais que precisam de manutenção.',
+        get nome() {
+            return tUtils('Cia - Manutenção da companhia', 'Corp - Company maintenance');
+        },
+        get descricao() {
+            return tUtils(
+                'Percorre todas as companhias do personagem em segundo plano e repara automaticamente os locais que precisam de manutenção.',
+                'Iterates through all character companies in the background and automatically repairs locales that need maintenance.'
+            );
+        },
         corDestaque: '#f59e0b',
         montar,
         desmontar

@@ -1,3 +1,5 @@
+import { tUtils, fmtUtils, ehIngles, localeUtils } from '../core/i18n.js';
+
 // =========================================================================
 // MÓDULO ISOLADO 5: Quests & Conquistas (oculto na caixa de seleção;
 // aberto pelo botão "Guias" no painel principal)
@@ -8,16 +10,406 @@ export const ModuloTelegramQuests = (() => {
     const STORAGE_DATA_KEY = 'ppm_tg_quests_chars_progress_v1';
 
     const QUESTS = [
-        { nome: 'A Letra Escarlate', slug: 'ppmaletraescarlate' },
-        { nome: 'Casca Mole', slug: 'ppmcascamole' },
-        { nome: 'Covil de Zumbis / Terror e Provocação', slug: 'ppmcovildezumbis' },
-        { nome: 'Dia de Santa Kobe', slug: 'ppmdiadesantakobe' },
-        { nome: 'Segredos do Fundo do Mar', slug: 'ppmsegredosdomar' },
-        { nome: 'Sete Mares', slug: 'ppmsetemares' },
-        { nome: 'Torre Infernal', slug: 'TorreInfernal_PPM' },
-        { nome: 'Visitei Antenora / Quem poderá nos ajudar?', slug: 'ppmantenora' },
-        { nome: 'Wasteland', slug: 'ppmwasteland' }
-    ].sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+        { nome: 'A Letra Escarlate', nomeEn: 'The Scarlet Letter', slug: 'ppmaletraescarlate' },
+        { nome: 'Casca Mole', nomeEn: 'Soft Shell', slug: 'ppmcascamole' },
+        { nome: 'Covil de Zumbis / Terror e Provocação', nomeEn: 'Zombie Lair / Terror & Provocation', slug: 'ppmcovildezumbis' },
+        { nome: 'Dia de Santa Kobe', nomeEn: "Saint Kobe's Day", slug: 'ppmdiadesantakobe' },
+        { nome: 'Segredos do Fundo do Mar', nomeEn: 'Secrets of the Deep Sea', slug: 'ppmsegredosdomar' },
+        { nome: 'Sete Mares', nomeEn: 'Seven Seas', slug: 'ppmsetemares' },
+        { nome: 'Torre Infernal', nomeEn: 'Infernal Tower', slug: 'TorreInfernal_PPM' },
+        { nome: 'Visitei Antenora / Quem poderá nos ajudar?', nomeEn: 'Visited Antenora / Who Can Help Us?', slug: 'ppmantenora' },
+        { nome: 'Wasteland', nomeEn: 'Wasteland', slug: 'ppmwasteland' }
+    ];
+
+    function obterNomeQuest(quest) {
+        if (!quest) return '';
+        return ehIngles() ? (quest.nomeEn || quest.nome) : quest.nome;
+    }
+
+    function obterQuestsOrdenadas() {
+        const loc = localeUtils();
+        return [...QUESTS].sort((a, b) => obterNomeQuest(a).localeCompare(obterNomeQuest(b), loc));
+    }
+
+    const CONQUISTAS_EN = {
+        '10 fotografias publicadas': '10 published photographs',
+        '10 operações do GATE bem sucedidas': '10 successful GATE operations',
+        '10 pichações visíveis e contando!': '10 visible tags and counting!',
+        '100 artigos publicados': '100 published articles',
+        '100 fotografias publicadas': '100 published photographs',
+        '100 operações do GATE bem sucedidas': '100 successful GATE operations',
+        '100 pichações minhas visíveis neste momento. Eu domino este mundo!': '100 of my tags currently visible. I own this town!',
+        '100 produções sobrenaturais': '100 supernatural productions',
+        '200 artigos publicados': '200 published articles',
+        '25 artigos publicados': '25 published articles',
+        '2° lugar no Festival': '2nd place at the Festival',
+        '2º lugar no Big Bang!': '2nd place in Big Bang!',
+        '2º melhor do gênero no Big Bang': '2nd best in genre at Big Bang',
+        '300 artigos publicados': '300 published articles',
+        '320GB': '320GB',
+        '3° lugar no Festival': '3rd place at the Festival',
+        '3º lugar no Big Bang!': '3rd place in Big Bang!',
+        '3º melhor do gênero no Big Bang': '3rd best in genre at Big Bang',
+        '400 artigos publicados': '400 published articles',
+        '5 artigos publicados': '5 published articles',
+        '500 artigos publicados': '500 published articles',
+        '5000 dias!': '5000 days!',
+        'A Conquista': 'The Achievement',
+        'A erva-daninha flamejante': 'The Flaming Weed',
+        'A estrela iridescente': 'The Iridescent Star',
+        'A Ordem dos Segredos': 'The Order of Secrets',
+        'Aberração Alada': 'Winged Freak',
+        'Acertei cinco números na loteria municipal': 'Matched five numbers in the city lottery',
+        'Acertei o Vencedor do Festival!': 'Guessed the Festival Winner!',
+        'Acertei quatro números na loteria municipal': 'Matched four numbers in the city lottery',
+        'Acertei três números na loteria municipal': 'Matched three numbers in the city lottery',
+        'Acertei três ou mais números na loteria municipal por 15 vezes': 'Matched three or more numbers in the city lottery 15 times',
+        'Alcancei a posição #2 na lista "Quem está no topo?"': 'Reached #2 on the "Who\'s on Top?" list',
+        'Alcancei a posição #3 na lista "Quem está no topo?"': 'Reached #3 on the "Who\'s on Top?" list',
+        'Alcancei a posição #5 na lista "Quem está no topo?"': 'Reached #5 on the "Who\'s on Top?" list',
+        'Amém Kobe, Habemus Chave!': 'Amen Kobe, We Have the Key!',
+        'Ao infinito e além': 'To Infinity and Beyond',
+        'Apaguei 10 incêndios': 'Extinguished 10 fires',
+        'Apaguei 100 incêndios': 'Extinguished 100 fires',
+        'Apaguei meu primeiro incêndio': 'Extinguished my first fire',
+        'Assalto à Hill Street': 'Hill Street Heist',
+        'Atravessei a floresta': 'Crossed the forest',
+        'Aventureiros Épicos #1': 'Epic Adventurers #1',
+        'Aventureiros Épicos #2': 'Epic Adventurers #2',
+        'Banda de garagem': 'Garage Band',
+        'Bardo lendário': 'Legendary Bard',
+        'Bardos Lendários de Fantasia': 'Legendary Fantasy Bards',
+        'Bodas de Algodão': 'Cotton Anniversary',
+        'Bodas de Estanho': 'Tin Anniversary',
+        'Bodas de Madeira': 'Wood Anniversary',
+        'Bodas de Ouro': 'Golden Anniversary',
+        'Bodas de Prata': 'Silver Anniversary',
+        'Bodas de Vinho': 'Wine Anniversary',
+        'Bon Voyage!': 'Bon Voyage!',
+        'Cachorro no Cio!': 'Dog in Heat!',
+        'Cara, Cadê Minha Conquista?': "Dude, Where's My Achievement?",
+        'Casei!': 'Got Married!',
+        'Caçador de monstros': 'Monster Hunter',
+        'Caçador de monstros lendário': 'Legendary Monster Hunter',
+        'Celebrei 10 cerimônias de casamento': 'Officiated 10 wedding ceremonies',
+        'Celebrei 100 cerimônias de casamento': 'Officiated 100 wedding ceremonies',
+        'Celebrei minha primeira cerimônia de casamento': 'Officiated my first wedding ceremony',
+        'Celebrei o Ano Novo': 'Celebrated New Year',
+        'Celebrei o Dia dos Namorados': "Celebrated Valentine's Day",
+        'Celebrei o Halloween': 'Celebrated Halloween',
+        'Coletei 100 autógrafos': 'Collected 100 autographs',
+        'Coletei 1000 autógrafos': 'Collected 1000 autographs',
+        'Coletei 2000 autógrafos': 'Collected 2000 autographs',
+        'Coletei 500 autógrafos': 'Collected 500 autographs',
+        'Coletei meu primeiro autógrafo': 'Collected my first autograph',
+        'Comecei uma companhia': 'Started a company',
+        'Completei 10 assaltos': 'Completed 10 heists',
+        'Completei 10 desafios': 'Completed 10 challenges',
+        'Completei 100 assaltos': 'Completed 100 heists',
+        'Completei 100 desafios': 'Completed 100 challenges',
+        'Completei 1000 assaltos': 'Completed 1000 heists',
+        'Completei 25 desafios': 'Completed 25 challenges',
+        'Completei 5 desafios': 'Completed 5 challenges',
+        'Completei 50 desafios': 'Completed 50 challenges',
+        'Completei 500 assaltos': 'Completed 500 heists',
+        'Completei meu primeiro assalto': 'Completed my first heist',
+        'Completei meu primeiro desafio': 'Completed my first challenge',
+        'Completei meu primeiro guia': 'Completed my first guide',
+        'Completei os Desejos da Mamãe': "Completed Mama's Wishes",
+        'Completei uma turnê COLOSSAL': 'Completed a COLOSSAL tour',
+        'Completei uma turnê excelente': 'Completed a great tour',
+        'Completei uma Turnê Mundial': 'Completed a World Tour',
+        'Completei uma turnê sobrenatural': 'Completed a supernatural tour',
+        'Completei uma turnê SURREAL': 'Completed a SURREAL tour',
+        'Compositor de um a-side mais vendido': 'Composer of a best-selling A-side',
+        'Compositor de um b-side mais vendido': 'Composer of a best-selling B-side',
+        'Compositor em um álbum mais vendido': 'Composer on a best-selling album',
+        'Composição para iniciantes': 'Songwriting for beginners',
+        'Compus 10 grandes sucessos!': 'Wrote 10 big hits!',
+        'Compus 25 grandes sucessos!': 'Wrote 25 big hits!',
+        'Compus 5 grandes sucessos!': 'Wrote 5 big hits!',
+        'Compus 50 grandes sucessos!': 'Wrote 50 big hits!',
+        'Compus meu primeiro grande sucesso!': 'Wrote my first big hit!',
+        'Conhecimento é poder': 'Knowledge is power',
+        'Conteúdo especial publicado': 'Special content published',
+        'Covil de Zumbis': 'Zombie Lair',
+        'Criei um clube social': 'Created a social club',
+        'Crime Farmacêutico': 'Pharmaceutical Crime',
+        'Criminoso procurado': 'Wanted criminal',
+        'Cruzei o deserto': 'Crossed the desert',
+        'Curei 100 pacientes': 'Healed 100 patients',
+        'Curei 1000 pacientes': 'Healed 1000 patients',
+        'Curei meu primeiro paciente': 'Healed my first patient',
+        'Daqui até a eternidade': 'From Here to Eternity',
+        'Decoração de ferro de bravura': 'Iron Decoration of Bravery',
+        'Dei 10 festas de lançamento': 'Hosted 10 release parties',
+        'Dei 25 festas de lançamento': 'Hosted 25 release parties',
+        'Dei 50 festas de lançamento': 'Hosted 50 release parties',
+        'Dei minha primeira festa de lançamento': 'Hosted my first release party',
+        'Descanse em paz': 'Rest in Peace',
+        'Descobri 10 tesouros!': 'Discovered 10 treasures!',
+        'Descobri 20 tesouros!': 'Discovered 20 treasures!',
+        'Descobri 5 tesouros!': 'Discovered 5 treasures!',
+        'Descobri meu primeiro tesouro!': 'Discovered my first treasure!',
+        'Descobri uma variedade de doença antes desconhecida': 'Discovered a previously unknown disease strain',
+        'Descobridor dos Sete Mares': 'Discoverer of the Seven Seas',
+        'Desfrutei de 10 prazeres diferentes do Kobe Sutra': 'Enjoyed 10 different Kobe Sutra pleasures',
+        'Desfrutei de 20 prazeres diferentes do Kobe Sutra': 'Enjoyed 20 different Kobe Sutra pleasures',
+        'Desfrutei de 5 prazeres diferentes do Kobe Sutra': 'Enjoyed 5 different Kobe Sutra pleasures',
+        'Desfrutei de 60 prazeres diferentes do Kobe Sutra': 'Enjoyed 60 different Kobe Sutra pleasures',
+        'Desfrutei do Kobe Sutra pela primeira vez': 'Enjoyed the Kobe Sutra for the first time',
+        'Desvendei 10 mistérios!': 'Solved 10 mysteries!',
+        'Desvendei 20 mistérios!': 'Solved 20 mysteries!',
+        'Desvendei 5 mistérios!': 'Solved 5 mysteries!',
+        'Desvendei meu primeiro mistério!': 'Solved my first mystery!',
+        'Determinei o destino do Kraken': 'Determined the fate of the Kraken',
+        'Discente na Universidade Bubba': 'Student at Bubba University',
+        'Disco de diamante - 2.500.000 discos vendidos': 'Diamond Record - 2,500,000 albums sold',
+        'Disco de ouro - 500.000 discos vendidos': 'Gold Record - 500,000 albums sold',
+        'Disco de platina - 1.000.000 discos vendidos': 'Platinum Record - 1,000,000 albums sold',
+        'Doidão 420': 'Stoner 420',
+        'Dominei La Casa de Papel': 'Mastered La Casa de Papel',
+        'Dominei minha primeira manobra!': 'Mastered my first trick!',
+        'Dominei todas as manobras do livro!': 'Mastered every trick in the book!',
+        'Drogas são ruins, taokei.': 'Drugs are bad, mkay.',
+        'Efeito dominó': 'Domino Effect',
+        'Em Ma Baker confiamos': 'In Ma Baker We Trust',
+        'Embaixador do jogo': 'Game Ambassador',
+        'Emblema de Gratidão dos Desenvolvedores': 'Developers Gratitude Badge',
+        'Encomenda Postal': 'Postal Parcel',
+        'Encontrei a agulha!': 'Found the needle!',
+        'Encontrei a Verdadeira Beleza': 'Found True Beauty',
+        'Enfrentei meus medos': 'Faced My Fears',
+        "Entidade do Rock'n'Rolla": "Entity of Rock'n'Rolla",
+        'Entrei em um Clube Social': 'Joined a Social Club',
+        'Entrei no TOP 10 na lista "Quem está no topo?"': 'Entered the TOP 10 on "Who\'s on Top?"',
+        'Entrei para o Mile High Club': 'Joined the Mile High Club',
+        'Escalei a montanha': 'Climbed the mountain',
+        'Escapei da prisão': 'Escaped from prison',
+        'Escapei do braço forte da lei': 'Escaped the long arm of the law',
+        'Escapei do braço forte da lei pela 100ª vez': 'Escaped the long arm of the law 100 times',
+        'Escapei do braço forte da lei pela 10ª vez': 'Escaped the long arm of the law 10 times',
+        'Espionagem corporativa': 'Corporate Espionage',
+        'Espírito natalino': 'Christmas Spirit',
+        'Espírito natalino III': 'Christmas Spirit III',
+        'Explorador de masmorras': 'Dungeon Explorer',
+        'Figuras Históricas': 'Historical Figures',
+        'Fiquem todos calmos, isto é um assalto!': 'Everybody stay cool, this is a robbery!',
+        'Fiz amor pela primeira vez com o amor da minha vida': 'Made love for the first time with the love of my life',
+        'Fiz Hang Ten em toda parte!': 'Hung Ten Everywhere!',
+        'Fiz meu primeiro show': 'Played my first show',
+        'Fiz meu primeiro show decente': 'Played my first decent show',
+        'Fiz meu primeiro show excelente': 'Played my first great show',
+        'Fiz meu primeiro show para 10000 pessoas': 'Played my first show for 10,000 people',
+        'Fiz meu primeiro show para mais de 100 pessoas': 'Played my first show for over 100 people',
+        'Fiz meu primeiro show para mais de 1000 pessoas': 'Played my first show for over 1,000 people',
+        'Fiz meu primeiro show sobrenatural': 'Played my first supernatural show',
+        'Fiz meu primeiro show sublime': 'Played my first sublime show',
+        'Fiz meu primeiro show SURREAL': 'Played my first SURREAL show',
+        'Fiz minha primeira manobra!': 'Landed my first trick!',
+        'Fiz sexo grupal pela primeira vez': 'Had group sex for the first time',
+        'Fiz todas as manobras do livro!': 'Landed every trick in the book!',
+        'Foi por um triz... mas pelo menos eu previ um dos top 5 competidores!': 'Close call... at least I predicted a top 5 contender!',
+        'Ganhei o Big Bang!': 'Won the Big Bang!',
+        'Grande Mestre!': 'Grandmaster!',
+        'Gravei meu primeiro clipe': 'Recorded my first music video',
+        'Gravei minha primeira música em estúdio': 'Recorded my first song in a studio',
+        'Guerreiro da estrada': 'Road Warrior',
+        'Guerreiro lendário': 'Legendary Warrior',
+        'Guerreiros Lendários de Fantasia': 'Legendary Fantasy Warriors',
+        'Hall da Fama Popmundiano': 'Popmundo Hall of Fame',
+        'Hang Ten em 10 praias': 'Hung Ten at 10 beaches',
+        'Hang Ten em 20 praias': 'Hung Ten at 20 beaches',
+        'Hang Ten em 30 praias': 'Hung Ten at 30 beaches',
+        'Hang Ten em 40 praias': 'Hung Ten at 40 beaches',
+        'Hang Ten!': 'Hang Ten!',
+        'Heróis da Torre Infernal': 'Heroes of Infernal Tower',
+        'High Maintenance': 'High Maintenance',
+        'High Times': 'High Times',
+        'Ignis Fatuus': 'Ignis Fatuus',
+        'Inimigo público': 'Public Enemy',
+        'Inimigo público #1': 'Public Enemy #1',
+        'Inimigo público #2': 'Public Enemy #2',
+        'Inimigo público #3': 'Public Enemy #3',
+        'Invadi o Fort Melvin': 'Broke into Fort Melvin',
+        'Jogador Nº 1': 'Player #1',
+        'Jogos de Inverno - Ano 124': 'Winter Games - Year 124',
+        'Joguei na loteria municipal': 'Played the city lottery',
+        'Já vai tarde!': 'Good riddance!',
+        'Ladino lendário': 'Legendary Rogue',
+        'Ladinos Lendários de Fantasia': 'Legendary Fantasy Rogues',
+        'Lancei meu primeiro disco': 'Released my first album',
+        'Lancei meu primeiro single': 'Released my first single',
+        'Legionários do Submundo': 'Legionnaires of the Underworld',
+        'Lenda de Wasteland': 'Wasteland Legend',
+        'Limite do baralho atingido': 'Deck limit reached',
+        'Lá e de volta outra vez': 'There and Back Again',
+        'Lá e de volta outra vez, de novo': 'There and Back Again, Again',
+        'Mago lendário': 'Legendary Mage',
+        'Magos Lendários de Fantasia': 'Legendary Fantasy Mages',
+        'Mate o Kraken!': 'Slay the Kraken!',
+        'Matei 100 zumbis': 'Killed 100 zombies',
+        'Matei 1000 zumbis': 'Killed 1,000 zombies',
+        'Matei 128000 zumbis': 'Killed 128,000 zombies',
+        'Matei 16000 zumbis': 'Killed 16,000 zombies',
+        'Matei 2000 zumbis': 'Killed 2,000 zombies',
+        'Matei 32000 zumbis': 'Killed 32,000 zombies',
+        'Matei 4000 zumbis': 'Killed 4,000 zombies',
+        'Matei 500 zumbis': 'Killed 500 zombies',
+        'Matei 64000 zumbis': 'Killed 64,000 zombies',
+        'Matei 8000 zumbis': 'Killed 8,000 zombies',
+        'Matei meu primeiro zumbi': 'Killed my first zombie',
+        'Me tornei pai/mãe': 'Became a parent',
+        'Medalha de bronze de bravura': 'Bronze Medal of Bravery',
+        'Medalha de ouro de bravura': 'Gold Medal of Bravery',
+        'Medalha de prata de bravura': 'Silver Medal of Bravery',
+        'Melhor do gênero no Big Bang!': 'Best in genre at Big Bang!',
+        'Melhor Show do Ano': 'Best Show of the Year',
+        'Mestre do Kobe Sutra': 'Kobe Sutra Master',
+        'Mestre do Kobe Sutra Avançado': 'Advanced Kobe Sutra Master',
+        'Minha banda alcançou o #1 na parada de vídeos': 'My band reached #1 on the video chart',
+        'Minha banda alcançou o #1 nas paradas das rádios': 'My band reached #1 on the radio charts',
+        'Minha banda alcançou o Top-10 da parada de vídeos': 'My band reached Top-10 on the video chart',
+        'Minha banda alcançou o Top-10 das paradas das rádios': 'My band reached Top-10 on the radio charts',
+        'Minha banda alcançou o Top-40 da parada de vídeos': 'My band reached Top-40 on the video chart',
+        'Minha banda alcançou o Top-40 das paradas das rádios': 'My band reached Top-40 on the radio charts',
+        'Minha bola de cristal não é tão cristalina': 'My crystal ball is not so crystal clear',
+        'Minha primeira operação do GATE bem sucedida': 'My first successful GATE operation',
+        'Minhas únicas fronteiras são as do coração': 'My only borders are those of the heart',
+        'Mãe, eu tô no "Altas Horas"': 'Mom, I\'m on "Altas Horas"',
+        'Mãe, eu tô no "Bom Dia"': 'Mom, I\'m on "Bom Dia"',
+        'Mãe, eu tô no "Cultura Livre"': 'Mom, I\'m on "Cultura Livre"',
+        'Mãe, eu tô no "Garotas Rebeldes"': 'Mom, I\'m on "Garotas Rebeldes"',
+        'Mãe, eu tô no "Popânico"': 'Mom, I\'m on "Popânico"',
+        'Mãe, eu tô no "Qual É a Música?"': 'Mom, I\'m on "Qual É a Música?"',
+        'Nota 1000 em xadrez': '1000 Chess Rating',
+        'Nota 1500 em xadrez': '1500 Chess Rating',
+        'Nota 2000 em xadrez': '2000 Chess Rating',
+        'Nota 2500 em xadrez': '2500 Chess Rating',
+        'Não passe pelo ponto de partida, não colete $200': 'Do Not Pass Go, Do Not Collect $200',
+        'Não poupei despesas!': 'Spared No Expense!',
+        'O Alquimista': 'The Alchemist',
+        'O Crime Perfeito': 'The Perfect Crime',
+        'O Diabo foi para a Georgia': 'The Devil Went Down to Georgia',
+        'O show tem que continuar!': 'The Show Must Go On!',
+        'Oito Dias na Semana!': 'Eight Days a Week!',
+        'Orgulho da Ma Baker': "Ma Baker's Pride",
+        'Paraíso Frustrado!': 'Paradise Foiled!',
+        'Participei de 100 atividades': 'Participated in 100 activities',
+        'Participei de 25 atividades': 'Participated in 25 activities',
+        'Participei de 5 atividades': 'Participated in 5 activities',
+        'Participei no beta e tudo o que consegui foi essa conquista ridícula': 'I joined the beta and all I got was this lousy achievement',
+        'Perigo invisível': 'Invisible Danger',
+        'Perigo invisível II': 'Invisible Danger II',
+        'Perigo invisível III': 'Invisible Danger III',
+        'Pierre Hotel é o próximo!': 'Pierre Hotel is next!',
+        'Playlist perfeita': 'Perfect Playlist',
+        "Pop'o'gheddon": "Pop'o'gheddon",
+        'Prendi 100 criminosos': 'Arrested 100 criminals',
+        'Prendi 1000 criminosos': 'Arrested 1,000 criminals',
+        'Prendi um criminoso': 'Arrested a criminal',
+        'Primeira fotografia publicada': 'First published photograph',
+        'Procurado em 10 cidades': 'Wanted in 10 cities',
+        'Procurado em 20 cidades': 'Wanted in 20 cities',
+        'Procurado em 40 cidades': 'Wanted in 40 cities',
+        'Procurado em 5 cidades': 'Wanted in 5 cities',
+        'Produtor de um a-side mais vendido': 'Producer of a best-selling A-side',
+        'Produtor de um b-side mais vendido': 'Producer of a best-selling B-side',
+        'Produtor em um álbum mais vendido': 'Producer on a best-selling album',
+        'Produzi minha primeira faixa': 'Produced my first track',
+        'Produção sobrenatural': 'Supernatural production',
+        'Profissa do Zombie Dash': 'Zombie Dash Pro',
+        'Propus um combate': 'Initiated combat',
+        'Quase ganhei o Popopalooza': 'Almost won Popopalooza',
+        'Quem poderá nos ajudar?': 'Who Can Help Us?',
+        'Recebi a Tríade do Popmundo': 'Received the Popmundo Triad',
+        'Recibo em braile': 'Braille Receipt',
+        'Recibo Excelsior': 'Excelsior Receipt',
+        'Resgate Lunar': 'Lunar Rescue',
+        'Resgatei um prisioneiro': 'Rescued a prisoner',
+        'RESPEITO! Pichei minha primeira marca': 'RESPECT! Sprayed my first tag',
+        'Roubo ao arquivo do diabo': "Devil's Archive Heist",
+        'Saiba quando descartá-las': 'Know When to Fold Them',
+        'Saiba quando segurá-las': 'Know When to Hold Them',
+        'Salve o Kraken!': 'Save the Kraken!',
+        'Sete da Sorte!': 'Lucky Seven!',
+        'Single de diamante - 6.000.000 de cópias vendidas': 'Diamond Single - 6,000,000 copies sold',
+        'Single de ouro - 1.000.000 de cópias vendidas': 'Gold Single - 1,000,000 copies sold',
+        'Single de platina - 2.000.000 de cópias vendidas': 'Platinum Single - 2,000,000 copies sold',
+        'Single mais vendido': 'Best-selling single',
+        'Sobrevivi ao 720 Flip Voador!': 'Survived the Flying 720 Flip!',
+        'Sobrevivi à quinta rodada do Popopalooza': 'Survived the 5th round of Popopalooza',
+        'Som Livre': 'Free Sound',
+        'Suave na Nave': 'Smooth Sailing',
+        'The Hoff': 'The Hoff',
+        'The Office': 'The Office',
+        'Thomas Crown vai ao museu': 'Thomas Crown Goes to the Museum',
+        'Tomb Raider': 'Tomb Raider',
+        'Top 10 num combate de espionagem corporativa': 'Top 10 in a corporate espionage fight',
+        'Top 10 num combate de espionagem de escritório': 'Top 10 in an office espionage fight',
+        'Top 10 num combate de roubo a banco': 'Top 10 in a bank heist fight',
+        'Top 10 num combate de roubo a estúdio de gravação': 'Top 10 in a recording studio heist fight',
+        'Top 10 num combate de roubo a hospital': 'Top 10 in a hospital heist fight',
+        'Top 10 num combate de roubo a hotel': 'Top 10 in a hotel heist fight',
+        'Top 10 num combate de roubo aos correios': 'Top 10 in a post office heist fight',
+        'Top 10 num combate de roubo de obras de arte': 'Top 10 in an art heist fight',
+        'Top 10 num combate de roubo de túmulos': 'Top 10 in a grave robbing fight',
+        'Top 10 num combate de roubo à Hill Street': 'Top 10 in a Hill Street heist fight',
+        'Toquei em 10 cidades com minha banda': 'Played in 10 cities with my band',
+        'Toquei em 100 shows': 'Played 100 shows',
+        'Toquei em 1000 shows': 'Played 1,000 shows',
+        'Toquei em 15 cidades com minha banda': 'Played in 15 cities with my band',
+        'Toquei em 2000 shows': 'Played 2,000 shows',
+        'Toquei em 25 cidades com minha banda': 'Played in 25 cities with my band',
+        'Toquei em 3000 shows': 'Played 3,000 shows',
+        'Toquei em 35 cidades com minha banda': 'Played in 35 cities with my band',
+        'Toquei em 5 cidades com minha banda': 'Played in 5 cities with my band',
+        'Toquei em 500 shows': 'Played 500 shows',
+        'Toquei no Festival': 'Played at the Festival',
+        'Tornei-me chefe de um Clube Social': 'Became leader of a Social Club',
+        'Tornei-me o artista #1': 'Became the #1 artist',
+        'Tornei-me VIP': 'Became VIP',
+        'Três Setes!': 'Triple Sevens!',
+        'Tríades do Popmundo #1': 'Popmundo Triads #1',
+        'Uma situação espinhosa': 'A Prickly Situation',
+        'Usei a saída mais fácil': 'Took the Easy Way Out',
+        'Vencedor num combate de espionagem corporativa': 'Winner in a corporate espionage fight',
+        'Vencedor num combate de espionagem de escritório': 'Winner in an office espionage fight',
+        'Vencedor num combate de roubo a banco': 'Winner in a bank heist fight',
+        'Vencedor num combate de roubo a estúdio de gravação': 'Winner in a recording studio heist fight',
+        'Vencedor num combate de roubo a hospital': 'Winner in a hospital heist fight',
+        'Vencedor num combate de roubo a hotel': 'Winner in a hotel heist fight',
+        'Vencedor num combate de roubo aos correios': 'Winner in a post office heist fight',
+        'Vencedor num combate de roubo de obras de arte': 'Winner in an art heist fight',
+        'Vencedor num combate de roubo de túmulos': 'Winner in a grave robbing fight',
+        'Vencedor num combate de roubo à Hill Street': 'Winner in a Hill Street heist fight',
+        'Venci minha primeira partida de xadrez': 'Won my first chess match',
+        'Venci o Festival': 'Won the Festival',
+        'Vendi a alma há 1 ano': 'Sold my soul 1 year ago',
+        'Vendi a alma há 1 mês': 'Sold my soul 1 month ago',
+        'Vendi a alma há 1 semana': 'Sold my soul 1 week ago',
+        'Vendi a alma há 10 anos!': 'Sold my soul 10 years ago!',
+        'Vendi a alma há 12 anos!': 'Sold my soul 12 years ago!',
+        'Vendi a alma há 14 anos!': 'Sold my soul 14 years ago!',
+        'Vendi a alma há 16 anos!': 'Sold my soul 16 years ago!',
+        'Vendi a alma há 18 anos!': 'Sold my soul 18 years ago!',
+        'Vendi a alma há 2 anos': 'Sold my soul 2 years ago',
+        'Vendi a alma há 20 anos!': 'Sold my soul 20 years ago!',
+        'Vendi a alma há 4 anos': 'Sold my soul 4 years ago',
+        'Vendi a alma há 6 anos': 'Sold my soul 6 years ago',
+        'Vendi a alma há 8 anos': 'Sold my soul 8 years ago',
+        'Vida de pirata!': "A Pirate's Life!",
+        'Vilões Infames #1': 'Infamous Villains #1',
+        'Visitei Antenora': 'Visited Antenora',
+        'Visitei o Shifty Underground Club': 'Visited the Shifty Underground Club',
+        'À Procura dos Setes!': 'Searching for the Sevens!',
+        'Álbum mais vendido': 'Best-selling album',
+        'Última banda a resistir': 'Last Band Standing'
+    };
+
+    function obterNomeConquista(chavePt) {
+        return ehIngles() ? (CONQUISTAS_EN[chavePt] || chavePt) : chavePt;
+    }
 
     const CONQUISTAS_TODAS = [
         '10 fotografias publicadas',
@@ -703,6 +1095,9 @@ export const ModuloTelegramQuests = (() => {
     let questAtual = null;
     let postsCache = {}; // { [slug]: Array<Post> }
     let termoBusca = '';
+    let termoBuscaPersonagem = '';
+    let detectandoPersonagens = false;
+    let feedbackDeteccao = null; // { msg, ok }
     let minimizado = false;
     let fechado = true;
     let scrollSalvoAtual = 0;
@@ -782,19 +1177,20 @@ export const ModuloTelegramQuests = (() => {
         try {
             parsed = JSON.parse(textoJson);
         } catch {
-            throw new Error('Arquivo JSON inválido ou corrompido.');
+            throw new Error(tUtils('Arquivo JSON inválido ou corrompido.', 'Invalid or corrupted JSON file.'));
         }
 
         const origem = parsed && parsed.data && typeof parsed.data === 'object' ? parsed.data : parsed;
         if (!origem || !Array.isArray(origem.chars) || typeof origem.progress !== 'object') {
-            throw new Error('Estrutura de backup não reconhecida.');
+            throw new Error(tUtils('Estrutura de backup não reconhecida.', 'Unrecognized backup structure.'));
         }
 
         const charsLimpos = origem.chars
             .filter((c) => c && (typeof c.id === 'string' || typeof c.id === 'number') && typeof c.nome === 'string')
             .map((c) => ({
                 id: String(c.id).trim(),
-                nome: c.nome.trim()
+                nome: c.nome.trim(),
+                ...(c.fav ? { fav: true } : {})
             }))
             .filter((c) => c.id && c.nome);
 
@@ -1089,6 +1485,19 @@ export const ModuloTelegramQuests = (() => {
                 display: flex;
                 gap: 6px;
             }
+            .ppm-tg-home-notice-wrap {
+                padding: 6px 8px 0 8px;
+                background: #1d2127;
+            }
+            .ppm-tg-yellow-balloon {
+                background: rgba(180, 83, 9, 0.16);
+                border: 1px solid rgba(250, 204, 21, 0.45);
+                border-radius: 6px;
+                padding: 6px 8px;
+                font-size: 11px;
+                line-height: 1.35;
+                color: #fde68a;
+            }
             .ppm-tg-search,
             .ppm-tg-input {
                 width: 100%;
@@ -1114,6 +1523,54 @@ export const ModuloTelegramQuests = (() => {
                 gap: 7px;
                 scrollbar-width: thin;
                 scrollbar-color: #454d5e #181b20;
+            }
+            .ppm-tg-body.ppm-tg-body-chars {
+                overflow-y: auto;
+            }
+            .ppm-tg-chars-top,
+            .ppm-tg-backup-card {
+                flex-shrink: 0;
+            }
+            .ppm-tg-backup-card {
+                margin-top: auto;
+            }
+            .ppm-tg-char-list-scroll {
+                flex: 1 1 0;
+                min-height: 92px;
+                overflow-y: auto;
+                display: flex;
+                flex-direction: column;
+                gap: 6px;
+                padding-right: 2px;
+                scrollbar-width: thin;
+                scrollbar-color: #454d5e #181b20;
+            }
+            .ppm-tg-char-list-scroll::-webkit-scrollbar {
+                width: 6px;
+            }
+            .ppm-tg-char-list-scroll::-webkit-scrollbar-track {
+                background: #181b20;
+            }
+            .ppm-tg-char-list-scroll::-webkit-scrollbar-thumb {
+                background: #3c4352;
+                border-radius: 4px;
+            }
+            .ppm-tg-detect-row {
+                display: flex;
+                gap: 6px;
+                align-items: center;
+            }
+            .ppm-tg-detect-btn {
+                width: 100%;
+                padding: 5px 8px;
+                background: #1e3a5f;
+                border-color: #3b82f6;
+                color: #dbeafe;
+                font-weight: 600;
+            }
+            .ppm-tg-detect-btn:hover:not(:disabled) {
+                background: #254b7a;
+                border-color: #60a5fa;
             }
             .ppm-tg-body::-webkit-scrollbar {
                 width: 7px;
@@ -1381,6 +1838,10 @@ export const ModuloTelegramQuests = (() => {
                 display: block;
                 color: #4ade80;
             }
+            .ppm-tg-backup-feedback.working {
+                display: block;
+                color: #93c5fd;
+            }
             .ppm-tg-backup-feedback.err {
                 display: block;
                 color: #f87171;
@@ -1413,6 +1874,104 @@ export const ModuloTelegramQuests = (() => {
             .ppm-tg-char-info span {
                 font-size: 10px;
                 color: #9ca3af;
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+            }
+            .ppm-tg-char-search-row {
+                display: flex;
+                gap: 6px;
+                align-items: center;
+            }
+            .ppm-tg-char-sort-btn {
+                flex-shrink: 0;
+                padding: 5px 8px;
+                font-weight: 700;
+                white-space: nowrap;
+            }
+            .ppm-tg-char-left-ctrl {
+                display: flex;
+                align-items: center;
+                gap: 4px;
+                flex-shrink: 0;
+            }
+            .ppm-tg-char-drag {
+                cursor: grab;
+                user-select: none;
+                touch-action: none;
+                color: #64748b;
+                font-size: 12px;
+                line-height: 1;
+                padding: 2px;
+                border-radius: 3px;
+            }
+            .ppm-tg-char-drag:hover {
+                color: #e2e8f0;
+                background: rgba(148, 163, 184, 0.14);
+            }
+            .ppm-tg-char-drag.disabled {
+                opacity: 0.25;
+                cursor: default;
+                pointer-events: none;
+            }
+            .ppm-tg-char-pos {
+                min-width: 20px;
+                padding: 2px 4px;
+                background: #262c3a;
+                border: 1px solid #394256;
+                border-radius: 4px;
+                color: #cbd5e1;
+                font-size: 10px;
+                font-weight: 700;
+                cursor: pointer;
+                text-align: center;
+                line-height: 1.2;
+            }
+            .ppm-tg-char-pos:hover {
+                border-color: #60a5fa;
+                color: #ffffff;
+            }
+            .ppm-tg-char-pos-input {
+                width: 34px;
+                padding: 1px 3px;
+                background: #11141a;
+                color: #ffffff;
+                border: 1px solid #60a5fa;
+                border-radius: 4px;
+                font-size: 10px;
+                font-weight: 700;
+                text-align: center;
+                outline: none;
+                box-sizing: border-box;
+            }
+            .ppm-tg-char-fav-btn {
+                padding: 3px 5px;
+                font-size: 11px;
+                line-height: 1.2;
+                border-radius: 4px;
+                background: #262c3a;
+                border: 1px solid #3c4456;
+                color: #64748b;
+                cursor: pointer;
+            }
+            .ppm-tg-char-fav-btn:hover {
+                border-color: #facc15;
+                color: #fde047;
+            }
+            .ppm-tg-char-fav-btn.is-fav {
+                background: rgba(180, 83, 9, 0.25);
+                border-color: rgba(250, 204, 21, 0.55);
+                color: #facc15;
+            }
+            .ppm-tg-char-item.dragging {
+                opacity: 0.45;
+                border-color: #60a5fa;
+            }
+            .ppm-tg-char-item.drag-over-top {
+                box-shadow: inset 0 2px 0 #60a5fa;
+            }
+            .ppm-tg-char-item.drag-over-bottom {
+                box-shadow: inset 0 -2px 0 #60a5fa;
             }
             .ppm-tg-char-item-actions {
                 display: flex;
@@ -1546,7 +2105,7 @@ export const ModuloTelegramQuests = (() => {
                         reject(new Error(`HTTP ${res.status}`));
                     }
                 },
-                onerror: () => reject(new Error('Falha de rede'))
+                onerror: () => reject(new Error(tUtils('Falha de rede', 'Network error')))
             });
         });
     }
@@ -1684,15 +2243,15 @@ export const ModuloTelegramQuests = (() => {
         charBar.innerHTML = `
             <div class="ppm-tg-charbar-top">
                 <div class="ppm-tg-char-nav">
-                    <button type="button" class="ppm-tg-btn" data-action="open-chars">👤 Personagens</button>
-                    ${temChars ? `<button type="button" class="ppm-tg-btn" data-action="open-progress">📊 Progresso</button>` : ''}
+                    <button type="button" class="ppm-tg-btn" data-action="open-chars">${tUtils('👤 Personagens', '👤 Characters')}</button>
+                    ${temChars ? `<button type="button" class="ppm-tg-btn" data-action="open-progress">${tUtils('📊 Progresso', '📊 Progress')}</button>` : ''}
                 </div>
-                <div class="ppm-tg-active-char" title="${activeChar ? `${escapeHtml(activeChar.nome)} (ID: ${escapeHtml(activeChar.id)})` : 'Nenhum personagem selecionado'}">
-                    ${activeChar ? `Char: <strong>${escapeHtml(activeChar.nome)}</strong>` : 'Nenhum char selecionado'}
+                <div class="ppm-tg-active-char" title="${activeChar ? `${escapeHtml(activeChar.nome)} (ID: ${escapeHtml(activeChar.id)})` : tUtils('Nenhum personagem selecionado', 'No character selected')}">
+                    ${activeChar ? `Char: <strong>${escapeHtml(activeChar.nome)}</strong>` : tUtils('Nenhum char selecionado', 'No char selected')}
                 </div>
             </div>
             <div class="ppm-tg-charbar-sub">
-                <button type="button" class="ppm-tg-btn" data-action="open-achievements">🏆 Conquistas</button>
+                <button type="button" class="ppm-tg-btn" data-action="open-achievements">${tUtils('🏆 Conquistas', '🏆 Achievements')}</button>
             </div>
         `;
 
@@ -1725,12 +2284,21 @@ export const ModuloTelegramQuests = (() => {
         });
     }
 
-    function atualizarCabecalho(titulo, mostrarVoltar, mostrarRefresh, mostrarToolbar, placeholderBusca = '', textoBotaoVoltar = '← Quests') {
+    function atualizarCabecalho(titulo, mostrarVoltar, mostrarRefresh, mostrarToolbar, placeholderBusca = '', textoBotaoVoltar = tUtils('← Quests', '← Quests')) {
         const titleEl = document.querySelector(`#${WIDGET_ID} .ppm-tg-title`);
         const backBtn = document.querySelector(`#${WIDGET_ID} [data-action="back"]`);
         const refreshBtn = document.querySelector(`#${WIDGET_ID} [data-action="refresh"]`);
         const toolbar = document.querySelector(`#${WIDGET_ID} .ppm-tg-toolbar`);
         const searchInput = document.querySelector(`#${WIDGET_ID} .ppm-tg-search`);
+
+        const bodyEl = document.querySelector(`#${WIDGET_ID} .ppm-tg-body`);
+        if (bodyEl) {
+            bodyEl.classList.toggle('ppm-tg-body-chars', telaAtual === 'personagens');
+        }
+        const homeNoticeWrap = document.querySelector(`#${WIDGET_ID} .ppm-tg-home-notice-wrap`);
+        if (homeNoticeWrap) {
+            homeNoticeWrap.style.display = telaAtual === 'lista' ? 'block' : 'none';
+        }
 
         if (titleEl) titleEl.textContent = titulo;
         if (backBtn) {
@@ -1758,20 +2326,21 @@ export const ModuloTelegramQuests = (() => {
         telaAtual = 'lista';
         questAtual = null;
         atualizarBarraChar();
-        atualizarCabecalho('🔍 Quests & Conquistas', false, false, true, 'Filtrar quest pelo nome...');
+        atualizarCabecalho(tUtils('🔍 Quests & Conquistas', '🔍 Quests & Achievements'), false, false, true, tUtils('Filtrar quest pelo nome...', 'Filter quest by name...'));
 
         const body = document.querySelector(`#${WIDGET_ID} .ppm-tg-body`);
         const activeChar = getActiveChar();
 
         const filtro = termoBusca.toLowerCase().trim();
+        const questsOrdenadas = obterQuestsOrdenadas();
         const filtradas = filtro
-            ? QUESTS.filter((q) => q.nome.toLowerCase().includes(filtro))
-            : QUESTS;
+            ? questsOrdenadas.filter((q) => obterNomeQuest(q).toLowerCase().includes(filtro) || q.nome.toLowerCase().includes(filtro))
+            : questsOrdenadas;
 
         body.innerHTML = '';
 
         if (!filtradas.length) {
-            body.innerHTML = `<div class="ppm-tg-status">Nenhuma quest encontrada para "<b>${escapeHtml(termoBusca)}</b>".</div>`;
+            body.innerHTML = `<div class="ppm-tg-status">${fmtUtils('Nenhuma quest encontrada para "<b>{q}</b>".', 'No quests found for "<b>{q}</b>".', { q: escapeHtml(termoBusca) })}</div>`;
             aplicarScrollERegistrar(body, scrollAlvo);
             return;
         }
@@ -1782,10 +2351,10 @@ export const ModuloTelegramQuests = (() => {
             const marcados = prog ? prog.checkedIds.length : 0;
             const total = prog ? prog.totalKnown : 0;
 
-            let statusBadge = 'Abrir →';
+            let statusBadge = tUtils('Abrir →', 'Open →');
             if (activeChar) {
                 if (concluida) {
-                    statusBadge = '✅ Realizada →';
+                    statusBadge = tUtils('✅ Realizada →', '✅ Completed →');
                 } else if (marcados > 0) {
                     statusBadge = total > 0 ? `⏳ ${marcados}/${total} →` : `⏳ ${marcados} →`;
                 }
@@ -1795,7 +2364,7 @@ export const ModuloTelegramQuests = (() => {
             btn.type = 'button';
             btn.className = `ppm-tg-quest-btn${concluida ? ' completed' : ''}`;
             btn.innerHTML = `
-                <span>${escapeHtml(quest.nome)}</span>
+                <span>${escapeHtml(obterNomeQuest(quest))}</span>
                 <span class="arrow">${statusBadge}</span>
             `;
             btn.addEventListener('click', () => {
@@ -1811,45 +2380,702 @@ export const ModuloTelegramQuests = (() => {
         aplicarScrollERegistrar(body, scrollAlvo);
     }
 
+    function limparNomeCharContaTg(nome) {
+        return String(nome || '')
+            .replace(/\s*\(\d+\s+(?:new|unread|nova|novas)\s+(?:message|messages|mensagem|mensagens)\)\s*$/i, '')
+            .replace(/\s+/g, ' ')
+            .trim();
+    }
+
+    function normalizarNomeComparacaoTg(nome) {
+        let txt = limparNomeCharContaTg(nome).toLowerCase();
+        try {
+            txt = txt.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+        } catch (_) { /* ignore */ }
+        return txt.replace(/[^a-z0-9]+/g, ' ').trim();
+    }
+
+    function ehOpcaoSelecaoPersonagemTg(nome) {
+        const limpo = limparNomeCharContaTg(nome);
+        return /^(?:ir\s+para\s+a?\s*p[áa]gina\s+de\s+sele[çc][ãa]o\s+de\s+personagem|go\s+to\s+(?:the\s+)?character\s+selection\s+page|sele[çc][ãa]o\s+de\s+personagem|escolher\s+personagem|choose\s+(?:a\s+)?character|select\s+character)/i.test(limpo);
+    }
+
+    function ehOpcaoCharInvalidaTg(nome, valor) {
+        const val = String(valor || '').trim();
+        const limpo = limparNomeCharContaTg(nome);
+        if (!limpo || /^-{2,}$/.test(limpo) || !val || val === '-1' || val === '0') return true;
+        return ehOpcaoSelecaoPersonagemTg(limpo);
+    }
+
+    function lerIdCharAtivoEmDocTg(doc) {
+        const root = doc || document;
+        const sidemenu = root.getElementById?.('ppm-sidemenu') || root.querySelector?.('#ppm-sidemenu');
+        if (sidemenu) {
+            const links = Array.from(sidemenu.querySelectorAll('a[href*="/Character/"]'));
+            for (const a of links) {
+                const m = (a.getAttribute('href') || '').match(/\/Character\/(?:Items|Diary|Blog|Relations)?\/?(\d+)(?:[/?#]|$)/i);
+                if (m && m[1]) return String(m[1]);
+            }
+            const idHolder = sidemenu.querySelector('.idHolder');
+            const txt = String(idHolder?.textContent || '').trim();
+            if (/^\d+$/.test(txt)) return txt;
+        }
+        return '';
+    }
+
+    function encontrarBotaoTrocaIfrTg(doc, ddl) {
+        if (!doc || !ddl) return null;
+        const porId = doc.querySelector("input[id$='_ucCharacterBar_btnChangeCharacter'], input[id*='btnChangeCharacter'], button[id*='btnChangeCharacter']");
+        if (porId) return porId;
+        const escopo = ddl.parentElement;
+        if (escopo) {
+            return escopo.querySelector('input[type="image"], input[type="submit"], button, a[href*="__doPostBack"]');
+        }
+        return null;
+    }
+
+    function criarIframeDeteccaoTg() {
+        const antigo = document.getElementById('ppm-tg-detect-frame');
+        if (antigo) antigo.remove();
+        const iframe = document.createElement('iframe');
+        iframe.id = 'ppm-tg-detect-frame';
+        // Largura desktop evita que o Popmundo esconda a barra de personagem no menu mobile (display:none)
+        iframe.style.cssText = 'position:fixed;left:-10000px;top:-10000px;width:1024px;height:768px;border:0;opacity:0;pointer-events:none;';
+        document.body.appendChild(iframe);
+        return iframe;
+    }
+
+    function aguardarLoadIframeTg(iframe, triggerFn = null, timeoutMs = 25000) {
+        return new Promise((resolve, reject) => {
+            let finalizado = false;
+            let pollTimer = null;
+            try {
+                if (iframe.contentDocument) {
+                    iframe.contentDocument.__pmTgOldDoc = true;
+                }
+            } catch (_) { /* ignore */ }
+
+            const limpar = () => {
+                clearTimeout(timer);
+                if (pollTimer) {
+                    clearInterval(pollTimer);
+                    pollTimer = null;
+                }
+                iframe.removeEventListener('load', onLoad);
+            };
+
+            const concluir = (err = null) => {
+                if (finalizado) return;
+                finalizado = true;
+                limpar();
+                if (err) {
+                    reject(err);
+                    return;
+                }
+                setTimeout(() => resolve(iframe.contentDocument), 90);
+            };
+
+            const timer = setTimeout(() => {
+                try {
+                    const doc = iframe.contentDocument;
+                    if (doc && !doc.__pmTgOldDoc && doc.location?.href !== 'about:blank' && (doc.readyState === 'complete' || doc.readyState === 'interactive') && doc.body?.children?.length > 0) {
+                        concluir();
+                        return;
+                    }
+                } catch (_) { /* ignore */ }
+                concluir(new Error(tUtils('Tempo esgotado ao carregar página em segundo plano.', 'Timed out loading background page.')));
+            }, timeoutMs);
+
+            function onLoad() {
+                if (finalizado) return;
+                try {
+                    const doc = iframe.contentDocument;
+                    if (!doc || doc.location?.href === 'about:blank') return;
+                } catch (_) { /* ignore */ }
+                concluir();
+            }
+
+            pollTimer = setInterval(() => {
+                if (finalizado) return;
+                try {
+                    const doc = iframe.contentDocument;
+                    if (doc && !doc.__pmTgOldDoc && doc.location?.href !== 'about:blank' && doc.readyState === 'complete' && doc.body?.children?.length > 0) {
+                        concluir();
+                    }
+                } catch (_) { /* ignore */ }
+            }, 200);
+
+            iframe.addEventListener('load', onLoad);
+            if (typeof triggerFn === 'function') {
+                try {
+                    triggerFn();
+                } catch (err) {
+                    concluir(err);
+                }
+            }
+        });
+    }
+
+    async function acionarTrocaDropdownIframeTg(iframe, docAtual, guidAlvo) {
+        const ddl = docAtual?.querySelector?.("select[id$='_ucCharacterBar_ddlCurrentCharacter'], select[id*='ddlCurrentCharacter']");
+        if (!ddl) {
+            throw new Error(tUtils('Caixa de seleção de personagem não encontrada.', 'Character dropdown not found.'));
+        }
+        const mobBtn = docAtual?.querySelector?.("#ctl00_ctl10_aMobMenu, a[id$='_aMobMenu'], a.top-menu-mobmenu-display");
+        if (mobBtn && typeof mobBtn.click === 'function') {
+            try {
+                const st = iframe.contentWindow?.getComputedStyle?.(ddl);
+                if (st && st.display === 'none') mobBtn.click();
+            } catch (_) { /* ignore */ }
+        }
+        ddl.value = guidAlvo;
+        const btn = encontrarBotaoTrocaIfrTg(docAtual, ddl);
+        const controlName = btn?.name || (ddl.name ? ddl.name.replace(/ddlCurrentCharacter$/, 'btnChangeCharacter') : '');
+
+        return await aguardarLoadIframeTg(iframe, () => {
+            const form = ddl.form || docAtual.forms?.[0];
+            if (form && controlName) {
+                const evTarget = form.querySelector('input[name="__EVENTTARGET"]');
+                const evArg = form.querySelector('input[name="__EVENTARGUMENT"]');
+                if (evTarget) evTarget.value = controlName;
+                if (evArg) evArg.value = '';
+            }
+            if (btn && typeof btn.click === 'function') {
+                btn.click();
+            } else if (controlName && typeof iframe.contentWindow?.__doPostBack === 'function') {
+                iframe.contentWindow.__doPostBack(controlName, '');
+            } else if (form) {
+                form.submit();
+            } else {
+                throw new Error(tUtils('Botão de troca de personagem não encontrado.', 'Character switch button not found.'));
+            }
+        });
+    }
+
+    function extrairCardsEscolhaPersonagemTg(doc) {
+        const cards = [];
+        const vistosBox = new Set();
+        if (!doc) return cards;
+
+        const conteudo = doc.querySelector?.('#ppm-content, #ctl00_cphLeftColumn') || doc.body || doc;
+        const boxes = Array.from(conteudo.querySelectorAll?.('.box') || []);
+        boxes.forEach(box => {
+            if (box.closest?.('#ppm-sidemenu, #ctl00_cphRightColumn') || vistosBox.has(box)) return;
+            vistosBox.add(box);
+
+            const h2 = box.querySelector('h2');
+            const nomeH2 = limparNomeCharContaTg(h2?.textContent || '');
+            if (!nomeH2 || /^(?:escolha\s+o\s+personagem|choose\s+(?:a\s+)?character|controlando\s+mais\s+de\s+um\s+personagem|controlling\s+more\s+than\s+one\s+character|menu)$/i.test(nomeH2)) {
+                return;
+            }
+
+            const btnEscolher = Array.from(box.querySelectorAll('input[type="submit"], button, input[type="button"]')).find(el => {
+                const txt = limparNomeCharContaTg(el.value || el.textContent || '');
+                return /^(?:escolher|choose|select|play)\b/i.test(txt);
+            }) || null;
+
+            const idHolder = box.querySelector('.idHolder');
+            const txtIdHolder = String(idHolder?.textContent || '').trim();
+            let id = /^\d+$/.test(txtIdHolder) ? txtIdHolder : '';
+
+            if (!id) {
+                const linkChar = box.querySelector('a[href*="/Character/"]');
+                const mLink = (linkChar?.getAttribute('href') || '').match(/\/Character\/(?:[^/]+\/)?(\d+)(?:[/?#]|$)/i);
+                if (mLink && mLink[1]) id = String(mLink[1]);
+            }
+
+            if (!btnEscolher && !id) return;
+
+            cards.push({
+                id,
+                nome: nomeH2,
+                box,
+                btnEscolher
+            });
+        });
+
+        return cards;
+    }
+
+    async function buscarDocFetchTg(url) {
+        const res = await fetch(url, { credentials: 'include' });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const html = await res.text();
+        return {
+            url: res.url || url,
+            doc: new DOMParser().parseFromString(html, 'text/html')
+        };
+    }
+
+    async function enviarPostFormTg(pageUrl, doc, form, overrides = [], triggerEl = null) {
+        const body = new URLSearchParams();
+        const formEl = form || doc.querySelector('form') || doc.forms?.[0];
+        if (!formEl) throw new Error('Formulário não encontrado');
+
+        Array.from(formEl.querySelectorAll('input, select, textarea')).forEach(el => {
+            const nome = el.getAttribute('name') || el.name;
+            if (!nome) return;
+            const tipo = String(el.getAttribute('type') || '').toLowerCase();
+            if ((tipo === 'checkbox' || tipo === 'radio') && !el.checked) return;
+            if (['submit', 'button', 'image', 'reset'].includes(tipo)) return;
+            body.set(nome, el.value || '');
+        });
+
+        ['__VIEWSTATE', '__VIEWSTATEGENERATOR', '__EVENTVALIDATION', '__PREVIOUSPAGE'].forEach(hiddenName => {
+            const hEl = doc.querySelector(`input[name="${hiddenName}"]`);
+            if (hEl) body.set(hiddenName, hEl.value || '');
+        });
+
+        overrides.forEach(([k, v]) => {
+            if (k) body.set(k, v);
+        });
+
+        if (triggerEl) {
+            const tipo = String(triggerEl.getAttribute?.('type') || '').toLowerCase();
+            const nomeBtn = triggerEl.getAttribute?.('name') || triggerEl.name || '';
+            if (tipo === 'image' && nomeBtn) {
+                body.set(`${nomeBtn}.x`, '5');
+                body.set(`${nomeBtn}.y`, '5');
+            } else if (nomeBtn) {
+                body.set(nomeBtn, triggerEl.getAttribute?.('value') || triggerEl.value || triggerEl.textContent || 'Go');
+            } else {
+                const href = triggerEl.getAttribute?.('href') || '';
+                const mPb = href.match(/__doPostBack\(['"]([^'"]+)['"]\s*,\s*['"]([^'"]*)['"]\)/i);
+                if (mPb) {
+                    body.set('__EVENTTARGET', mPb[1]);
+                    body.set('__EVENTARGUMENT', mPb[2]);
+                }
+            }
+        }
+
+        const actionAttr = formEl.getAttribute?.('action') || '';
+        const actionUrl = new URL(actionAttr || pageUrl, pageUrl).href;
+        const res = await fetch(actionUrl, {
+            method: 'POST',
+            credentials: 'include',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+            body: body.toString()
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const html = await res.text();
+        return {
+            url: res.url || actionUrl,
+            doc: new DOMParser().parseFromString(html, 'text/html')
+        };
+    }
+
+    async function acionarTrocaDropdownFetchTg(pageUrl, docAtual, guidAlvo) {
+        const ddl = docAtual?.querySelector?.("select[id$='_ucCharacterBar_ddlCurrentCharacter'], select[id*='ddlCurrentCharacter']");
+        if (!ddl) return null;
+        const ddlName = ddl.getAttribute('name') || ddl.name;
+        if (!ddlName) return null;
+        const btn = encontrarBotaoTrocaIfrTg(docAtual, ddl);
+        const form = ddl.form || ddl.closest?.('form') || docAtual.querySelector('form') || docAtual.forms?.[0];
+        if (!form) return null;
+
+        if (!btn) {
+            return await enviarPostFormTg(pageUrl, docAtual, form, [
+                [ddlName, guidAlvo],
+                ['__EVENTTARGET', ddlName],
+                ['__EVENTARGUMENT', '']
+            ], null);
+        }
+        return await enviarPostFormTg(pageUrl, docAtual, form, [[ddlName, guidAlvo]], btn);
+    }
+
+    async function detectarPersonagensViaFetchTg(ctxConta) {
+        const { guidAnterior, nomeAtivoBarra, normAtivo, optSelecao, opcoesDropdownChars } = ctxConta;
+        let idAtivoInicial = ctxConta.idAtivoInicial;
+        const urlCharBase = new URL('/World/Popmundo.aspx/Character', location.origin).href;
+
+        let pagAtual = await buscarDocFetchTg(urlCharBase);
+        if (!idAtivoInicial) {
+            idAtivoInicial = lerIdCharAtivoEmDocTg(pagAtual.doc);
+        }
+
+        const encontrados = [];
+        if (nomeAtivoBarra && idAtivoInicial && !ehOpcaoSelecaoPersonagemTg(nomeAtivoBarra)) {
+            encontrados.push({ id: idAtivoInicial, nome: nomeAtivoBarra });
+        }
+
+        let restaurado = false;
+        async function restaurarPorFetch(pag) {
+            if (restaurado || !guidAnterior || !pag?.doc) return;
+            try {
+                const ddlI = pag.doc.querySelector("select[id$='_ucCharacterBar_ddlCurrentCharacter'], select[id*='ddlCurrentCharacter']");
+                if (ddlI && Array.from(ddlI.options || []).some(o => String(o.value || '').trim() === guidAnterior)) {
+                    await acionarTrocaDropdownFetchTg(pag.url, pag.doc, guidAnterior);
+                    restaurado = true;
+                    return;
+                }
+                const cards = extrairCardsEscolhaPersonagemTg(pag.doc);
+                const primeiroNome = nomeAtivoBarra.split(/\s+/)[0] || '';
+                const cardAlvo =
+                    cards.find(c => idAtivoInicial && c.id === idAtivoInicial) ||
+                    cards.find(c => normAtivo && normalizarNomeComparacaoTg(c.nome) === normAtivo) ||
+                    cards.find(c => primeiroNome && normalizarNomeComparacaoTg(c.nome).startsWith(normalizarNomeComparacaoTg(primeiroNome)));
+                if (cardAlvo?.btnEscolher) {
+                    const formCard = cardAlvo.btnEscolher.closest?.('form') || pag.doc.querySelector('form') || pag.doc.forms?.[0];
+                    await enviarPostFormTg(pag.url, pag.doc, formCard, [], cardAlvo.btnEscolher);
+                    restaurado = true;
+                }
+            } catch (_) { /* ignore */ }
+        }
+
+        if (optSelecao) {
+            try {
+                const pagChoose = await acionarTrocaDropdownFetchTg(pagAtual.url, pagAtual.doc, optSelecao.value);
+                if (!pagChoose) return null;
+                pagAtual = pagChoose;
+                const cards = extrairCardsEscolhaPersonagemTg(pagAtual.doc);
+                if (!cards.length) {
+                    await restaurarPorFetch(pagAtual);
+                    return null; // Aciona fallback por iframe se fetch POST não retornou os cards
+                }
+
+                if (idAtivoInicial && normAtivo) {
+                    cards.forEach(c => {
+                        if (!c.id && normalizarNomeComparacaoTg(c.nome) === normAtivo) {
+                            c.id = idAtivoInicial;
+                        }
+                    });
+                }
+
+                const faltantes = cards
+                    .filter(c => !c.id && c.btnEscolher)
+                    .map(c => ({ nome: c.nome, norm: normalizarNomeComparacaoTg(c.nome) }));
+
+                for (const alvo of faltantes) {
+                    const cardAtual = extrairCardsEscolhaPersonagemTg(pagAtual.doc).find(c => normalizarNomeComparacaoTg(c.nome) === alvo.norm);
+                    if (!cardAtual?.btnEscolher) continue;
+                    const formCard = cardAtual.btnEscolher.closest?.('form') || pagAtual.doc.querySelector('form') || pagAtual.doc.forms?.[0];
+                    pagAtual = await enviarPostFormTg(pagAtual.url, pagAtual.doc, formCard, [], cardAtual.btnEscolher);
+                    const idLido = lerIdCharAtivoEmDocTg(pagAtual.doc);
+                    if (idLido) {
+                        const cardOriginal = cards.find(c => normalizarNomeComparacaoTg(c.nome) === alvo.norm);
+                        if (cardOriginal) cardOriginal.id = idLido;
+                    }
+                    const ddlVolta = pagAtual.doc.querySelector("select[id$='_ucCharacterBar_ddlCurrentCharacter'], select[id*='ddlCurrentCharacter']");
+                    const optSelVolta = Array.from(ddlVolta?.options || []).find(o => ehOpcaoSelecaoPersonagemTg(o.text || o.textContent || ''));
+                    if (optSelVolta) {
+                        const voltar = await acionarTrocaDropdownFetchTg(pagAtual.url, pagAtual.doc, optSelVolta.value);
+                        if (voltar) pagAtual = voltar;
+                    }
+                }
+
+                cards.forEach(c => {
+                    if (c.id && c.nome) encontrados.push({ id: c.id, nome: c.nome });
+                });
+                await restaurarPorFetch(pagAtual);
+                return encontrados;
+            } finally {
+                if (!restaurado) await restaurarPorFetch(pagAtual);
+            }
+        } else {
+            const pendentes = opcoesDropdownChars.filter(o => {
+                const norm = normalizarNomeComparacaoTg(o.nome);
+                if (norm === normAtivo && idAtivoInicial) return false;
+                const jaSalvo = appData.chars.find(c => normalizarNomeComparacaoTg(c.nome) === norm && /^\d+$/.test(String(c.id)));
+                if (jaSalvo) {
+                    encontrados.push({ id: String(jaSalvo.id), nome: o.nome });
+                    return false;
+                }
+                return true;
+            });
+
+            if (pendentes.length > 0) {
+                try {
+                    for (const pend of pendentes) {
+                        const prox = await acionarTrocaDropdownFetchTg(pagAtual.url, pagAtual.doc, pend.guid);
+                        if (!prox) return null;
+                        pagAtual = prox;
+                        const idLido = lerIdCharAtivoEmDocTg(pagAtual.doc);
+                        if (!idLido) {
+                            await restaurarPorFetch(pagAtual);
+                            return null;
+                        }
+                        encontrados.push({ id: idLido, nome: pend.nome });
+                    }
+                    await restaurarPorFetch(pagAtual);
+                } finally {
+                    if (!restaurado) await restaurarPorFetch(pagAtual);
+                }
+            }
+            return encontrados;
+        }
+    }
+
+    async function detectarPersonagensDaContaTg() {
+        const ddl = document.querySelector("select[id$='_ucCharacterBar_ddlCurrentCharacter'], select[id*='ddlCurrentCharacter']");
+        if (!ddl || !ddl.options || !ddl.options.length) {
+            return { totalConta: 0, adicionados: 0, atualizados: 0 };
+        }
+
+        const guidAnterior = String(ddl.value || '').trim();
+        const optAtiva = ddl.selectedIndex >= 0 ? ddl.options[ddl.selectedIndex] : null;
+        const nomeAtivoBarra = limparNomeCharContaTg(optAtiva?.text || optAtiva?.textContent || '');
+        const idAtivoInicial = lerIdCharAtivoEmDocTg(document);
+
+        let optSelecao = null;
+        const opcoesDropdownChars = [];
+        Array.from(ddl.options).forEach(opt => {
+            const nome = limparNomeCharContaTg(opt.text || opt.textContent || '');
+            const val = String(opt.value || '').trim();
+            if (!nome || /^-{2,}$/.test(nome) || !val) return;
+            if (ehOpcaoSelecaoPersonagemTg(nome)) {
+                if (!optSelecao) optSelecao = { nome, value: val };
+                return;
+            }
+            if (val === '-1' || val === '0') return;
+            opcoesDropdownChars.push({ nome, guid: val });
+        });
+
+        const normAtivo = normalizarNomeComparacaoTg(nomeAtivoBarra);
+        let encontrados = null;
+
+        try {
+            encontrados = await detectarPersonagensViaFetchTg({
+                guidAnterior,
+                nomeAtivoBarra,
+                normAtivo,
+                idAtivoInicial,
+                optSelecao,
+                opcoesDropdownChars
+            });
+        } catch (_) {
+            encontrados = null;
+        }
+
+        if (!Array.isArray(encontrados) || encontrados.length === 0) {
+            encontrados = [];
+            if (nomeAtivoBarra && idAtivoInicial && !ehOpcaoSelecaoPersonagemTg(nomeAtivoBarra)) {
+                encontrados.push({ id: idAtivoInicial, nome: nomeAtivoBarra });
+            }
+
+            let iframe = null;
+            let restaurado = false;
+
+            async function tentarVoltarParaCharAnterior(docAtual) {
+                if (restaurado || !guidAnterior) return;
+                try {
+                    const ddlI = docAtual?.querySelector?.("select[id$='_ucCharacterBar_ddlCurrentCharacter'], select[id*='ddlCurrentCharacter']");
+                    if (ddlI && Array.from(ddlI.options || []).some(o => String(o.value || '').trim() === guidAnterior)) {
+                        await acionarTrocaDropdownIframeTg(iframe, docAtual, guidAnterior);
+                        restaurado = true;
+                        return;
+                    }
+                    const cards = extrairCardsEscolhaPersonagemTg(docAtual);
+                    const primeiroNome = nomeAtivoBarra.split(/\s+/)[0] || '';
+                    const cardAlvo =
+                        cards.find(c => idAtivoInicial && c.id === idAtivoInicial) ||
+                        cards.find(c => normAtivo && normalizarNomeComparacaoTg(c.nome) === normAtivo) ||
+                        cards.find(c => primeiroNome && normalizarNomeComparacaoTg(c.nome).startsWith(normalizarNomeComparacaoTg(primeiroNome)));
+
+                    if (cardAlvo?.btnEscolher) {
+                        await aguardarLoadIframeTg(iframe, () => cardAlvo.btnEscolher.click());
+                        restaurado = true;
+                    }
+                } catch (_) { /* best-effort restore */ }
+            }
+
+            const urlInicioIframe = new URL('/World/Popmundo.aspx/Character', location.origin).href;
+
+            if (optSelecao) {
+                iframe = criarIframeDeteccaoTg();
+                let docAtual = null;
+                try {
+                    docAtual = await aguardarLoadIframeTg(iframe, () => {
+                        iframe.src = urlInicioIframe;
+                    });
+
+                    docAtual = await acionarTrocaDropdownIframeTg(iframe, docAtual, optSelecao.value);
+                    let cards = extrairCardsEscolhaPersonagemTg(docAtual);
+
+                    if (idAtivoInicial && normAtivo) {
+                        cards.forEach(c => {
+                            if (!c.id && normalizarNomeComparacaoTg(c.nome) === normAtivo) {
+                                c.id = idAtivoInicial;
+                            }
+                        });
+                    }
+
+                    const faltantes = cards
+                        .filter(c => !c.id && c.btnEscolher)
+                        .map(c => ({ nome: c.nome, norm: normalizarNomeComparacaoTg(c.nome) }));
+
+                    for (const alvo of faltantes) {
+                        const cardAtual = extrairCardsEscolhaPersonagemTg(docAtual).find(c => normalizarNomeComparacaoTg(c.nome) === alvo.norm);
+                        if (!cardAtual?.btnEscolher) continue;
+
+                        docAtual = await aguardarLoadIframeTg(iframe, () => cardAtual.btnEscolher.click());
+                        const idLido = lerIdCharAtivoEmDocTg(docAtual);
+                        if (idLido) {
+                            const cardOriginal = cards.find(c => normalizarNomeComparacaoTg(c.nome) === alvo.norm);
+                            if (cardOriginal) cardOriginal.id = idLido;
+                        }
+
+                        const ddlVolta = docAtual?.querySelector?.("select[id$='_ucCharacterBar_ddlCurrentCharacter'], select[id*='ddlCurrentCharacter']");
+                        const optSelVolta = Array.from(ddlVolta?.options || []).find(o => ehOpcaoSelecaoPersonagemTg(o.text || o.textContent || ''));
+                        if (optSelVolta) {
+                            docAtual = await acionarTrocaDropdownIframeTg(iframe, docAtual, optSelVolta.value);
+                        }
+                    }
+
+                    cards.forEach(c => {
+                        if (c.id && c.nome) {
+                            encontrados.push({ id: c.id, nome: c.nome });
+                        }
+                    });
+
+                    await tentarVoltarParaCharAnterior(docAtual);
+                } finally {
+                    if (!restaurado && docAtual) {
+                        await tentarVoltarParaCharAnterior(docAtual);
+                    }
+                    if (iframe && iframe.parentNode) {
+                        iframe.parentNode.removeChild(iframe);
+                    }
+                }
+            } else {
+                const pendentes = opcoesDropdownChars.filter(o => {
+                    const norm = normalizarNomeComparacaoTg(o.nome);
+                    if (norm === normAtivo && idAtivoInicial) return false;
+                    const jaSalvo = appData.chars.find(c => normalizarNomeComparacaoTg(c.nome) === norm && /^\d+$/.test(String(c.id)));
+                    if (jaSalvo) {
+                        encontrados.push({ id: String(jaSalvo.id), nome: o.nome });
+                        return false;
+                    }
+                    return true;
+                });
+
+                if (pendentes.length > 0) {
+                    iframe = criarIframeDeteccaoTg();
+                    let docAtual = null;
+                    try {
+                        docAtual = await aguardarLoadIframeTg(iframe, () => {
+                            iframe.src = urlInicioIframe;
+                        });
+                        for (const pend of pendentes) {
+                            docAtual = await acionarTrocaDropdownIframeTg(iframe, docAtual, pend.guid);
+                            const idLido = lerIdCharAtivoEmDocTg(docAtual);
+                            if (idLido) {
+                                encontrados.push({ id: idLido, nome: pend.nome });
+                            }
+                        }
+                        await tentarVoltarParaCharAnterior(docAtual);
+                    } finally {
+                        if (!restaurado && docAtual) {
+                            await tentarVoltarParaCharAnterior(docAtual);
+                        }
+                        if (iframe && iframe.parentNode) {
+                            iframe.parentNode.removeChild(iframe);
+                        }
+                    }
+                }
+            }
+        }
+
+        // Deduplica lista encontrada mantendo ordem de aparição e priorizando ID numérico
+        const candidatos = [];
+        const vistosNorm = new Set();
+        encontrados.forEach(item => {
+            const norm = normalizarNomeComparacaoTg(item.nome);
+            if (!norm || !item.id || vistosNorm.has(norm)) return;
+            vistosNorm.add(norm);
+            candidatos.push({ id: String(item.id), nome: item.nome });
+        });
+
+        if (!candidatos.length) {
+            return { totalConta: 0, adicionados: 0, atualizados: 0 };
+        }
+
+        let adicionados = 0;
+        let atualizados = 0;
+
+        candidatos.forEach(cand => {
+            const normCand = normalizarNomeComparacaoTg(cand.nome);
+            const porId = appData.chars.find(c => c.id === cand.id);
+            if (porId) {
+                if (cand.nome && porId.nome !== cand.nome) {
+                    porId.nome = cand.nome;
+                    atualizados++;
+                }
+                return;
+            }
+
+            const porNome = appData.chars.find(c => normalizarNomeComparacaoTg(c.nome) === normCand);
+            if (porNome) {
+                if (String(porNome.id).startsWith('guid:') && /^\d+$/.test(cand.id)) {
+                    migrarIdCharAppData(porNome.id, cand.id);
+                    porNome.id = cand.id;
+                    atualizados++;
+                }
+                return;
+            }
+
+            appData.chars.push({ id: cand.id, nome: cand.nome });
+            adicionados++;
+        });
+
+        if (!appData.activeCharId && appData.chars.length > 0) {
+            const matchAtivo = normAtivo ? appData.chars.find(c => normalizarNomeComparacaoTg(c.nome) === normAtivo) : null;
+            appData.activeCharId = matchAtivo ? matchAtivo.id : appData.chars[0].id;
+        }
+
+        salvarDadosApp();
+        return { totalConta: candidatos.length, adicionados, atualizados };
+    }
+
     function renderizarTelaPersonagens(scrollAlvo = 0) {
         telaAtual = 'personagens';
         questAtual = null;
         atualizarBarraChar();
-        atualizarCabecalho('👤 Personagens', true, false, false, '', '← Voltar');
+        atualizarCabecalho(tUtils('👤 Personagens', '👤 Characters'), true, false, false, '', tUtils('← Voltar', '← Back'));
 
         const body = document.querySelector(`#${WIDGET_ID} .ppm-tg-body`);
         const activeChar = getActiveChar();
 
         body.innerHTML = `
-            <div class="ppm-tg-card">
-                <div style="font-weight:bold;color:#93c5fd;">Cadastrar novo personagem</div>
-                <div class="ppm-tg-form-row">
-                    <input type="text" class="ppm-tg-input ppm-tg-input-name" id="ppm-tg-char-name" placeholder="Nome" />
-                    <input type="text" class="ppm-tg-input ppm-tg-input-id" id="ppm-tg-char-id" placeholder="ID" />
-                    <button type="button" class="ppm-tg-btn ppm-tg-btn-primary" id="ppm-tg-add-char">Adicionar</button>
+            <div class="ppm-tg-chars-top" style="display:flex;flex-direction:column;gap:7px;">
+                <div class="ppm-tg-card">
+                    <div style="font-weight:bold;color:#93c5fd;">${tUtils('Detectar personagens na conta', 'Detect account characters')}</div>
+                    <div class="ppm-tg-helper-note">
+                        ${tUtils('Use o botão Detectar personagens para carregar todos os presentes na conta.', 'Use the Detect characters button to load all characters on the account.')}
+                    </div>
+                    <div class="ppm-tg-detect-row">
+                        <button type="button" class="ppm-tg-btn ppm-tg-detect-btn" id="ppm-tg-detect-chars" ${detectandoPersonagens ? 'disabled' : ''}>
+                            ${detectandoPersonagens ? tUtils('⏳ Detectando personagens...', '⏳ Detecting characters...') : tUtils('🔍 Detectar personagens', '🔍 Detect characters')}
+                        </button>
+                    </div>
+                    <div class="ppm-tg-backup-feedback ${feedbackDeteccao ? (feedbackDeteccao.ok ? 'ok' : 'err') : ''}" id="ppm-tg-detect-feedback">${feedbackDeteccao ? escapeHtml(feedbackDeteccao.msg) : ''}</div>
+                    <div class="ppm-tg-yellow-balloon">
+                        ${tUtils('Selecione um personagem para marcar etapas, quests e conquistas individualmente. Você também pode mudar a ordem dos personagens de preferência.', 'Select a character to track steps, quests and achievements individually. You can also reorder characters as preferred.')}
+                    </div>
                 </div>
-                <div class="ppm-tg-helper-note">
-                    Selecione um personagem abaixo para marcar etapas, quests e conquistas individualmente.
+                <div class="ppm-tg-char-search-row">
+                    <input type="search" class="ppm-tg-input" id="ppm-tg-char-search" placeholder="${tUtils('🔍 Buscar personagem pelo nome...', '🔍 Search character by name...')}" value="${escapeHtml(termoBuscaPersonagem)}" style="flex:1;min-width:0;box-sizing:border-box;" />
+                    <button type="button" class="ppm-tg-btn ppm-tg-char-sort-btn" id="ppm-tg-char-sort-az" title="${tUtils('Ordenar lista de A a Z (mantendo favoritos no topo)', 'Sort list A–Z (keeping favorites on top)')}">A–Z</button>
                 </div>
             </div>
-            <div class="ppm-tg-card">
-                <div style="font-weight:bold;color:#fbbf24;">Backup e Restauração (JSON)</div>
+            <div id="ppm-tg-char-list" class="ppm-tg-char-list-scroll"></div>
+            <div class="ppm-tg-card ppm-tg-backup-card" id="ppm-tg-backup-card">
+                <div style="font-weight:bold;color:#fbbf24;">${tUtils('Backup e Restauração (JSON)', 'Backup & Restore (JSON)')}</div>
                 <div class="ppm-tg-backup-row">
-                    <button type="button" class="ppm-tg-btn" id="ppm-tg-export-json">⬇️ Exportar JSON</button>
-                    <button type="button" class="ppm-tg-btn" id="ppm-tg-import-json">⬆️ Importar JSON</button>
+                    <button type="button" class="ppm-tg-btn" id="ppm-tg-export-json">${tUtils('⬇️ Exportar JSON', '⬇️ Export JSON')}</button>
+                    <button type="button" class="ppm-tg-btn" id="ppm-tg-import-json">${tUtils('⬆️ Importar JSON', '⬆️ Import JSON')}</button>
                     <input type="file" id="ppm-tg-import-file" accept=".json,application/json" style="display:none;" />
                 </div>
                 <div class="ppm-tg-helper-note">
-                    Salve ou restaure personagens, etapas marcadas, quests e conquistas em qualquer computador.
+                    ${tUtils('Salve ou restaure personagens, etapas marcadas, quests e conquistas em qualquer computador.', 'Save or restore characters, checked steps, quests and achievements on any computer.')}
                 </div>
                 <div class="ppm-tg-backup-feedback" id="ppm-tg-backup-feedback"></div>
             </div>
-            <div id="ppm-tg-char-list" style="display:flex;flex-direction:column;gap:6px;"></div>
         `;
 
-        const nameInput = body.querySelector('#ppm-tg-char-name');
-        const idInput = body.querySelector('#ppm-tg-char-id');
-        const addBtn = body.querySelector('#ppm-tg-add-char');
+        const detectBtn = body.querySelector('#ppm-tg-detect-chars');
+        const detectFeedbackEl = body.querySelector('#ppm-tg-detect-feedback');
+        const charSearchInput = body.querySelector('#ppm-tg-char-search');
+        const sortAzBtn = body.querySelector('#ppm-tg-char-sort-az');
         const exportBtn = body.querySelector('#ppm-tg-export-json');
         const importBtn = body.querySelector('#ppm-tg-import-json');
         const importFile = body.querySelector('#ppm-tg-import-file');
@@ -1861,9 +3087,310 @@ export const ModuloTelegramQuests = (() => {
             feedbackEl.className = `ppm-tg-backup-feedback ${sucesso ? 'ok' : 'err'}`;
         }
 
+        function mostrarFeedbackDeteccao(msg, sucesso) {
+            feedbackDeteccao = { msg, ok: Boolean(sucesso) };
+            if (detectFeedbackEl) {
+                detectFeedbackEl.textContent = msg;
+                detectFeedbackEl.className = `ppm-tg-backup-feedback ${sucesso ? 'ok' : 'err'}`;
+            }
+        }
+
+        function moverPersonagemParaPosicao(charId, posUmBase) {
+            const fromIdx = appData.chars.findIndex(c => c.id === charId);
+            if (fromIdx === -1) return false;
+            const parsed = parseInt(posUmBase, 10);
+            if (!Number.isFinite(parsed)) return false;
+            const toIdx = Math.max(0, Math.min(appData.chars.length - 1, parsed - 1));
+            if (fromIdx === toIdx) return false;
+            const [moved] = appData.chars.splice(fromIdx, 1);
+            appData.chars.splice(toIdx, 0, moved);
+            salvarDadosApp();
+            return true;
+        }
+
+        function alternarFavoritoPersonagem(charId) {
+            const fromIdx = appData.chars.findIndex(c => c.id === charId);
+            if (fromIdx === -1) return;
+            const char = appData.chars[fromIdx];
+            const novoFav = !char.fav;
+            if (novoFav) {
+                char.fav = true;
+            } else {
+                delete char.fav;
+            }
+            const [item] = appData.chars.splice(fromIdx, 1);
+            const qtdFavs = appData.chars.filter(c => c.fav).length;
+            appData.chars.splice(qtdFavs, 0, item);
+            salvarDadosApp();
+        }
+
+        function ordenarPersonagensAlfabetico() {
+            const loc = localeUtils();
+            appData.chars.sort((a, b) => {
+                const diffFav = (b.fav ? 1 : 0) - (a.fav ? 1 : 0);
+                if (diffFav !== 0) return diffFav;
+                return String(a.nome || '').localeCompare(String(b.nome || ''), loc, { sensitivity: 'base' });
+            });
+            salvarDadosApp();
+        }
+
+        let dragState = null;
+
+        function limparIndicadoresDrag() {
+            listEl.querySelectorAll('.ppm-tg-char-item').forEach(card => {
+                card.classList.remove('dragging', 'drag-over-top', 'drag-over-bottom');
+            });
+        }
+
+        function iniciarArrastoChar(e, charId, cardEl) {
+            if (e.button !== undefined && e.button !== 0) return;
+            if (normalizarNomeComparacaoTg(termoBuscaPersonagem)) return;
+            e.preventDefault();
+
+            cardEl.classList.add('dragging');
+            let targetCharId = charId;
+            let dropBefore = true;
+            let autoScrollDir = 0;
+
+            const autoScrollTimer = setInterval(() => {
+                if (autoScrollDir !== 0 && listEl) {
+                    listEl.scrollTop += autoScrollDir * 8;
+                }
+            }, 25);
+
+            function onMove(ev) {
+                const rectLista = listEl.getBoundingClientRect();
+                if (ev.clientY < rectLista.top + 26) {
+                    autoScrollDir = -1;
+                } else if (ev.clientY > rectLista.bottom - 26) {
+                    autoScrollDir = 1;
+                } else {
+                    autoScrollDir = 0;
+                }
+
+                const cards = Array.from(listEl.querySelectorAll('.ppm-tg-char-item'));
+                cards.forEach(c => c.classList.remove('drag-over-top', 'drag-over-bottom'));
+
+                let melhorCard = null;
+                let melhorBefore = true;
+                for (const c of cards) {
+                    const r = c.getBoundingClientRect();
+                    const meio = r.top + r.height / 2;
+                    if (ev.clientY <= meio) {
+                        melhorCard = c;
+                        melhorBefore = true;
+                        break;
+                    }
+                    melhorCard = c;
+                    melhorBefore = false;
+                }
+
+                if (melhorCard && melhorCard.dataset.charId && melhorCard.dataset.charId !== charId) {
+                    targetCharId = melhorCard.dataset.charId;
+                    dropBefore = melhorBefore;
+                    melhorCard.classList.add(melhorBefore ? 'drag-over-top' : 'drag-over-bottom');
+                } else {
+                    targetCharId = charId;
+                }
+            }
+
+            function finalizar() {
+                clearInterval(autoScrollTimer);
+                window.removeEventListener('pointermove', onMove);
+                window.removeEventListener('pointerup', finalizar);
+                window.removeEventListener('pointercancel', finalizar);
+                limparIndicadoresDrag();
+                dragState = null;
+
+                if (targetCharId && targetCharId !== charId) {
+                    const fromIdx = appData.chars.findIndex(c => c.id === charId);
+                    let toIdx = appData.chars.findIndex(c => c.id === targetCharId);
+                    if (fromIdx !== -1 && toIdx !== -1) {
+                        if (!dropBefore) toIdx += 1;
+                        if (fromIdx < toIdx) toIdx -= 1;
+                        if (fromIdx !== toIdx) {
+                            const [moved] = appData.chars.splice(fromIdx, 1);
+                            appData.chars.splice(toIdx, 0, moved);
+                            salvarDadosApp();
+                        }
+                    }
+                    const scrollAtual = listEl.scrollTop;
+                    renderizarListaCardsPersonagens();
+                    listEl.scrollTop = scrollAtual;
+                }
+            }
+
+            dragState = { finalizar };
+            window.addEventListener('pointermove', onMove);
+            window.addEventListener('pointerup', finalizar);
+            window.addEventListener('pointercancel', finalizar);
+        }
+
+        function renderizarListaCardsPersonagens() {
+            const scrollAtual = listEl.scrollTop;
+            listEl.innerHTML = '';
+            if (!appData.chars.length) {
+                listEl.innerHTML = `<div class="ppm-tg-status">${tUtils('Nenhum personagem cadastrado ainda.', 'No characters added yet.')}</div>`;
+                return;
+            }
+
+            const filtro = normalizarNomeComparacaoTg(termoBuscaPersonagem);
+            const listaComIndices = appData.chars
+                .map((char, idx) => ({ char, idx }))
+                .filter(({ char }) => !filtro || normalizarNomeComparacaoTg(char.nome).includes(filtro) || String(char.id).toLowerCase().includes(filtro));
+
+            if (!listaComIndices.length) {
+                listEl.innerHTML = `<div class="ppm-tg-status">${fmtUtils('Nenhum personagem encontrado para "<b>{q}</b>".', 'No character found for "<b>{q}</b>".', { q: escapeHtml(termoBuscaPersonagem) })}</div>`;
+                return;
+            }
+
+            const charAtivoAtual = getActiveChar();
+            listaComIndices.forEach(({ char, idx }) => {
+                const isAtivo = charAtivoAtual && charAtivoAtual.id === char.id;
+                const concluidasCount = QUESTS.filter((q) => getQuestProgress(char.id, q.slug).completed).length;
+                const conqCount = getCharAchievements(char.id).length;
+                const posHuman = idx + 1;
+
+                const item = document.createElement('div');
+                item.className = `ppm-tg-char-item${isAtivo ? ' active' : ''}`;
+                item.dataset.charId = char.id;
+                item.innerHTML = `
+                    <div class="ppm-tg-char-left-ctrl">
+                        <span class="ppm-tg-char-drag${filtro ? ' disabled' : ''}" title="${escapeHtml(filtro ? tUtils('Limpe a busca para arrastar', 'Clear search to drag') : tUtils('Arrastar para reordenar', 'Drag to reorder'))}">⋮⋮</span>
+                        <button type="button" class="ppm-tg-char-pos" data-pos-id="${escapeHtml(char.id)}" title="${escapeHtml(tUtils('Clique para digitar a posição (1–' + appData.chars.length + ')', 'Click to enter position (1–' + appData.chars.length + ')'))}">#${posHuman}</button>
+                    </div>
+                    <div class="ppm-tg-char-info">
+                        <strong>${escapeHtml(char.nome)}</strong>
+                        <span>ID: ${escapeHtml(char.id)} • Quests: ${concluidasCount}/${QUESTS.length} • ${tUtils('Conquistas', 'Achievements')}: ${conqCount}/${TODAS_CONQUISTAS_UNICAS.size}</span>
+                    </div>
+                    <div class="ppm-tg-char-item-actions">
+                        <button type="button" class="ppm-tg-char-fav-btn${char.fav ? ' is-fav' : ''}" data-fav-id="${escapeHtml(char.id)}" title="${escapeHtml(char.fav ? tUtils('Desafixar dos favoritos', 'Unpin from favorites') : tUtils('Fixar no topo (favorito)', 'Pin to top (favorite)'))}">${char.fav ? '★' : '☆'}</button>
+                        <button type="button" class="ppm-tg-btn ${isAtivo ? 'ppm-tg-btn-success' : 'ppm-tg-btn-primary'}" data-select-id="${escapeHtml(char.id)}">
+                            ${isAtivo ? tUtils('✓ Ativo', '✓ Active') : tUtils('Usar', 'Use')}
+                        </button>
+                        <button type="button" class="ppm-tg-btn ppm-tg-btn-danger" data-del-id="${escapeHtml(char.id)}" title="${tUtils('Remover personagem', 'Remove character')}">🗑</button>
+                    </div>
+                `;
+
+                const dragHandle = item.querySelector('.ppm-tg-char-drag');
+                if (dragHandle && !filtro) {
+                    dragHandle.addEventListener('pointerdown', (ev) => iniciarArrastoChar(ev, char.id, item));
+                }
+
+                const posBtn = item.querySelector('[data-pos-id]');
+                posBtn.addEventListener('click', (ev) => {
+                    ev.stopPropagation();
+                    const inputPos = document.createElement('input');
+                    inputPos.type = 'number';
+                    inputPos.min = '1';
+                    inputPos.max = String(appData.chars.length);
+                    inputPos.value = String(posHuman);
+                    inputPos.className = 'ppm-tg-char-pos-input';
+                    posBtn.replaceWith(inputPos);
+                    inputPos.focus();
+                    inputPos.select();
+
+                    let encerrado = false;
+                    const confirmarPos = (aplicar) => {
+                        if (encerrado) return;
+                        encerrado = true;
+                        const val = inputPos.value;
+                        if (aplicar) moverPersonagemParaPosicao(char.id, val);
+                        const sc = listEl.scrollTop;
+                        renderizarListaCardsPersonagens();
+                        listEl.scrollTop = sc;
+                    };
+
+                    inputPos.addEventListener('keydown', (ke) => {
+                        if (ke.key === 'Enter') {
+                            ke.preventDefault();
+                            confirmarPos(true);
+                        } else if (ke.key === 'Escape') {
+                            ke.preventDefault();
+                            confirmarPos(false);
+                        }
+                    });
+                    inputPos.addEventListener('blur', () => confirmarPos(true));
+                });
+
+                item.querySelector('[data-fav-id]').addEventListener('click', () => {
+                    alternarFavoritoPersonagem(char.id);
+                    renderizarListaCardsPersonagens();
+                });
+
+                item.querySelector('[data-select-id]').addEventListener('click', () => {
+                    appData.activeCharId = char.id;
+                    salvarDadosApp();
+                    renderizarTelaPersonagens(listEl.scrollTop);
+                });
+
+                item.querySelector('[data-del-id]').addEventListener('click', () => {
+                    appData.chars = appData.chars.filter((c) => c.id !== char.id);
+                    delete appData.progress[char.id];
+                    if (appData.achievements) delete appData.achievements[char.id];
+                    if (appData.activeCharId === char.id) {
+                        appData.activeCharId = appData.chars.length ? appData.chars[0].id : '';
+                    }
+                    salvarDadosApp();
+                    renderizarTelaPersonagens(0);
+                });
+
+                listEl.appendChild(item);
+            });
+            listEl.scrollTop = scrollAtual;
+        }
+
+        sortAzBtn.addEventListener('click', () => {
+            ordenarPersonagensAlfabetico();
+            renderizarListaCardsPersonagens();
+        });
+
+        charSearchInput.addEventListener('input', () => {
+            termoBuscaPersonagem = charSearchInput.value;
+            renderizarListaCardsPersonagens();
+        });
+
+        detectBtn.addEventListener('click', async () => {
+            if (detectandoPersonagens) return;
+            detectandoPersonagens = true;
+            detectBtn.disabled = true;
+            detectBtn.textContent = tUtils('⏳ Carregando personagens...', '⏳ Loading characters...');
+            if (detectFeedbackEl) {
+                detectFeedbackEl.textContent = tUtils('⏳ Carregando personagens, aguarde sem sair da página...', '⏳ Loading characters, please wait without leaving the page...');
+                detectFeedbackEl.className = 'ppm-tg-backup-feedback working';
+            }
+            try {
+                const res = await detectarPersonagensDaContaTg();
+                if (res.totalConta === 0) {
+                    mostrarFeedbackDeteccao(tUtils('⚠️ Nenhum personagem encontrado na conta.', '⚠️ No account characters found.'), false);
+                } else if (res.adicionados > 0 || res.atualizados > 0) {
+                    mostrarFeedbackDeteccao(
+                        fmtUtils('✅ Carregamento concluído! {add} adicionado(s), {upd} atualizado(s) ({tot} na conta).', '✅ Loading complete! {add} added, {upd} updated ({tot} in account).', {
+                            add: res.adicionados,
+                            upd: res.atualizados,
+                            tot: res.totalConta
+                        }),
+                        true
+                    );
+                } else {
+                    mostrarFeedbackDeteccao(
+                        fmtUtils('✅ Carregamento concluído! Todos os {tot} personagens da conta já estão cadastrados.', '✅ Loading complete! All {tot} account characters are already registered.', {
+                            tot: res.totalConta
+                        }),
+                        true
+                    );
+                }
+            } catch (err) {
+                mostrarFeedbackDeteccao(fmtUtils('❌ Erro ao detectar: {msg}', '❌ Detection error: {msg}', { msg: err.message }), false);
+            } finally {
+                detectandoPersonagens = false;
+                renderizarTelaPersonagens(0);
+            }
+        });
+
         exportBtn.addEventListener('click', () => {
             exportarBackupJson();
-            mostrarFeedbackBackup('✅ Backup JSON exportado com sucesso!', true);
+            mostrarFeedbackBackup(tUtils('✅ Backup JSON exportado com sucesso!', '✅ JSON backup exported successfully!'), true);
         });
 
         importBtn.addEventListener('click', () => {
@@ -1882,100 +3409,37 @@ export const ModuloTelegramQuests = (() => {
                     renderizarTelaPersonagens(0);
                     const novoFeedback = document.querySelector(`#${WIDGET_ID} #ppm-tg-backup-feedback`);
                     if (novoFeedback) {
-                        novoFeedback.textContent = `✅ Backup importado (${totalChars} personagem(ns) carregado(s))!`;
+                        novoFeedback.textContent = fmtUtils('✅ Backup importado ({n} personagem(ns) carregado(s))!', '✅ Backup imported ({n} character(s) loaded)!', { n: totalChars });
                         novoFeedback.className = 'ppm-tg-backup-feedback ok';
                     }
                 } catch (err) {
-                    mostrarFeedbackBackup(`❌ Falha ao importar: ${err.message}`, false);
+                    mostrarFeedbackBackup(fmtUtils('❌ Falha ao importar: {msg}', '❌ Failed to import: {msg}', { msg: err.message }), false);
                 }
             };
             reader.onerror = () => {
-                mostrarFeedbackBackup('❌ Não foi possível ler o arquivo selecionado.', false);
+                mostrarFeedbackBackup(tUtils('❌ Não foi possível ler o arquivo selecionado.', '❌ Could not read the selected file.'), false);
             };
             reader.readAsText(arquivo);
         });
 
-        function adicionarPersonagem() {
-            const nome = nameInput.value.trim();
-            const id = idInput.value.trim();
-            if (!nome || !id) return;
-
-            const existente = appData.chars.find((c) => c.id === id);
-            if (existente) {
-                existente.nome = nome;
-            } else {
-                appData.chars.push({ id, nome });
-            }
-            appData.activeCharId = id;
-            salvarDadosApp();
-            renderizarTelaPersonagens(0);
+        renderizarListaCardsPersonagens();
+        if (typeof scrollAlvo === 'number' && listEl) {
+            listEl.scrollTop = scrollAlvo;
         }
-
-        addBtn.addEventListener('click', adicionarPersonagem);
-        idInput.addEventListener('keydown', (e) => {
-            if (e.key === 'Enter') adicionarPersonagem();
-        });
-
-        if (!appData.chars.length) {
-            listEl.innerHTML = '<div class="ppm-tg-status">Nenhum personagem cadastrado ainda.</div>';
-            aplicarScrollERegistrar(body, scrollAlvo);
-            return;
-        }
-
-        appData.chars.forEach((char) => {
-            const isAtivo = activeChar && activeChar.id === char.id;
-            const concluidasCount = QUESTS.filter((q) => getQuestProgress(char.id, q.slug).completed).length;
-            const conqCount = getCharAchievements(char.id).length;
-
-            const item = document.createElement('div');
-            item.className = `ppm-tg-char-item${isAtivo ? ' active' : ''}`;
-            item.innerHTML = `
-                <div class="ppm-tg-char-info">
-                    <strong>${escapeHtml(char.nome)}</strong>
-                    <span>ID: ${escapeHtml(char.id)} • Quests: ${concluidasCount}/${QUESTS.length} • Conquistas: ${conqCount}/${TODAS_CONQUISTAS_UNICAS.size}</span>
-                </div>
-                <div class="ppm-tg-char-item-actions">
-                    <button type="button" class="ppm-tg-btn ${isAtivo ? 'ppm-tg-btn-success' : 'ppm-tg-btn-primary'}" data-select-id="${escapeHtml(char.id)}">
-                        ${isAtivo ? '✓ Ativo' : 'Usar'}
-                    </button>
-                    <button type="button" class="ppm-tg-btn ppm-tg-btn-danger" data-del-id="${escapeHtml(char.id)}" title="Remover personagem">🗑</button>
-                </div>
-            `;
-
-            item.querySelector('[data-select-id]').addEventListener('click', () => {
-                appData.activeCharId = char.id;
-                salvarDadosApp();
-                renderizarTelaPersonagens(body.scrollTop);
-            });
-
-            item.querySelector('[data-del-id]').addEventListener('click', () => {
-                appData.chars = appData.chars.filter((c) => c.id !== char.id);
-                delete appData.progress[char.id];
-                if (appData.achievements) delete appData.achievements[char.id];
-                if (appData.activeCharId === char.id) {
-                    appData.activeCharId = appData.chars.length ? appData.chars[0].id : '';
-                }
-                salvarDadosApp();
-                renderizarTelaPersonagens(0);
-            });
-
-            listEl.appendChild(item);
-        });
-
-        aplicarScrollERegistrar(body, scrollAlvo);
+        aplicarScrollERegistrar(body, 0);
     }
 
     function renderizarTelaProgresso(scrollAlvo = 0) {
         telaAtual = 'progresso';
         questAtual = null;
         atualizarBarraChar();
-        atualizarCabecalho('📊 Progresso das Quests', true, false, false, '', '← Voltar');
+        atualizarCabecalho(tUtils('📊 Progresso das Quests', '📊 Quest Progress'), true, false, false, '', tUtils('← Voltar', '← Back'));
 
         const body = document.querySelector(`#${WIDGET_ID} .ppm-tg-body`);
         const activeChar = getActiveChar();
 
         if (!activeChar) {
-            body.innerHTML = '<div class="ppm-tg-status">Selecione ou cadastre um personagem para visualizar o progresso.</div>';
+            body.innerHTML = `<div class="ppm-tg-status">${tUtils('Selecione ou cadastre um personagem para visualizar o progresso.', 'Select or add a character to view progress.')}</div>`;
             aplicarScrollERegistrar(body, scrollAlvo);
             return;
         }
@@ -1990,30 +3454,30 @@ export const ModuloTelegramQuests = (() => {
 
         body.innerHTML = `
             <div class="ppm-tg-prog-subtitle">
-                Exibindo progresso individual de <strong>${escapeHtml(activeChar.nome)}</strong> (ID: ${escapeHtml(activeChar.id)})
+                ${fmtUtils('Exibindo progresso individual de <strong>{nome}</strong> (ID: {id})', 'Showing individual progress for <strong>{nome}</strong> (ID: {id})', { nome: escapeHtml(activeChar.nome), id: escapeHtml(activeChar.id) })}
             </div>
             <div class="ppm-tg-prog-row prog-card-ach">
                 <div class="ppm-tg-prog-top">
-                    <strong style="color:#facc15;font-size:12px;">🏆 Conquistas Gerais</strong>
+                    <strong style="color:#facc15;font-size:12px;">${tUtils('🏆 Conquistas Gerais', '🏆 General Achievements')}</strong>
                     <span class="ppm-tg-prog-badge pill-blue">${conqDesbloqueadas}/${totalConquistas} (${pctConq}%)</span>
                 </div>
                 <div class="ppm-tg-prog-bar-bg">
                     <div class="ppm-tg-prog-bar-fill gold" style="width:${pctConq}%;"></div>
                 </div>
                 <div style="display:flex;justify-content:flex-end;">
-                    <button type="button" class="ppm-tg-btn" id="ppm-tg-prog-open-ach">Abrir conquistas →</button>
+                    <button type="button" class="ppm-tg-btn" id="ppm-tg-prog-open-ach">${tUtils('Abrir conquistas →', 'Open achievements →')}</button>
                 </div>
             </div>
             <div class="ppm-tg-prog-row prog-card-guides">
                 <div class="ppm-tg-prog-top">
-                    <strong style="color:#7dd3fc;font-size:12px;">📜 Conquistas dos Guias</strong>
+                    <strong style="color:#7dd3fc;font-size:12px;">${tUtils('📜 Conquistas dos Guias', '📜 Guide Achievements')}</strong>
                     <span class="ppm-tg-prog-badge pill-blue">${concluidas}/${totalQuests} (${pctGeral}%)</span>
                 </div>
                 <div class="ppm-tg-prog-bar-bg">
                     <div class="ppm-tg-prog-bar-fill sky" style="width:${pctGeral}%;"></div>
                 </div>
                 <div style="display:flex;justify-content:flex-end;">
-                    <button type="button" class="ppm-tg-btn" id="ppm-tg-prog-open-guides">Ver lista de guias →</button>
+                    <button type="button" class="ppm-tg-btn" id="ppm-tg-prog-open-guides">${tUtils('Ver lista de guias →', 'View guide list →')}</button>
                 </div>
             </div>
         `;
@@ -2031,37 +3495,39 @@ export const ModuloTelegramQuests = (() => {
             renderizarListaQuests(0);
         });
 
-        QUESTS.forEach((quest) => {
+        obterQuestsOrdenadas().forEach((quest) => {
             const prog = getQuestProgress(activeChar.id, quest.slug);
             const marcados = prog.checkedIds.length;
             const total = prog.totalKnown;
 
             let pct = 0;
             let badgeClass = 'todo';
-            let badgeText = 'Não iniciada';
+            let badgeText = tUtils('Não iniciada', 'Not started');
 
             if (prog.completed) {
                 pct = 100;
                 badgeClass = 'done';
-                badgeText = '✅ Realizada';
+                badgeText = tUtils('✅ Realizada', '✅ Completed');
             } else if (marcados > 0) {
                 pct = total > 0 ? Math.min(99, Math.round((marcados / total) * 100)) : 50;
                 badgeClass = 'doing';
-                badgeText = total > 0 ? `Em andamento (${marcados}/${total})` : `Em andamento (${marcados})`;
+                badgeText = total > 0
+                    ? fmtUtils('Em andamento ({m}/{t})', 'In progress ({m}/{t})', { m: marcados, t: total })
+                    : fmtUtils('Em andamento ({m})', 'In progress ({m})', { m: marcados });
             }
 
             const row = document.createElement('div');
             row.className = 'ppm-tg-prog-row';
             row.innerHTML = `
                 <div class="ppm-tg-prog-top">
-                    <strong style="color:#e6e8ec;">${escapeHtml(quest.nome)}</strong>
+                    <strong style="color:#e6e8ec;">${escapeHtml(obterNomeQuest(quest))}</strong>
                     <span class="ppm-tg-prog-badge ${badgeClass}">${badgeText}</span>
                 </div>
                 <div class="ppm-tg-prog-bar-bg">
                     <div class="ppm-tg-prog-bar-fill ${prog.completed ? 'done' : ''}" style="width:${pct}%;"></div>
                 </div>
                 <div style="display:flex;justify-content:flex-end;">
-                    <button type="button" class="ppm-tg-btn">Abrir guia →</button>
+                    <button type="button" class="ppm-tg-btn">${tUtils('Abrir guia →', 'Open guide →')}</button>
                 </div>
             `;
 
@@ -2081,7 +3547,7 @@ export const ModuloTelegramQuests = (() => {
         telaAtual = 'conquistas';
         questAtual = null;
         atualizarBarraChar();
-        atualizarCabecalho('🏆 Conquistas', true, false, true, 'Filtrar conquista pelo nome...', '← Voltar');
+        atualizarCabecalho(tUtils('🏆 Conquistas', '🏆 Achievements'), true, false, true, tUtils('Filtrar conquista pelo nome...', 'Filter achievement by name...'), tUtils('← Voltar', '← Back'));
 
         const body = document.querySelector(`#${WIDGET_ID} .ppm-tg-body`);
         const activeChar = getActiveChar();
@@ -2089,8 +3555,8 @@ export const ModuloTelegramQuests = (() => {
         if (!activeChar) {
             body.innerHTML = `
                 <div class="ppm-tg-status">
-                    Nenhum personagem selecionado.<br>
-                    Cadastre ou selecione um personagem em <b>👤 Personagens</b> para marcar conquistas.
+                    ${tUtils('Nenhum personagem selecionado.', 'No character selected.')}<br>
+                    ${tUtils('Cadastre ou selecione um personagem em <b>👤 Personagens</b> para marcar conquistas.', 'Add or select a character under <b>👤 Characters</b> to track achievements.')}
                 </div>
             `;
             aplicarScrollERegistrar(body, scrollAlvo);
@@ -2102,24 +3568,26 @@ export const ModuloTelegramQuests = (() => {
         }
 
         const desbloqueadasSet = new Set(getCharAchievements(activeChar.id));
-        const listaBase = abaConquistas === 'popmundo' ? CONQUISTAS_POPMUNDO : CONQUISTAS_TODAS;
+        const listaBruta = abaConquistas === 'popmundo' ? CONQUISTAS_POPMUNDO : CONQUISTAS_TODAS;
+        const loc = localeUtils();
+        const listaBase = [...listaBruta].sort((a, b) => obterNomeConquista(a).localeCompare(obterNomeConquista(b), loc));
 
         const totalCategoria = listaBase.length;
         const totalDesbloqueadas = listaBase.filter((nome) => desbloqueadasSet.has(nome)).length;
         const pct = totalCategoria > 0 ? Math.round((totalDesbloqueadas / totalCategoria) * 100) : 0;
 
         const textoAlerta = abaConquistas === 'popmundo'
-            ? 'Considerada apenas as conquistas que aparecem em Conquistas mais comuns nas Paradas.'
-            : 'Considerada apenas as conquistas que aparecem em Conquistas mais comuns nas Paradas. Algumas conquistas pertencem ao The Great Heist.';
+            ? tUtils('Considerada apenas as conquistas que aparecem em Conquistas mais comuns nas Paradas.', 'Includes only achievements shown under Most Common Achievements in Charts.')
+            : tUtils('Considerada apenas as conquistas que aparecem em Conquistas mais comuns nas Paradas. Algumas conquistas pertencem ao The Great Heist.', 'Includes only achievements shown under Most Common Achievements in Charts. Some achievements belong to The Great Heist.');
 
         body.innerHTML = `
             <div class="ppm-tg-ach-tabs">
                 <button type="button" class="ppm-tg-btn ppm-tg-ach-tab-btn ${abaConquistas === 'popmundo' ? 'ppm-tg-btn-primary' : ''}" id="ppm-tg-tab-popmundo">Popmundo</button>
-                <button type="button" class="ppm-tg-btn ppm-tg-ach-tab-btn ${abaConquistas === 'todas' ? 'ppm-tg-btn-primary' : ''}" id="ppm-tg-tab-todas">Todas</button>
+                <button type="button" class="ppm-tg-btn ppm-tg-ach-tab-btn ${abaConquistas === 'todas' ? 'ppm-tg-btn-primary' : ''}" id="ppm-tg-tab-todas">${tUtils('Todas', 'All')}</button>
             </div>
             <div class="ppm-tg-ach-header-box">
                 <div class="ppm-tg-ach-summary">
-                    <span id="ppm-tg-ach-counter">${totalDesbloqueadas} conquistas de ${totalCategoria}</span>
+                    <span id="ppm-tg-ach-counter">${fmtUtils('{n} conquistas de {tot}', '{n} of {tot} achievements', { n: totalDesbloqueadas, tot: totalCategoria })}</span>
                     <span class="ppm-tg-ach-pct" id="ppm-tg-ach-pct">${pct}%</span>
                 </div>
                 <div class="ppm-tg-prog-bar-bg">
@@ -2147,11 +3615,11 @@ export const ModuloTelegramQuests = (() => {
 
         const filtro = termoBusca.toLowerCase().trim();
         const filtradas = filtro
-            ? listaBase.filter((nome) => nome.toLowerCase().includes(filtro))
+            ? listaBase.filter((nome) => obterNomeConquista(nome).toLowerCase().includes(filtro) || nome.toLowerCase().includes(filtro))
             : listaBase;
 
         if (!filtradas.length) {
-            listEl.innerHTML = `<div class="ppm-tg-status">Nenhuma conquista encontrada para "<b>${escapeHtml(termoBusca)}</b>".</div>`;
+            listEl.innerHTML = `<div class="ppm-tg-status">${fmtUtils('Nenhuma conquista encontrada para "<b>{q}</b>".', 'No achievements found for "<b>{q}</b>".', { q: escapeHtml(termoBusca) })}</div>`;
             aplicarScrollERegistrar(body, scrollAlvo);
             return;
         }
@@ -2167,7 +3635,7 @@ export const ModuloTelegramQuests = (() => {
             checkbox.checked = marcada;
 
             const textoSpan = document.createElement('span');
-            textoSpan.textContent = nomeConquista;
+            textoSpan.textContent = obterNomeConquista(nomeConquista);
 
             checkbox.addEventListener('change', () => {
                 const listaAtual = getCharAchievements(activeChar.id);
@@ -2187,7 +3655,7 @@ export const ModuloTelegramQuests = (() => {
                 const qtdAtual = listaBase.filter((n) => atualSet.has(n)).length;
                 const novoPct = totalCategoria > 0 ? Math.round((qtdAtual / totalCategoria) * 100) : 0;
 
-                if (counterEl) counterEl.textContent = `${qtdAtual} conquistas de ${totalCategoria}`;
+                if (counterEl) counterEl.textContent = fmtUtils('{n} conquistas de {tot}', '{n} of {tot} achievements', { n: qtdAtual, tot: totalCategoria });
                 if (pctEl) pctEl.textContent = `${novoPct}%`;
                 if (barEl) barEl.style.width = `${novoPct}%`;
             });
@@ -2224,7 +3692,7 @@ export const ModuloTelegramQuests = (() => {
             if (!activeChar) {
                 ctrlBox.innerHTML = `
                     <div class="ppm-tg-helper-note">
-                        💡 Cadastre ou selecione um personagem em <b>👤 Personagens</b> para marcar etapas e salvar seu progresso nesta quest.
+                        ${tUtils('💡 Cadastre ou selecione um personagem em <b>👤 Personagens</b> para marcar etapas e salvar seu progresso nesta quest.', '💡 Add or select a character under <b>👤 Characters</b> to check steps and save your progress in this quest.')}
                     </div>
                 `;
             } else {
@@ -2233,21 +3701,26 @@ export const ModuloTelegramQuests = (() => {
 
                 ctrlBox.innerHTML = `
                     <div style="display:flex;justify-content:space-between;align-items:center;font-size:11px;">
-                        <span>Personagem: <strong style="color:#34d399;">${escapeHtml(activeChar.nome)}</strong></span>
-                        <span style="color:#9ca3af;">Etapas: <b>${totalMarcados}/${posts.length}</b></span>
+                        <span>${tUtils('Personagem:', 'Character:')} <strong style="color:#34d399;">${escapeHtml(activeChar.nome)}</strong></span>
+                        <span style="color:#9ca3af;">${tUtils('Etapas:', 'Steps:')} <b>${totalMarcados}/${posts.length}</b></span>
                     </div>
                     <div class="ppm-tg-quest-controls-row">
                         <button type="button" class="ppm-tg-btn ${isConcluida ? 'ppm-tg-btn-success' : 'ppm-tg-btn-primary'}" id="ppm-tg-toggle-complete">
-                            ${isConcluida ? '✅ Quest Realizada (Desmarcar)' : '🏁 Marcar Quest Realizada'}
+                            ${isConcluida ? tUtils('✅ Quest Realizada (Desmarcar)', '✅ Quest Completed (Uncheck)') : tUtils('🏁 Marcar Quest Realizada', '🏁 Mark Quest Completed')}
                         </button>
                         <button type="button" class="ppm-tg-btn" id="ppm-tg-jump-last">
-                            🎯 Ir para última marcada
+                            ${tUtils('🎯 Ir para última marcada', '🎯 Jump to last checked')}
                         </button>
                     </div>
                 `;
 
                 ctrlBox.querySelector('#ppm-tg-toggle-complete').addEventListener('click', () => {
                     prog.completed = !prog.completed;
+                    if (prog.completed) {
+                        prog.checkedIds = Array.from(new Set(posts.map((p) => p.stepKey).filter(Boolean)));
+                    } else {
+                        prog.checkedIds = [];
+                    }
                     salvarDadosApp();
                     renderizarPosts(posts, body.scrollTop);
                 });
@@ -2272,8 +3745,8 @@ export const ModuloTelegramQuests = (() => {
             const vazio = document.createElement('div');
             vazio.className = 'ppm-tg-status';
             vazio.innerHTML = termoBusca
-                ? `Nenhum passo encontrado com "<b>${escapeHtml(termoBusca)}</b>".`
-                : 'Nenhuma postagem encontrada neste canal.';
+                ? fmtUtils('Nenhum passo encontrado com "<b>{q}</b>".', 'No steps found matching "<b>{q}</b>".', { q: escapeHtml(termoBusca) })
+                : tUtils('Nenhuma postagem encontrada neste canal.', 'No posts found in this channel.');
             body.appendChild(vazio);
             aplicarScrollERegistrar(body, scrollAlvo);
             return;
@@ -2306,13 +3779,13 @@ export const ModuloTelegramQuests = (() => {
                 });
 
                 const spanLabel = document.createElement('span');
-                spanLabel.textContent = post.id ? `Etapa #${post.id}` : 'Etapa';
+                spanLabel.textContent = post.id ? fmtUtils('Etapa #{id}', 'Step #{id}', { id: post.id }) : tUtils('Etapa', 'Step');
                 labelCheck.appendChild(checkbox);
                 labelCheck.appendChild(spanLabel);
                 meta.appendChild(labelCheck);
             } else {
                 const spanId = document.createElement('span');
-                spanId.textContent = post.id ? `#${post.id}` : 'Postagem';
+                spanId.textContent = post.id ? `#${post.id}` : tUtils('Postagem', 'Post');
                 meta.appendChild(spanId);
             }
 
@@ -2320,7 +3793,7 @@ export const ModuloTelegramQuests = (() => {
             linkExt.href = post.url;
             linkExt.target = '_blank';
             linkExt.rel = 'noopener noreferrer';
-            linkExt.textContent = 'Abrir no Telegram ↗';
+            linkExt.textContent = tUtils('Abrir no Telegram ↗', 'Open in Telegram ↗');
             meta.appendChild(linkExt);
 
             card.appendChild(meta);
@@ -2337,7 +3810,7 @@ export const ModuloTelegramQuests = (() => {
                 img.className = 'ppm-tg-post-img';
                 img.src = post.imgUrl;
                 img.loading = 'lazy';
-                img.title = 'Clique para abrir imagem em tamanho original';
+                img.title = tUtils('Clique para abrir imagem em tamanho original', 'Click to open full-size image');
                 img.addEventListener('click', () => window.open(post.imgUrl, '_blank'));
                 card.appendChild(img);
             }
@@ -2353,7 +3826,7 @@ export const ModuloTelegramQuests = (() => {
         telaAtual = 'quest';
         questAtual = quest;
         atualizarBarraChar();
-        atualizarCabecalho(`📖 ${quest.nome}`, true, true, true, 'Buscar palavra nesta quest...');
+        atualizarCabecalho(`📖 ${obterNomeQuest(quest)}`, true, true, true, tUtils('Buscar palavra nesta quest...', 'Search word in this quest...'));
 
         const body = document.querySelector(`#${WIDGET_ID} .ppm-tg-body`);
 
@@ -2366,13 +3839,13 @@ export const ModuloTelegramQuests = (() => {
         const refreshBtn = document.querySelector(`#${WIDGET_ID} [data-action="refresh"]`);
         if (refreshBtn) refreshBtn.disabled = true;
 
-        body.innerHTML = `<div class="ppm-tg-status">Carregando guia <b>${escapeHtml(quest.nome)}</b>...</div>`;
+        body.innerHTML = `<div class="ppm-tg-status">${fmtUtils('Carregando guia <b>{nome}</b>...', 'Loading guide <b>{nome}</b>...', { nome: escapeHtml(obterNomeQuest(quest)) })}</div>`;
         salvarEstadoCompleto();
 
         try {
             const posts = await buscarCanalCompleto(quest, (qtd) => {
                 if (qtd > 0) {
-                    body.innerHTML = `<div class="ppm-tg-status">Carregando guia <b>${escapeHtml(quest.nome)}</b>...<br>(${qtd} mensagens carregadas)</div>`;
+                    body.innerHTML = `<div class="ppm-tg-status">${fmtUtils('Carregando guia <b>{nome}</b>...', 'Loading guide <b>{nome}</b>...', { nome: escapeHtml(obterNomeQuest(quest)) })}<br>(${fmtUtils('{n} mensagens carregadas', '{n} messages loaded', { n: qtd })})</div>`;
                 }
             });
             postsCache[quest.slug] = posts;
@@ -2380,9 +3853,9 @@ export const ModuloTelegramQuests = (() => {
         } catch (erro) {
             body.innerHTML = `
                 <div class="ppm-tg-status">
-                    Não foi possível carregar o guia (<b>${escapeHtml(erro.message)}</b>).<br><br>
+                    ${fmtUtils('Não foi possível carregar o guia (<b>{msg}</b>).', 'Could not load guide (<b>{msg}</b>).', { msg: escapeHtml(erro.message) })}<br><br>
                     <a href="https://t.me/s/${quest.slug}" target="_blank" rel="noopener noreferrer" style="color:#60a5fa;">
-                        Abrir @${quest.slug} no navegador ↗
+                        ${fmtUtils('Abrir @{slug} no navegador ↗', 'Open @{slug} in browser ↗', { slug: quest.slug })}
                     </a>
                 </div>
             `;
@@ -2563,23 +4036,28 @@ export const ModuloTelegramQuests = (() => {
         panel.style.display = fechado ? 'none' : 'flex';
 
         panel.innerHTML = `
-            <div class="ppm-tg-header" title="Arraste para mover a janela">
-                <div class="ppm-tg-title">🔍 Quests & Conquistas</div>
+            <div class="ppm-tg-header" title="${tUtils('Arraste para mover a janela', 'Drag to move window')}">
+                <div class="ppm-tg-title">${tUtils('🔍 Quests & Conquistas', '🔍 Quests & Achievements')}</div>
                 <div class="ppm-tg-actions">
                     <button type="button" class="ppm-tg-btn ppm-tg-btn-back" data-action="back" style="display:none;">← Quests</button>
-                    <button type="button" class="ppm-tg-btn" data-action="refresh" title="Atualizar quest" style="display:none;">↻</button>
-                    <button type="button" class="ppm-tg-btn" data-action="reset-pos" title="Resetar posição e tamanho">✦</button>
-                    <button type="button" class="ppm-tg-btn" data-action="minimize" title="Minimizar/Expandir">${minimizado ? '▢' : '_'}</button>
-                    <button type="button" class="ppm-tg-btn" data-action="close" title="Fechar janela">✕</button>
+                    <button type="button" class="ppm-tg-btn" data-action="refresh" title="${tUtils('Atualizar quest', 'Refresh quest')}" style="display:none;">↻</button>
+                    <button type="button" class="ppm-tg-btn" data-action="reset-pos" title="${tUtils('Resetar posição e tamanho', 'Reset position and size')}">✦</button>
+                    <button type="button" class="ppm-tg-btn" data-action="minimize" title="${tUtils('Minimizar/Expandir', 'Minimize/Expand')}">${minimizado ? '▢' : '_'}</button>
+                    <button type="button" class="ppm-tg-btn" data-action="close" title="${tUtils('Fechar janela', 'Close window')}">✕</button>
                 </div>
             </div>
             <div class="ppm-tg-charbar"></div>
+            <div class="ppm-tg-home-notice-wrap">
+                <div class="ppm-tg-yellow-balloon" id="ppm-tg-home-notice">
+                    ${tUtils('Você precisa selecionar um char em Personagens caso ainda não tenha selecionado um.', 'You need to select a character in Characters if you have not selected one yet.')}
+                </div>
+            </div>
             <div class="ppm-tg-toolbar">
-                <input type="text" class="ppm-tg-search" placeholder="Filtrar quest pelo nome..." />
+                <input type="text" class="ppm-tg-search" placeholder="${tUtils('Filtrar quest pelo nome...', 'Filter quest by name...')}" />
             </div>
             <div class="ppm-tg-body"></div>
-            <div class="ppm-tg-footer">Criado por Arcilio</div>
-            <div class="ppm-tg-resize-handle" title="Arraste para redimensionar"></div>
+            <div class="ppm-tg-footer">${tUtils('Criado por Arcilio', 'Created by Arcilio')}</div>
+            <div class="ppm-tg-resize-handle" title="${tUtils('Arraste para redimensionar', 'Drag to resize')}"></div>
         `;
 
         document.body.appendChild(panel);
@@ -2667,6 +4145,55 @@ export const ModuloTelegramQuests = (() => {
         }
     }
 
+    function setIdioma() {
+        const panel = document.getElementById(WIDGET_ID);
+        if (!panel) return;
+        const header = panel.querySelector('.ppm-tg-header');
+        const refreshBtn = panel.querySelector('[data-action="refresh"]');
+        const resetPosBtn = panel.querySelector('[data-action="reset-pos"]');
+        const minBtn = panel.querySelector('[data-action="minimize"]');
+        const closeBtn = panel.querySelector('[data-action="close"]');
+        const footer = panel.querySelector('.ppm-tg-footer');
+        const resizeHandle = panel.querySelector('.ppm-tg-resize-handle');
+        const homeNotice = panel.querySelector('#ppm-tg-home-notice');
+
+        if (homeNotice) homeNotice.textContent = tUtils('Você precisa selecionar um char em Personagens caso ainda não tenha selecionado um.', 'You need to select a character in Characters if you have not selected one yet.');
+
+        if (header) header.title = tUtils('Arraste para mover a janela', 'Drag to move window');
+        if (refreshBtn) refreshBtn.title = tUtils('Atualizar quest', 'Refresh quest');
+        if (resetPosBtn) resetPosBtn.title = tUtils('Resetar posição e tamanho', 'Reset position and size');
+        if (minBtn) minBtn.title = tUtils('Minimizar/Expandir', 'Minimize/Expand');
+        if (closeBtn) closeBtn.title = tUtils('Fechar janela', 'Close window');
+        if (footer) footer.textContent = tUtils('Criado por Arcilio', 'Created by Arcilio');
+        if (resizeHandle) resizeHandle.title = tUtils('Arraste para redimensionar', 'Drag to resize');
+
+        if (!telaInicializada) {
+            atualizarBarraChar();
+            atualizarCabecalho(tUtils('🔍 Quests & Conquistas', '🔍 Quests & Achievements'), false, false, true, tUtils('Filtrar quest pelo nome...', 'Filter quest by name...'));
+            return;
+        }
+
+        const body = panel.querySelector('.ppm-tg-body');
+        const scrollAtual = body ? body.scrollTop : 0;
+        if (telaAtual === 'personagens') {
+            renderizarTelaPersonagens(scrollAtual);
+        } else if (telaAtual === 'progresso') {
+            renderizarTelaProgresso(scrollAtual);
+        } else if (telaAtual === 'conquistas') {
+            renderizarTelaConquistas(scrollAtual);
+        } else if (telaAtual === 'quest' && questAtual) {
+            if (postsCache[questAtual.slug]) {
+                atualizarBarraChar();
+                atualizarCabecalho(`📖 ${obterNomeQuest(questAtual)}`, true, true, true, tUtils('Buscar palavra nesta quest...', 'Search word in this quest...'));
+                renderizarPosts(postsCache[questAtual.slug], scrollAtual);
+            } else {
+                abrirQuest(questAtual, false, scrollAtual);
+            }
+        } else {
+            renderizarListaQuests(scrollAtual);
+        }
+    }
+
     function init() {
         if (!document.body) return;
         criarPainel();
@@ -2674,6 +4201,7 @@ export const ModuloTelegramQuests = (() => {
 
     return {
         init,
+        setIdioma,
         abrir: abrirJanela,
         fechar: fecharJanela,
         alternar: alternarJanela,

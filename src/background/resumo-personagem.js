@@ -1,3 +1,7 @@
+import { lerModoVisualJogo } from '../core/storage.js';
+import { tUtils, fmtUtils, ehIngles } from '../core/i18n.js';
+import { ModuloBestAppearance } from './best-appearance.js';
+
 // =========================================================================
 // MÓDULO ISOLADO 9: Resumo Visual do Personagem (oculto na caixa de seleção;
 // funciona silenciosamente em segundo plano enquanto o Popmundo Utils estiver ativo)
@@ -14,7 +18,6 @@ export const ModuloResumoPersonagem = (() => {
     const APRIMORAR_DRAWER_ID = 'pm-cr-aprimorar-drawer';
     const TEXTOS_DRAWER_ID = 'pm-cr-textos-drawer';
     const STYLE_ID = 'pm-char-resumo-styles';
-    const STORAGE_KEY_VISUAL = 'pm_utils_visual_jogo_v1';
     const STORAGE_KEY_CALENDARIO = 'pm_utils_calendario_jogo_v1';
     const BODY_CLASS_ADAPTADO = 'pm-utils-modo-adaptado';
 
@@ -52,12 +55,7 @@ export const ModuloResumoPersonagem = (() => {
     }
 
     function lerModoPreferido() {
-        try {
-            const salvo = localStorage.getItem(STORAGE_KEY_VISUAL);
-            return salvo === 'adaptada' ? 'adaptada' : 'original';
-        } catch (_) {
-            return 'original';
-        }
+        return lerModoVisualJogo();
     }
 
     function injetarEstilos() {
@@ -66,9 +64,12 @@ export const ModuloResumoPersonagem = (() => {
         style.id = STYLE_ID;
         style.textContent = `
             #${WRAPPER_ID} {
-                margin: 8px 0 10px 0;
+                margin: 0 0 8px 0;
                 box-sizing: border-box;
                 clear: both;
+            }
+            body.${BODY_CLASS_ADAPTADO} #ppm-content .charPresBox {
+                margin-bottom: 8px !important;
             }
             #${WRAPPER_ID} * {
                 box-sizing: border-box;
@@ -87,9 +88,10 @@ export const ModuloResumoPersonagem = (() => {
             #${WRAPPER_ID} .pm-cr-card {
                 margin: 0 !important;
                 padding: 7px 9px !important;
-                background-color: #eeeeee;
-                border: 1px solid #b5b5b5;
-                border-radius: 7px;
+                background-color: #f7f8f9 !important;
+                border: 0 !important;
+                border-radius: 7px !important;
+                box-shadow: 0 0 0 1px #b5b5b5, 0 1px 2px rgba(0, 0, 0, 0.06) !important;
                 color: #1f2937;
                 min-width: 0;
             }
@@ -104,13 +106,58 @@ export const ModuloResumoPersonagem = (() => {
                 align-items: center;
                 gap: 6px;
             }
-            #${WRAPPER_ID} .pm-cr-bar-row img {
+            #${WRAPPER_ID} .pm-cr-bar-badge {
+                width: 20px;
+                height: 20px;
+                border-radius: 5px;
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
                 flex-shrink: 0;
-                display: block;
             }
+            #${WRAPPER_ID} .pm-cr-bar-badge svg {
+                display: block;
+                width: 12px;
+                height: 12px;
+            }
+            #${WRAPPER_ID} .pm-cr-bar-badge.mood { background: #e0f2fe; color: #0284c7; border: 1px solid #bae6fd; }
+            #${WRAPPER_ID} .pm-cr-bar-badge.health { background: #ffe4e6; color: #e11d48; border: 1px solid #fecdd3; }
+            #${WRAPPER_ID} .pm-cr-bar-badge.star { background: #fef9c3; color: #ca8a04; border: 1px solid #fde047; }
+            #${WRAPPER_ID} .pm-cr-bar-badge.cash { background: #dcfce7; color: #15803d; border: 1px solid #bbf7d0; }
             #${WRAPPER_ID} .pm-cr-bar-wrap {
                 flex: 1;
                 min-width: 0;
+                display: flex;
+                align-items: center;
+                gap: 5px;
+            }
+            #${WRAPPER_ID} .pm-cr-bar-track {
+                flex: 1;
+                min-width: 48px;
+                height: 7px;
+                border-radius: 999px;
+                background: #dce2e6;
+                border: 1px solid #c4ccd2;
+                overflow: hidden;
+                box-shadow: inset 0 1px 1px rgba(0, 0, 0, 0.07);
+            }
+            #${WRAPPER_ID} .pm-cr-bar-fill {
+                height: 100%;
+                border-radius: 999px;
+                transition: width 0.2s ease;
+            }
+            #${WRAPPER_ID} .pm-cr-bar-fill.tier-full { background: linear-gradient(90deg, #eab308 0%, #facc15 100%); }
+            #${WRAPPER_ID} .pm-cr-bar-fill.tier-high { background: linear-gradient(90deg, #16a34a 0%, #22c55e 100%); }
+            #${WRAPPER_ID} .pm-cr-bar-fill.tier-med { background: linear-gradient(90deg, #d97706 0%, #f59e0b 100%); }
+            #${WRAPPER_ID} .pm-cr-bar-fill.tier-low { background: linear-gradient(90deg, #dc2626 0%, #ef4444 100%); }
+            #${WRAPPER_ID} .pm-cr-bar-pct {
+                font-size: 10px;
+                font-weight: 700;
+                font-variant-numeric: tabular-nums;
+                color: #1f2937;
+                min-width: 30px;
+                text-align: right;
+                flex-shrink: 0;
             }
             #${WRAPPER_ID} .pm-cr-bar-wrap > div[class*="rogressBar"] {
                 width: 100% !important;
@@ -128,57 +175,99 @@ export const ModuloResumoPersonagem = (() => {
                 display: flex;
                 align-items: center;
                 justify-content: center;
-                gap: 4px;
+                gap: 6px;
                 text-align: center;
                 font-size: 10.5px;
                 font-weight: 700;
                 white-space: nowrap;
-                padding: 6px 7px !important;
+                padding: 6px 8px !important;
             }
             #${WRAPPER_ID} .pm-cr-vip-card,
             #${WRAPPER_ID} .pm-cr-auth-card {
                 margin: 0 !important;
-                padding: 5px 7px !important;
-                background-color: #eeeeee;
-                border: 1px solid #b5b5b5;
-                border-radius: 7px;
+                padding: 5px 8px !important;
+                background-color: #f7f8f9 !important;
+                border: 0 !important;
+                border-radius: 7px !important;
+                box-shadow: 0 0 0 1px #b5b5b5, 0 1px 2px rgba(0, 0, 0, 0.06) !important;
                 display: flex;
                 flex-direction: column;
                 align-items: center;
                 justify-content: center;
                 text-align: center;
-                font-size: 10.5px;
+                font-size: 10px;
                 line-height: 1.3;
                 color: #1f2937;
             }
             #${WRAPPER_ID} .pm-cr-vip-card {
+                flex-direction: row;
+                gap: 5px;
                 font-weight: 700;
                 white-space: nowrap;
             }
+            #${WRAPPER_ID} .pm-cr-vip-icon {
+                display: inline-flex;
+                align-items: center;
+                color: #ca8a04;
+                flex-shrink: 0;
+            }
             #${WRAPPER_ID} .pm-cr-auth-title {
+                display: inline-flex;
+                align-items: center;
+                gap: 4px;
                 font-weight: 700;
                 color: #111827;
             }
+            #${WRAPPER_ID} .pm-cr-auth-icon {
+                display: inline-flex;
+                align-items: center;
+                color: #475569;
+            }
             #${WRAPPER_ID} .pm-cr-auth-role {
                 font-weight: 400;
-                color: #1f2937;
+                color: #374151;
                 word-break: break-word;
             }
             #${WRAPPER_ID} .pm-cr-info-card {
                 display: flex;
                 flex-direction: column;
                 justify-content: center;
-                gap: 3px;
-                font-size: 10.5px;
+                gap: 1px;
+                font-size: 10px;
                 line-height: 1.35;
             }
             #${WRAPPER_ID} .pm-cr-info-row {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 8px;
+                padding: 2px 0;
+                border-bottom: 1px solid #e6ebef;
                 word-break: break-word;
+            }
+            #${WRAPPER_ID} .pm-cr-info-row:last-child {
+                border-bottom: 0;
+                padding-bottom: 0;
+            }
+            #${WRAPPER_ID} .pm-cr-info-row:first-child {
+                padding-top: 0;
+            }
+            #${WRAPPER_ID} .pm-cr-info-row.is-single {
+                justify-content: center;
+                text-align: center;
+            }
+            #${WRAPPER_ID} .pm-cr-info-key {
+                color: #4b5563;
+            }
+            #${WRAPPER_ID} .pm-cr-info-val {
+                font-weight: 600;
+                color: #111827;
+                text-align: right;
             }
             #${WRAPPER_ID} .pm-cr-actions-row {
                 display: flex;
                 flex-wrap: nowrap;
-                gap: 4px;
+                gap: 5px;
                 margin-top: 7px;
                 font-family: "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
             }
@@ -193,11 +282,12 @@ export const ModuloResumoPersonagem = (() => {
                 display: inline-flex;
                 align-items: center;
                 justify-content: center;
-                gap: 3px;
-                padding: 4px 5px;
-                background: linear-gradient(to bottom, #ffffff 0%, #e8e8e8 100%);
+                gap: 4px;
+                padding: 4px 6px;
+                background: #f7f8f9;
                 border: 1px solid #b5b5b5;
-                border-radius: 6px;
+                border-radius: 7px;
+                box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
                 color: #1f5f99 !important;
                 font-size: 10px;
                 font-weight: 600;
@@ -209,34 +299,82 @@ export const ModuloResumoPersonagem = (() => {
             #${WRAPPER_ID} .pm-cr-action-btn img {
                 flex-shrink: 0;
                 display: block;
-                max-width: 14px;
-                max-height: 14px;
+                max-width: 13px;
+                max-height: 13px;
+            }
+            #${WRAPPER_ID} .pm-cr-action-svg {
+                display: inline-flex;
+                align-items: center;
+                color: #475569;
+                flex-shrink: 0;
             }
             #${WRAPPER_ID} a.pm-cr-action-btn:hover {
-                background: linear-gradient(to bottom, #f4f8fc 0%, #dce7f3 100%);
-                border-color: #7ea3c8;
+                background: #edf4fb;
+                border-color: #8ab0d6;
                 color: #144673 !important;
             }
+            #${WRAPPER_ID} a.pm-cr-action-btn:hover .pm-cr-action-svg {
+                color: #144673;
+            }
             #${WRAPPER_ID} .pm-cr-action-btn.pm-cr-status-readonly {
-                background: #e6e6e6;
-                border-color: #c5c5c5;
+                background: #eef1f4;
+                border-color: #c5cdd2;
                 color: #374151 !important;
                 cursor: default;
             }
             #${PRES_WRAPPER_ID} {
                 margin: 7px 0;
-                padding: 5px 9px;
-                background-color: #ffffff;
-                border: 1px solid #d0d0d0;
+                display: grid;
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+                gap: 6px;
+            }
+            #${PRES_WRAPPER_ID}.pm-cp-single {
+                grid-template-columns: 1fr;
+            }
+            @media (max-width: 480px) {
+                #${PRES_WRAPPER_ID} {
+                    grid-template-columns: 1fr;
+                }
+            }
+            #${PRES_WRAPPER_ID} .pm-cp-card {
+                display: flex;
+                align-items: center;
+                gap: 6px;
+                min-width: 0;
+                padding: 5px 8px;
+                background-color: #f7f8f9;
+                border: 1px solid #c5cdd2;
                 border-radius: 7px;
-                text-align: center;
-                font-size: 9.5px;
-                line-height: 1.38;
+                box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
                 color: #374151;
-                box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+                font-size: 9.5px;
+                line-height: 1.32;
+                text-align: left;
+            }
+            #${PRES_WRAPPER_ID} .pm-cp-icon {
+                width: 20px;
+                height: 20px;
+                border-radius: 5px;
+                background: #e8edf1;
+                color: #475569;
+                border: 1px solid #d5dde3;
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                flex-shrink: 0;
+            }
+            #${PRES_WRAPPER_ID} .pm-cp-icon svg {
+                display: block;
+                width: 12px;
+                height: 12px;
             }
             #${PRES_WRAPPER_ID} .pm-cp-line {
                 margin: 0;
+                flex: 1;
+                min-width: 0;
+            }
+            #${PRES_WRAPPER_ID} .pm-cp-line strong {
+                color: #1f2937;
             }
             #${WRAPPER_ID} a.pm-cr-action-btn.pm-cr-btn-ativo {
                 background: linear-gradient(to bottom, #e8f1fa 0%, #cfe0f2 100%);
@@ -375,8 +513,76 @@ export const ModuloResumoPersonagem = (() => {
                 margin: 0 !important;
             }
             body.${BODY_CLASS_ADAPTADO} .charPresBox .pm-cr-speech-bubble {
-                border: 1px solid #c5c5c5 !important;
-                box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06) !important;
+                position: relative !important;
+                display: block !important;
+                box-sizing: border-box !important;
+                min-height: 32px !important;
+                margin: 7px 0 0 0 !important;
+                padding: 7px 10px 7px 34px !important;
+                background-color: #f7f8f9 !important;
+                background-image: none !important;
+                border: 1px solid #c5cdd2 !important;
+                border-radius: 7px !important;
+                box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04) !important;
+                color: #374151 !important;
+                font-size: 9.5px !important;
+                line-height: 1.38 !important;
+                text-align: left !important;
+                white-space: pre-line !important;
+            }
+            body.${BODY_CLASS_ADAPTADO} .charPresBox .pm-cr-speech-bubble.pm-cr-speech-editable {
+                padding-right: 28px !important;
+            }
+            body.${BODY_CLASS_ADAPTADO} .charPresBox .pm-cr-speech-bubble::before,
+            body.${BODY_CLASS_ADAPTADO} .charPresBox .pm-cr-speech-bubble::after {
+                display: none !important;
+                content: none !important;
+            }
+            body.${BODY_CLASS_ADAPTADO} .charPresBox .pm-cr-speech-bubble > p {
+                margin: 0 0 3px 0 !important;
+                display: block !important;
+                white-space: pre-line !important;
+            }
+            body.${BODY_CLASS_ADAPTADO} .charPresBox .pm-cr-speech-bubble > p:last-of-type {
+                margin-bottom: 0 !important;
+            }
+            .pm-cr-speech-icon {
+                display: none;
+            }
+            body.${BODY_CLASS_ADAPTADO} .charPresBox .pm-cr-speech-icon {
+                position: absolute;
+                left: 8px;
+                top: 50%;
+                transform: translateY(-50%);
+                width: 20px;
+                height: 20px;
+                border-radius: 5px;
+                background: #e8edf1;
+                color: #475569;
+                border: 1px solid #d5dde3;
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                pointer-events: none;
+            }
+            body.${BODY_CLASS_ADAPTADO} .charPresBox .pm-cr-speech-icon svg {
+                display: block;
+                width: 12px;
+                height: 12px;
+            }
+            body.${BODY_CLASS_ADAPTADO} .charPresBox .pm-cr-speech-bubble .pm-cr-speech-pencil {
+                position: absolute !important;
+                right: 8px !important;
+                top: 50% !important;
+                transform: translateY(-50%) !important;
+                display: inline-flex !important;
+                align-items: center;
+                justify-content: center;
+                opacity: 0.78;
+                transition: opacity 0.15s ease;
+            }
+            body.${BODY_CLASS_ADAPTADO} .charPresBox .pm-cr-speech-bubble .pm-cr-speech-pencil:hover {
+                opacity: 1;
             }
             #${TEXTOS_DRAWER_ID} .pm-cr-textos-prompt {
                 display: flex;
@@ -573,32 +779,102 @@ export const ModuloResumoPersonagem = (() => {
             body.${BODY_CLASS_ADAPTADO} .pm-cr-h2-icon svg {
                 display: block;
             }
+            .pm-cr-side-icon {
+                display: none;
+            }
+            body.${BODY_CLASS_ADAPTADO} .pm-cr-side-sub {
+                display: flex !important;
+                align-items: center !important;
+                justify-content: flex-start !important;
+                gap: 6px !important;
+                margin: 8px 0 4px 0 !important;
+                padding: 3px 8px !important;
+                border-radius: 5px !important;
+                background-color: var(--pm-cr-side-bg-color, #5d6f76) !important;
+                background-image: var(--pm-cr-side-bg-image, linear-gradient(to bottom, #7a8d94, #586970)) !important;
+                background-repeat: var(--pm-cr-side-bg-repeat, repeat-x) !important;
+                background-position: var(--pm-cr-side-bg-position, 0 0) !important;
+                background-size: var(--pm-cr-side-bg-size, auto 100%) !important;
+                color: var(--pm-cr-side-color, #ffffff) !important;
+                font-size: 11px !important;
+                font-weight: 600 !important;
+                line-height: 1.35 !important;
+            }
+            body.${BODY_CLASS_ADAPTADO} .pm-cr-side-icon {
+                display: inline-flex;
+                align-items: center;
+                color: currentColor;
+                opacity: 0.92;
+                pointer-events: none;
+                flex-shrink: 0;
+            }
+            body.${BODY_CLASS_ADAPTADO} .pm-cr-side-icon svg {
+                display: block;
+            }
             body.${BODY_CLASS_ADAPTADO} .pm-cr-top-clock-2l {
                 display: inline-flex !important;
-                flex-direction: column !important;
+                flex-direction: row !important;
                 align-items: center !important;
                 justify-content: center !important;
-                line-height: 1.08 !important;
+                gap: 4px !important;
                 height: 30px !important;
                 max-height: 32px !important;
-                padding-top: 0 !important;
-                padding-bottom: 0 !important;
-                margin-top: 0 !important;
-                margin-bottom: 0 !important;
+                padding: 0 !important;
+                margin: 0 !important;
                 vertical-align: middle !important;
                 white-space: nowrap !important;
                 box-sizing: border-box !important;
+                transform: translateX(var(--pm-cr-clock-shift-x, 0px)) !important;
             }
-            body.${BODY_CLASS_ADAPTADO} .pm-cr-top-clock-2l .pm-cr-clock-l1 {
+            body.${BODY_CLASS_ADAPTADO} .pm-cr-top-switch-shifted {
+                transform: translateX(var(--pm-cr-switch-shift-x, 0px)) !important;
+            }
+            body.${BODY_CLASS_ADAPTADO} .pm-cr-top-header-rel {
+                position: relative !important;
+            }
+            .pm-cr-top-divider {
+                display: none;
+            }
+            body.${BODY_CLASS_ADAPTADO} .pm-cr-top-divider {
+                display: block;
+                position: absolute;
+                width: 1px;
+                height: 18px;
+                background: rgba(255, 255, 255, 0.34);
+                box-shadow: 1px 0 0 rgba(0, 0, 0, 0.14);
+                pointer-events: none;
+                z-index: 5;
+            }
+            body.${BODY_CLASS_ADAPTADO} .pm-cr-top-clock-2l .pm-cr-clock-pill {
+                display: inline-flex !important;
+                align-items: center !important;
+                gap: 4px !important;
+                height: 20px !important;
+                padding: 0 7px !important;
+                border-radius: 999px !important;
+                background: rgba(0, 0, 0, 0.16) !important;
+                border: 1px solid rgba(255, 255, 255, 0.18) !important;
+                color: inherit !important;
+                font-size: 10px !important;
+                font-weight: 600 !important;
+                line-height: 1 !important;
+                font-variant-numeric: tabular-nums !important;
+                white-space: nowrap !important;
+                box-sizing: border-box !important;
+            }
+            body.${BODY_CLASS_ADAPTADO} .pm-cr-top-clock-2l .pm-cr-clock-pill svg {
+                width: 10px !important;
+                height: 10px !important;
+                flex-shrink: 0 !important;
+                opacity: 0.9 !important;
                 display: block !important;
-                font-size: 9.5px !important;
-                line-height: 1.1 !important;
-                opacity: 0.92;
             }
+            body.${BODY_CLASS_ADAPTADO} .pm-cr-top-clock-2l .pm-cr-clock-l1,
             body.${BODY_CLASS_ADAPTADO} .pm-cr-top-clock-2l .pm-cr-clock-l2 {
-                display: block !important;
-                font-size: 10.5px !important;
-                line-height: 1.12 !important;
+                display: inline-block !important;
+                font-size: 10px !important;
+                line-height: 1 !important;
+                letter-spacing: 0.01em !important;
             }
         `;
         document.head.appendChild(style);
@@ -701,16 +977,34 @@ export const ModuloResumoPersonagem = (() => {
     function extrairDadosBlocos(estrutura) {
         const { blocoAcoes, blocoBarras, blocoDireita } = estrutura;
         const barras = [];
-        const iconesBarras = ['TinyIcon_Mood', 'TinyIcon_Health', 'TinyIcon_StarQuality'];
+        const iconesBarras = [
+            ['TinyIcon_Mood', 'mood', tUtils('Humor', 'Mood')],
+            ['TinyIcon_Health', 'health', tUtils('Saúde', 'Health')],
+            ['TinyIcon_StarQuality', 'star', tUtils('Fama', 'Fame')]
+        ];
 
-        iconesBarras.forEach(icone => {
+        iconesBarras.forEach(([icone, kind, label]) => {
             const img = blocoBarras.querySelector(`img[src*="${icone}"]`);
             if (!img) return;
             const tr = img.closest('tr');
             if (!tr) return;
             const bar = tr.querySelector('div[class*="rogressBar"]');
             if (!bar) return;
+
+            let pct = null;
+            const mPct = limparTexto(bar.textContent).match(/(\d+(?:[.,]\d+)?)\s*%/);
+            if (mPct) pct = Math.max(0, Math.min(100, parseFloat(mPct[1].replace(',', '.'))));
+            if (pct === null) {
+                const sortEl = tr.querySelector('.sortkey');
+                const sv = sortEl ? parseInt(limparTexto(sortEl.textContent), 10) : NaN;
+                if (!Number.isNaN(sv)) pct = Math.max(0, Math.min(100, sv));
+            }
+
             barras.push({
+                kind,
+                label,
+                title: bar.getAttribute('title') || img.getAttribute('title') || label,
+                pct,
                 icon: clonarSemIds(img),
                 bar: clonarSemIds(bar)
             });
@@ -789,14 +1083,23 @@ export const ModuloResumoPersonagem = (() => {
             const container = document.createElement('div');
             container.className = 'pm-cr-info-row';
             if (tds.length >= 2) {
-                tds.forEach((td, idx) => {
-                    if (idx > 0) container.appendChild(document.createTextNode(' '));
-                    const cloneTd = clonarSemIds(td);
-                    while (cloneTd.firstChild) {
-                        container.appendChild(cloneTd.firstChild);
-                    }
+                const spanKey = document.createElement('span');
+                spanKey.className = 'pm-cr-info-key';
+                const cloneK = clonarSemIds(tds[0]);
+                while (cloneK.firstChild) spanKey.appendChild(cloneK.firstChild);
+
+                const spanVal = document.createElement('span');
+                spanVal.className = 'pm-cr-info-val';
+                tds.slice(1).forEach((td, idx) => {
+                    if (idx > 0) spanVal.appendChild(document.createTextNode(' '));
+                    const cloneV = clonarSemIds(td);
+                    while (cloneV.firstChild) spanVal.appendChild(cloneV.firstChild);
                 });
+
+                container.appendChild(spanKey);
+                container.appendChild(spanVal);
             } else {
+                container.classList.add('is-single');
                 const cloneTr = clonarSemIds(tr);
                 container.innerHTML = cloneTr.innerHTML;
             }
@@ -934,11 +1237,17 @@ export const ModuloResumoPersonagem = (() => {
                 if (el === presBox || el === charPresBox) return false;
                 if (el.id === INTRO_WRAPPER_ID || el.id === PRES_WRAPPER_ID) return false;
                 if (el.closest(`#${INTRO_WRAPPER_ID}, #${PRES_WRAPPER_ID}`)) return false;
+                if (el.matches('.idHolder, .avatar, [class*="portrait" i], .entityLogo') || el.closest('.idHolder, .avatar, [class*="portrait" i], .entityLogo')) {
+                    return false;
+                }
                 const cls = String(el.className || '');
+                const txtLimpo = limparTexto(el.textContent);
                 if (/bubble|speech|quote|talk|balloon|statement/i.test(cls)) return true;
+                if (/^\d+$/.test(txtLimpo)) return false;
+                if (presBox && !presBox.contains(el)) return false;
                 try {
                     const bg = window.getComputedStyle(el).backgroundColor;
-                    if (bg === 'rgb(255, 255, 255)' && limparTexto(el.textContent)) return true;
+                    if (bg === 'rgb(255, 255, 255)' && txtLimpo) return true;
                 } catch (_) { /* ignore */ }
                 return false;
             });
@@ -1160,6 +1469,30 @@ export const ModuloResumoPersonagem = (() => {
         return pAdaptado;
     }
 
+    const SVG_FOCO_LIVRE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>';
+    const SVG_FOCO_CARREIRA = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="14" x="2" y="7" rx="2" ry="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg>';
+
+    function criarCardFoco(svgHtml, labelTexto, valorTexto) {
+        const card = document.createElement('div');
+        card.className = 'pm-cp-card';
+
+        const iconSpan = document.createElement('span');
+        iconSpan.className = 'pm-cp-icon';
+        iconSpan.setAttribute('aria-hidden', 'true');
+        iconSpan.innerHTML = svgHtml;
+
+        const linha = document.createElement('div');
+        linha.className = 'pm-cp-line';
+        const b = document.createElement('strong');
+        b.textContent = labelTexto;
+        linha.appendChild(b);
+        linha.appendChild(document.createTextNode(` ${valorTexto}`));
+
+        card.appendChild(iconSpan);
+        card.appendChild(linha);
+        return card;
+    }
+
     function construirFocosBalao(pres) {
         if (!pres || !pres.pFocus) return null;
 
@@ -1172,28 +1505,18 @@ export const ModuloResumoPersonagem = (() => {
             .filter(Boolean);
 
         if (strongs.length >= 2) {
-            const linhaLivre = document.createElement('div');
-            linhaLivre.className = 'pm-cp-line';
-            const bLivre = document.createElement('strong');
-            bLivre.textContent = 'Foco de tempo livre:';
-            linhaLivre.appendChild(bLivre);
-            linhaLivre.appendChild(document.createTextNode(` ${strongs[0]}`));
-
-            const linhaCarreira = document.createElement('div');
-            linhaCarreira.className = 'pm-cp-line';
-            const bCarreira = document.createElement('strong');
-            bCarreira.textContent = 'Foco de carreira:';
-            linhaCarreira.appendChild(bCarreira);
-            linhaCarreira.appendChild(document.createTextNode(` ${strongs[1]}`));
-
-            wrap.appendChild(linhaLivre);
-            wrap.appendChild(linhaCarreira);
+            wrap.appendChild(criarCardFoco(SVG_FOCO_LIVRE, tUtils('Tempo livre:', 'Free time:'), strongs[0]));
+            wrap.appendChild(criarCardFoco(SVG_FOCO_CARREIRA, tUtils('Carreira:', 'Career:'), strongs[1]));
         } else {
+            wrap.classList.add('pm-cp-single');
+            const cardFallback = document.createElement('div');
+            cardFallback.className = 'pm-cp-card';
             const cloneFocus = clonarSemIds(pres.pFocus);
             const linhaFallback = document.createElement('div');
             linhaFallback.className = 'pm-cp-line';
             linhaFallback.innerHTML = cloneFocus.innerHTML;
-            wrap.appendChild(linhaFallback);
+            cardFallback.appendChild(linhaFallback);
+            wrap.appendChild(cardFallback);
         }
 
         return wrap;
@@ -1266,10 +1589,10 @@ export const ModuloResumoPersonagem = (() => {
     function verificarSessaoAtivaFoco(res, html) {
         const finalUrl = String((res && res.url) || '');
         if (/\/Default\.aspx(?:$|[?#])/i.test(finalUrl) || /Login\.aspx/i.test(finalUrl)) {
-            throw new Error('Sessão do Popmundo expirada. Faça login novamente.');
+            throw new Error(tUtils('Sessão do Popmundo expirada. Faça login novamente.', 'Popmundo session expired. Please log in again.'));
         }
         if (typeof html === 'string' && /id=["'][^"']*btnLogin["']|name=["'][^"']*btnLogin["']/i.test(html)) {
-            throw new Error('Sessão do Popmundo expirada. Faça login novamente.');
+            throw new Error(tUtils('Sessão do Popmundo expirada. Faça login novamente.', 'Popmundo session expired. Please log in again.'));
         }
     }
 
@@ -1363,7 +1686,7 @@ export const ModuloResumoPersonagem = (() => {
             body: body.toString()
         });
         if (!res.ok) {
-            throw new Error(`Falha ao comunicar com o servidor (HTTP ${res.status}).`);
+            throw new Error(fmtUtils('Falha ao comunicar com o servidor (HTTP {status}).', 'Failed to communicate with server (HTTP {status}).', { status: res.status }));
         }
         const html = await res.text();
         verificarSessaoAtivaFoco(res, html);
@@ -1374,15 +1697,15 @@ export const ModuloResumoPersonagem = (() => {
         if (!focoUrlAtual || focoEmRequisicao) return;
         if (!forcarReload && focoDocCache) {
             sincronizarDrawerComDoc(focoDocCache, focoUrlAtual);
-            definirEstadoDrawerCarregando(drawer, false, 'Pronto para alterar.', '#4b5563');
+            definirEstadoDrawerCarregando(drawer, false, tUtils('Pronto para alterar.', 'Ready to change.'), '#4b5563');
             return;
         }
 
-        definirEstadoDrawerCarregando(drawer, true, 'Carregando opções de foco...', '#4b5563');
+        definirEstadoDrawerCarregando(drawer, true, tUtils('Carregando opções de foco...', 'Loading focus options...'), '#4b5563');
         try {
             const res = await fetch(focoUrlAtual, { credentials: 'include' });
             if (!res.ok) {
-                throw new Error(`Falha ao abrir Foco (HTTP ${res.status}).`);
+                throw new Error(fmtUtils('Falha ao abrir Foco (HTTP {status}).', 'Failed to open Focus (HTTP {status}).', { status: res.status }));
             }
             const html = await res.text();
             verificarSessaoAtivaFoco(res, html);
@@ -1390,11 +1713,11 @@ export const ModuloResumoPersonagem = (() => {
             const info = sincronizarDrawerComDoc(doc, focoUrlAtual);
 
             if (!info || (!info.ddlFree && !info.ddlCareer)) {
-                throw new Error('Não foi possível localizar as opções na página de Foco.');
+                throw new Error(tUtils('Não foi possível localizar as opções na página de Foco.', 'Could not locate options on the Focus page.'));
             }
             definirEstadoDrawerCarregando(drawer, false, '', '#4b5563');
         } catch (err) {
-            definirEstadoDrawerCarregando(drawer, false, err.message || 'Erro ao carregar foco.', '#b91c1c');
+            definirEstadoDrawerCarregando(drawer, false, err.message || tUtils('Erro ao carregar foco.', 'Error loading focus.'), '#b91c1c');
         }
     }
 
@@ -1410,7 +1733,7 @@ export const ModuloResumoPersonagem = (() => {
 
         const lblFree = document.createElement('span');
         lblFree.className = 'pm-cr-foco-label';
-        lblFree.textContent = 'Tempo livre:';
+        lblFree.textContent = tUtils('Tempo livre:', 'Free time:');
 
         const selFreeWrap = document.createElement('div');
         selFreeWrap.className = 'pm-cr-foco-selects';
@@ -1422,8 +1745,8 @@ export const ModuloResumoPersonagem = (() => {
         btnFreeSave.type = 'button';
         btnFreeSave.id = 'pm-cr-foco-free-btn';
         btnFreeSave.className = 'pm-cr-foco-btn';
-        btnFreeSave.textContent = 'Salvar';
-        btnFreeSave.title = 'Salvar foco de tempo livre';
+        btnFreeSave.textContent = tUtils('Salvar', 'Save');
+        btnFreeSave.title = tUtils('Salvar foco de tempo livre', 'Save free time focus');
 
         rowFree.appendChild(lblFree);
         rowFree.appendChild(selFreeWrap);
@@ -1435,7 +1758,7 @@ export const ModuloResumoPersonagem = (() => {
 
         const lblCareer = document.createElement('span');
         lblCareer.className = 'pm-cr-foco-label';
-        lblCareer.textContent = 'Carreira:';
+        lblCareer.textContent = tUtils('Carreira:', 'Career:');
 
         const selCareerWrap = document.createElement('div');
         selCareerWrap.className = 'pm-cr-foco-selects';
@@ -1451,8 +1774,8 @@ export const ModuloResumoPersonagem = (() => {
         btnCareerSave.type = 'button';
         btnCareerSave.id = 'pm-cr-foco-career-btn';
         btnCareerSave.className = 'pm-cr-foco-btn';
-        btnCareerSave.textContent = 'Salvar';
-        btnCareerSave.title = 'Salvar foco de carreira';
+        btnCareerSave.textContent = tUtils('Salvar', 'Save');
+        btnCareerSave.title = tUtils('Salvar foco de carreira', 'Save career focus');
 
         rowCareer.appendChild(lblCareer);
         rowCareer.appendChild(selCareerWrap);
@@ -1468,7 +1791,7 @@ export const ModuloResumoPersonagem = (() => {
         const linkFull = document.createElement('a');
         linkFull.className = 'pm-cr-foco-link';
         linkFull.href = urlFoco;
-        linkFull.textContent = 'Abrir página completa ↗';
+        linkFull.textContent = tUtils('Abrir página completa ↗', 'Open full page ↗');
 
         footer.appendChild(statusEl);
         footer.appendChild(linkFull);
@@ -1498,13 +1821,13 @@ export const ModuloResumoPersonagem = (() => {
             if (target) body.set('__EVENTTARGET', target);
             body.set('__EVENTARGUMENT', arg);
 
-            definirEstadoDrawerCarregando(drawer, true, 'Atualizando opções de carreira...', '#4b5563');
+            definirEstadoDrawerCarregando(drawer, true, tUtils('Atualizando opções de carreira...', 'Updating career options...'), '#4b5563');
             try {
                 const novoDoc = await enviarRequisicaoFoco(body);
                 sincronizarDrawerComDoc(novoDoc, focoUrlAtual);
                 definirEstadoDrawerCarregando(drawer, false, '', '#4b5563');
             } catch (err) {
-                definirEstadoDrawerCarregando(drawer, false, err.message || 'Falha ao atualizar opções.', '#b91c1c');
+                definirEstadoDrawerCarregando(drawer, false, err.message || tUtils('Falha ao atualizar opções.', 'Failed to update options.'), '#b91c1c');
             }
         });
 
@@ -1531,7 +1854,7 @@ export const ModuloResumoPersonagem = (() => {
             body.set('__EVENTTARGET', '');
             body.set('__EVENTARGUMENT', '');
 
-            definirEstadoDrawerCarregando(drawer, true, 'Salvando foco de tempo livre...', '#4b5563');
+            definirEstadoDrawerCarregando(drawer, true, tUtils('Salvando foco de tempo livre...', 'Saving free time focus...'), '#4b5563');
             try {
                 const novoDoc = await enviarRequisicaoFoco(body);
                 const novaInfo = sincronizarDrawerComDoc(novoDoc, focoUrlAtual);
@@ -1540,10 +1863,10 @@ export const ModuloResumoPersonagem = (() => {
                     return;
                 }
                 atualizarTextoFocoNaTela('free', textoSelecionado);
-                definirEstadoDrawerCarregando(drawer, false, 'Foco de tempo livre salvo! Atualizando tela...', '#166534');
+                definirEstadoDrawerCarregando(drawer, false, tUtils('Foco de tempo livre salvo! Atualizando tela...', 'Free time focus saved! Refreshing page...'), '#166534');
                 window.location.reload();
             } catch (err) {
-                definirEstadoDrawerCarregando(drawer, false, err.message || 'Erro ao salvar foco.', '#b91c1c');
+                definirEstadoDrawerCarregando(drawer, false, err.message || tUtils('Erro ao salvar foco.', 'Error saving focus.'), '#b91c1c');
             }
         });
 
@@ -1570,7 +1893,7 @@ export const ModuloResumoPersonagem = (() => {
             body.set('__EVENTTARGET', '');
             body.set('__EVENTARGUMENT', '');
 
-            definirEstadoDrawerCarregando(drawer, true, 'Salvando foco de carreira...', '#4b5563');
+            definirEstadoDrawerCarregando(drawer, true, tUtils('Salvando foco de carreira...', 'Saving career focus...'), '#4b5563');
             try {
                 const novoDoc = await enviarRequisicaoFoco(body);
                 const novaInfo = sincronizarDrawerComDoc(novoDoc, focoUrlAtual);
@@ -1579,10 +1902,10 @@ export const ModuloResumoPersonagem = (() => {
                     return;
                 }
                 atualizarTextoFocoNaTela('career', textoSelecionado);
-                definirEstadoDrawerCarregando(drawer, false, 'Foco de carreira salvo! Atualizando tela...', '#166534');
+                definirEstadoDrawerCarregando(drawer, false, tUtils('Foco de carreira salvo! Atualizando tela...', 'Career focus saved! Refreshing page...'), '#166534');
                 window.location.reload();
             } catch (err) {
-                definirEstadoDrawerCarregando(drawer, false, err.message || 'Erro ao salvar foco.', '#b91c1c');
+                definirEstadoDrawerCarregando(drawer, false, err.message || tUtils('Erro ao salvar foco.', 'Error saving focus.'), '#b91c1c');
             }
         });
 
@@ -1591,16 +1914,16 @@ export const ModuloResumoPersonagem = (() => {
 
     function obterRotuloCurtoAtitude(box, selects) {
         const nomes = selects.map(s => `${s.getAttribute('name') || ''} ${s.id || ''}`).join(' ');
-        if (/ddlAttitudes/i.test(nomes)) return 'Atitude';
-        if (/ddlTourBusPreference/i.test(nomes)) return 'Ônibus de turnê';
+        if (/ddlAttitudes/i.test(nomes)) return tUtils('Atitude', 'Attitude');
+        if (/ddlTourBusPreference/i.test(nomes)) return tUtils('Ônibus de turnê', 'Tour bus');
         if (/ddlHotelBehaviours/i.test(nomes)) return 'Hotel';
         if (/ddlGroupies/i.test(nomes)) return 'Groupies';
-        if (/ddlDefaultTravelPrimary|ddlDefaultTravelSecondary/i.test(nomes)) return 'Transporte padrão';
-        if (/ddlArrivalOptions/i.test(nomes)) return 'Chegada';
+        if (/ddlDefaultTravelPrimary|ddlDefaultTravelSecondary/i.test(nomes)) return tUtils('Transporte padrão', 'Default travel');
+        if (/ddlArrivalOptions/i.test(nomes)) return tUtils('Chegada', 'Arrival');
 
         const h2 = box.querySelector(':scope > h2, h2');
         const titulo = limparTexto(h2 ? h2.textContent : '');
-        return titulo || 'Preferência';
+        return titulo || tUtils('Preferência', 'Preference');
     }
 
     function extrairSecoesAtitude(doc, urlBase) {
@@ -1662,7 +1985,7 @@ export const ModuloResumoPersonagem = (() => {
             body: body.toString()
         });
         if (!res.ok) {
-            throw new Error(`Falha ao salvar preferência (HTTP ${res.status}).`);
+            throw new Error(fmtUtils('Falha ao salvar preferência (HTTP {status}).', 'Failed to save preference (HTTP {status}).', { status: res.status }));
         }
         const html = await res.text();
         verificarSessaoAtivaFoco(res, html);
@@ -1712,13 +2035,13 @@ export const ModuloResumoPersonagem = (() => {
                         if (target) body.set('__EVENTTARGET', target);
                         body.set('__EVENTARGUMENT', arg);
 
-                        definirEstadoDrawerAtitude(drawer, true, `Atualizando ${secao.rotulo}...`, '#4b5563');
+                        definirEstadoDrawerAtitude(drawer, true, fmtUtils('Atualizando {rotulo}...', 'Updating {rotulo}...', { rotulo: secao.rotulo }), '#4b5563');
                         try {
                             const novoDoc = await enviarRequisicaoAtitude(body);
                             renderizarSecoesDrawerAtitude(drawer, novoDoc, atitudeUrlAtual);
                             definirEstadoDrawerAtitude(drawer, false, '', '#4b5563');
                         } catch (err) {
-                            definirEstadoDrawerAtitude(drawer, false, err.message || 'Erro ao atualizar opções.', '#b91c1c');
+                            definirEstadoDrawerAtitude(drawer, false, err.message || tUtils('Erro ao atualizar opções.', 'Error updating options.'), '#b91c1c');
                         }
                     });
                 }
@@ -1729,8 +2052,8 @@ export const ModuloResumoPersonagem = (() => {
             const btnSave = document.createElement('button');
             btnSave.type = 'button';
             btnSave.className = 'pm-cr-foco-btn';
-            btnSave.textContent = 'Salvar';
-            btnSave.title = `Salvar ${secao.rotulo}`;
+            btnSave.textContent = tUtils('Salvar', 'Save');
+            btnSave.title = fmtUtils('Salvar {rotulo}', 'Save {rotulo}', { rotulo: secao.rotulo });
 
             btnSave.addEventListener('click', async () => {
                 if (!atitudeDocCache || atitudeEmRequisicao || !info.form) return;
@@ -1745,7 +2068,7 @@ export const ModuloResumoPersonagem = (() => {
                 body.set('__EVENTTARGET', '');
                 body.set('__EVENTARGUMENT', '');
 
-                definirEstadoDrawerAtitude(drawer, true, `Salvando ${secao.rotulo}...`, '#4b5563');
+                definirEstadoDrawerAtitude(drawer, true, fmtUtils('Salvando {rotulo}...', 'Saving {rotulo}...', { rotulo: secao.rotulo }), '#4b5563');
                 try {
                     const novoDoc = await enviarRequisicaoAtitude(body);
                     const novaInfo = renderizarSecoesDrawerAtitude(drawer, novoDoc, atitudeUrlAtual);
@@ -1753,10 +2076,10 @@ export const ModuloResumoPersonagem = (() => {
                         definirEstadoDrawerAtitude(drawer, false, novaInfo.textoErro, '#b91c1c');
                         return;
                     }
-                    definirEstadoDrawerAtitude(drawer, false, `${secao.rotulo} salvo! Atualizando tela...`, '#166534');
+                    definirEstadoDrawerAtitude(drawer, false, fmtUtils('{rotulo} salvo! Atualizando tela...', '{rotulo} saved! Refreshing page...', { rotulo: secao.rotulo }), '#166534');
                     window.location.reload();
                 } catch (err) {
-                    definirEstadoDrawerAtitude(drawer, false, err.message || `Erro ao salvar ${secao.rotulo}.`, '#b91c1c');
+                    definirEstadoDrawerAtitude(drawer, false, err.message || fmtUtils('Erro ao salvar {rotulo}.', 'Error saving {rotulo}.', { rotulo: secao.rotulo }), '#b91c1c');
                 }
             });
 
@@ -1773,15 +2096,15 @@ export const ModuloResumoPersonagem = (() => {
         if (!atitudeUrlAtual || atitudeEmRequisicao) return;
         if (!forcarReload && atitudeDocCache) {
             renderizarSecoesDrawerAtitude(drawer, atitudeDocCache, atitudeUrlAtual);
-            definirEstadoDrawerAtitude(drawer, false, 'Pronto para alterar.', '#4b5563');
+            definirEstadoDrawerAtitude(drawer, false, tUtils('Pronto para alterar.', 'Ready to change.'), '#4b5563');
             return;
         }
 
-        definirEstadoDrawerAtitude(drawer, true, 'Carregando opções de atitude e preferências...', '#4b5563');
+        definirEstadoDrawerAtitude(drawer, true, tUtils('Carregando opções de atitude e preferências...', 'Loading attitude & preferences options...'), '#4b5563');
         try {
             const res = await fetch(atitudeUrlAtual, { credentials: 'include' });
             if (!res.ok) {
-                throw new Error(`Falha ao abrir página de atitude (HTTP ${res.status}).`);
+                throw new Error(fmtUtils('Falha ao abrir página de atitude (HTTP {status}).', 'Failed to open Attitude page (HTTP {status}).', { status: res.status }));
             }
             const html = await res.text();
             verificarSessaoAtivaFoco(res, html);
@@ -1789,11 +2112,11 @@ export const ModuloResumoPersonagem = (() => {
             const info = renderizarSecoesDrawerAtitude(drawer, doc, atitudeUrlAtual);
 
             if (!info || info.secoes.length === 0) {
-                throw new Error('Nenhuma opção encontrada na página de Atitude.');
+                throw new Error(tUtils('Nenhuma opção encontrada na página de Atitude.', 'No options found on the Attitude page.'));
             }
             definirEstadoDrawerAtitude(drawer, false, '', '#4b5563');
         } catch (err) {
-            definirEstadoDrawerAtitude(drawer, false, err.message || 'Erro ao carregar preferências.', '#b91c1c');
+            definirEstadoDrawerAtitude(drawer, false, err.message || tUtils('Erro ao carregar preferências.', 'Error loading preferences.'), '#b91c1c');
         }
     }
 
@@ -1815,7 +2138,7 @@ export const ModuloResumoPersonagem = (() => {
         const linkFull = document.createElement('a');
         linkFull.className = 'pm-cr-foco-link';
         linkFull.href = urlAtitude;
-        linkFull.textContent = 'Abrir página completa ↗';
+        linkFull.textContent = tUtils('Abrir página completa ↗', 'Open full page ↗');
 
         footer.appendChild(statusEl);
         footer.appendChild(linkFull);
@@ -1831,14 +2154,7 @@ export const ModuloResumoPersonagem = (() => {
         if (!clone) return document.createElement('span');
 
         clone.querySelectorAll('a[href*="Scoring"]').forEach(link => {
-            const title = (link.getAttribute('title') || '').trim();
-            const match = title.match(/^(\d+)\s*\/\s*\d+/);
-            if (!match) return;
-            const sufixo = `(${match[1]})`;
-            const txt = limparTexto(link.textContent);
-            if (txt && !txt.endsWith(sufixo)) {
-                link.textContent = `${txt} ${sufixo}`;
-            }
+            ModuloBestAppearance.decorarLinkScoring(link);
         });
 
         clone.querySelectorAll('div[class*="rogressBar"]').forEach(barra => {
@@ -1863,10 +2179,10 @@ export const ModuloResumoPersonagem = (() => {
         const titulo = limparTexto(h2 ? h2.textContent : '');
         const btnTexto = limparTexto(btnSubmit ? (btnSubmit.value || btnSubmit.textContent) : '');
 
-        if (/ddlSkills/i.test(nomes) || /habilidades|skills/i.test(titulo)) return 'Habilidades';
-        if (/song/i.test(nomes) || /m[úu]sicas|songs/i.test(titulo)) return 'Músicas';
-        if (/recipe/i.test(nomes) || /receita|recipe/i.test(titulo) || /receita|recipe/i.test(btnTexto)) return 'Receita';
-        return titulo || 'Aprimorar';
+        if (/ddlSkills/i.test(nomes) || /habilidades|skills/i.test(titulo)) return tUtils('Habilidades', 'Skills');
+        if (/song/i.test(nomes) || /m[úu]sicas|songs/i.test(titulo)) return tUtils('Músicas', 'Songs');
+        if (/recipe/i.test(nomes) || /receita|recipe/i.test(titulo) || /receita|recipe/i.test(btnTexto)) return tUtils('Receita', 'Recipe');
+        return titulo || tUtils('Aprimorar', 'Improve');
     }
 
     function extrairEstruturaAprimorar(doc, urlBase) {
@@ -1917,7 +2233,7 @@ export const ModuloResumoPersonagem = (() => {
 
             const rotulo = obterRotuloCurtoSecaoAprimorar(box, selects, btnSubmit);
             const btnLabelRaw = limparTexto(btnSubmit.getAttribute('value') || btnSubmit.textContent || 'Aprimorar');
-            const textoBotao = /receita|recipe/i.test(btnLabelRaw) ? btnLabelRaw : 'Aprimorar';
+            const textoBotao = /receita|recipe/i.test(btnLabelRaw) ? btnLabelRaw : tUtils('Aprimorar', 'Improve');
 
             secoesSelects.push({
                 rotulo,
@@ -1965,7 +2281,7 @@ export const ModuloResumoPersonagem = (() => {
             body: body.toString()
         });
         if (!res.ok) {
-            throw new Error(`Falha ao enviar aprimoramento (HTTP ${res.status}).`);
+            throw new Error(fmtUtils('Falha ao enviar aprimoramento (HTTP {status}).', 'Failed to submit improvement (HTTP {status}).', { status: res.status }));
         }
         const html = await res.text();
         verificarSessaoAtivaFoco(res, html);
@@ -1986,7 +2302,7 @@ export const ModuloResumoPersonagem = (() => {
         if (info.xpTexto) {
             const xpBar = document.createElement('div');
             xpBar.className = 'pm-cr-aprimorar-xp';
-            xpBar.innerHTML = `<strong>XP disponível:</strong> ${info.xpTexto}`;
+            xpBar.innerHTML = `<strong>${tUtils('XP disponível:', 'Available XP:')}</strong> ${info.xpTexto}`;
             corpoContainer.appendChild(xpBar);
         }
 
@@ -1996,7 +2312,7 @@ export const ModuloResumoPersonagem = (() => {
             table.className = 'pm-cr-attr-table';
 
             const thead = document.createElement('thead');
-            thead.innerHTML = '<tr><th>Atributo</th><th>Nível</th><th>Custo</th><th></th></tr>';
+            thead.innerHTML = `<tr><th>${tUtils('Atributo', 'Attribute')}</th><th>${tUtils('Nível', 'Level')}</th><th>${tUtils('Custo', 'Cost')}</th><th></th></tr>`;
             table.appendChild(thead);
 
             const tbody = document.createElement('tbody');
@@ -2019,7 +2335,7 @@ export const ModuloResumoPersonagem = (() => {
                     const btnAttr = document.createElement('button');
                     btnAttr.type = 'button';
                     btnAttr.className = 'pm-cr-foco-btn';
-                    btnAttr.textContent = limparTexto(attr.btnBoost.getAttribute('value') || 'Aprimorar');
+                    btnAttr.textContent = limparTexto(attr.btnBoost.getAttribute('value') || tUtils('Aprimorar', 'Improve'));
                     btnAttr.addEventListener('click', async () => {
                         if (!aprimorarDocCache || aprimorarEmRequisicao) return;
                         const body = coletarDadosFormularioFoco(aprimorarDocCache, info.form);
@@ -2039,7 +2355,7 @@ export const ModuloResumoPersonagem = (() => {
                             }
                         }
 
-                        definirEstadoDrawerAprimorar(drawer, true, 'Aprimorando atributo...', '#4b5563');
+                        definirEstadoDrawerAprimorar(drawer, true, tUtils('Aprimorando atributo...', 'Improving attribute...'), '#4b5563');
                         try {
                             const novoDoc = await enviarRequisicaoAprimorar(body);
                             const novaInfo = renderizarDrawerAprimorar(drawer, novoDoc, aprimorarUrlAtual);
@@ -2047,10 +2363,10 @@ export const ModuloResumoPersonagem = (() => {
                                 definirEstadoDrawerAprimorar(drawer, false, novaInfo.textoErro, '#b91c1c');
                                 return;
                             }
-                            definirEstadoDrawerAprimorar(drawer, false, 'Atributo aprimorado! Atualizando tela...', '#166534');
+                            definirEstadoDrawerAprimorar(drawer, false, tUtils('Atributo aprimorado! Atualizando tela...', 'Attribute improved! Refreshing page...'), '#166534');
                             window.location.reload();
                         } catch (err) {
-                            definirEstadoDrawerAprimorar(drawer, false, err.message || 'Erro ao aprimorar atributo.', '#b91c1c');
+                            definirEstadoDrawerAprimorar(drawer, false, err.message || tUtils('Erro ao aprimorar atributo.', 'Error improving attribute.'), '#b91c1c');
                         }
                     });
                     tdAcao.appendChild(btnAttr);
@@ -2100,13 +2416,13 @@ export const ModuloResumoPersonagem = (() => {
                         if (target) body.set('__EVENTTARGET', target);
                         body.set('__EVENTARGUMENT', arg);
 
-                        definirEstadoDrawerAprimorar(drawer, true, `Atualizando ${secao.rotulo}...`, '#4b5563');
+                        definirEstadoDrawerAprimorar(drawer, true, fmtUtils('Atualizando {rotulo}...', 'Updating {rotulo}...', { rotulo: secao.rotulo }), '#4b5563');
                         try {
                             const novoDoc = await enviarRequisicaoAprimorar(body);
                             renderizarDrawerAprimorar(drawer, novoDoc, aprimorarUrlAtual);
                             definirEstadoDrawerAprimorar(drawer, false, '', '#4b5563');
                         } catch (err) {
-                            definirEstadoDrawerAprimorar(drawer, false, err.message || 'Erro ao atualizar opções.', '#b91c1c');
+                            definirEstadoDrawerAprimorar(drawer, false, err.message || tUtils('Erro ao atualizar opções.', 'Error updating options.'), '#b91c1c');
                         }
                     });
                 }
@@ -2133,7 +2449,7 @@ export const ModuloResumoPersonagem = (() => {
                 body.set('__EVENTTARGET', '');
                 body.set('__EVENTARGUMENT', '');
 
-                definirEstadoDrawerAprimorar(drawer, true, `Processando ${secao.rotulo}...`, '#4b5563');
+                definirEstadoDrawerAprimorar(drawer, true, fmtUtils('Processando {rotulo}...', 'Processing {rotulo}...', { rotulo: secao.rotulo }), '#4b5563');
                 try {
                     const novoDoc = await enviarRequisicaoAprimorar(body);
                     const novaInfo = renderizarDrawerAprimorar(drawer, novoDoc, aprimorarUrlAtual);
@@ -2141,10 +2457,10 @@ export const ModuloResumoPersonagem = (() => {
                         definirEstadoDrawerAprimorar(drawer, false, novaInfo.textoErro, '#b91c1c');
                         return;
                     }
-                    definirEstadoDrawerAprimorar(drawer, false, `${secao.rotulo} atualizado! Atualizando tela...`, '#166534');
+                    definirEstadoDrawerAprimorar(drawer, false, fmtUtils('{rotulo} atualizado! Atualizando tela...', '{rotulo} updated! Refreshing page...', { rotulo: secao.rotulo }), '#166534');
                     window.location.reload();
                 } catch (err) {
-                    definirEstadoDrawerAprimorar(drawer, false, err.message || `Erro em ${secao.rotulo}.`, '#b91c1c');
+                    definirEstadoDrawerAprimorar(drawer, false, err.message || fmtUtils('Erro em {rotulo}.', 'Error in {rotulo}.', { rotulo: secao.rotulo }), '#b91c1c');
                 }
             });
 
@@ -2161,15 +2477,15 @@ export const ModuloResumoPersonagem = (() => {
         if (!aprimorarUrlAtual || aprimorarEmRequisicao) return;
         if (!forcarReload && aprimorarDocCache) {
             renderizarDrawerAprimorar(drawer, aprimorarDocCache, aprimorarUrlAtual);
-            definirEstadoDrawerAprimorar(drawer, false, 'Pronto para aprimorar.', '#4b5563');
+            definirEstadoDrawerAprimorar(drawer, false, tUtils('Pronto para aprimorar.', 'Ready to improve.'), '#4b5563');
             return;
         }
 
-        definirEstadoDrawerAprimorar(drawer, true, 'Carregando opções de aprimoramento...', '#4b5563');
+        definirEstadoDrawerAprimorar(drawer, true, tUtils('Carregando opções de aprimoramento...', 'Loading improvement options...'), '#4b5563');
         try {
             const res = await fetch(aprimorarUrlAtual, { credentials: 'include' });
             if (!res.ok) {
-                throw new Error(`Falha ao abrir página Aprimorar (HTTP ${res.status}).`);
+                throw new Error(fmtUtils('Falha ao abrir página Aprimorar (HTTP {status}).', 'Failed to open Improve page (HTTP {status}).', { status: res.status }));
             }
             const html = await res.text();
             verificarSessaoAtivaFoco(res, html);
@@ -2177,11 +2493,11 @@ export const ModuloResumoPersonagem = (() => {
             const info = renderizarDrawerAprimorar(drawer, doc, aprimorarUrlAtual);
 
             if (!info || (info.atributos.length === 0 && info.secoesSelects.length === 0)) {
-                throw new Error('Nenhuma opção encontrada na página Aprimorar.');
+                throw new Error(tUtils('Nenhuma opção encontrada na página Aprimorar.', 'No options found on the Improve page.'));
             }
             definirEstadoDrawerAprimorar(drawer, false, '', '#4b5563');
         } catch (err) {
-            definirEstadoDrawerAprimorar(drawer, false, err.message || 'Erro ao carregar página Aprimorar.', '#b91c1c');
+            definirEstadoDrawerAprimorar(drawer, false, err.message || tUtils('Erro ao carregar página Aprimorar.', 'Error loading Improve page.'), '#b91c1c');
         }
     }
 
@@ -2203,7 +2519,7 @@ export const ModuloResumoPersonagem = (() => {
         const linkFull = document.createElement('a');
         linkFull.className = 'pm-cr-foco-link';
         linkFull.href = urlAprimorar;
-        linkFull.textContent = 'Abrir página completa ↗';
+        linkFull.textContent = tUtils('Abrir página completa ↗', 'Open full page ↗');
 
         footer.appendChild(statusEl);
         footer.appendChild(linkFull);
@@ -2387,13 +2703,13 @@ export const ModuloResumoPersonagem = (() => {
             .replace(/\[img\]([\s\S]*?)\[\/img\]/gi, '<img src="$1" alt="imagem" style="max-width:100%;">')
             .replace(/\[(artistid|charid|characterid|cityid|localeid|blogid|activityid|companyid|competitionid|messageid|recordid|songid|clubid|marriageid|articleid)=([^\s\]]+)\s+name=([^\]]+)\]/gi, '<strong>$3</strong>')
             .replace(/\r?\n/g, '<br>');
-        return html || '<em>(Vazio)</em>';
+        return html || `<em>(${tUtils('Vazio', 'Empty')})</em>`;
     }
 
     function extrairDadosCaixaTexto(box, tipoPadrao) {
         if (!box) return null;
         const h2 = box.querySelector('h2');
-        const tituloBruto = h2 ? h2.textContent : (tipoPadrao === 'declaracao' ? 'Declaração pública' : 'Trivialidades');
+        const tituloBruto = h2 ? h2.textContent : (tipoPadrao === 'declaracao' ? tUtils('Declaração pública', 'Public statement') : tUtils('Trivialidades', 'Trivia'));
         const temEstrela = Boolean(
             h2 && (
                 /\bstar\b|★|☆/i.test(tituloBruto || '') ||
@@ -2403,7 +2719,7 @@ export const ModuloResumoPersonagem = (() => {
         const tituloLimpo = limparTexto(
             String(tituloBruto || '').replace(/\s*(?:★|☆|\bstar\b)\s*$/i, '')
         );
-        const titulo = tituloLimpo || (tipoPadrao === 'declaracao' ? 'Declaração pública' : 'Trivialidades');
+        const titulo = tituloLimpo || (tipoPadrao === 'declaracao' ? tUtils('Declaração pública', 'Public statement') : tUtils('Trivialidades', 'Trivia'));
         const textarea = box.querySelector('textarea');
         if (!textarea) return null;
 
@@ -2590,7 +2906,7 @@ export const ModuloResumoPersonagem = (() => {
             body: body.toString()
         });
         if (!res.ok) {
-            throw new Error(`Falha ao comunicar com o servidor (HTTP ${res.status}).`);
+            throw new Error(fmtUtils('Falha ao comunicar com o servidor (HTTP {status}).', 'Failed to communicate with server (HTTP {status}).', { status: res.status }));
         }
         const html = await res.text();
         verificarSessaoAtivaFoco(res, html);
@@ -2656,8 +2972,59 @@ export const ModuloResumoPersonagem = (() => {
         interacoes: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="3"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a3 3 0 0 1 0 5.75"/></svg>',
         rastros: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 10c0 6-9 12-9 12s-9-6-9-12a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>',
         roupas: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.38 3.46L16 2a4 4 0 0 1-8 0L3.62 3.46a2 2 0 0 0-1.34 2.23l.58 3.47a1 1 0 0 0 .99.84H6v10c0 1.1.9 2 2 2h8a2 2 0 0 0 2-2V10h2.15a1 1 0 0 0 .99-.84l.58-3.47a2 2 0 0 0-1.34-2.23z"/></svg>',
-        personagem: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>'
+        personagem: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>',
+        ranking: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>',
+        musica: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>',
+        negocios: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="14" x="2" y="7" rx="2" ry="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg>',
+        cidade: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z"/><path d="M6 12H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2"/><path d="M18 9h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2"/><path d="M10 6h4"/><path d="M10 10h4"/><path d="M10 14h4"/><path d="M10 18h4"/></svg>',
+        quests: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg>',
+        diversos: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.912 5.813a2 2 0 0 0 1.275 1.275L21 12l-5.813 1.912a2 2 0 0 0-1.275 1.275L12 21l-1.912-5.813a2 2 0 0 0-1.275-1.275L3 12l5.813-1.912a2 2 0 0 0 1.275-1.275L12 3z"/></svg>',
+        aviao: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z"/></svg>',
+        detalhes: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>',
+        calendario: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>',
+        prefeito: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="3" y1="22" x2="21" y2="22"/><line x1="6" y1="18" x2="6" y2="11"/><line x1="10" y1="18" x2="10" y2="11"/><line x1="14" y1="18" x2="14" y2="11"/><line x1="18" y1="18" x2="18" y2="11"/><polygon points="12 2 20 7 4 7"/></svg>',
+        jornal: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-2 2Zm0 0a2 2 0 0 1-2-2v-9c0-1.1.9-2 2-2h2"/><path d="M18 14h-8"/><path d="M15 18h-5"/><path d="M10 6h8v4h-8V6Z"/></svg>',
+        loteria: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><path d="M16 8h.01"/><path d="M8 8h.01"/><path d="M8 16h.01"/><path d="M16 16h.01"/><path d="M12 12h.01"/></svg>',
+        diversao: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"/><path d="M13 5v2"/><path d="M13 17v2"/><path d="M13 11v2"/></svg>',
+        local: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m2 7 4.41-4.41A2 2 0 0 1 7.83 2h8.34a2 2 0 0 1 1.42.59L22 7"/><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><path d="M15 22v-4a2 2 0 0 0-2-2h-2a2 2 0 0 0-2 2v4"/><path d="M2 7h20"/><path d="M22 7v3a2 2 0 0 1-2 2a2.7 2.7 0 0 1-1.59-.63.7.7 0 0 0-.82 0A2.7 2.7 0 0 1 16 12a2.7 2.7 0 0 1-1.59-.63.7.7 0 0 0-.82 0A2.7 2.7 0 0 1 12 12a2.7 2.7 0 0 1-1.59-.63.7.7 0 0 0-.82 0A2.7 2.7 0 0 1 8 12a2.7 2.7 0 0 1-1.59-.63.7.7 0 0 0-.82 0A2.7 2.7 0 0 1 4 12a2 2 0 0 1-2-2V7"/></svg>',
+        info: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>',
+        notas: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="8" height="4" x="8" y="2" rx="1" ry="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M12 11h4"/><path d="M12 16h4"/><path d="M8 11h.01"/><path d="M8 16h.01"/></svg>',
+        servicos: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>',
+        guia: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg>',
+        forum: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>',
+        lupa: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>',
+        anuncio: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>',
+        loja: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>',
+        carrinho: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg>',
+        moedas: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M18.09 10.37A6 6 0 1 1 10.34 18"/><path d="M7 6h1v4"/><path d="m16.71 13.88.7.71-2.82 2.82"/></svg>',
+        coroa: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m2 4 3 12h14l3-12-6 7-4-7-4 7-6-7zm3 16h14"/></svg>',
+        presente: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13"/><path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"/><path d="M7.5 8a2.5 2.5 0 0 1 0-5A4.8 8 0 0 1 12 8a4.8 8 0 0 1 4.5-5 2.5 2.5 0 0 1 0 5"/></svg>',
+        trofeu: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg>',
+        alerta: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>',
+        coracao: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>',
+        cartao: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="14" x="2" y="5" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>',
+        casa: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>',
+        globo: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>',
+        engrenagem: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>',
+        spray: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 11a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v9a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1z"/><path d="M8 9V6a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v3"/><path d="M10 5V3"/><path d="M14 4h.01"/><path d="M17 3h.01"/><path d="M17 6h.01"/><path d="M20 4h.01"/><path d="M20 7h.01"/></svg>',
+        seguindo: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><polyline points="16 11 18 13 22 9"/></svg>',
+        filtro: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>',
+        assinatura: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/></svg>',
+        ajuda: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>'
     };
+
+    const SVGS_SIDE_PERSONAGEM = {
+        carreira: '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="14" x="2" y="7" rx="2" ry="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg>',
+        propriedades: '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>',
+        trocas: '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m16 3 4 4-4 4"/><path d="M20 7H4"/><path d="m8 21-4-4 4-4"/><path d="M4 17h16"/></svg>',
+        extras: '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.912 5.813a2 2 0 0 0 1.275 1.275L21 12l-5.813 1.912a2 2 0 0 0-1.275 1.275L12 21l-1.912-5.813a2 2 0 0 0-1.275-1.275L3 12l5.813-1.912a2 2 0 0 0 1.275-1.275L12 3z"/></svg>'
+    };
+
+    function obterSvgLateral(tipo) {
+        if (SVGS_SIDE_PERSONAGEM[tipo]) return SVGS_SIDE_PERSONAGEM[tipo];
+        const svg = SVGS_MONOCROMATICOS[tipo] || '';
+        return svg ? svg.replace('width="14" height="14"', 'width="12" height="12"') : '';
+    }
 
     function criarIconeMonocromaticoSpan(tipo, classe = 'pm-cr-h2-icon') {
         const span = document.createElement('span');
@@ -2668,42 +3035,356 @@ export const ModuloResumoPersonagem = (() => {
         return span;
     }
 
-    function identificarTipoIconeJanela(tituloTexto, boxEl) {
+    function obterContextoPagina() {
+        const path = (window.location.pathname || '').toLowerCase();
+        const sidemenu = document.getElementById('ppm-sidemenu');
+        const content = document.getElementById('ppm-content');
+        const titulosSidemenu = sidemenu
+            ? Array.from(sidemenu.querySelectorAll('.box > h2')).map(h => limparTexto(h.textContent)).join('\n')
+            : '';
+
+        const emEscolhaPersonagem = /\/choosecharacter(?:\/|$)/i.test(path) ||
+            /^(?:escolha\s+o\s+personagem|choose\s+(?:a\s+)?character|controlando\s+mais\s+de\s+um\s+personagem|controlling\s+more\s+than\s+one\s+character)$/im.test(titulosSidemenu);
+
+        const emArtista = /\/artist(?:\/|$)/i.test(path);
+        const emPersonagem = /\/character(?:\/|$)/i.test(path);
+        const emParadas = /\/charts(?:\/|$)/i.test(path);
+        const emCidade = /\/city(?:\/|$)/i.test(path);
+        const emLocal = /\/locale(?:\/|$)/i.test(path);
+        const emGuia = /\/(?:help|guides?)(?:\/|$)/i.test(path) ||
+            /menu\s+dos\s+guias|guides?\s+menu|^(?:ajuda(?:\s*&\s*informa[çc][õo]es)?|help(?:\s*&\s*info(?:rmation)?)?)$/im.test(titulosSidemenu);
+
+        const emCompanhia = /\/(?:company|companies|choosecompany|corporation|companyshares)(?:\/|$)/i.test(path) ||
+            Boolean(!emPersonagem && !emArtista && !emCidade && !emLocal && sidemenu && sidemenu.querySelector('a[href*="/Company/"]'));
+
+        const emLoja = /\/(?:shop|store|commercial|credits?|products?|order|vip|pay|supporter)(?:\/|$)/i.test(path) ||
+            Boolean(!emPersonagem && !emArtista && (
+                (content && /bem[\s-]+vindo\s+[àa]\s+loja|welcome\s+to\s+the\s+shop|op[çc][õo]es\s+de\s+pagamento|payment\s+options|comprar\s+vip|comprar\s+cr[ée]ditos/i.test(content.textContent || '')) ||
+                /menu\s+da\s+loja|shop\s+menu|produtos\s+de\s+cr[ée]ditos/i.test(titulosSidemenu)
+            ));
+
+        const emSocial = /\/(?:community|forum|social|press|insider|classifieds|search|polls|halloffame|events|festivals)(?:\/|$)/i.test(path) ||
+            Boolean(!emPersonagem && !emArtista && !emCidade && !emLocal && !emParadas && !emCompanhia && !emLoja &&
+                /^(?:social|comunidade|community|menu\s+social|p[áa]ginas\s+sociais|f[óo]rum|the\s+insider|filtro\s+de\s+artigos|sua\s+assinatura|article\s+filter|your\s+subscription)$/im.test(titulosSidemenu));
+
+        const emBemVindo = !emArtista && !emPersonagem && !emParadas && !emCidade && !emLocal && !emGuia && !emCompanhia && !emLoja && !emSocial && (
+            /^\/(?:default\.aspx)?$/i.test(path) ||
+            /\/(?:welcome|home|lobby|dashboard|start|default(?:\.aspx)?)(?:\/|$)/i.test(path) ||
+            /^\/(?:user|world)\/popmundo\.aspx\/?(?:user\/?)?$/i.test(path) ||
+            /^(?:bem[\s-]?vindo|welcome|conta|account|popmundo|in[íi]cio)$/im.test(titulosSidemenu) ||
+            Boolean(content && /bem[\s-]+vindo\s+ao\s+popmundo|welcome\s+to\s+popmundo/i.test(content.textContent || ''))
+        );
+
+        return {
+            emEscolhaPersonagem,
+            emParadas,
+            emCidade,
+            emLocal,
+            emGuia,
+            emCompanhia,
+            emLoja,
+            emSocial,
+            emBemVindo,
+            emPersonagem,
+            emArtista
+        };
+    }
+
+    function identificarIconeSocialOuLoja(texto) {
+        const t = limparTexto(texto);
+        if (!t) return '';
+        if (/^(?:importante|important|aviso|aten[çc][ãa]o|warning|notice)$/i.test(t) || /importante|aviso|aten[çc][ãa]o|warning/i.test(t)) return 'alerta';
+        if (/^(?:obrigado!?|thanks!?|thank\s+you!?|agradecimento)$/i.test(t) || /\bobrigado\b|thank\s*you/i.test(t)) return 'coracao';
+        if (/op[çc][õo]es\s+de\s+pagamento|formas\s+de\s+pagamento|payment\s+(?:options|methods)|pagamento/i.test(t)) return 'cartao';
+        if (/vip|assinatura\s+vip|benef[íi]cios\s+vip|membership/i.test(t)) return 'coroa';
+        if (/cr[ée]dito|credit|moeda|coins?|saldo/i.test(t)) return 'moedas';
+        if (/carrinho|cesta|cart|checkout|finalizar/i.test(t)) return 'carrinho';
+        if (/presente|vale-presente|gift|voucher|c[óo]digo|resgatar/i.test(t)) return 'presente';
+        if (/oferta|promo[çc][ãa]o|promo[çc][õo]es|desconto|pacote|bundle|deal|classificado|an[úu]ncio|classified/i.test(t)) return 'anuncio';
+        if (/hist[óo]rico|pedido|order|compras|purchases/i.test(t)) return 'notas';
+        if (/loja|menu\s+da\s+loja|store|shop|produto|product|comprar|buy/i.test(t)) return 'loja';
+        if (/filtro\s+de\s+artigos|article\s+filter|filter\s+articles/i.test(t)) return 'filtro';
+        if (/sua\s+assinatura|your\s+subscription/i.test(t)) return 'assinatura';
+        if (/f[óo]rum|forum|t[óo]pico|discuss[õo]es|conversa|chat|recado|livro\s+de\s+visitas/i.test(t)) return 'forum';
+        if (/the\s+insider|imprensa|jornal|artigo|not[íi]cia|news|press/i.test(t)) return 'jornal';
+        if (/busca|pesquisa|procurar|encontrar|search/i.test(t)) return 'lupa';
+        if (/evento|festival|festivais|divers[ãa]o|show/i.test(t)) return 'diversao';
+        if (/competi[çc]|torneio|pr[êe]mio|vencedor|hall|trof[ée]u|award|contest/i.test(t)) return 'trofeu';
+        if (/enquete|vota[çc][ãa]o|poll|ranking|estat[íi]stica/i.test(t)) return 'ranking';
+        if (/guia|ajuda|faq|tutorial|guide|help/i.test(t)) return 'guia';
+        if (/social|comunidade|community|p[áa]ginas\s+sociais|grupo|clube|amigo|pessoa/i.test(t)) return 'interacoes';
+        return '';
+    }
+
+    function identificarIconeBemVindo(texto) {
+        const t = limparTexto(texto);
+        if (!t) return '';
+        if (/bem[\s-]?vindo|welcome|in[íi]cio|start|home/i.test(t)) return 'casa';
+        if (/personagens|characters|seu\s+personagem|your\s+character/i.test(t)) return 'personagem';
+        if (/not[íi]cias|novidades|atualiza[çc][õo]es|changelog|news|announcements/i.test(t)) return 'jornal';
+        if (/mundo|popmundo|estat[íi]sticas|estado|world|server/i.test(t)) return 'globo';
+        if (/conta|account|configura[çc]|prefer[êe]ncias|settings|seguran[çc]a/i.test(t)) return 'engrenagem';
+        if (/enquete|vota[çc]|poll|ranking/i.test(t)) return 'ranking';
+        if (/dica|ajuda|guia|primeiros\s+passos|come[çc]ando|help|tips|getting\s+started/i.test(t)) return 'guia';
+        if (/calend[áa]rio|pr[óo]ximos|evento|agenda/i.test(t)) return 'calendario';
+        if (/sobre|informa[çc]|about|info/i.test(t)) return 'info';
+        return identificarIconeSocialOuLoja(t);
+    }
+
+    function identificarIconeCompanhia(texto) {
+        const t = limparTexto(texto);
+        if (!t) return '';
+        if (/finan[çc]as|economia|saldo|contas?|receitas?|despesas?|dinheiro|or[çc]amento|finance|money|budget|economy/i.test(t)) return 'moedas';
+        if (/locais|local|estabelecimentos?|im[óo]veis|locales?|venues?/i.test(t)) return 'local';
+        if (/funcion[áa]rios?|empregados?|equipe|vagas?|empregos?|staff|employees?|jobs?/i.test(t)) return 'interacoes';
+        if (/a[çc][õo]es|acionistas|bolsa|dividendos|cota[çc][ãa]o|shares|stock|shareholders/i.test(t)) return 'ranking';
+        if (/contratos?|licen[çc]as?|notas?|hist[óo]rico|relat[óo]rios?|registros?|logs?|reports?/i.test(t)) return 'notas';
+        if (/configura[çc]|editar|permiss[õo]es|settings|permissions|edit/i.test(t)) return 'engrenagem';
+        if (/informa[çc](?:[õo]es|[ãa]o)|detalhes|sobre|details|info|about/i.test(t)) return 'info';
+        if (/not[íi]cias|comunicados|news/i.test(t)) return 'jornal';
+        if (/companhia|empresa|escolher|fundar|company|companies|business/i.test(t)) return 'negocios';
+        return '';
+    }
+
+    function identificarTipoIconeJanela(tituloTexto, boxEl, ctx) {
         const t = limparTexto(tituloTexto);
+        if (!t) return '';
+        const noSidemenu = Boolean(boxEl && boxEl.closest('#ppm-sidemenu'));
+
+        // Escolha de personagem (logo após login / múltiplos personagens)
+        if (/^(?:escolha\s+o\s+personagem|choose\s+(?:a\s+)?character)$/i.test(t)) return 'interacoes';
+        if (/^(?:controlando\s+mais\s+de\s+um\s+personagem|controlling\s+more\s+than\s+one\s+character)$/i.test(t)) return 'info';
+        if (ctx.emEscolhaPersonagem && !noSidemenu) return 'personagem';
+
+        // Personagem (visão geral e menu lateral)
         if (/[úu]ltima\s+postagem\s+no\s+blog|latest\s+blog|blog\s+(?:entry|post)/i.test(t)) return 'blog';
         if ((boxEl && boxEl.id === 'pm-diary-box-outros') || /registros\s+do\s+di[áa]rio|diary\s+entries|recent\s+diary/i.test(t)) return 'diario';
         if ((boxEl && boxEl.id === 'pm-diary-box-interacoes') || /intera[çc][õo]es\s+e\s+aten[çc][ãa]o|recent\s+(?:interactions|attention)/i.test(t)) return 'interacoes';
         if (/[úu]ltimos\s+rastros|hot\s+trace|last\s+seen|whereabouts/i.test(t) || (boxEl && boxEl.querySelector('[id$="_pnlHotTrace"]'))) return 'rastros';
         if (/roupas\s+e\s+tatuagens|clothes\s+and\s+tattoos|featured\s+items/i.test(t)) return 'roupas';
-        if (/^(?:personagem|character)$/i.test(t) && boxEl && (boxEl.closest('#ppm-sidemenu') || boxEl.querySelector('a[href*="/Character/"]'))) return 'personagem';
+        if (/^(?:seguindo|following)$/i.test(t) && boxEl && !noSidemenu) return 'seguindo';
+        if (!noSidemenu && /^(?:explorando|exploring):?$/i.test(t)) return 'quests';
+        if (!noSidemenu && /^(?:viajando|travell?ing):?$/i.test(t)) return 'aviao';
+        if (/^(?:personagem|character)$/i.test(t) && boxEl && (noSidemenu || boxEl.querySelector('a[href*="/Character/"]'))) return 'personagem';
+
+        // Paradas
+        if (/^(?:paradas|charts)$/i.test(t) && noSidemenu) return 'ranking';
+
+        // Cidade
+        if (ctx.emCidade && noSidemenu && /^(?:selecione\s+a\s+cidade|select\s+city)$/i.test(t)) return 'cidade';
+        if (ctx.emCidade && noSidemenu && !/^(?:selecione\s+a\s+cidade|select\s+city)$/i.test(t) && !boxEl.querySelector('select') && boxEl.querySelector('a[href*="/City"]')) {
+            return 'cidade';
+        }
+        if (ctx.emCidade && !noSidemenu && /^.+?\s+101$/i.test(t)) return 'cidade';
+        if (/^(?:pr[óo]ximos\s+dias\s+em|upcoming\s+days\s+in|next\s+days\s+in)\b/i.test(t)) return 'calendario';
+        if (/palavrinha\s+do\s+prefeito|word\s+from\s+the\s+mayor/i.test(t)) return 'prefeito';
+        if (/^(?:artigos\s+sobre|articles\s+about)\b/i.test(t)) return 'jornal';
+        if (/ganhou\s+na\s+loteria|win\s+the\s+lottery/i.test(t)) return 'loteria';
+        if (/um\s+pouco\s+de\s+divers[ãa]o|(?:looking|want)\s+some\s+fun/i.test(t)) return 'diversao';
+        if (/^(?:pr[óo]ximos\s+shows\s+em|upcoming\s+shows\s+in)\b/i.test(t)) return 'musica';
+
+        // Locais
+        if (/^(?:local|locale)$/i.test(t) && noSidemenu && (ctx.emLocal || boxEl.querySelector('a[href*="/Locale/"]'))) return 'local';
+        if (/^informa[çc][õo]es\s+b[áa]sicas$|^basic\s+info(?:rmation)?$/i.test(t)) return 'info';
+        if (/^notas\s+da\s+administra[çc][ãa]o$|^(?:management|administration)\s+notes$/i.test(t)) return 'notas';
+        if (/^(?:graffiti|picha[çc][ãa]o|pixa[çc][ãa]o):?$/i.test(t)) return 'spray';
+
+        // Guias & Ajuda
+        if (/^menu\s+dos\s+guias$|^guides?\s+menu$/i.test(t) && noSidemenu) return 'guia';
+        if (/^(?:ajuda(?:\s*&\s*informa[çc][õo]es)?|help(?:\s*&\s*info(?:rmation)?)?)$/i.test(t) && noSidemenu) return 'ajuda';
+        if (ctx.emGuia && !noSidemenu) {
+            if (/^(?:pontua[çc][ãa]o|sistema\s+de\s+pontua[çc][ãa]o|scoring(?:\s+system)?)$/i.test(t)) return 'ranking';
+            return identificarIconeBemVindo(t) || 'ajuda';
+        }
+
+        // Companhia
+        if (ctx.emCompanhia && !ctx.emPersonagem && !ctx.emArtista) {
+            if (noSidemenu && !boxEl.querySelector('select')) {
+                return identificarIconeCompanhia(t) || 'negocios';
+            }
+            return identificarIconeCompanhia(t) || 'negocios';
+        }
+
+        // Social, Loja e Bem-vindo (rotas específicas ou caixas dedicadas)
+        if (!ctx.emPersonagem && !ctx.emArtista && !ctx.emCidade && !ctx.emLocal && !ctx.emParadas) {
+            const icSocialLoja = identificarIconeSocialOuLoja(t);
+            if (ctx.emLoja || (noSidemenu && /^(?:loja|menu\s+da\s+loja|shop|store|produtos\s+de\s+cr[ée]ditos)$/i.test(t))) {
+                return icSocialLoja || 'loja';
+            }
+            if (ctx.emSocial || (noSidemenu && /^(?:social|comunidade|community|menu\s+social|p[áa]ginas\s+sociais|f[óo]rum|the\s+insider)$/i.test(t))) {
+                return icSocialLoja || (noSidemenu ? 'interacoes' : 'forum');
+            }
+            if (ctx.emBemVindo) {
+                return identificarIconeBemVindo(t) || (noSidemenu ? 'casa' : 'globo');
+            }
+        }
+
         return '';
+    }
+
+    function determinarContextoMenuLateral(tipoJanela, h2Texto, ctx) {
+        if (tipoJanela === 'personagem') return 'personagem';
+        if (/^(?:paradas|charts)$/i.test(limparTexto(h2Texto))) return 'paradas';
+        if (ctx.emCidade && tipoJanela === 'cidade') return 'cidade';
+        if (tipoJanela === 'local') return 'local';
+        if (tipoJanela === 'guia' || tipoJanela === 'ajuda') return 'guia';
+        if (ctx.emCompanhia) return 'companhia';
+        if (ctx.emLoja || /^(?:loja|menu\s+da\s+loja|shop|store|produtos\s+de\s+cr[ée]ditos)$/i.test(limparTexto(h2Texto))) return 'loja';
+        if (ctx.emSocial || /^(?:social|comunidade|community|menu\s+social|p[áa]ginas\s+sociais|f[óo]rum|the\s+insider)$/i.test(limparTexto(h2Texto))) {
+            if (/^(?:filtro\s+de\s+artigos|article\s+filter|filter\s+articles|sua\s+assinatura|your\s+subscription)$/i.test(limparTexto(h2Texto))) {
+                return '';
+            }
+            return 'social';
+        }
+        if (ctx.emBemVindo) return 'bemvindo';
+        return '';
+    }
+
+    function identificarSubtituloMenuLateral(texto, contexto, ehElementoHeading = false) {
+        const t = limparTexto(texto);
+        if (!t) return '';
+
+        if (contexto === 'personagem') {
+            if (/^(?:carreira\s*&\s*atividade|career\s*&\s*activity)$/i.test(t)) return 'carreira';
+            if (/^(?:propriedades|possessions|properties)$/i.test(t)) return 'propriedades';
+            if (/^(?:trocas|trade|shopping)$/i.test(t)) return 'trocas';
+            if (/^extras$/i.test(t)) return 'extras';
+            return '';
+        }
+
+        if (contexto === 'paradas') {
+            if (/^(?:jogo\s+musical|(?:the\s+)?music\s+game)$/i.test(t)) return 'musica';
+            if (/^(?:pessoal|personal)$/i.test(t)) return 'personagem';
+            if (/^(?:neg[óo]cios|business)$/i.test(t)) return 'negocios';
+            if (/^(?:cidades|cities)$/i.test(t)) return 'cidade';
+            if (/^quests?$/i.test(t)) return 'quests';
+            if (/^(?:diversos|misc(?:ellaneous)?)$/i.test(t)) return 'diversos';
+            return '';
+        }
+
+        if (contexto === 'cidade') {
+            if (/^(?:viajar\s+para|travel\s+to)\s+/i.test(t)) return 'aviao';
+            if (/^(?:detalhes\s+da\s+cidade|city\s+details)$/i.test(t)) return 'detalhes';
+            if (/^(?:ger[êe]ncia|administra[çc][ãa]o|governo|government|prefeitura)$/i.test(t)) return 'prefeito';
+            return '';
+        }
+
+        if (contexto === 'local') {
+            if (/^(?:servi[çc]os|services)$/i.test(t)) return 'servicos';
+            if (/^(?:ger[êe]ncia|administra[çc][ãa]o|management|propriet[áa]rio|owner)$/i.test(t)) return 'negocios';
+            return '';
+        }
+
+        if (contexto === 'companhia') {
+            const semanticaCia = identificarIconeCompanhia(t);
+            if (semanticaCia) return semanticaCia;
+            if (ehElementoHeading || (t.length >= 2 && t.length <= 36 && !/[.?!:,]$/.test(t))) {
+                return 'negocios';
+            }
+            return '';
+        }
+
+        if (contexto === 'bemvindo') {
+            const semanticaBv = identificarIconeBemVindo(t);
+            if (semanticaBv) return semanticaBv;
+            if (ehElementoHeading || (t.length >= 2 && t.length <= 36 && !/[.?!:,]$/.test(t))) {
+                return 'casa';
+            }
+            return '';
+        }
+
+        if (contexto === 'guia' || contexto === 'social' || contexto === 'loja') {
+            if (contexto === 'guia') {
+                if (/^(?:conte[úu]do\s+do\s+jogo|game\s+content)$/i.test(t)) return 'diario';
+                if (/^(?:ferramentas|tools)$/i.test(t)) return 'servicos';
+                if (/^(?:ajuda|help|faq|suporte|support)$/i.test(t)) return 'ajuda';
+            }
+            const semantica = identificarIconeSocialOuLoja(t);
+            if (semantica) return semantica;
+            if (ehElementoHeading || (t.length >= 2 && t.length <= 36 && !/[.?!:,]$/.test(t))) {
+                if (contexto === 'guia') return 'guia';
+                if (contexto === 'loja') return 'loja';
+                return 'diversos';
+            }
+        }
+
+        return '';
+    }
+
+    function estilizarSubtitulosMenuLateral(box, h2, contexto) {
+        if (!contexto) return;
+        const cs = getComputedStyle(h2);
+        if (cs.backgroundColor && cs.backgroundColor !== 'rgba(0, 0, 0, 0)' && cs.backgroundColor !== 'transparent') {
+            box.style.setProperty('--pm-cr-side-bg-color', cs.backgroundColor);
+        }
+        if (cs.backgroundImage && cs.backgroundImage !== 'none') {
+            box.style.setProperty('--pm-cr-side-bg-image', cs.backgroundImage);
+            box.style.setProperty('--pm-cr-side-bg-repeat', cs.backgroundRepeat || 'repeat-x');
+            box.style.setProperty('--pm-cr-side-bg-position', cs.backgroundPosition || '0 0');
+            box.style.setProperty(
+                '--pm-cr-side-bg-size',
+                cs.backgroundImage.includes('url(') && (!cs.backgroundSize || cs.backgroundSize === 'auto') ? 'auto 100%' : cs.backgroundSize
+            );
+        }
+        if (cs.color) box.style.setProperty('--pm-cr-side-color', cs.color);
+
+        const nodes = Array.from(box.querySelectorAll('h3, h4, h5, dt, strong, b, p, div'));
+        nodes.forEach(node => {
+            if (node === h2 || node.closest('h2') || node.closest('.pm-ba-ignore')) return;
+            if (node.parentElement && node.parentElement.closest('.pm-cr-side-sub')) return;
+            if (node.querySelector('a, h3, h4, h5, select, input, textarea, button, table, ul, ol')) return;
+            const clone = node.cloneNode(true);
+            clone.querySelectorAll('.pm-cr-side-icon').forEach(ic => ic.remove());
+            const ehHeading = /^(?:H3|H4|H5|DT|STRONG|B)$/.test(node.tagName);
+            const subTipo = identificarSubtituloMenuLateral(clone.textContent, contexto, ehHeading);
+            if (!subTipo) return;
+
+            node.classList.add('pm-cr-side-sub');
+            const existente = node.querySelector('.pm-cr-side-icon');
+            if (existente && existente.dataset.pmCrSubIcon === subTipo) return;
+            if (existente) existente.remove();
+
+            const span = document.createElement('span');
+            span.className = 'pm-cr-side-icon';
+            span.dataset.pmCrSubIcon = subTipo;
+            span.setAttribute('aria-hidden', 'true');
+            span.innerHTML = obterSvgLateral(subTipo);
+            node.appendChild(span);
+        });
     }
 
     function aplicarIconesJanelas() {
         const raizes = [document.getElementById('ppm-content'), document.getElementById('ppm-sidemenu')].filter(Boolean);
         if (raizes.length === 0) return;
+        const ctx = obterContextoPagina();
 
         const boxes = raizes.flatMap(raiz => Array.from(raiz.querySelectorAll('.box')));
         boxes.forEach(box => {
-            if (box.id === WRAPPER_ID || box.closest(`#${WRAPPER_ID}`) || box.classList.contains('pm-cr-inline-drawer')) return;
+            if (box.id === WRAPPER_ID || box.closest(`#${WRAPPER_ID}`) || box.classList.contains('pm-cr-inline-drawer') || box.classList.contains('pm-ba-ignore')) return;
             const h2 = box.querySelector(':scope > h2');
             if (!h2) return;
 
-            const tipo = identificarTipoIconeJanela(h2.textContent, box);
+            const tipo = identificarTipoIconeJanela(h2.textContent, box, ctx);
             if (!tipo) return;
 
             const existente = h2.querySelector('.pm-cr-h2-icon');
-            if (existente && existente.dataset.pmCrIcon === tipo) return;
-            if (existente) existente.remove();
-
-            const iconSpan = criarIconeMonocromaticoSpan(tipo, 'pm-cr-h2-icon');
-            const statusSpan = Array.from(h2.children).find(ch =>
-                !ch.classList.contains('pm-cr-h2-icon') && /carregando|loading/i.test(ch.textContent || '')
-            );
-            if (statusSpan) {
-                h2.insertBefore(iconSpan, statusSpan);
-            } else {
-                h2.appendChild(iconSpan);
+            if (!existente || existente.dataset.pmCrIcon !== tipo) {
+                if (existente) existente.remove();
+                const iconSpan = criarIconeMonocromaticoSpan(tipo, 'pm-cr-h2-icon');
+                const statusSpan = Array.from(h2.children).find(ch =>
+                    !ch.classList.contains('pm-cr-h2-icon') && /carregando|loading/i.test(ch.textContent || '')
+                );
+                if (statusSpan) {
+                    h2.insertBefore(iconSpan, statusSpan);
+                } else {
+                    h2.appendChild(iconSpan);
+                }
+            }
+            if (box.closest('#ppm-sidemenu')) {
+                const contextoMenu = determinarContextoMenuLateral(tipo, h2.textContent, ctx);
+                if (contextoMenu) {
+                    estilizarSubtitulosMenuLateral(box, h2, contextoMenu);
+                }
             }
         });
     }
@@ -2807,13 +3488,27 @@ export const ModuloResumoPersonagem = (() => {
         return null;
     }
 
+    const SVG_CLOCK_CALENDAR = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>';
+    const SVG_CLOCK_TIME = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 14"/></svg>';
+
+    const DIAS_SEMANA_PT = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
+    const DIAS_SEMANA_EN = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+
     function formatarTextoRelogioAdaptado(textoOriginal, calendario) {
-        const limpo = limparTexto(textoOriginal).replace(/-Feira\b/g, '-feira');
+        let limpo = limparTexto(textoOriginal).replace(/-feira\b/gi, '');
+        const idxDia = extrairIndiceDiaSemana(limpo);
+        if (idxDia >= 0) {
+            const mHora = limpo.match(/\b(\d{1,2}:\d{2})\b/);
+            if (mHora) {
+                const nomesDia = ehIngles() ? DIAS_SEMANA_EN : DIAS_SEMANA_PT;
+                limpo = `${nomesDia[idxDia]} ${mHora[1]}`;
+            }
+        }
         if (!calendario || !Number.isInteger(calendario.gameDay) || !Number.isInteger(calendario.gameYear)) {
             return { linha1: '', linha2: limpo };
         }
         return {
-            linha1: `Dia ${calendario.gameDay} Ano ${calendario.gameYear}`,
+            linha1: fmtUtils('Dia {d} · Ano {y}', 'Day {d} · Year {y}', { d: calendario.gameDay, y: calendario.gameYear }),
             linha2: limpo
         };
     }
@@ -2870,7 +3565,7 @@ export const ModuloResumoPersonagem = (() => {
     }
 
     function obterOriginalRelogio(el) {
-        if (el.querySelector('.pm-cr-clock-l1')) {
+        if (el.querySelector('.pm-cr-clock-l1, .pm-cr-clock-l2')) {
             return el.dataset.pmCrOriginalClock || '';
         }
         const atual = limparTexto(el.textContent);
@@ -2924,50 +3619,312 @@ export const ModuloResumoPersonagem = (() => {
         return calendarioFetchPromise;
     }
 
+    function criarCapsulaRelogio(svgHtml, clsTexto, texto) {
+        const pill = document.createElement('span');
+        pill.className = 'pm-cr-clock-pill';
+        pill.innerHTML = svgHtml;
+        const txtSpan = document.createElement('span');
+        txtSpan.className = clsTexto;
+        txtSpan.textContent = texto;
+        pill.appendChild(txtSpan);
+        return pill;
+    }
+
+    let cabecalhoResizeListenerAtivo = false;
+    let cabecalhoResizeTimer = null;
+
+    function limparLayoutCabecalhoTopo() {
+        document.querySelectorAll('.pm-cr-top-divider').forEach(d => d.remove());
+        document.querySelectorAll('.pm-cr-top-switch-shifted').forEach(el => {
+            el.classList.remove('pm-cr-top-switch-shifted');
+            el.style.removeProperty('--pm-cr-switch-shift-x');
+        });
+        document.querySelectorAll('.pm-cr-top-clock-2l').forEach(el => {
+            el.style.removeProperty('--pm-cr-clock-shift-x');
+        });
+        document.querySelectorAll('.pm-cr-top-header-rel').forEach(el => {
+            el.classList.remove('pm-cr-top-header-rel');
+        });
+    }
+
+    function encontrarSelectPersonagemTopo() {
+        const raiz = document.getElementById('ppm-wrapper') || document.body;
+        if (!raiz) return null;
+        return Array.from(raiz.querySelectorAll('select')).find(sel => {
+            if (sel.closest('#ppm-content, #ppm-sidemenu, #ppm-footer, .box, .pm-ba-ignore')) return false;
+            try {
+                const r = sel.getBoundingClientRect();
+                return r.width > 0 && r.height > 0 && r.top <= 130;
+            } catch (_) {
+                return false;
+            }
+        }) || null;
+    }
+
+    function alinharLayoutCabecalhoTopo() {
+        if (!document.body.classList.contains(BODY_CLASS_ADAPTADO)) {
+            limparLayoutCabecalhoTopo();
+            return;
+        }
+        limparLayoutCabecalhoTopo();
+
+        const clockEl = encontrarElementoRelogioTopo();
+        const sel = encontrarSelectPersonagemTopo();
+        if (!clockEl && !sel) return;
+
+        const raiz = document.getElementById('ppm-wrapper') || document.body;
+        let headerBar = null;
+        if (clockEl && sel) {
+            let p = sel.parentElement;
+            while (p && p !== document.body && p !== document.documentElement) {
+                if (p.contains(clockEl)) {
+                    const pr = p.getBoundingClientRect();
+                    if (pr.width >= 500 || p === raiz) {
+                        headerBar = p;
+                        break;
+                    }
+                }
+                p = p.parentElement;
+            }
+        }
+        if (!headerBar) {
+            let p = (clockEl || sel).parentElement;
+            while (p && p !== document.body && p !== document.documentElement) {
+                const pr = p.getBoundingClientRect();
+                if (pr.width >= 500 && pr.height <= 120) {
+                    headerBar = p;
+                    break;
+                }
+                p = p.parentElement;
+            }
+        }
+        if (!headerBar) headerBar = (clockEl || sel).parentElement;
+        if (!headerBar) return;
+
+        const headerRect = headerBar.getBoundingClientRect();
+        if (headerRect.width <= 0) return;
+
+        const clockOrigRect = clockEl ? clockEl.getBoundingClientRect() : null;
+        const selOrigRect = sel ? sel.getBoundingClientRect() : null;
+        const refMidY = selOrigRect
+            ? (selOrigRect.top + selOrigRect.height / 2)
+            : (clockOrigRect ? (clockOrigRect.top + clockOrigRect.height / 2) : (headerRect.top + 16));
+
+        const coletarFolhasTopo = (escopo) => Array.from(escopo.querySelectorAll('a, button, input, img, select')).filter(el => {
+            if (el.closest('#ppm-content, #ppm-sidemenu, #ppm-footer, .box, .pm-ba-ignore, select option')) return false;
+            if (clockEl && (el === clockEl || clockEl.contains(el))) return false;
+            try {
+                const r = el.getBoundingClientRect();
+                const midY = r.top + r.height / 2;
+                return r.width > 0 && r.height > 0 && r.height <= 36 && r.width <= 260 &&
+                    Math.abs(midY - refMidY) <= 16;
+            } catch (_) {
+                return false;
+            }
+        });
+
+        const topLeafsHeader = coletarFolhasTopo(headerBar);
+        const topLeafsRaiz = coletarFolhasTopo(raiz);
+
+        let switchElements = [];
+        let switchLeft = 0;
+        let switchRight = 0;
+        let shiftX = 0;
+        let helpLeft = 0;
+        let rightIcons = [];
+
+        if (sel) {
+            const selRect = sel.getBoundingClientRect();
+            const btnTrocar = encontrarBotaoTrocaPersonagem(sel);
+
+            let switchContainer = sel;
+            let p = sel.parentElement;
+            while (p && p !== headerBar && p !== document.body) {
+                if (clockEl && p.contains(clockEl)) break;
+                const pr = p.getBoundingClientRect();
+                if (pr.width > headerRect.width * 0.55) break;
+                const temAjudaDentro = topLeafsRaiz.some(el => {
+                    if (!p.contains(el)) return false;
+                    return el.getBoundingClientRect().left > selRect.right + 45;
+                });
+                if (temAjudaDentro) break;
+                switchContainer = p;
+                p = p.parentElement;
+            }
+
+            const brutos = [switchContainer];
+            if (btnTrocar && !switchContainer.contains(btnTrocar)) {
+                brutos.push(btnTrocar);
+            }
+
+            // Ícone à esquerda imediato do select (bonequinhos de múltiplos personagens)
+            const candidatosIconEsq = Array.from(headerBar.querySelectorAll('a, button, input, img, span, label')).filter(el => {
+                if (switchContainer.contains(el)) return false;
+                if (clockEl && (el === clockEl || clockEl.contains(el) || el.contains(clockEl))) return false;
+                if ((el.tagName === 'SPAN' || el.tagName === 'LABEL') && el.children.length > 0) return false;
+                try {
+                    const r = el.getBoundingClientRect();
+                    const midY = r.top + r.height / 2;
+                    return r.width > 4 && r.width <= 38 && r.height > 4 && r.height <= 36 &&
+                        Math.abs(midY - refMidY) <= 16 &&
+                        r.right <= selRect.left + 8 && (selRect.left - r.right) <= 40;
+                } catch (_) {
+                    return false;
+                }
+            }).sort((a, b) => b.getBoundingClientRect().right - a.getBoundingClientRect().right);
+            const iconEsquerda = candidatosIconEsq[0] || null;
+            if (iconEsquerda) {
+                let alvo = iconEsquerda;
+                if (iconEsquerda.parentElement && iconEsquerda.parentElement !== headerBar &&
+                    iconEsquerda.parentElement.getBoundingClientRect().width <= 42 &&
+                    (!clockEl || !iconEsquerda.parentElement.contains(clockEl))) {
+                    alvo = iconEsquerda.parentElement;
+                }
+                brutos.push(alvo);
+            }
+
+            switchElements = brutos.filter((el, idx) => {
+                if (!el || brutos.indexOf(el) !== idx) return false;
+                return !brutos.some(outro => outro !== el && outro.contains(el));
+            });
+
+            const switchRects = switchElements.map(el => el.getBoundingClientRect());
+            switchLeft = Math.min(...switchRects.map(r => r.left));
+            switchRight = Math.max(...switchRects.map(r => r.right));
+
+            rightIcons = topLeafsRaiz.filter(el => {
+                if (switchElements.some(sw => sw === el || sw.contains(el))) return false;
+                if (btnTrocar && (el === btnTrocar || btnTrocar.contains(el))) return false;
+                return el.getBoundingClientRect().left > switchRight + 22;
+            });
+
+            if (rightIcons.length > 0) {
+                helpLeft = Math.min(...rightIcons.map(el => el.getBoundingClientRect().left));
+                const helpRefRect = rightIcons.reduce((minEl, cur) =>
+                    cur.getBoundingClientRect().left < minEl.getBoundingClientRect().left ? cur : minEl
+                ).getBoundingClientRect();
+                const helpMidY = helpRefRect.top + helpRefRect.height / 2;
+
+                const gapTotal = 16;
+                shiftX = Math.max(0, Math.round(helpLeft - gapTotal - switchRight));
+                if (shiftX > 0) {
+                    switchElements.forEach(el => {
+                        el.classList.add('pm-cr-top-switch-shifted');
+                        el.style.setProperty('--pm-cr-switch-shift-x', `${shiftX}px`);
+                    });
+                }
+
+                if (window.getComputedStyle(headerBar).position === 'static') {
+                    headerBar.classList.add('pm-cr-top-header-rel');
+                }
+                const divider = document.createElement('span');
+                divider.className = 'pm-cr-top-divider pm-ba-ignore';
+                divider.setAttribute('aria-hidden', 'true');
+                divider.style.left = `${Math.round(helpLeft - headerRect.left - 8)}px`;
+                divider.style.top = `${Math.round(helpMidY - headerRect.top - 9)}px`;
+                headerBar.appendChild(divider);
+            }
+        } else {
+            rightIcons = topLeafsRaiz.filter(el => {
+                if (!clockOrigRect) return false;
+                return el.getBoundingClientRect().left > clockOrigRect.right + 10;
+            });
+            if (rightIcons.length > 0) {
+                helpLeft = Math.min(...rightIcons.map(el => el.getBoundingClientRect().left));
+            }
+        }
+
+        if (clockEl && clockOrigRect) {
+            const leftGroupIcons = topLeafsRaiz.filter(el => {
+                if (switchElements.some(sw => sw === el || sw.contains(el))) return false;
+                if (rightIcons.includes(el)) return false;
+                const r = el.getBoundingClientRect();
+                return r.right <= clockOrigRect.left + 16;
+            });
+            const spaceLeft = (leftGroupIcons.length > 0
+                ? Math.max(...leftGroupIcons.map(e => e.getBoundingClientRect().right))
+                : headerRect.left) + 12;
+            const limiteDirBruto = sel
+                ? (switchLeft + shiftX)
+                : (helpLeft > 0 ? helpLeft : headerRect.right);
+            const spaceRight = limiteDirBruto - 14;
+
+            if (spaceRight > spaceLeft + 20) {
+                const targetCenter = (spaceLeft + spaceRight) / 2;
+                const currCenter = (clockOrigRect.left + clockOrigRect.right) / 2;
+                let clockShiftX = Math.round(targetCenter - currCenter);
+                const minShift = Math.ceil(spaceLeft - clockOrigRect.left);
+                const maxShift = Math.floor(spaceRight - clockOrigRect.right);
+                if (minShift <= maxShift) {
+                    clockShiftX = Math.max(minShift, Math.min(maxShift, clockShiftX));
+                } else {
+                    clockShiftX = minShift;
+                }
+                clockEl.style.setProperty('--pm-cr-clock-shift-x', `${clockShiftX}px`);
+            }
+        }
+    }
+
+    function garantirListenerResizeCabecalho() {
+        if (cabecalhoResizeListenerAtivo) return;
+        cabecalhoResizeListenerAtivo = true;
+        window.addEventListener('resize', () => {
+            if (!document.body.classList.contains(BODY_CLASS_ADAPTADO)) return;
+            if (cabecalhoResizeTimer) window.clearTimeout(cabecalhoResizeTimer);
+            cabecalhoResizeTimer = window.setTimeout(alinharLayoutCabecalhoTopo, 80);
+        });
+        window.addEventListener('load', () => {
+            if (document.body.classList.contains(BODY_CLASS_ADAPTADO)) {
+                window.requestAnimationFrame(alinharLayoutCabecalhoTopo);
+            }
+        });
+    }
+
     function aplicarTextoRelogioAdaptado(el, calendario) {
         if (!el || !document.body.classList.contains(BODY_CLASS_ADAPTADO)) return;
         const original = obterOriginalRelogio(el);
         if (!original) return;
         const { linha1, linha2 } = formatarTextoRelogioAdaptado(original, calendario);
 
+        const span1Exist = el.querySelector('.pm-cr-clock-l1');
+        const span2Exist = el.querySelector('.pm-cr-clock-l2');
+
         if (!linha1) {
-            el.classList.remove('pm-cr-top-clock-2l');
-            if (el.textContent !== linha2) {
-                el.textContent = linha2;
+            if (!span1Exist && span2Exist) {
+                if (span2Exist.textContent !== linha2) span2Exist.textContent = linha2;
+                el.classList.add('pm-cr-top-clock-2l');
+                window.requestAnimationFrame(alinharLayoutCabecalhoTopo);
+                return;
             }
+            el.textContent = '';
+            el.appendChild(criarCapsulaRelogio(SVG_CLOCK_TIME, 'pm-cr-clock-l2', linha2));
+            el.classList.add('pm-cr-top-clock-2l');
+            window.requestAnimationFrame(alinharLayoutCabecalhoTopo);
             return;
         }
 
-        const span1Exist = el.querySelector('.pm-cr-clock-l1');
-        const span2Exist = el.querySelector('.pm-cr-clock-l2');
         if (span1Exist && span2Exist) {
             if (span1Exist.textContent !== linha1) span1Exist.textContent = linha1;
             if (span2Exist.textContent !== linha2) span2Exist.textContent = linha2;
             el.classList.add('pm-cr-top-clock-2l');
+            window.requestAnimationFrame(alinharLayoutCabecalhoTopo);
             return;
         }
 
-        const s1 = document.createElement('span');
-        s1.className = 'pm-cr-clock-l1';
-        s1.textContent = linha1;
-
-        const s2 = document.createElement('span');
-        s2.className = 'pm-cr-clock-l2';
-        s2.textContent = linha2;
-
         el.textContent = '';
-        el.appendChild(s1);
-        el.appendChild(s2);
+        el.appendChild(criarCapsulaRelogio(SVG_CLOCK_CALENDAR, 'pm-cr-clock-l1', linha1));
+        el.appendChild(criarCapsulaRelogio(SVG_CLOCK_TIME, 'pm-cr-clock-l2', linha2));
         el.classList.add('pm-cr-top-clock-2l');
+        window.requestAnimationFrame(alinharLayoutCabecalhoTopo);
     }
 
     function observarRelogioTopo(el) {
         if (!el || observerRelogioTopo) return;
         observerRelogioTopo = new MutationObserver(() => {
             if (!document.body.classList.contains(BODY_CLASS_ADAPTADO)) return;
-            if (el.querySelector('.pm-cr-clock-l1')) return;
+            if (el.querySelector('.pm-cr-clock-l1, .pm-cr-clock-l2')) return;
             const atual = limparTexto(el.textContent);
-            if (!atual || /^Dia\s+\d+\s+Ano\s+\d+\s*/i.test(atual)) return;
+            if (!atual || /^(?:Dia|Day)\s+\d+\s+(?:Ano|Year)\s+\d+\s*/i.test(atual)) return;
             if (!REGEX_RELOGIO_TOPO.test(atual)) return;
 
             el.dataset.pmCrOriginalClock = atual;
@@ -2993,12 +3950,15 @@ export const ModuloResumoPersonagem = (() => {
 
         if (modo !== 'adaptada') {
             pararObservarRelogioTopo();
+            limparLayoutCabecalhoTopo();
             el.classList.remove('pm-cr-top-clock-2l');
-            if (el.dataset.pmCrOriginalClock && (el.querySelector('.pm-cr-clock-l1') || el.textContent !== el.dataset.pmCrOriginalClock)) {
+            if (el.dataset.pmCrOriginalClock && (el.querySelector('.pm-cr-clock-l1, .pm-cr-clock-l2') || el.textContent !== el.dataset.pmCrOriginalClock)) {
                 el.textContent = el.dataset.pmCrOriginalClock;
             }
             return;
         }
+
+        garantirListenerResizeCabecalho();
 
         const original = obterOriginalRelogio(el);
         const dateKey = resolverDataLocalCidadePorRelogio(original);
@@ -3053,7 +4013,7 @@ export const ModuloResumoPersonagem = (() => {
 
         const questionEl = document.createElement('span');
         questionEl.className = 'pm-cr-textos-question';
-        questionEl.textContent = 'Qual texto do personagem deseja editar?';
+        questionEl.textContent = tUtils('Qual texto do personagem deseja editar?', 'Which character text do you want to edit?');
 
         const tabsWrap = document.createElement('div');
         tabsWrap.className = 'pm-cr-textos-tabs';
@@ -3061,7 +4021,7 @@ export const ModuloResumoPersonagem = (() => {
         const btnTabDecl = document.createElement('button');
         btnTabDecl.type = 'button';
         btnTabDecl.className = 'pm-cr-textos-tab-btn';
-        btnTabDecl.textContent = (info.declaracao && info.declaracao.titulo) ? info.declaracao.titulo : 'Declaração pública';
+        btnTabDecl.textContent = (info.declaracao && info.declaracao.titulo) ? info.declaracao.titulo : tUtils('Declaração pública', 'Public statement');
         if (!info.declaracao || info.declaracao.temEstrela) {
             const starSpan = document.createElement('span');
             starSpan.style.cssText = 'display:inline-flex;align-items:center;';
@@ -3072,7 +4032,7 @@ export const ModuloResumoPersonagem = (() => {
         const btnTabTriv = document.createElement('button');
         btnTabTriv.type = 'button';
         btnTabTriv.className = 'pm-cr-textos-tab-btn';
-        btnTabTriv.textContent = (info.trivialidades && info.trivialidades.titulo) || 'Trivialidades';
+        btnTabTriv.textContent = (info.trivialidades && info.trivialidades.titulo) || tUtils('Trivialidades', 'Trivia');
 
         tabsWrap.appendChild(btnTabDecl);
         tabsWrap.appendChild(btnTabTriv);
@@ -3144,7 +4104,7 @@ export const ModuloResumoPersonagem = (() => {
 
             const atualizarContadorDecl = () => {
                 const restante = decl.maxChars - taDeclUI.value.length;
-                counterDecl.textContent = `Caracteres restantes: ${restante}`;
+                counterDecl.textContent = fmtUtils('Caracteres restantes: {n}', 'Characters remaining: {n}', { n: restante });
                 counterDecl.classList.toggle('pm-cr-over', restante < 0);
             };
             taDeclUI.addEventListener('input', atualizarContadorDecl);
@@ -3153,13 +4113,13 @@ export const ModuloResumoPersonagem = (() => {
             const btnSalvarDecl = document.createElement('button');
             btnSalvarDecl.type = 'button';
             btnSalvarDecl.className = 'pm-cr-foco-btn';
-            btnSalvarDecl.textContent = limparTexto((decl.btnSalvar && (decl.btnSalvar.getAttribute('value') || decl.btnSalvar.textContent)) || 'Atualizar declaração pública');
+            btnSalvarDecl.textContent = limparTexto((decl.btnSalvar && (decl.btnSalvar.getAttribute('value') || decl.btnSalvar.textContent)) || tUtils('Atualizar declaração pública', 'Update public statement'));
 
             btnSalvarDecl.addEventListener('click', async () => {
                 if (!textosDocCache || textosEmRequisicao || !info.form) return;
                 const restante = decl.maxChars - taDeclUI.value.length;
                 if (restante < 0) {
-                    definirEstadoDrawerTextos(drawer, false, `Limite de ${decl.maxChars} caracteres excedido.`, '#b91c1c');
+                    definirEstadoDrawerTextos(drawer, false, fmtUtils('Limite de {max} caracteres excedido.', 'Character limit of {max} exceeded.', { max: decl.maxChars }), '#b91c1c');
                     return;
                 }
 
@@ -3172,7 +4132,7 @@ export const ModuloResumoPersonagem = (() => {
                     triv: taTrivUI ? taTrivUI.value : (info.trivialidades ? info.trivialidades.valorAtual : '')
                 };
 
-                definirEstadoDrawerTextos(drawer, true, 'Salvando declaração pública...', '#4b5563');
+                definirEstadoDrawerTextos(drawer, true, tUtils('Salvando declaração pública...', 'Saving public statement...'), '#4b5563');
                 try {
                     const novoDoc = await enviarRequisicaoTextos(body);
                     const errosNovo = Array.from(
@@ -3186,10 +4146,10 @@ export const ModuloResumoPersonagem = (() => {
                     }
 
                     atualizarTextoDeclaracaoNaTela(taDeclUI.value);
-                    definirEstadoDrawerTextos(drawer, false, 'Declaração pública atualizada! Atualizando tela...', '#166534');
+                    definirEstadoDrawerTextos(drawer, false, tUtils('Declaração pública atualizada! Atualizando tela...', 'Public statement updated! Refreshing page...'), '#166534');
                     window.location.reload();
                 } catch (err) {
-                    definirEstadoDrawerTextos(drawer, false, err.message || 'Erro ao salvar declaração pública.', '#b91c1c');
+                    definirEstadoDrawerTextos(drawer, false, err.message || tUtils('Erro ao salvar declaração pública.', 'Error saving public statement.'), '#b91c1c');
                 }
             });
 
@@ -3199,7 +4159,7 @@ export const ModuloResumoPersonagem = (() => {
         } else {
             const pSemDecl = document.createElement('p');
             pSemDecl.className = 'pm-cr-textos-desc';
-            pSemDecl.textContent = 'Campo de declaração pública não disponível para este personagem.';
+            pSemDecl.textContent = tUtils('Campo de declaração pública não disponível para este personagem.', 'Public statement field unavailable for this character.');
             subPanelDecl.appendChild(pSemDecl);
         }
 
@@ -3275,7 +4235,7 @@ export const ModuloResumoPersonagem = (() => {
                 }
             }
             const spanPrevTxt = document.createElement('span');
-            spanPrevTxt.textContent = limparTexto((triv.btnPreview && (triv.btnPreview.getAttribute('value') || triv.btnPreview.textContent)) || 'Visualização');
+            spanPrevTxt.textContent = limparTexto((triv.btnPreview && (triv.btnPreview.getAttribute('value') || triv.btnPreview.textContent)) || tUtils('Visualização', 'Preview'));
             btnPreviewUI.appendChild(spanPrevTxt);
 
             previewRow.appendChild(btnPreviewUI);
@@ -3308,7 +4268,7 @@ export const ModuloResumoPersonagem = (() => {
                     triv: taTrivUI.value
                 };
 
-                definirEstadoDrawerTextos(drawer, true, 'Gerando visualização...', '#4b5563');
+                definirEstadoDrawerTextos(drawer, true, tUtils('Gerando visualização...', 'Generating preview...'), '#4b5563');
                 try {
                     const novoDoc = await enviarRequisicaoTextos(body);
                     const novaInfo = renderizarDrawerTextos(drawer, novoDoc, textosUrlAtual, rascunhoAtual);
@@ -3322,11 +4282,11 @@ export const ModuloResumoPersonagem = (() => {
                         novoPreviewEl.innerHTML = renderizarPreviewBBCodeFallback(novoTaTriv ? novoTaTriv.value : rascunhoAtual.triv);
                         novoPreviewEl.style.display = 'block';
                     }
-                    definirEstadoDrawerTextos(drawer, false, 'Visualização atualizada.', '#4b5563');
+                    definirEstadoDrawerTextos(drawer, false, tUtils('Visualização atualizada.', 'Preview updated.'), '#4b5563');
                 } catch (err) {
                     previewBoxUI.innerHTML = renderizarPreviewBBCodeFallback(taTrivUI.value);
                     previewBoxUI.style.display = 'block';
-                    definirEstadoDrawerTextos(drawer, false, err.message ? `Visualização local (${err.message})` : 'Visualização local exibida.', '#4b5563');
+                    definirEstadoDrawerTextos(drawer, false, err.message ? fmtUtils('Visualização local ({msg})', 'Local preview ({msg})', { msg: err.message }) : tUtils('Visualização local exibida.', 'Local preview displayed.'), '#4b5563');
                 }
             });
 
@@ -3340,7 +4300,7 @@ export const ModuloResumoPersonagem = (() => {
 
             const atualizarContadorTriv = () => {
                 const restante = triv.maxChars - taTrivUI.value.length;
-                counterTriv.textContent = `Caracteres restantes: ${restante}`;
+                counterTriv.textContent = fmtUtils('Caracteres restantes: {n}', 'Characters remaining: {n}', { n: restante });
                 counterTriv.classList.toggle('pm-cr-over', restante < 0);
             };
             taTrivUI.addEventListener('input', atualizarContadorTriv);
@@ -3349,13 +4309,13 @@ export const ModuloResumoPersonagem = (() => {
             const btnSalvarTriv = document.createElement('button');
             btnSalvarTriv.type = 'button';
             btnSalvarTriv.className = 'pm-cr-foco-btn';
-            btnSalvarTriv.textContent = limparTexto((triv.btnSalvar && (triv.btnSalvar.getAttribute('value') || triv.btnSalvar.textContent)) || 'Atualizar trivialidades');
+            btnSalvarTriv.textContent = limparTexto((triv.btnSalvar && (triv.btnSalvar.getAttribute('value') || triv.btnSalvar.textContent)) || tUtils('Atualizar trivialidades', 'Update trivia'));
 
             btnSalvarTriv.addEventListener('click', async () => {
                 if (!textosDocCache || textosEmRequisicao || !info.form) return;
                 const restante = triv.maxChars - taTrivUI.value.length;
                 if (restante < 0) {
-                    definirEstadoDrawerTextos(drawer, false, `Limite de ${triv.maxChars} caracteres excedido.`, '#b91c1c');
+                    definirEstadoDrawerTextos(drawer, false, fmtUtils('Limite de {max} caracteres excedido.', 'Character limit of {max} exceeded.', { max: triv.maxChars }), '#b91c1c');
                     return;
                 }
 
@@ -3368,7 +4328,7 @@ export const ModuloResumoPersonagem = (() => {
                     triv: taTrivUI.value
                 };
 
-                definirEstadoDrawerTextos(drawer, true, 'Salvando trivialidades...', '#4b5563');
+                definirEstadoDrawerTextos(drawer, true, tUtils('Salvando trivialidades...', 'Saving trivia...'), '#4b5563');
                 try {
                     const novoDoc = await enviarRequisicaoTextos(body);
                     const errosNovo = Array.from(
@@ -3381,10 +4341,10 @@ export const ModuloResumoPersonagem = (() => {
                         return;
                     }
 
-                    definirEstadoDrawerTextos(drawer, false, 'Trivialidades atualizadas! Atualizando tela...', '#166534');
+                    definirEstadoDrawerTextos(drawer, false, tUtils('Trivialidades atualizadas! Atualizando tela...', 'Trivia updated! Refreshing page...'), '#166534');
                     window.location.reload();
                 } catch (err) {
-                    definirEstadoDrawerTextos(drawer, false, err.message || 'Erro ao salvar trivialidades.', '#b91c1c');
+                    definirEstadoDrawerTextos(drawer, false, err.message || tUtils('Erro ao salvar trivialidades.', 'Error saving trivia.'), '#b91c1c');
                 }
             });
 
@@ -3394,7 +4354,7 @@ export const ModuloResumoPersonagem = (() => {
         } else {
             const pSemTriv = document.createElement('p');
             pSemTriv.className = 'pm-cr-textos-desc';
-            pSemTriv.textContent = 'Campo de trivialidades não disponível para este personagem.';
+            pSemTriv.textContent = tUtils('Campo de trivialidades não disponível para este personagem.', 'Trivia field unavailable for this character.');
             subPanelTriv.appendChild(pSemTriv);
         }
 
@@ -3413,11 +4373,11 @@ export const ModuloResumoPersonagem = (() => {
             return;
         }
 
-        definirEstadoDrawerTextos(drawer, true, 'Carregando editor de textos do personagem...', '#4b5563');
+        definirEstadoDrawerTextos(drawer, true, tUtils('Carregando editor de textos do personagem...', 'Loading character text editor...'), '#4b5563');
         try {
             const res = await fetch(textosUrlAtual, { credentials: 'include' });
             if (!res.ok) {
-                throw new Error(`Falha ao abrir Editar textos (HTTP ${res.status}).`);
+                throw new Error(fmtUtils('Falha ao abrir Editar textos (HTTP {status}).', 'Failed to open Edit texts (HTTP {status}).', { status: res.status }));
             }
             const html = await res.text();
             verificarSessaoAtivaFoco(res, html);
@@ -3425,11 +4385,11 @@ export const ModuloResumoPersonagem = (() => {
             const info = renderizarDrawerTextos(drawer, doc, textosUrlAtual);
 
             if (!info || (!info.declaracao && !info.trivialidades)) {
-                throw new Error('Não foi possível localizar os campos de texto do personagem.');
+                throw new Error(tUtils('Não foi possível localizar os campos de texto do personagem.', 'Could not locate character text fields.'));
             }
             definirEstadoDrawerTextos(drawer, false, '', '#4b5563');
         } catch (err) {
-            definirEstadoDrawerTextos(drawer, false, err.message || 'Erro ao carregar textos do personagem.', '#b91c1c');
+            definirEstadoDrawerTextos(drawer, false, err.message || tUtils('Erro ao carregar textos do personagem.', 'Error loading character texts.'), '#b91c1c');
         }
     }
 
@@ -3447,11 +4407,11 @@ export const ModuloResumoPersonagem = (() => {
         promptInicial.className = 'pm-cr-textos-prompt';
         const qInicial = document.createElement('span');
         qInicial.className = 'pm-cr-textos-question';
-        qInicial.textContent = 'Qual texto do personagem deseja editar?';
+        qInicial.textContent = tUtils('Qual texto do personagem deseja editar?', 'Which character text do you want to edit?');
         const tabsInicial = document.createElement('div');
         tabsInicial.className = 'pm-cr-textos-tabs';
 
-        ['Declaração pública', 'Trivialidades'].forEach((rot, idx) => {
+        [tUtils('Declaração pública', 'Public statement'), tUtils('Trivialidades', 'Trivia')].forEach((rot, idx) => {
             const b = document.createElement('button');
             b.type = 'button';
             b.className = 'pm-cr-textos-tab-btn';
@@ -3482,7 +4442,7 @@ export const ModuloResumoPersonagem = (() => {
         const linkFull = document.createElement('a');
         linkFull.className = 'pm-cr-foco-link';
         linkFull.href = urlTextos;
-        linkFull.textContent = 'Abrir página completa ↗';
+        linkFull.textContent = tUtils('Abrir página completa ↗', 'Open full page ↗');
 
         footer.appendChild(statusEl);
         footer.appendChild(linkFull);
@@ -3497,7 +4457,48 @@ export const ModuloResumoPersonagem = (() => {
         if (!presCache) return;
 
         if (presCache.balaoDeclaracao) {
-            presCache.balaoDeclaracao.classList.toggle('pm-cr-speech-bubble', Boolean(organizado));
+            const balao = presCache.balaoDeclaracao;
+            balao.classList.toggle('pm-cr-speech-bubble', Boolean(organizado));
+            balao.classList.toggle('pm-cr-speech-editable', Boolean(organizado && presCache.linkCanetinha));
+            if (presCache.linkCanetinha) {
+                presCache.linkCanetinha.classList.toggle('pm-cr-speech-pencil', Boolean(organizado));
+            }
+            const iconExistente = balao.querySelector('.pm-cr-speech-icon');
+            if (organizado) {
+                // Remove quebras de formatação HTML apenas nas bordas externas dos nós de texto, preservando quebras internas do usuário
+                Array.from(balao.childNodes).forEach(node => {
+                    if (node.nodeType === 3) {
+                        const prev = node.previousSibling;
+                        const next = node.nextSibling;
+                        let v = node.nodeValue || '';
+                        if (!prev || (prev.nodeType === 1 && prev.classList && prev.classList.contains('pm-cr-speech-icon'))) {
+                            v = v.replace(/^\s+/, '');
+                        }
+                        if (!next || next === presCache.linkCanetinha) {
+                            v = v.replace(/\s+$/, '');
+                        }
+                        node.nodeValue = v;
+                    } else if (node.nodeType === 1 && node.tagName === 'P') {
+                        Array.from(node.childNodes).forEach((cn, idx, arr) => {
+                            if (cn.nodeType === 3) {
+                                let pv = cn.nodeValue || '';
+                                if (idx === 0) pv = pv.replace(/^\s+/, '');
+                                if (idx === arr.length - 1) pv = pv.replace(/\s+$/, '');
+                                cn.nodeValue = pv;
+                            }
+                        });
+                    }
+                });
+                if (!iconExistente) {
+                    const sp = document.createElement('span');
+                    sp.className = 'pm-cr-speech-icon';
+                    sp.setAttribute('aria-hidden', 'true');
+                    sp.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M8 9h8"/><path d="M8 13h5"/></svg>';
+                    balao.insertBefore(sp, balao.firstChild);
+                }
+            } else if (iconExistente) {
+                iconExistente.remove();
+            }
         }
 
         if (presCache.pIntro) {
@@ -3546,6 +4547,47 @@ export const ModuloResumoPersonagem = (() => {
         }
     }
 
+    const SVGS_RESUMO_CARDS = {
+        mood: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/></svg>',
+        health: '<svg viewBox="0 0 24 24" fill="rgba(225, 29, 72, 0.16)" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>',
+        star: '<svg viewBox="0 0 24 24" fill="rgba(202, 138, 4, 0.25)" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>',
+        cash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/></svg>',
+        shield: '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>',
+        vipStar: '<svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>'
+    };
+
+    function obterSvgAcaoResumo(acao) {
+        const href = String(acao.href || '').toLowerCase();
+        const txt = limparTexto(acao.texto).toLowerCase();
+        const src = acao.icon ? String(acao.icon.getAttribute('src') || '').toLowerCase() : '';
+
+        if (acao.ehAtitude || /attitude|personalities/.test(href)) {
+            return '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/></svg>';
+        }
+        if (/\/character\/focus/.test(href) || /\bfoco\b|\bfocus\b/.test(txt)) {
+            return '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg>';
+        }
+        if (acao.ehAprimorar || /improve/.test(href) || /aprimorar/.test(txt)) {
+            return '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></svg>';
+        }
+        if (/settings|preferences/.test(href) || /configura/.test(txt)) {
+            return '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>';
+        }
+        if (/phone|call/.test(href) || /phone|call/.test(src) || /^ligar$|^call$/i.test(txt)) {
+            return '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>';
+        }
+        if (/message|mail|sms/.test(href) || /message|mail|envelope/.test(src) || /mensagem|message/.test(txt)) {
+            return '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg>';
+        }
+        if (/interact\/details|relation/.test(href) || /voc[eê]\s+e\s+|you\s+and\s+/.test(txt)) {
+            return '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="3"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 5.75"/></svg>';
+        }
+        if (!href && !acao.onclick) {
+            return '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>';
+        }
+        return '';
+    }
+
     function construirVisualResumo(dados) {
         const wrapper = document.createElement('div');
         wrapper.id = WRAPPER_ID;
@@ -3554,17 +4596,44 @@ export const ModuloResumoPersonagem = (() => {
         const topRow = document.createElement('div');
         topRow.className = 'pm-cr-top-row';
 
-        // 1. Esquerda: Balão nativo (.box) com barras
+        // 1. Esquerda: Balão suave com ícones modernos e barras finas (Humor, Saúde, Fama)
         const cardBarras = document.createElement('div');
         cardBarras.className = 'box pm-cr-card pm-cr-bars-card';
         dados.barras.forEach(item => {
             const row = document.createElement('div');
             row.className = 'pm-cr-bar-row';
-            row.appendChild(item.icon);
+            row.title = item.title || item.label || '';
+
+            const badge = document.createElement('span');
+            badge.className = `pm-cr-bar-badge ${item.kind || 'star'}`;
+            badge.setAttribute('aria-hidden', 'true');
+            badge.innerHTML = SVGS_RESUMO_CARDS[item.kind] || '';
+            if (!badge.innerHTML && item.icon) {
+                badge.appendChild(item.icon);
+            }
+            row.appendChild(badge);
 
             const wrapBar = document.createElement('div');
             wrapBar.className = 'pm-cr-bar-wrap';
-            wrapBar.appendChild(item.bar);
+
+            if (item.pct !== null && item.pct !== undefined) {
+                const track = document.createElement('div');
+                track.className = 'pm-cr-bar-track';
+                const fill = document.createElement('div');
+                const tier = item.pct >= 98 ? 'tier-full' : item.pct >= 55 ? 'tier-high' : item.pct >= 25 ? 'tier-med' : 'tier-low';
+                fill.className = `pm-cr-bar-fill ${tier}`;
+                fill.style.width = `${item.pct}%`;
+                track.appendChild(fill);
+
+                const pctSpan = document.createElement('span');
+                pctSpan.className = 'pm-cr-bar-pct';
+                pctSpan.textContent = `${Math.round(item.pct)}%`;
+
+                wrapBar.appendChild(track);
+                wrapBar.appendChild(pctSpan);
+            } else {
+                wrapBar.appendChild(item.bar);
+            }
 
             row.appendChild(wrapBar);
             cardBarras.appendChild(row);
@@ -3578,7 +4647,12 @@ export const ModuloResumoPersonagem = (() => {
         const cardDinheiro = document.createElement('div');
         cardDinheiro.className = 'box pm-cr-card pm-cr-cash-card';
         if (dados.dinheiro) {
-            if (dados.dinheiro.icon) cardDinheiro.appendChild(dados.dinheiro.icon);
+            const cashBadge = document.createElement('span');
+            cashBadge.className = 'pm-cr-bar-badge cash';
+            cashBadge.setAttribute('aria-hidden', 'true');
+            cashBadge.innerHTML = SVGS_RESUMO_CARDS.cash;
+            cardDinheiro.appendChild(cashBadge);
+
             if (dados.dinheiro.node) {
                 cardDinheiro.appendChild(dados.dinheiro.node);
             } else {
@@ -3592,6 +4666,11 @@ export const ModuloResumoPersonagem = (() => {
         if (dados.vipLink) {
             const cardVip = document.createElement('div');
             cardVip.className = 'box pm-cr-vip-card';
+            const vipIcon = document.createElement('span');
+            vipIcon.className = 'pm-cr-vip-icon';
+            vipIcon.setAttribute('aria-hidden', 'true');
+            vipIcon.innerHTML = SVGS_RESUMO_CARDS.vipStar;
+            cardVip.appendChild(vipIcon);
             cardVip.appendChild(dados.vipLink);
             centerCol.appendChild(cardVip);
         }
@@ -3602,7 +4681,12 @@ export const ModuloResumoPersonagem = (() => {
 
             const divTitulo = document.createElement('div');
             divTitulo.className = 'pm-cr-auth-title';
-            divTitulo.textContent = dados.autoridade.titulo;
+            const authIcon = document.createElement('span');
+            authIcon.className = 'pm-cr-auth-icon';
+            authIcon.setAttribute('aria-hidden', 'true');
+            authIcon.innerHTML = SVGS_RESUMO_CARDS.shield;
+            divTitulo.appendChild(authIcon);
+            divTitulo.appendChild(document.createTextNode(dados.autoridade.titulo));
 
             const divCargo = document.createElement('div');
             divCargo.className = 'pm-cr-auth-role';
@@ -3685,10 +4769,19 @@ export const ModuloResumoPersonagem = (() => {
             if (acao.title) {
                 el.setAttribute('title', acao.title);
             } else if (!temLink) {
-                el.setAttribute('title', 'Condição atual do personagem');
+                el.setAttribute('title', tUtils('Condição atual do personagem', 'Current character condition'));
             }
 
-            if (acao.icon) el.appendChild(acao.icon);
+            const svgAction = obterSvgAcaoResumo(acao);
+            if (svgAction) {
+                const svgSpan = document.createElement('span');
+                svgSpan.className = 'pm-cr-action-svg';
+                svgSpan.setAttribute('aria-hidden', 'true');
+                svgSpan.innerHTML = svgAction;
+                el.appendChild(svgSpan);
+            } else if (acao.icon) {
+                el.appendChild(acao.icon);
+            }
             const spanTxt = document.createElement('span');
             spanTxt.textContent = acao.texto;
             el.appendChild(spanTxt);
@@ -3701,7 +4794,7 @@ export const ModuloResumoPersonagem = (() => {
                 }
                 focoUrlAtual = urlFocoDetectada;
                 btnFocoEl = el;
-                el.setAttribute('title', 'Abrir/fechar alteração rápida de Foco');
+                el.setAttribute('title', tUtils('Abrir/fechar alteração rápida de Foco', 'Toggle quick Focus editor'));
                 el.addEventListener('click', (e) => {
                     if (e.ctrlKey || e.metaKey || e.shiftKey) return;
                     e.preventDefault();
@@ -3722,7 +4815,7 @@ export const ModuloResumoPersonagem = (() => {
                 }
                 atitudeUrlAtual = urlAtitudeDetectada;
                 btnAtitudeEl = el;
-                el.setAttribute('title', 'Abrir/fechar alteração rápida de Atitude e preferências');
+                el.setAttribute('title', tUtils('Abrir/fechar alteração rápida de Atitude e preferências', 'Toggle quick Attitude & preferences editor'));
                 el.addEventListener('click', (e) => {
                     if (e.ctrlKey || e.metaKey || e.shiftKey) return;
                     e.preventDefault();
@@ -3743,7 +4836,7 @@ export const ModuloResumoPersonagem = (() => {
                 }
                 aprimorarUrlAtual = urlAprimorarDetectada;
                 btnAprimorarEl = el;
-                el.setAttribute('title', 'Abrir/fechar tela rápida de Aprimorar (XP)');
+                el.setAttribute('title', tUtils('Abrir/fechar tela rápida de Aprimorar (XP)', 'Toggle quick Improve (XP) panel'));
                 el.addEventListener('click', (e) => {
                     if (e.ctrlKey || e.metaKey || e.shiftKey) return;
                     e.preventDefault();
@@ -3791,10 +4884,10 @@ export const ModuloResumoPersonagem = (() => {
     function vincularCliqueCanetinha(obterDrawerCallback) {
         if (!presCache || !presCache.linkCanetinha) return;
         const link = presCache.linkCanetinha;
+        link.setAttribute('title', tUtils('Editar declaração pública ou trivialidades', 'Edit public statement or trivia'));
         if (link.dataset.pmCrTextosBound) return;
 
         link.dataset.pmCrTextosBound = '1';
-        link.setAttribute('title', 'Editar declaração pública ou trivialidades');
         link.addEventListener('click', (e) => {
             if (!document.body.classList.contains(BODY_CLASS_ADAPTADO)) return;
             if (e.ctrlKey || e.metaKey || e.shiftKey) return;
@@ -3838,8 +4931,13 @@ export const ModuloResumoPersonagem = (() => {
         atualizarRelogioTopoPorModo('original');
         alternarApresentacao(false);
 
+        const introAdaptada = document.getElementById(INTRO_WRAPPER_ID);
+        if (introAdaptada) introAdaptada.remove();
+        const balaoFocos = document.getElementById(PRES_WRAPPER_ID);
+        if (balaoFocos) balaoFocos.remove();
+
         const grid = document.getElementById(WRAPPER_ID);
-        if (grid) grid.style.display = 'none';
+        if (grid) grid.remove();
 
         if (!estruturaCache) return;
         estruturaCache.containersOcultar.forEach(el => {
@@ -3876,11 +4974,66 @@ export const ModuloResumoPersonagem = (() => {
         });
     }
 
+    function encontrarBotaoTrocaPersonagem(sel) {
+        if (!sel) return null;
+        const buscarBotaoEm = (escopo) => {
+            if (!escopo) return null;
+            const candidatos = [
+                sel.nextElementSibling,
+                ...Array.from(escopo.querySelectorAll('input[type="image"], input[type="submit"], button, a'))
+            ].filter(el => el && el !== sel && el.nodeType === 1);
+
+            return candidatos.find(el => {
+                if (el.matches('input[type="image"], input[type="submit"], button')) return true;
+                if (el.tagName === 'A') {
+                    const href = el.getAttribute('href') || '';
+                    const onclick = el.getAttribute('onclick') || '';
+                    return /__doPostBack|Character|Switch/i.test(href + onclick) || Boolean(el.querySelector('img'));
+                }
+                return false;
+            }) || null;
+        };
+
+        return buscarBotaoEm(sel.parentElement) ||
+            buscarBotaoEm(sel.parentElement ? sel.parentElement.parentElement : null);
+    }
+
+    function inicializarTrocaAutomaticaPersonagem() {
+        const raiz = document.getElementById('ppm-wrapper') || document.body;
+        if (!raiz) return;
+        const selects = Array.from(raiz.querySelectorAll('select')).filter(sel => {
+            if (sel.closest('#ppm-content, #ppm-sidemenu, #ppm-footer, .box, .pm-ba-ignore')) return false;
+            try {
+                if (sel.getBoundingClientRect().top > 260) return false;
+            } catch (_) { /* ignore */ }
+            return sel.options && sel.options.length > 0;
+        });
+
+        selects.forEach(sel => {
+            if (sel.dataset.pmCrAutoSwitch === '1') return;
+            sel.dataset.pmCrAutoSwitch = '1';
+
+            sel.addEventListener('change', () => {
+                if (!document.body.classList.contains(BODY_CLASS_ADAPTADO)) return;
+                const btnTrocar = encontrarBotaoTrocaPersonagem(sel);
+                if (btnTrocar && typeof btnTrocar.click === 'function') {
+                    window.setTimeout(() => btnTrocar.click(), 30);
+                }
+            });
+        });
+    }
+
     function setModo(modo) {
         injetarEstilos();
         aplicarClasseVisualGlobal(modo);
         atualizarRelogioTopoPorModo(modo);
-        if (modo === 'adaptada') aplicarIconesJanelas();
+        if (modo === 'adaptada') {
+            aplicarIconesJanelas();
+            observarTitulosJanelas();
+            inicializarTrocaAutomaticaPersonagem();
+        } else {
+            pararObservarTitulosJanelas();
+        }
 
         const naVisaoGeral = estaNaPaginaVisaoGeralPersonagem();
         if (naVisaoGeral && !estruturaCache) {
@@ -3905,7 +5058,11 @@ export const ModuloResumoPersonagem = (() => {
         injetarEstilos();
         aplicarClasseVisualGlobal(modoAtual);
         atualizarRelogioTopoPorModo(modoAtual);
-        if (modoAtual === 'adaptada') aplicarIconesJanelas();
+        if (modoAtual === 'adaptada') {
+            aplicarIconesJanelas();
+            observarTitulosJanelas();
+            inicializarTrocaAutomaticaPersonagem();
+        }
 
         estruturaCache = estaNaPaginaVisaoGeralPersonagem() ? encontrarBlocosResumoOriginal() : null;
         presCache = encontrarApresentacaoOriginal();

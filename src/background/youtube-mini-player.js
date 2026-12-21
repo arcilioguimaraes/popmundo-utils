@@ -1,3 +1,5 @@
+import { tUtils } from '../core/i18n.js';
+
 // =========================================================================
 // MÓDULO ISOLADO 6: YouTube Mini Player (oculto na caixa de seleção;
 // funciona silenciosamente em segundo plano enquanto o Popmundo Utils estiver ativo)
@@ -237,8 +239,8 @@ export const ModuloYouTubeMiniPlayer = (() => {
                 <div id="${PREFIX}-player-header">
                     <span>▶ YouTube Mini Player</span>
                     <div id="${PREFIX}-player-controls">
-                        <button type="button" class="${PREFIX}-ctrl-btn" id="${PREFIX}-open-ext" title="Abrir no YouTube (nova aba)">↗ Nova aba</button>
-                        <button type="button" class="${PREFIX}-ctrl-btn ${PREFIX}-ctrl-close" id="${PREFIX}-close-player" title="Fechar">✕</button>
+                        <button type="button" class="${PREFIX}-ctrl-btn" id="${PREFIX}-open-ext" title="${tUtils('Abrir no YouTube (nova aba)', 'Open on YouTube (new tab)')}">${tUtils('↗ Nova aba', '↗ New tab')}</button>
+                        <button type="button" class="${PREFIX}-ctrl-btn ${PREFIX}-ctrl-close" id="${PREFIX}-close-player" title="${tUtils('Fechar', 'Close')}">✕</button>
                     </div>
                 </div>
                 <div id="${PREFIX}-player-body"></div>
@@ -272,14 +274,14 @@ export const ModuloYouTubeMiniPlayer = (() => {
         backdrop.id = `${PREFIX}-modal-backdrop`;
         backdrop.innerHTML = `
             <div id="${PREFIX}-modal-box">
-                <button type="button" id="${PREFIX}-modal-close" title="Fechar">✕</button>
-                <div id="${PREFIX}-modal-title">Abrir vídeo do YouTube</div>
-                <div id="${PREFIX}-modal-desc">Como você deseja abrir este vídeo?</div>
+                <button type="button" id="${PREFIX}-modal-close" title="${tUtils('Fechar', 'Close')}">✕</button>
+                <div id="${PREFIX}-modal-title">${tUtils('Abrir vídeo do YouTube', 'Open YouTube video')}</div>
+                <div id="${PREFIX}-modal-desc">${tUtils('Como você deseja abrir este vídeo?', 'How would you like to open this video?')}</div>
                 <div id="${PREFIX}-modal-actions">
-                    <button type="button" class="${PREFIX}-btn ${PREFIX}-btn-tab" id="${PREFIX}-opt-tab">Nova aba</button>
-                    <button type="button" class="${PREFIX}-btn ${PREFIX}-btn-mini" id="${PREFIX}-opt-mini">Tela reduzida</button>
+                    <button type="button" class="${PREFIX}-btn ${PREFIX}-btn-tab" id="${PREFIX}-opt-tab">${tUtils('Nova aba', 'New tab')}</button>
+                    <button type="button" class="${PREFIX}-btn ${PREFIX}-btn-mini" id="${PREFIX}-opt-mini">${tUtils('Tela reduzida', 'Mini player')}</button>
                 </div>
-                <button type="button" id="${PREFIX}-modal-cancel">Cancelar</button>
+                <button type="button" id="${PREFIX}-modal-cancel">${tUtils('Cancelar', 'Cancel')}</button>
             </div>
         `;
 
@@ -367,7 +369,7 @@ export const ModuloYouTubeMiniPlayer = (() => {
             btn.type = 'button';
             btn.className = `${PREFIX}-trigger`;
             btn.textContent = '▶';
-            btn.title = 'Abrir vídeo (Nova aba ou Tela reduzida)';
+            btn.title = tUtils('Abrir vídeo (Nova aba ou Tela reduzida)', 'Open video (New tab or Mini player)');
 
             btn.addEventListener('click', (e) => {
                 e.preventDefault();
@@ -411,7 +413,27 @@ export const ModuloYouTubeMiniPlayer = (() => {
         observer.observe(document.body, { childList: true, subtree: true });
     }
 
+    function setIdioma() {
+        const titleTrigger = tUtils('Abrir vídeo (Nova aba ou Tela reduzida)', 'Open video (New tab or Mini player)');
+        document.querySelectorAll(`.${PREFIX}-trigger`).forEach(btn => {
+            btn.title = titleTrigger;
+        });
+        const wrap = document.getElementById(`${PREFIX}-player-wrap`);
+        if (wrap) {
+            const btnExt = wrap.querySelector(`#${PREFIX}-open-ext`);
+            const btnClose = wrap.querySelector(`#${PREFIX}-close-player`);
+            if (btnExt) {
+                btnExt.title = tUtils('Abrir no YouTube (nova aba)', 'Open on YouTube (new tab)');
+                btnExt.textContent = tUtils('↗ Nova aba', '↗ New tab');
+            }
+            if (btnClose) {
+                btnClose.title = tUtils('Fechar', 'Close');
+            }
+        }
+    }
+
     return {
-        init
+        init,
+        setIdioma
     };
 })();

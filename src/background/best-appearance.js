@@ -1,3 +1,5 @@
+import { tUtils, fmtUtils } from '../core/i18n.js';
+
 // =========================================================================
 // MÓDULO ISOLADO 7: BestAppearance (oculto na caixa de seleção;
 // funciona silenciosamente em segundo plano enquanto o Popmundo Utils estiver ativo)
@@ -55,26 +57,217 @@ export const ModuloBestAppearance = (() => {
         return regex.test(window.location.href);
     }
 
+    const STYLE_SCORING_ID = 'pm-ba-scoring-styles';
+    const SVG_ESTRELA_DOURADA = '<svg viewBox="0 0 24 24" width="10" height="10" fill="#f59e0b" stroke="#b45309" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>';
+
+    function injetarEstilosScoring() {
+        if (document.getElementById(STYLE_SCORING_ID) || !document.head) return;
+        const st = document.createElement('style');
+        st.id = STYLE_SCORING_ID;
+        st.textContent = `
+            .pm-ba-score-sep {
+                display: inline;
+            }
+            .pm-ba-score-pill {
+                font-weight: 400;
+                white-space: nowrap;
+            }
+            .pm-ba-score-star {
+                display: none;
+            }
+            body:not(.pm-utils-modo-adaptado) .pm-ba-score-pill::before {
+                content: '(';
+            }
+            body:not(.pm-utils-modo-adaptado) .pm-ba-score-pill::after {
+                content: ')';
+            }
+            body.pm-utils-modo-adaptado a.pm-ba-score-link {
+                text-decoration: none !important;
+                white-space: nowrap !important;
+            }
+            body.pm-utils-modo-adaptado a.pm-ba-score-link:hover .pm-ba-score-label {
+                text-decoration: underline !important;
+            }
+            body.pm-utils-modo-adaptado .pm-ba-score-sep {
+                display: none !important;
+            }
+            body.pm-utils-modo-adaptado table.data td:has(> a.pm-ba-score-link) {
+                white-space: nowrap !important;
+                width: auto !important;
+            }
+            body.pm-utils-modo-adaptado .pm-ba-score-pill {
+                display: inline-flex !important;
+                align-items: center !important;
+                justify-content: center !important;
+                gap: 2px !important;
+                padding: 0 4.5px !important;
+                min-width: 15px !important;
+                height: 13px !important;
+                margin-left: 4px !important;
+                border-radius: 999px !important;
+                background: var(--pm-sc-bg, #eef2f5) !important;
+                border: 1px solid var(--pm-sc-bd, #cbd5e1) !important;
+                color: var(--pm-sc-fg, #1e293b) !important;
+                font-size: 8.5px !important;
+                font-weight: 700 !important;
+                line-height: 1 !important;
+                vertical-align: middle !important;
+                text-decoration: none !important;
+                box-shadow: 0 1px 1px rgba(15, 23, 42, 0.06) !important;
+            }
+            body.pm-utils-modo-adaptado .pm-ba-score-pill.is-surreal {
+                background: linear-gradient(135deg, #fef9c3 0%, #fde047 100%) !important;
+                border-color: #ca8a04 !important;
+                color: #713f12 !important;
+                box-shadow: 0 1px 2px rgba(202, 138, 4, 0.25) !important;
+            }
+            body.pm-utils-modo-adaptado .pm-ba-score-star {
+                display: inline-flex !important;
+                align-items: center !important;
+                justify-content: center !important;
+                flex-shrink: 0 !important;
+            }
+            body.pm-utils-modo-adaptado .pm-ba-score-star svg {
+                display: block !important;
+                width: 8px !important;
+                height: 8px !important;
+            }
+        `;
+        document.head.appendChild(st);
+    }
+
+    function obterCoresScoring(nivel) {
+        const n = Math.max(0, Math.min(26, Number.isFinite(nivel) ? nivel : 0));
+        if (n >= 26) {
+            return { bg: '#fde047', bd: '#ca8a04', fg: '#713f12', surreal: true };
+        }
+        if (n === 25) {
+            return { bg: '#1d4ed8', bd: '#1e3a8a', fg: '#ffffff', surreal: false };
+        }
+        if (n === 24) {
+            return { bg: '#bfdbfe', bd: '#2563eb', fg: '#1e3a8a', surreal: false };
+        }
+        if (n === 23) {
+            return { bg: '#dbeafe', bd: '#60a5fa', fg: '#1d4ed8', surreal: false };
+        }
+        if (n === 22) {
+            return { bg: '#e0f2fe', bd: '#38bdf8', fg: '#0369a1', surreal: false };
+        }
+        const hue = Math.round((n / 21) * 140);
+        const meioAmarelo = n >= 7 && n <= 11;
+        return {
+            bg: `hsl(${hue}, 82%, ${meioAmarelo ? 90 : 92}%)`,
+            bd: `hsl(${hue}, 70%, ${meioAmarelo ? 50 : 56}%)`,
+            fg: `hsl(${hue}, 78%, ${meioAmarelo ? 24 : 26}%)`,
+            surreal: false
+        };
+    }
+
+    function criarPillScoring(valorNum) {
+        const valor = String(valorNum);
+        const cores = obterCoresScoring(valorNum);
+        const pill = document.createElement('span');
+        pill.className = `pm-ba-score-pill${cores.surreal ? ' is-surreal' : ''}`;
+        pill.style.setProperty('--pm-sc-bg', cores.bg);
+        pill.style.setProperty('--pm-sc-bd', cores.bd);
+        pill.style.setProperty('--pm-sc-fg', cores.fg);
+
+        if (cores.surreal) {
+            const star = document.createElement('span');
+            star.className = 'pm-ba-score-star';
+            star.setAttribute('aria-hidden', 'true');
+            star.innerHTML = SVG_ESTRELA_DOURADA;
+            pill.appendChild(star);
+        }
+
+        const numSpan = document.createElement('span');
+        numSpan.textContent = valor;
+        pill.appendChild(numSpan);
+        return pill;
+    }
+
+    function decorarLinkScoring(link) {
+        if (!link) return;
+        const title = (link.getAttribute('title') || '').trim();
+        const match = title.match(/^(\d+)\s*\/\s*\d+/);
+        if (!match) return;
+
+        const valorNum = parseInt(match[1], 10);
+        if (Number.isNaN(valorNum)) return;
+        const valor = String(valorNum);
+
+        injetarEstilosScoring();
+
+        if (link.querySelector('.pm-ba-score-pill')) {
+            link.dataset.pmBaScoring = '1';
+            return;
+        }
+
+        const textoAtual = (link.textContent || '').trim();
+        if (!textoAtual) return;
+
+        const pill = criarPillScoring(valorNum);
+
+        let base = textoAtual;
+        const sufixo = `(${valor})`;
+        if (base.endsWith(sufixo)) {
+            base = base.slice(0, -sufixo.length).trimEnd();
+        }
+
+        const labelSpan = document.createElement('span');
+        labelSpan.className = 'pm-ba-score-label';
+        labelSpan.textContent = base;
+
+        const sepSpan = document.createElement('span');
+        sepSpan.className = 'pm-ba-score-sep';
+        sepSpan.textContent = ' ';
+
+        link.textContent = '';
+        link.classList.add('pm-ba-score-link');
+        link.appendChild(labelSpan);
+        link.appendChild(sepSpan);
+        link.appendChild(pill);
+        link.dataset.pmBaScoring = '1';
+    }
+
     // -------------------------------------------------------------------------
     // 1. Funções globais (todas as páginas do jogo)
     // -------------------------------------------------------------------------
+    function aplicarListaSistemaPontuacao(root = document) {
+        if (!urlCorresponde(/\/World\/Popmundo\.aspx\/Help\/Scoring(?:\/|$|[?#])/i)) return;
+        injetarEstilosScoring();
+
+        const listas = root.querySelectorAll('#ppm-content .box ul, .box ul');
+        listas.forEach(ul => {
+            if (ul.dataset.pmBaScoringList === '1' || deveIgnorarElemento(ul)) return;
+            const itens = Array.from(ul.children).filter(el => el.tagName === 'LI');
+            if (itens.length !== 27) return;
+            if (itens.some(li => li.querySelector('ul, ol') || (li.textContent || '').trim().length > 60)) return;
+
+            itens.forEach((li, idx) => {
+                if (li.querySelector('.pm-ba-score-pill')) return;
+                if (li.lastChild && li.lastChild.nodeType === 3) {
+                    li.lastChild.nodeValue = li.lastChild.nodeValue.replace(/\s+$/, '');
+                }
+                const valorNum = 26 - idx;
+                const sepSpan = document.createElement('span');
+                sepSpan.className = 'pm-ba-score-sep';
+                sepSpan.textContent = ' ';
+                li.appendChild(sepSpan);
+                li.appendChild(criarPillScoring(valorNum));
+            });
+
+            ul.dataset.pmBaScoringList = '1';
+        });
+    }
+
     function aplicarValoresScoring(root = document) {
+        injetarEstilosScoring();
+        aplicarListaSistemaPontuacao(root);
         const links = root.querySelectorAll('a[href*="Scoring"]');
         links.forEach(link => {
             if (link.dataset.pmBaScoring === '1' || deveIgnorarElemento(link)) return;
-            const title = (link.getAttribute('title') || '').trim();
-            const match = title.match(/^(\d+)\s*\/\s*\d+/);
-            if (!match) return;
-
-            const valor = match[1];
-            const textoAtual = (link.textContent || '').trim();
-            if (!textoAtual) return;
-
-            const sufixo = `(${valor})`;
-            if (!textoAtual.endsWith(sufixo)) {
-                link.textContent = `${textoAtual} ${sufixo}`;
-            }
-            link.dataset.pmBaScoring = '1';
+            decorarLinkScoring(link);
         });
     }
 
@@ -158,8 +351,8 @@ export const ModuloBestAppearance = (() => {
             const btn = document.createElement('button');
             btn.type = 'button';
             btn.className = 'pm-ba-fold-btn';
-            btn.textContent = 'Ocultar';
-            btn.title = 'Ocultar ou mostrar itens desta tabela';
+            btn.textContent = tUtils('Ocultar', 'Hide');
+            btn.title = tUtils('Ocultar ou mostrar itens desta tabela', 'Hide or show items in this table');
             btn.style.cssText = [
                 'margin-left:8px',
                 'padding:2px 8px',
@@ -188,7 +381,7 @@ export const ModuloBestAppearance = (() => {
                 });
                 const agoraOculto = !estavaOculto;
                 tabela.dataset.pmBaFolded = agoraOculto ? '1' : '0';
-                btn.textContent = agoraOculto ? 'Mostrar' : 'Ocultar';
+                btn.textContent = agoraOculto ? tUtils('Mostrar', 'Show') : tUtils('Ocultar', 'Hide');
                 btn.style.background = agoraOculto ? '#2563eb' : '#232732';
                 btn.style.borderColor = agoraOculto ? '#3b82f6' : '#3c4459';
                 btn.style.color = agoraOculto ? '#ffffff' : '#e5e7eb';
@@ -380,7 +573,9 @@ export const ModuloBestAppearance = (() => {
 
         const contador = document.getElementById('pm-ba-filter-count');
         if (contador) {
-            contador.textContent = termo ? `(${itensVisiveis} de ${totalItens})` : '';
+            contador.textContent = termo
+                ? fmtUtils('({vis} de {tot})', '({vis} of {tot})', { vis: itensVisiveis, tot: totalItens })
+                : '';
         }
 
         if (atualizarHash && window.history && typeof window.history.replaceState === 'function') {
@@ -457,13 +652,14 @@ export const ModuloBestAppearance = (() => {
         ].join(';');
 
         const lblFiltro = document.createElement('span');
-        lblFiltro.textContent = 'Filtrar Itens:';
+        lblFiltro.id = 'pm-ba-filter-label';
+        lblFiltro.textContent = tUtils('Filtrar Itens:', 'Filter Items:');
         lblFiltro.style.cssText = 'font-size:11px;font-weight:700;color:#e5e7eb;white-space:nowrap;flex-shrink:0;';
 
         const input = document.createElement('input');
         input.type = 'text';
         input.id = 'pm-ba-filter-input';
-        input.placeholder = 'ID do personagem ou nome/item...';
+        input.placeholder = tUtils('ID do personagem ou nome/item...', 'Character ID or name/item...');
         input.value = valorInicial;
         input.style.cssText = [
             'flex:1 1 160px',
@@ -483,7 +679,7 @@ export const ModuloBestAppearance = (() => {
         const btnFiltrar = document.createElement('button');
         btnFiltrar.type = 'button';
         btnFiltrar.id = 'pm-ba-filter-btn';
-        btnFiltrar.textContent = 'Filtrar';
+        btnFiltrar.textContent = tUtils('Filtrar', 'Filter');
         btnFiltrar.style.cssText = [
             'padding:4px 10px',
             'background:#2563eb',
@@ -501,7 +697,7 @@ export const ModuloBestAppearance = (() => {
         const btnLimpar = document.createElement('button');
         btnLimpar.type = 'button';
         btnLimpar.id = 'pm-ba-filter-clear';
-        btnLimpar.textContent = 'Limpar';
+        btnLimpar.textContent = tUtils('Limpar', 'Clear');
         btnLimpar.style.cssText = [
             'padding:4px 10px',
             'background:#282f40',
@@ -591,7 +787,10 @@ export const ModuloBestAppearance = (() => {
                         node.id === 'pm-ba-items-filter-row' ||
                         node.classList.contains('pm-ba-pct') ||
                         node.classList.contains('pm-ba-ticket') ||
-                        node.classList.contains('pm-ba-fold-btn')
+                        node.classList.contains('pm-ba-fold-btn') ||
+                        node.classList.contains('pm-ba-score-pill') ||
+                        node.classList.contains('pm-ba-score-sep') ||
+                        node.classList.contains('pm-ba-score-label')
                     ) {
                         return false;
                     }
@@ -607,7 +806,30 @@ export const ModuloBestAppearance = (() => {
         observer.observe(document.body, { childList: true, subtree: true });
     }
 
+    function setIdioma() {
+        document.querySelectorAll('.pm-ba-fold-btn').forEach(btn => {
+            const tabela = btn.closest('table');
+            const oculto = tabela && tabela.dataset.pmBaFolded === '1';
+            btn.textContent = oculto ? tUtils('Mostrar', 'Show') : tUtils('Ocultar', 'Hide');
+            btn.title = tUtils('Ocultar ou mostrar itens desta tabela', 'Hide or show items in this table');
+        });
+        const lblFiltro = document.getElementById('pm-ba-filter-label');
+        if (lblFiltro) lblFiltro.textContent = tUtils('Filtrar Itens:', 'Filter Items:');
+        const input = document.getElementById('pm-ba-filter-input');
+        if (input) input.placeholder = tUtils('ID do personagem ou nome/item...', 'Character ID or name/item...');
+        const btnFiltrar = document.getElementById('pm-ba-filter-btn');
+        if (btnFiltrar) btnFiltrar.textContent = tUtils('Filtrar', 'Filter');
+        const btnLimpar = document.getElementById('pm-ba-filter-clear');
+        if (btnLimpar) btnLimpar.textContent = tUtils('Limpar', 'Clear');
+        const checkedList = document.getElementById('checkedlist');
+        if (checkedList && input) {
+            aplicarFiltroItensLocalDOM(checkedList, input.value, false);
+        }
+    }
+
     return {
-        init
+        init,
+        setIdioma,
+        decorarLinkScoring
     };
 })();

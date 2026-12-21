@@ -1,3 +1,5 @@
+import { tUtils, fmtUtils, localeUtils } from '../core/i18n.js';
+
 // =========================================================================
 // MÓDULO ISOLADO 10: Char - Coletor de autógrafos (integralmente isolado)
 // =========================================================================
@@ -14,35 +16,35 @@ export function criarModuloCharColetorAutografos() {
     const MARCOS_CONQUISTA_AUTOGRAFOS = [
         {
             meta: 1,
-            titulo: 'Coletei meu primeiro autógrafo',
+            get titulo() { return tUtils('Coletei meu primeiro autógrafo', 'Collected my first autograph'); },
             corTopo: '#c8955c',
             corBase: '#8c5828',
             corBorda: '#d97706'
         },
         {
             meta: 100,
-            titulo: 'Coletei 100 autógrafos',
+            get titulo() { return tUtils('Coletei 100 autógrafos', 'Collected 100 autographs'); },
             corTopo: '#c4c7ce',
             corBase: '#6b7280',
             corBorda: '#9ca3af'
         },
         {
             meta: 500,
-            titulo: 'Coletei 500 autógrafos',
+            get titulo() { return tUtils('Coletei 500 autógrafos', 'Collected 500 autographs'); },
             corTopo: '#f5e185',
             corBase: '#b58927',
             corBorda: '#eab308'
         },
         {
             meta: 1000,
-            titulo: 'Coletei 1000 autógrafos',
+            get titulo() { return tUtils('Coletei 1000 autógrafos', 'Collected 1000 autographs'); },
             corTopo: '#63c963',
             corBase: '#2d8a2d',
             corBorda: '#22c55e'
         },
         {
             meta: 2000,
-            titulo: 'Coletei 2000 autógrafos',
+            get titulo() { return tUtils('Coletei 2000 autógrafos', 'Collected 2000 autographs'); },
             corTopo: '#4b5563',
             corBase: '#111827',
             corBorda: '#94a3b8'
@@ -88,7 +90,7 @@ export function criarModuloCharColetorAutografos() {
 
     function formatarHora(ms) {
         if (!ms) return '—';
-        return new Date(ms).toLocaleTimeString('pt-BR', {
+        return new Date(ms).toLocaleTimeString(localeUtils(), {
             hour: '2-digit',
             minute: '2-digit',
             second: '2-digit'
@@ -159,7 +161,7 @@ export function criarModuloCharColetorAutografos() {
 
         return executarNaFilaFetch(async () => {
             if (exigirColetaAtiva && !continuaColeta) {
-                throw new Error('Coleta interrompida.');
+                throw new Error(tUtils('Coleta interrompida.', 'Collection stopped.'));
             }
 
             if (ultimoFetchFimMs > 0) {
@@ -172,7 +174,7 @@ export function criarModuloCharColetorAutografos() {
             }
 
             if (exigirColetaAtiva && !continuaColeta) {
-                throw new Error('Coleta interrompida.');
+                throw new Error(tUtils('Coleta interrompida.', 'Collection stopped.'));
             }
 
             const fetchInit = {
@@ -202,7 +204,7 @@ export function criarModuloCharColetorAutografos() {
                 ultimoFetchFimMs = Date.now();
 
                 if (!resp.ok) {
-                    throw new Error(`Erro HTTP ${resp.status} ao acessar ${url}`);
+                    throw new Error(fmtUtils('Erro HTTP {status} ao acessar {url}', 'HTTP error {status} accessing {url}', { status: resp.status, url }));
                 }
                 verificarSessaoAtiva(resp, html);
                 return {
@@ -288,13 +290,17 @@ export function criarModuloCharColetorAutografos() {
         if (!container) return;
 
         if (registroLivros.size === 0) {
-            container.textContent = 'Nenhum livro utilizado ainda.';
+            container.textContent = tUtils('Nenhum livro utilizado ainda.', 'No books used yet.');
             return;
         }
 
         const linhas = Array.from(registroLivros.values()).map(item => {
-            const cdTexto = typeof item.cooldownMin === 'number' ? `${item.cooldownMin} min` : 'descobrindo';
-            return `Livro ID: ${item.id} | 1º uso: ${item.primeiroUsoStr} | CD: ${cdTexto} | Usos: ${item.totalUsos}`;
+            const cdTexto = typeof item.cooldownMin === 'number' ? `${item.cooldownMin} min` : tUtils('descobrindo', 'detecting');
+            return fmtUtils(
+                'Livro ID: {id} | 1º uso: {uso} | CD: {cd} | Usos: {usos}',
+                'Book ID: {id} | 1st use: {uso} | CD: {cd} | Uses: {usos}',
+                { id: item.id, uso: item.primeiroUsoStr, cd: cdTexto, usos: item.totalUsos }
+            );
         });
 
         container.textContent = linhas.join('\n');
@@ -321,12 +327,12 @@ export function criarModuloCharColetorAutografos() {
         return false;
     }
 
-    function bloquearPersonagemPorRelacionamento(person, motivo = 'exige relacionamento para usar itens') {
+    function bloquearPersonagemPorRelacionamento(person, motivo = tUtils('exige relacionamento para usar itens', 'requires relationship to use items')) {
         if (!person || !person.id) return;
         if (adicionarCharBloqueado(person.id)) {
-            registrarLog(`ID ${person.id} (${person.name}) bloqueado (${motivo}).`);
+            registrarLog(fmtUtils('ID {id} ({name}) bloqueado ({motivo}).', 'ID {id} ({name}) blocked ({motivo}).', { id: person.id, name: person.name, motivo }));
         } else {
-            registrarLog(`${person.name} já está na lista de bloqueados (${motivo}).`);
+            registrarLog(fmtUtils('{name} já está na lista de bloqueados ({motivo}).', '{name} is already on the blocked list ({motivo}).', { name: person.name, motivo }));
         }
     }
 
@@ -360,7 +366,7 @@ export function criarModuloCharColetorAutografos() {
     function registrarLog(msg) {
         const logArea = document.getElementById('char-autografos-log');
         if (!logArea) return;
-        const hora = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+        const hora = new Date().toLocaleTimeString(localeUtils(), { hour: '2-digit', minute: '2-digit', second: '2-digit' });
         logArea.value += `[${hora}] ${msg}\n`;
         logArea.scrollTop = logArea.scrollHeight;
     }
@@ -553,8 +559,8 @@ export function criarModuloCharColetorAutografos() {
         if (jaExisteResumo) {
             if (qtd > 0 && veioDeOutraPagina) {
                 jaExisteResumo.textContent = qtd === 1
-                    ? 'Você pegou 1 autógrafo com sucesso!'
-                    : `Você pegou ${qtd} autógrafos com sucesso!`;
+                    ? tUtils('Você pegou 1 autógrafo com sucesso!', 'You successfully collected 1 autograph!')
+                    : fmtUtils('Você pegou {n} autógrafos com sucesso!', 'You successfully collected {n} autographs!', { n: qtd });
             }
             visiveis.forEach(el => {
                 el.style.setProperty('display', 'none', 'important');
@@ -581,8 +587,8 @@ export function criarModuloCharColetorAutografos() {
         }
 
         const textoResumo = qtd === 1
-            ? 'Você pegou 1 autógrafo com sucesso!'
-            : `Você pegou ${qtd} autógrafos com sucesso!`;
+            ? tUtils('Você pegou 1 autógrafo com sucesso!', 'You successfully collected 1 autograph!')
+            : fmtUtils('Você pegou {n} autógrafos com sucesso!', 'You successfully collected {n} autographs!', { n: qtd });
 
         const barraCriada = criarOuAtualizarBarraResumoTopoDOM(doc, textoResumo);
         if (barraCriada && !continuaColeta) limparResumoAutografosSessao();
@@ -741,7 +747,7 @@ export function criarModuloCharColetorAutografos() {
         info.style.cssText = 'flex:1;min-width:0;';
 
         const tag = document.createElement('div');
-        tag.textContent = 'CONQUISTA DESBLOQUEADA!';
+        tag.textContent = tUtils('CONQUISTA DESBLOQUEADA!', 'ACHIEVEMENT UNLOCKED!');
         tag.style.cssText = `font-size:10px;font-weight:800;letter-spacing:0.4px;color:${marco.corBorda};margin-bottom:2px;`;
 
         const nomeConq = document.createElement('div');
@@ -750,14 +756,14 @@ export function criarModuloCharColetorAutografos() {
 
         const sub = document.createElement('div');
         sub.textContent = typeof totalAtual === 'number'
-            ? `Total atingido: ${totalAtual} autógrafo(s)`
-            : `Meta atingida: ${marco.meta} autógrafo(s)`;
+            ? fmtUtils('Total atingido: {n} autógrafo(s)', 'Total reached: {n} autograph(s)', { n: totalAtual })
+            : fmtUtils('Meta atingida: {n} autógrafo(s)', 'Milestone reached: {n} autograph(s)', { n: marco.meta });
         sub.style.cssText = 'font-size:11px;color:#cbd5e1;margin-top:2px;';
 
         const btnFechar = document.createElement('button');
         btnFechar.type = 'button';
         btnFechar.textContent = '×';
-        btnFechar.title = 'Fechar aviso';
+        btnFechar.title = tUtils('Fechar aviso', 'Close notice');
         btnFechar.style.cssText = [
             'background:#252b3a',
             'color:#ffffff',
@@ -998,7 +1004,7 @@ export function criarModuloCharColetorAutografos() {
 
         const peopleTable = docFiltrado.querySelector('#tablepeople');
         if (!peopleTable) {
-            throw new Error('Tabela #tablepeople não encontrada após filtrar PeopleOnline.');
+            throw new Error(tUtils('Tabela #tablepeople não encontrada após filtrar PeopleOnline.', 'Table #tablepeople not found after filtering PeopleOnline.'));
         }
 
         const people = [];
@@ -1040,13 +1046,13 @@ export function criarModuloCharColetorAutografos() {
     }
 
     function obterMotivoBloqueioRelacionamento(doc) {
-        if (!doc) return 'exige relacionamento para usar itens';
+        if (!doc) return tUtils('exige relacionamento para usar itens', 'requires relationship to use items');
         const baseNode = doc.body || doc.documentElement;
         const textoGeral = baseNode ? limparTexto(baseNode) : '';
         if (/não permite que você use itens no relacionamento|allow you to use items in the relationship/i.test(textoGeral)) {
-            return 'não permite que você use itens no relacionamento';
+            return tUtils('não permite que você use itens no relacionamento', 'does not allow item use in relationship');
         }
-        return 'exige relacionamento para usar itens';
+        return tUtils('exige relacionamento para usar itens', 'requires relationship to use items');
     }
 
     function verificarAcessoBloqueadoCasa(doc) {
@@ -1100,7 +1106,7 @@ export function criarModuloCharColetorAutografos() {
                 }
             }
             if (!locationId) {
-                registrarLog(`Talvez ${charName} não esteja mais na cidade.`);
+                registrarLog(fmtUtils('Talvez {name} não esteja mais na cidade.', 'Maybe {name} is no longer in the city.', { name: charName }));
                 return { ok: false, motivo: 'sem_local' };
             }
             locationHref = `${origin}/World/Popmundo.aspx/Locale/MoveToLocale/${locationId}/${charId}`;
@@ -1134,12 +1140,12 @@ export function criarModuloCharColetorAutografos() {
             respDestino = await fetchPopmundo(actionUrl, { method: 'POST', body });
         } else {
             if (!locationHref.includes('/World/')) {
-                registrarLog(`Caminho de local inválido para ${charName}. Pulando...`);
+                registrarLog(fmtUtils('Caminho de local inválido para {name}. Pulando...', 'Invalid locale path for {name}. Skipping...', { name: charName }));
                 return { ok: false, motivo: 'caminho_invalido' };
             }
 
             const newUrl = new URL(locationHref, respChar.url).href;
-            registrarLog(`Movendo até o local de ${charName}...`);
+            registrarLog(fmtUtils('Movendo até o local de {name}...', 'Moving to {name}\'s locale...', { name: charName }));
             respDestino = await fetchPopmundo(newUrl);
         }
 
@@ -1171,7 +1177,7 @@ export function criarModuloCharColetorAutografos() {
     async function getBookIds(doc, person) {
         if (!doc) return [];
         if (verificarAcessoBloqueadoCasa(doc)) {
-            registrarLog(`${person.name} está em casa sem acesso liberado. Pulando...`);
+            registrarLog(fmtUtils('{name} está em casa sem acesso liberado. Pulando...', '{name} is at home without open access. Skipping...', { name: person.name }));
             return [];
         }
         if (verificarRestricaoRelacionamento(doc)) {
@@ -1182,7 +1188,7 @@ export function criarModuloCharColetorAutografos() {
         const bookIds = [];
         const select = doc.querySelector('#ctl00_cphTopColumn_ctl00_ddlUseItem');
         if (!select) {
-            registrarLog(`${person.name} saiu do local ou não permite uso de itens no momento. Pulando...`);
+            registrarLog(fmtUtils('{name} saiu do local ou não permite uso de itens no momento. Pulando...', '{name} left the locale or does not allow item use right now. Skipping...', { name: person.name }));
             return [];
         }
 
@@ -1400,13 +1406,13 @@ export function criarModuloCharColetorAutografos() {
     async function tentarColetarComLivro(docAtual, urlAtual, bookId, person) {
         const envio = await enviarUsoLivroFetch(docAtual, urlAtual, bookId);
         if (!envio.ok) {
-            registrarLog(`Formulário de uso do item não encontrado para ${person.name}.`);
+            registrarLog(fmtUtils('Formulário de uso do item não encontrado para {name}.', 'Item use form not found for {name}.', { name: person.name }));
             return { status: 'falha', doc: docAtual, url: urlAtual, podeTentarOutroLivro: false };
         }
 
         const docAposUso = envio.doc;
         if (verificarAcessoBloqueadoCasa(docAposUso)) {
-            registrarLog(`${person.name} está em casa sem código de acesso. Pulando...`);
+            registrarLog(fmtUtils('{name} está em casa sem código de acesso. Pulando...', '{name} is at home without an access code. Skipping...', { name: person.name }));
             return { status: 'casa_bloqueada', doc: docAposUso, url: envio.url, podeTentarOutroLivro: false };
         }
         if (verificarRestricaoRelacionamento(docAposUso)) {
@@ -1417,7 +1423,7 @@ export function criarModuloCharColetorAutografos() {
         const minsCooldownDireto = extrairMinutosMensagemCooldown(docAposUso);
         if (typeof minsCooldownDireto === 'number') {
             const cdExato = registrarBloqueioCooldownLivro(bookId, minsCooldownDireto, envio.tentativaMs);
-            registrarLog(`Livro ID ${bookId} ainda em cooldown (${cdExato} min).`);
+            registrarLog(fmtUtils('Livro ID {id} ainda em cooldown ({min} min).', 'Book ID {id} still on cooldown ({min} min).', { id: bookId, min: cdExato }));
             return { status: 'cooldown', doc: docAposUso, url: envio.url, podeTentarOutroLivro: true };
         }
 
@@ -1426,20 +1432,22 @@ export function criarModuloCharColetorAutografos() {
         const minsCooldownNotif = extrairMinutosMensagemCooldownDeTexto(textosNotifs.join(' '));
         if (typeof minsCooldownNotif === 'number') {
             const cdExato = registrarBloqueioCooldownLivro(bookId, minsCooldownNotif, envio.tentativaMs);
-            registrarLog(`Livro ID ${bookId} ainda em cooldown (${cdExato} min).`);
+            registrarLog(fmtUtils('Livro ID {id} ainda em cooldown ({min} min).', 'Book ID {id} still on cooldown ({min} min).', { id: bookId, min: cdExato }));
             return { status: 'cooldown', doc: docAposUso, url: envio.url, podeTentarOutroLivro: true };
         }
 
         const checagemDiario = await confirmarAutografoNoDiario(docAposUso, person, textosNotifs);
         if (typeof checagemDiario.cooldownMins === 'number') {
             const cdExato = registrarBloqueioCooldownLivro(bookId, checagemDiario.cooldownMins, envio.tentativaMs);
-            registrarLog(`Livro ID ${bookId} ainda em cooldown (${cdExato} min).`);
+            registrarLog(fmtUtils('Livro ID {id} ainda em cooldown ({min} min).', 'Book ID {id} still on cooldown ({min} min).', { id: bookId, min: cdExato }));
             return { status: 'cooldown', doc: docAposUso, url: envio.url, podeTentarOutroLivro: true };
         }
 
         if (!checagemDiario.confirmado) {
-            const avisoTexto = checagemDiario.avisos.length > 0 ? ` | Aviso do jogo: ${checagemDiario.avisos.join(' / ')}` : '';
-            registrarLog(`Sem registro no Diário para ${person.name} (Livro ID: ${bookId})${avisoTexto}.`);
+            const avisoTexto = checagemDiario.avisos.length > 0
+                ? fmtUtils(' | Aviso do jogo: {a}', ' | Game notice: {a}', { a: checagemDiario.avisos.join(' / ') })
+                : '';
+            registrarLog(fmtUtils('Sem registro no Diário para {name} (Livro ID: {id}){aviso}.', 'No Diary entry for {name} (Book ID: {id}){aviso}.', { name: person.name, id: bookId, aviso: avisoTexto }));
             const aindaTemSelect = Boolean(docAposUso && docAposUso.querySelector('#ctl00_cphTopColumn_ctl00_ddlUseItem'));
             return { status: 'falha', doc: docAposUso, url: envio.url, podeTentarOutroLivro: aindaTemSelect };
         }
@@ -1483,7 +1491,11 @@ export function criarModuloCharColetorAutografos() {
             const secLeft = segRestantes % 60;
 
             atualizarStatusUI(
-                `Aguardando próximo livro em ${person.name}: ${String(minLeft).padStart(2, '0')}m ${String(secLeft).padStart(2, '0')}s...`,
+                fmtUtils(
+                    'Aguardando próximo livro em {name}: {m}m {s}s...',
+                    'Waiting for next book on {name}: {m}m {s}s...',
+                    { name: person.name, m: String(minLeft).padStart(2, '0'), s: String(secLeft).padStart(2, '0') }
+                ),
                 '#f59e0b'
             );
             await sleep(1000);
@@ -1500,7 +1512,7 @@ export function criarModuloCharColetorAutografos() {
         salvarResumoAutografosSessao(autografosColetadosSessao);
         if (btnIniciar) {
             btnIniciar.disabled = true;
-            btnIniciar.textContent = 'Coletando...';
+            btnIniciar.textContent = tUtils('Coletando...', 'Collecting...');
             btnIniciar.style.opacity = '0.65';
         }
         if (btnParar) {
@@ -1508,13 +1520,13 @@ export function criarModuloCharColetorAutografos() {
             btnParar.style.opacity = '1';
         }
 
-        atualizarStatusUI('Verificando livros de autógrafos...', '#38bdf8');
+        atualizarStatusUI(tUtils('Verificando livros de autógrafos...', 'Checking autograph books...'), '#38bdf8');
         let bookAmount = await detectarQuantidadeLivros();
         if (bookAmount <= 0) {
-            registrarLog('Nenhum livro detectado antecipadamente; tentando detectar durante o uso...');
+            registrarLog(tUtils('Nenhum livro detectado antecipadamente; tentando detectar durante o uso...', 'No books detected in advance; trying to detect during use...'));
             bookAmount = 1;
         } else {
-            registrarLog(`Livros de autógrafos disponíveis: ${bookAmount}`);
+            registrarLog(fmtUtils('Livros de autógrafos disponíveis: {n}', 'Available autograph books: {n}', { n: bookAmount }));
         }
 
         let ultimoLivroColetadoId = null;
@@ -1522,7 +1534,7 @@ export function criarModuloCharColetorAutografos() {
 
         while (continuaColeta) {
             try {
-                atualizarStatusUI('Buscando celebridades online na cidade...', '#38bdf8');
+                atualizarStatusUI(tUtils('Buscando celebridades online na cidade...', 'Searching online celebrities in the city...'), '#38bdf8');
                 let queue = await getPeopleToCollect();
 
                 if (!continuaColeta) break;
@@ -1536,15 +1548,15 @@ export function criarModuloCharColetorAutografos() {
 
                 if (queue.length === 0) {
                     charsProcessadosNaSessao.clear();
-                    atualizarStatusUI('Nenhuma pessoa elegível. Aguardando 60s...', '#f59e0b');
-                    registrarLog('Nenhuma pessoa elegível encontrada. Tentando novamente em 60s...');
+                    atualizarStatusUI(tUtils('Nenhuma pessoa elegível. Aguardando 60s...', 'No eligible people. Waiting 60s...'), '#f59e0b');
+                    registrarLog(tUtils('Nenhuma pessoa elegível encontrada. Tentando novamente em 60s...', 'No eligible people found. Retrying in 60s...'));
                     for (let s = 0; s < 60 && continuaColeta; s++) {
                         await sleep(1000);
                     }
                     continue;
                 }
 
-                registrarLog(`${queue.length} pessoa(s) elegível(is) encontrada(s).`);
+                registrarLog(fmtUtils('{n} pessoa(s) elegível(is) encontrada(s).', '{n} eligible person(s) found.', { n: queue.length }));
 
                 let livrosUsados = 0;
                 const currentCycleIds = [];
@@ -1557,13 +1569,13 @@ export function criarModuloCharColetorAutografos() {
 
                     if (obterCharsBloqueados().includes(person.id)) continue;
 
-                    atualizarStatusUI(`Indo até ${person.name}...`, '#38bdf8');
+                    atualizarStatusUI(fmtUtils('Indo até {name}...', 'Going to {name}...', { name: person.name }), '#38bdf8');
                     const moveResult = await goToLocation(person.id, person.name);
                     if (!moveResult.ok || !continuaColeta) {
                         if (moveResult.motivo === 'relacionamento') {
                             bloquearPersonagemPorRelacionamento(person, moveResult.detalhe);
                         } else if (moveResult.motivo === 'casa_bloqueada') {
-                            registrarLog(`${person.name} está em casa sem permissão de acesso. Pulando...`);
+                            registrarLog(fmtUtils('{name} está em casa sem permissão de acesso. Pulando...', '{name} is at home without access permission. Skipping...', { name: person.name }));
                         }
                         continue;
                     }
@@ -1588,13 +1600,13 @@ export function criarModuloCharColetorAutografos() {
                     if (ultimoLivroColetadoId && bookIds.includes(String(ultimoLivroColetadoId))) {
                         const infoUltimo = registroLivros.get(String(ultimoLivroColetadoId));
                         if (infoUltimo && typeof infoUltimo.cooldownMin !== 'number') {
-                            atualizarStatusUI(`Sondando cooldown do Livro ID ${ultimoLivroColetadoId}...`, '#fbbf24');
-                            registrarLog(`Sondando cooldown do Livro ID ${ultimoLivroColetadoId} em ${person.name}...`);
+                            atualizarStatusUI(fmtUtils('Sondando cooldown do Livro ID {id}...', 'Checking cooldown for Book ID {id}...', { id: ultimoLivroColetadoId }), '#fbbf24');
+                            registrarLog(fmtUtils('Sondando cooldown do Livro ID {id} em {name}...', 'Checking cooldown for Book ID {id} on {name}...', { id: ultimoLivroColetadoId, name: person.name }));
                             const resSonda = await tentarColetarComLivro(docPessoa, urlPessoa, ultimoLivroColetadoId, person);
                             if (!continuaColeta) break;
 
                             if (resSonda.status === 'ok') {
-                                registrarLog(`Livro ID ${ultimoLivroColetadoId} já estava pronto! Autógrafo coletado de ${person.name}! (Total sessão: ${autografosColetadosSessao})`);
+                                registrarLog(fmtUtils('Livro ID {id} já estava pronto! Autógrafo coletado de {name}! (Total sessão: {tot})', 'Book ID {id} was ready! Autograph collected from {name}! (Session total: {tot})', { id: ultimoLivroColetadoId, name: person.name, tot: autografosColetadosSessao }));
                                 currentCycleIds.push(person.id);
                                 ultimoLivroColetadoId = String(ultimoLivroColetadoId);
                                 const idxSonda = bookIds.indexOf(String(ultimoLivroColetadoId));
@@ -1613,7 +1625,7 @@ export function criarModuloCharColetorAutografos() {
                                         if (voltouAposSonda.motivo === 'relacionamento') {
                                             bloquearPersonagemPorRelacionamento(person, voltouAposSonda.detalhe);
                                         } else if (voltouAposSonda.motivo === 'casa_bloqueada') {
-                                            registrarLog(`${person.name} está em casa sem permissão de acesso. Pulando...`);
+                                            registrarLog(fmtUtils('{name} está em casa sem permissão de acesso. Pulando...', '{name} is at home without access permission. Skipping...', { name: person.name }));
                                         }
                                         continue;
                                     }
@@ -1644,11 +1656,11 @@ export function criarModuloCharColetorAutografos() {
                         if (!livroEscolhido) {
                             const temAlgumEmEspera = bookIds.some(id => !livroEstaDisponivel(String(id), Date.now()));
                             if (!temAlgumEmEspera) {
-                                registrarLog(`Nenhum livro disponível no momento para ${person.name}.`);
+                                registrarLog(fmtUtils('Nenhum livro disponível no momento para {name}.', 'No books currently available for {name}.', { name: person.name }));
                                 break;
                             }
 
-                            registrarLog(`Todos os livros em cooldown. Aguardando no local de ${person.name}...`);
+                            registrarLog(fmtUtils('Todos os livros em cooldown. Aguardando no local de {name}...', 'All books on cooldown. Waiting at {name}\'s locale...', { name: person.name }));
                             const continuouEspera = await aguardarNoLocalAteProximoLivro(person, bookIds);
                             if (!continuouEspera || !continuaColeta) break;
 
@@ -1657,7 +1669,7 @@ export function criarModuloCharColetorAutografos() {
                                 if (recarregou.motivo === 'relacionamento') {
                                     bloquearPersonagemPorRelacionamento(person, recarregou.detalhe);
                                 } else if (recarregou.motivo === 'casa_bloqueada') {
-                                    registrarLog(`${person.name} está em casa sem permissão de acesso. Pulando...`);
+                                    registrarLog(fmtUtils('{name} está em casa sem permissão de acesso. Pulando...', '{name} is at home without access permission. Skipping...', { name: person.name }));
                                 }
                                 break;
                             }
@@ -1670,13 +1682,13 @@ export function criarModuloCharColetorAutografos() {
                         }
 
                         livrosTentadosNestaPessoa.add(livroEscolhido);
-                        atualizarStatusUI(`Coletando autógrafo de ${person.name}...`, '#34d399');
-                        registrarLog(`Coletando autógrafo de ${person.name} (Livro ID: ${livroEscolhido})...`);
+                        atualizarStatusUI(fmtUtils('Coletando autógrafo de {name}...', 'Collecting autograph from {name}...', { name: person.name }), '#34d399');
+                        registrarLog(fmtUtils('Coletando autógrafo de {name} (Livro ID: {id})...', 'Collecting autograph from {name} (Book ID: {id})...', { name: person.name, id: livroEscolhido }));
 
                         const resultado = await tentarColetarComLivro(docPessoa, urlPessoa, livroEscolhido, person);
 
                         if (resultado.status === 'ok') {
-                            registrarLog(`Autógrafo coletado de ${person.name}! (Total sessão: ${autografosColetadosSessao})`);
+                            registrarLog(fmtUtils('Autógrafo coletado de {name}! (Total sessão: {tot})', 'Autograph collected from {name}! (Session total: {tot})', { name: person.name, tot: autografosColetadosSessao }));
                             currentCycleIds.push(person.id);
                             ultimoLivroColetadoId = String(livroEscolhido);
                             bookIndex = (bookIndex + 1) % bookIds.length;
@@ -1693,7 +1705,7 @@ export function criarModuloCharColetorAutografos() {
                                     if (voltou.motivo === 'relacionamento') {
                                         bloquearPersonagemPorRelacionamento(person, voltou.detalhe);
                                     } else if (voltou.motivo === 'casa_bloqueada') {
-                                        registrarLog(`${person.name} está em casa sem permissão de acesso. Pulando...`);
+                                        registrarLog(fmtUtils('{name} está em casa sem permissão de acesso. Pulando...', '{name} is at home without access permission. Skipping...', { name: person.name }));
                                     }
                                     break;
                                 }
@@ -1713,7 +1725,7 @@ export function criarModuloCharColetorAutografos() {
                             }
                             docPessoa = resultado.doc || docPessoa;
                             urlPessoa = resultado.url || urlPessoa;
-                            registrarLog(`Tentando outro livro em ${person.name}...`);
+                            registrarLog(fmtUtils('Tentando outro livro em {name}...', 'Trying another book on {name}...', { name: person.name }));
                         }
                     }
                 }
@@ -1722,13 +1734,13 @@ export function criarModuloCharColetorAutografos() {
             } catch (err) {
                 if (!continuaColeta) break;
                 console.error('[Char - Coletor de autógrafos]', err);
-                registrarLog(`Erro: ${err.message || 'Falha durante a coleta.'}`);
+                registrarLog(fmtUtils('Erro: {msg}', 'Error: {msg}', { msg: err.message || tUtils('Falha durante a coleta.', 'Failure during collection.') }));
                 if (err.sessaoExpirada) {
                     continuaColeta = false;
-                    atualizarStatusUI('Sessão expirada. Faça login novamente.', '#ef4444');
+                    atualizarStatusUI(tUtils('Sessão expirada. Faça login novamente.', 'Session expired. Please log in again.'), '#ef4444');
                     break;
                 }
-                atualizarStatusUI('Erro na coleta. Tentando novamente em 15s...', '#ef4444');
+                atualizarStatusUI(tUtils('Erro na coleta. Tentando novamente em 15s...', 'Collection error. Retrying in 15s...'), '#ef4444');
                 for (let s = 0; s < 15 && continuaColeta; s++) {
                     await sleep(1000);
                 }
@@ -1737,7 +1749,7 @@ export function criarModuloCharColetorAutografos() {
 
         if (btnIniciar) {
             btnIniciar.disabled = false;
-            btnIniciar.textContent = 'Iniciar';
+            btnIniciar.textContent = tUtils('Iniciar', 'Start');
             btnIniciar.style.opacity = '1';
         }
         if (btnParar) {
@@ -1745,8 +1757,8 @@ export function criarModuloCharColetorAutografos() {
             btnParar.style.opacity = '0.55';
         }
 
-        atualizarStatusUI('Coleta parada.', '#9ca3af');
-        registrarLog('Coleta de autógrafos interrompida.');
+        atualizarStatusUI(tUtils('Coleta parada.', 'Collection stopped.'), '#9ca3af');
+        registrarLog(tUtils('Coleta de autógrafos interrompida.', 'Autograph collection stopped.'));
     }
 
     async function criarPainelColetorAutografos() {
@@ -1801,13 +1813,13 @@ export function criarModuloCharColetorAutografos() {
         ].join(';');
 
         const titulo = document.createElement('span');
-        titulo.textContent = 'Char - Coletor de autógrafos';
+        titulo.textContent = tUtils('Char - Coletor de autógrafos', 'Char - Autograph collector');
         titulo.style.cssText = 'font-size:14px;font-weight:700;color:#ffffff;';
 
         const btnMin = document.createElement('button');
         btnMin.type = 'button';
         btnMin.textContent = '−';
-        btnMin.title = 'Minimizar ou expandir painel';
+        btnMin.title = tUtils('Minimizar ou expandir painel', 'Minimize or expand panel');
         btnMin.style.cssText = [
             'background:#252b3a',
             'color:#ffffff',
@@ -1822,7 +1834,7 @@ export function criarModuloCharColetorAutografos() {
         const btnFechar = document.createElement('button');
         btnFechar.type = 'button';
         btnFechar.textContent = '×';
-        btnFechar.title = 'Fechar módulo';
+        btnFechar.title = tUtils('Fechar módulo', 'Close module');
         btnFechar.style.cssText = [
             'background:#3a1f24',
             'color:#fecdd3',
@@ -1866,7 +1878,7 @@ export function criarModuloCharColetorAutografos() {
 
         const statusBox = document.createElement('div');
         statusBox.id = 'char-autografos-status';
-        statusBox.textContent = 'Verificando estatísticas iniciais...';
+        statusBox.textContent = tUtils('Verificando estatísticas iniciais...', 'Checking initial statistics...');
         statusBox.style.cssText = [
             'background:#232836',
             'border:1px solid #394157',
@@ -1886,14 +1898,14 @@ export function criarModuloCharColetorAutografos() {
         cardColetados.style.cssText = 'background:#232836;border:1px solid #394157;border-radius:7px;padding:7px 8px;text-align:center;';
         cardColetados.innerHTML = `
             <strong id="char-autografos-contador" style="display:block;font-size:16px;color:#34d399;">0</strong>
-            <span style="font-size:10px;color:#d1d5db;">Coletados na sessão</span>
+            <span style="font-size:10px;color:#d1d5db;">${tUtils('Coletados na sessão', 'Collected this session')}</span>
         `;
 
         const cardLivros = document.createElement('div');
         cardLivros.style.cssText = 'background:#232836;border:1px solid #394157;border-radius:7px;padding:7px 8px;text-align:center;';
         cardLivros.innerHTML = `
             <strong id="char-autografos-livros" style="display:block;font-size:16px;color:#7dd3fc;">—</strong>
-            <span style="font-size:10px;color:#d1d5db;">Livros detectados</span>
+            <span style="font-size:10px;color:#d1d5db;">${tUtils('Livros detectados', 'Detected books')}</span>
         `;
 
         resumoGrid.appendChild(cardColetados);
@@ -1903,7 +1915,7 @@ export function criarModuloCharColetorAutografos() {
         cardTotais.style.cssText = 'background:#232836;border:1px solid #394157;border-radius:7px;padding:7px 8px;margin-bottom:8px;text-align:center;';
         cardTotais.innerHTML = `
             <strong id="char-autografos-totais" style="display:block;font-size:16px;color:#fbbf24;">—</strong>
-            <span style="font-size:10px;color:#d1d5db;">Autógrafos totais do personagem</span>
+            <span style="font-size:10px;color:#d1d5db;">${tUtils('Autógrafos totais do personagem', 'Character total autographs')}</span>
         `;
 
         const linhaBotoesPrincipais = document.createElement('div');
@@ -1912,7 +1924,7 @@ export function criarModuloCharColetorAutografos() {
         const btnIniciar = document.createElement('button');
         btnIniciar.id = 'char-autografos-btn-iniciar';
         btnIniciar.type = 'button';
-        btnIniciar.textContent = 'Iniciar';
+        btnIniciar.textContent = tUtils('Iniciar', 'Start');
         btnIniciar.style.cssText = [
             'padding:7px 10px',
             'cursor:pointer',
@@ -1927,7 +1939,7 @@ export function criarModuloCharColetorAutografos() {
         const btnParar = document.createElement('button');
         btnParar.id = 'char-autografos-btn-parar';
         btnParar.type = 'button';
-        btnParar.textContent = 'Parar';
+        btnParar.textContent = tUtils('Parar', 'Stop');
         btnParar.disabled = true;
         btnParar.style.cssText = [
             'padding:7px 10px',
@@ -1946,7 +1958,7 @@ export function criarModuloCharColetorAutografos() {
 
         const btnLimparBloqueados = document.createElement('button');
         btnLimparBloqueados.type = 'button';
-        btnLimparBloqueados.textContent = 'Limpar chars bloqueados';
+        btnLimparBloqueados.textContent = tUtils('Limpar chars bloqueados', 'Clear blocked chars');
         btnLimparBloqueados.style.cssText = [
             'width:100%',
             'padding:5px 9px',
@@ -1963,7 +1975,7 @@ export function criarModuloCharColetorAutografos() {
         const logArea = document.createElement('textarea');
         logArea.id = 'char-autografos-log';
         logArea.readOnly = true;
-        logArea.placeholder = 'Log das coletas em segundo plano...';
+        logArea.placeholder = tUtils('Log das coletas em segundo plano...', 'Background collection log...');
         logArea.style.cssText = [
             'width:100%',
             'height:105px',
@@ -1979,7 +1991,7 @@ export function criarModuloCharColetorAutografos() {
         ].join(';');
 
         const tituloLogLivros = document.createElement('div');
-        tituloLogLivros.textContent = 'Livros (ID e 1º uso)';
+        tituloLogLivros.textContent = tUtils('Livros (ID e 1º uso)', 'Books (ID and 1st use)');
         tituloLogLivros.style.cssText = [
             'margin-top:8px',
             'margin-bottom:4px',
@@ -1993,7 +2005,7 @@ export function criarModuloCharColetorAutografos() {
         const logLivrosArea = document.createElement('textarea');
         logLivrosArea.id = 'char-autografos-log-livros';
         logLivrosArea.readOnly = true;
-        logLivrosArea.textContent = 'Nenhum livro utilizado ainda.';
+        logLivrosArea.textContent = tUtils('Nenhum livro utilizado ainda.', 'No books used yet.');
         logLivrosArea.style.cssText = [
             'width:100%',
             'height:56px',
@@ -2009,7 +2021,7 @@ export function criarModuloCharColetorAutografos() {
         ].join(';');
 
         const rodapeAssinatura = document.createElement('div');
-        rodapeAssinatura.textContent = 'Criado por Arcilio';
+        rodapeAssinatura.textContent = tUtils('Criado por Arcilio', 'Created by Arcilio');
         rodapeAssinatura.style.cssText = [
             'margin-top:8px',
             'text-align:center',
@@ -2030,14 +2042,14 @@ export function criarModuloCharColetorAutografos() {
             salvarResumoAutografosSessao(autografosColetadosSessao);
             btnParar.disabled = true;
             btnParar.style.opacity = '0.55';
-            atualizarStatusUI('Parando coleta...', '#f59e0b');
-            registrarLog('Parada solicitada pelo usuário...');
+            atualizarStatusUI(tUtils('Parando coleta...', 'Stopping collection...'), '#f59e0b');
+            registrarLog(tUtils('Parada solicitada pelo usuário...', 'Stop requested by user...'));
         };
 
         btnLimparBloqueados.onclick = () => {
             localStorage.removeItem(KEY_BLOCKED_CHARS);
-            registrarLog('Lista "chars-block-itens" limpa com sucesso.');
-            atualizarStatusUI('Lista de chars bloqueados limpa.', '#7dd3fc');
+            registrarLog(tUtils('Lista "chars-block-itens" limpa com sucesso.', 'Blocked characters list cleared.'));
+            atualizarStatusUI(tUtils('Lista de chars bloqueados limpa.', 'Blocked chars list cleared.'), '#7dd3fc');
         };
 
         corpo.appendChild(statusBox);
@@ -2057,7 +2069,7 @@ export function criarModuloCharColetorAutografos() {
         await verificarAutografosTotaisInicial();
         await detectarQuantidadeLivros();
         if (document.getElementById('char-coletor-autografos-painel')) {
-            atualizarStatusUI('Pronto para coletar autógrafos em segundo plano.', '#a78bfa');
+            atualizarStatusUI(tUtils('Pronto para coletar autógrafos em segundo plano.', 'Ready to collect autographs in the background.'), '#a78bfa');
         }
     }
 
@@ -2096,8 +2108,15 @@ export function criarModuloCharColetorAutografos() {
 
     return {
         id: 'char-coletor-autografos',
-        nome: 'Char - Coletor de autógrafos',
-        descricao: 'Coleta autógrafos automaticamente em segundo plano, controlando cooldown individual por livro e exibindo marcos de conquistas.',
+        get nome() {
+            return tUtils('Char - Coletor de autógrafos', 'Char - Autograph collector');
+        },
+        get descricao() {
+            return tUtils(
+                'Coleta autógrafos automaticamente em segundo plano, controlando cooldown individual por livro e exibindo marcos de conquistas.',
+                'Automatically collects autographs in the background, tracking individual book cooldowns and showing achievement milestones.'
+            );
+        },
         corDestaque: '#a78bfa',
         iniciarSegundoPlano,
         montar,

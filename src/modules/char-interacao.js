@@ -1,3 +1,5 @@
+import { tUtils, fmtUtils } from '../core/i18n.js';
+
 // =========================================================================
 // MÓDULO ISOLADO 7: Char - Interação (integralmente isolado, sem alterações)
 // =========================================================================
@@ -195,7 +197,7 @@ async function buscarPaginaComUrlBackground(url, referrerUrl) {
         }
     });
     if (!res.ok) {
-        throw new Error(`Falha ao abrir página (HTTP ${res.status})`);
+        throw new Error(fmtUtils('Falha ao abrir página (HTTP {status})', 'Failed to open page (HTTP {status})', { status: res.status }));
     }
     const html = await res.text();
     return { html, urlFinal: res.url || url };
@@ -215,7 +217,7 @@ async function enviarFormularioBackground(url, body, referrerUrl) {
         body: body.toString()
     });
     if (!res.ok) {
-        throw new Error(`Falha ao enviar ação (HTTP ${res.status})`);
+        throw new Error(fmtUtils('Falha ao enviar ação (HTTP {status})', 'Failed to submit action (HTTP {status})', { status: res.status }));
     }
     const html = await res.text();
     return { html, urlFinal: res.url || url };
@@ -316,32 +318,48 @@ function instalarControleSaidaRelacoes() {
 
 function atualizarEstadoBotaoPararInteracoes() {
     const btn = document.getElementById('char-interacao-btn-parar');
-    if (!btn) return;
-
     const ativo = isInteracaoIniciada() || execucaoInteracoesEmAndamento;
-    btn.disabled = !ativo;
-    if (ativo) {
-        btn.style.opacity = '1';
-        btn.style.cursor = 'pointer';
-        btn.style.background = '#7f1d1d';
-        btn.style.color = '#fef2f2';
-        btn.style.borderColor = '#ef4444';
-    } else {
-        btn.style.opacity = '0.45';
-        btn.style.cursor = 'not-allowed';
-        btn.style.background = '#2a2026';
-        btn.style.color = '#9ca3af';
-        btn.style.borderColor = '#4b363d';
+    if (btn) {
+        btn.disabled = !ativo;
+        if (ativo) {
+            btn.style.opacity = '1';
+            btn.style.cursor = 'pointer';
+            btn.style.background = '#7f1d1d';
+            btn.style.color = '#fef2f2';
+            btn.style.borderColor = '#ef4444';
+        } else {
+            btn.style.opacity = '0.45';
+            btn.style.cursor = 'not-allowed';
+            btn.style.background = '#2a2026';
+            btn.style.color = '#9ca3af';
+            btn.style.borderColor = '#4b363d';
+        }
+    }
+    const btnIniciar = document.getElementById('char-interacao-btn-iniciar');
+    if (btnIniciar) {
+        btnIniciar.disabled = ativo;
+        btnIniciar.textContent = ativo
+            ? tUtils('Interagindo...', 'Interacting...')
+            : tUtils('Iniciar', 'Start');
+        if (ativo) {
+            btnIniciar.style.opacity = '0.45';
+            btnIniciar.style.cursor = 'not-allowed';
+        } else {
+            btnIniciar.style.opacity = '1';
+            btnIniciar.style.cursor = 'pointer';
+        }
     }
 }
 
 function atualizarEstadoBotaoIniciarGui(emExecucao) {
     const btnStart = document.getElementById('interact-script-start');
-    if (!btnStart) return;
-    btnStart.disabled = Boolean(emExecucao);
-    btnStart.textContent = emExecucao
-        ? 'Script em execução, aguarde ou clique em "Parar interações"...'
-        : 'Iniciar';
+    if (btnStart) {
+        btnStart.disabled = Boolean(emExecucao);
+        btnStart.textContent = emExecucao
+            ? tUtils('Script em execução, aguarde ou clique em "Parar interações"...', 'Script running, wait or click "Stop interactions"...')
+            : tUtils('Iniciar', 'Start');
+    }
+    atualizarEstadoBotaoPararInteracoes();
 }
 
 function extrairCharIdDeDocOuUrl(docRoot, urlStr) {
@@ -406,9 +424,9 @@ function normalizarPrioridade(valor) {
 
 function rotuloPrioridade(valor) {
     const norm = normalizarPrioridade(valor);
-    if (norm === 'friendly') return 'amizade';
-    if (norm === 'romance') return 'amor';
-    if (norm === 'skip') return 'pular';
+    if (norm === 'friendly') return tUtils('amizade', 'friendship');
+    if (norm === 'romance') return tUtils('amor', 'romance');
+    if (norm === 'skip') return tUtils('pular', 'skip');
     return '';
 }
 
@@ -763,25 +781,25 @@ function atualizarJanelaStatusInteracao(mensagemCustomizada) {
             const charStatus = String(obterCharAtualInteracao(document, window.location.href) || 'default').trim();
             const foiFinalizado = localStorage.getItem(chaveEscopoChar('popmundo_interacao_finalizado_msg', charStatus)) === '1';
             if (foiFinalizado) {
-                statusEl.textContent = 'Script finalizado';
+                statusEl.textContent = tUtils('Script finalizado', 'Script finished');
                 statusEl.style.color = '#34d399';
             } else {
-                statusEl.textContent = 'Interação ainda não iniciada';
+                statusEl.textContent = tUtils('Interação ainda não iniciada', 'Interaction not started yet');
                 statusEl.style.color = '#e5e7eb';
             }
         } else {
             const atual = Math.min(prog.atual, totalGeral > 0 ? totalGeral : prog.atual);
-            statusEl.textContent = `Andamento: ${atual}/${totalGeral}`;
+            statusEl.textContent = fmtUtils('Andamento: {atual}/{total}', 'Progress: {atual}/{total}', { atual, total: totalGeral });
             statusEl.style.color = '#34d399';
         }
     }
 
     if (contadoresEl) {
         contadoresEl.innerHTML = [
-            `<div style="margin-bottom:4px;"><strong style="color:#cbd5e1;">Total na lista:</strong> ${counts.totalChars}</div>`,
-            `<div style="margin-bottom:3px;"><strong style="color:#7dd3fc;">amizade:</strong> ${counts.friendly}</div>`,
-            `<div style="margin-bottom:3px;"><strong style="color:#f472b6;">amor:</strong> ${counts.romance}</div>`,
-            `<div><strong style="color:#fde68a;">pular:</strong> ${counts.skip}</div>`
+            `<div style="margin-bottom:4px;"><strong style="color:#cbd5e1;">${tUtils('Total na lista:', 'Total in list:')}</strong> ${counts.totalChars}</div>`,
+            `<div style="margin-bottom:3px;"><strong style="color:#7dd3fc;">${tUtils('amizade:', 'friendship:')}</strong> ${counts.friendly}</div>`,
+            `<div style="margin-bottom:3px;"><strong style="color:#f472b6;">${tUtils('amor:', 'romance:')}</strong> ${counts.romance}</div>`,
+            `<div><strong style="color:#fde68a;">${tUtils('pular:', 'skip:')}</strong> ${counts.skip}</div>`
         ].join('');
     }
 }
@@ -836,7 +854,7 @@ function criarJanelaStatusInteracaoDireita(alvoMontagem) {
     ].join(';');
 
     const titulo = document.createElement('span');
-    titulo.textContent = 'Char - Interação';
+    titulo.textContent = tUtils('Char - Interação', 'Char - Interaction');
     titulo.style.cssText = 'font-size:13px;font-weight:700;color:#ffffff;';
 
     const dirControles = document.createElement('div');
@@ -845,7 +863,7 @@ function criarJanelaStatusInteracaoDireita(alvoMontagem) {
     const btnMin = document.createElement('button');
     btnMin.type = 'button';
     btnMin.textContent = '−';
-    btnMin.title = 'Minimizar ou expandir janela de status';
+    btnMin.title = tUtils('Minimizar ou expandir janela de status', 'Minimize or expand status window');
     btnMin.style.cssText = [
         'width:26px',
         'height:24px',
@@ -864,7 +882,7 @@ function criarJanelaStatusInteracaoDireita(alvoMontagem) {
     const btnFechar = document.createElement('button');
     btnFechar.type = 'button';
     btnFechar.textContent = '×';
-    btnFechar.title = 'Fechar módulo';
+    btnFechar.title = tUtils('Fechar módulo', 'Close module');
     btnFechar.style.cssText = [
         'width:26px',
         'height:24px',
@@ -910,7 +928,7 @@ function criarJanelaStatusInteracaoDireita(alvoMontagem) {
 
     const statusBox = document.createElement('div');
     statusBox.id = 'char-interacao-status-texto';
-    statusBox.textContent = 'Interação ainda não iniciada';
+    statusBox.textContent = tUtils('Interação ainda não iniciada', 'Interaction not started yet');
     statusBox.style.cssText = [
         'background:#232836',
         'border:1px solid #394157',
@@ -942,7 +960,7 @@ function criarJanelaStatusInteracaoDireita(alvoMontagem) {
     const btnAtualizarContagem = document.createElement('button');
     btnAtualizarContagem.id = 'char-interacao-btn-atualizar-contagem';
     btnAtualizarContagem.type = 'button';
-    btnAtualizarContagem.textContent = 'Atualizar contagem de páginas';
+    btnAtualizarContagem.textContent = tUtils('Atualizar contagem de páginas', 'Update page count');
     btnAtualizarContagem.style.cssText = [
         'width:100%',
         'padding:6px 10px',
@@ -976,7 +994,7 @@ function criarJanelaStatusInteracaoDireita(alvoMontagem) {
         'color:#fef08a',
         'font-weight:600'
     ].join(';');
-    avisoPaginaBox.textContent = 'Você deve estar na página do seu personagem ao abrir o script.';
+    avisoPaginaBox.textContent = tUtils('Você deve estar na página do seu personagem ao abrir o script.', 'You must be on your character\'s page when opening this module.');
 
     const espacoObservacoes = document.createElement('div');
     espacoObservacoes.style.cssText = 'height:8px;';
@@ -994,19 +1012,47 @@ function criarJanelaStatusInteracaoDireita(alvoMontagem) {
         'color:#e5e7eb'
     ].join(';');
     observacoesBox.innerHTML = [
-        '<div style="font-weight:700;color:#7dd3fc;margin-bottom:4px;">Observações:</div>',
-        '<div style="margin-bottom:4px;">1- Após selecionar as prioridades dos chars, clique em "Atualizar contagem de páginas" ou dê F5 para salvar.</div>',
-        '<div style="margin-bottom:4px;">2- Ao finalizar, o script limpa as notificações verdes do jogo em segundo plano.</div>',
-        '<div>3- Quando finalizar o andamento das interações aparecerá no próprio script a mensagem Script finalizado.</div>'
+        `<div style="font-weight:700;color:#7dd3fc;margin-bottom:4px;">${tUtils('Observações:', 'Notes:')}</div>`,
+        `<div style="margin-bottom:4px;">${tUtils('1- Após selecionar as prioridades dos chars, clique em "Atualizar contagem de páginas" ou dê F5 para salvar.', '1- After selecting character priorities, click "Update page count" or press F5 to save.')}</div>`,
+        `<div style="margin-bottom:4px;">${tUtils('2- Ao finalizar, o script limpa as notificações verdes do jogo em segundo plano.', '2- When finished, the script clears the game\'s green notifications in the background.')}</div>`,
+        `<div>${tUtils('3- Quando finalizar o andamento das interações aparecerá no próprio script a mensagem Script finalizado.', '3- When all interactions finish, the script will show the "Script finished" message.')}</div>`
     ].join('');
 
+    const espacoBotaoIniciar = document.createElement('div');
+    espacoBotaoIniciar.style.cssText = 'height:10px;';
+
+    const btnIniciarPainel = document.createElement('button');
+    btnIniciarPainel.id = 'char-interacao-btn-iniciar';
+    btnIniciarPainel.type = 'button';
+    btnIniciarPainel.textContent = tUtils('Iniciar', 'Start');
+    btnIniciarPainel.style.cssText = [
+        'width:100%',
+        'padding:7px 10px',
+        'border-radius:7px',
+        'font-size:12px',
+        'font-weight:700',
+        'cursor:pointer',
+        'background:linear-gradient(135deg,#2d8a68,#226f53)',
+        'color:#f8fafc',
+        'border:1px solid #34d399'
+    ].join(';');
+
+    btnIniciarPainel.onclick = () => {
+        if (isInteracaoIniciada() || execucaoInteracoesEmAndamento) return;
+        if (ehRotaRelacoes(window.location.pathname || '')) {
+            executarLoopInteracoesViaFetch();
+        } else {
+            navegarImediatamenteParaRelacoesDoCharAtivo();
+        }
+    };
+
     const espacoBotaoParar = document.createElement('div');
-    espacoBotaoParar.style.cssText = 'height:10px;';
+    espacoBotaoParar.style.cssText = 'height:6px;';
 
     const btnPararInteracoes = document.createElement('button');
     btnPararInteracoes.id = 'char-interacao-btn-parar';
     btnPararInteracoes.type = 'button';
-    btnPararInteracoes.textContent = 'Parar interações';
+    btnPararInteracoes.textContent = tUtils('Parar interações', 'Stop interactions');
     btnPararInteracoes.disabled = true;
     btnPararInteracoes.style.cssText = [
         'width:100%',
@@ -1025,11 +1071,11 @@ function criarJanelaStatusInteracaoDireita(alvoMontagem) {
         if (!isInteracaoIniciada() && !execucaoInteracoesEmAndamento) return;
         execucaoAbortada = true;
         pararInteracaoFlag();
-        atualizarJanelaStatusInteracao('Parando após a etapa atual...');
+        atualizarJanelaStatusInteracao(tUtils('Parando após a etapa atual...', 'Stopping after current step...'));
     };
 
     const rodapeAssinatura = document.createElement('div');
-    rodapeAssinatura.textContent = 'Criado por Arcilio';
+    rodapeAssinatura.textContent = tUtils('Criado por Arcilio', 'Created by Arcilio');
     rodapeAssinatura.style.cssText = [
         'margin-top:8px',
         'text-align:center',
@@ -1048,6 +1094,8 @@ function criarJanelaStatusInteracaoDireita(alvoMontagem) {
     corpo.appendChild(avisoPaginaBox);
     corpo.appendChild(espacoObservacoes);
     corpo.appendChild(observacoesBox);
+    corpo.appendChild(espacoBotaoIniciar);
+    corpo.appendChild(btnIniciarPainel);
     corpo.appendChild(espacoBotaoParar);
     corpo.appendChild(btnPararInteracoes);
     corpo.appendChild(rodapeAssinatura);
@@ -1282,7 +1330,7 @@ async function lerTodasPaginasRelacoesEmSegundoPlano(urlRelacoesInicial, docInic
     let paginaAtual = obterPaginaAtualRelacoes(docAtual);
 
     while (true) {
-        atualizarJanelaStatusInteracao(`Lendo pág. ${paginaAtual}/${totalPaginas}...`);
+        atualizarJanelaStatusInteracao(fmtUtils('Lendo pág. {cur}/{tot}...', 'Reading pg. {cur}/{tot}...', { cur: paginaAtual, tot: totalPaginas }));
 
         const itensNaPagina = extrairItensRelacoesDaTabela(docAtual, charIdDoc);
         itensNaPagina.forEach(item => {
@@ -1299,7 +1347,7 @@ async function lerTodasPaginasRelacoesEmSegundoPlano(urlRelacoesInicial, docInic
 
         const resumoParcial = calcularTotaisPorItens(todosItens, charIdDoc);
         salvarResumoListaRelacoes(resumoParcial, charIdDoc);
-        atualizarJanelaStatusInteracao(`Lendo pág. ${paginaAtual}/${totalPaginas}...`);
+        atualizarJanelaStatusInteracao(fmtUtils('Lendo pág. {cur}/{tot}...', 'Reading pg. {cur}/{tot}...', { cur: paginaAtual, tot: totalPaginas }));
 
         if (paginaAtual >= totalPaginas) {
             break;
@@ -1372,7 +1420,7 @@ async function sincronizarContagemRelacoesNaPaginaAtual() {
     if (btnAtualizar) {
         btnAtualizar.disabled = true;
         btnAtualizar.style.opacity = '0.55';
-        btnAtualizar.textContent = 'Lendo páginas...';
+        btnAtualizar.textContent = tUtils('Lendo páginas...', 'Reading pages...');
     }
 
     try {
@@ -1389,7 +1437,7 @@ async function sincronizarContagemRelacoesNaPaginaAtual() {
         if (btnAtualizar) {
             btnAtualizar.disabled = false;
             btnAtualizar.style.opacity = '1';
-            btnAtualizar.textContent = 'Atualizar contagem de páginas';
+            btnAtualizar.textContent = tUtils('Atualizar contagem de páginas', 'Update page count');
         }
     }
 }
@@ -1476,7 +1524,7 @@ async function limparAvisosEAtualizarCharEmSegundoPlano(ultimaUrlVisitada, houve
     ocultarNotificacoesPopmundoNaTela();
     if (!houveAcoesNoServidor) return;
 
-    atualizarJanelaStatusInteracao('Limpando notificações...');
+    atualizarJanelaStatusInteracao(tUtils('Limpando notificações...', 'Clearing notifications...'));
     const charId = obterCharAtualInteracao(document, window.location.href);
     const urlChar = charId
         ? `${window.location.origin}/World/Popmundo.aspx/Character/${charId}`
@@ -1657,7 +1705,7 @@ async function interagirComContatoViaFetch(contato, myCityId, urlOrigemRelacoes,
     const id = contato.id;
     const preferenciaInicial = obterPreferenciaCharInteracao(id);
     if (preferenciaInicial === 'skip') {
-        registrarLogInteracao(`Pulando personagem <b>${contato.nome || `ID ${id}`}</b> (prioridade: pular).`);
+        registrarLogInteracao(fmtUtils('Pulando personagem <b>{nome}</b> (prioridade: pular).', 'Skipping character <b>{nome}</b> (priority: skip).', { nome: contato.nome || `ID ${id}` }));
         return urlOrigemRelacoes;
     }
 
@@ -1692,7 +1740,7 @@ async function interagirComContatoViaFetch(contato, myCityId, urlOrigemRelacoes,
             );
             urlReferrerAtual = respInteract.urlFinal;
         } else {
-            registrarLogInteracao(`Movendo para a localização: <b>${locName}</b>`);
+            registrarLogInteracao(fmtUtils('Movendo para a localização: <b>{loc}</b>', 'Moving to location: <b>{loc}</b>', { loc: locName }));
             await aguardarRitmoHumano(DELAY_NAVEGACAO_MIN_MS, DELAY_NAVEGACAO_MAX_MS);
             if (execucaoAbortada) return urlReferrerAtual;
 
@@ -1702,7 +1750,7 @@ async function interagirComContatoViaFetch(contato, myCityId, urlOrigemRelacoes,
             if (estadoSessao) estadoSessao.houveAcoesNoServidor = true;
 
             if (/\/Locale\//i.test(moveResp.urlFinal)) {
-                registrarLogInteracao(`Não é possivel entrar no local: <b>${charName}</b>, tentando ligar...`);
+                registrarLogInteracao(fmtUtils('Não é possivel entrar no local: <b>{name}</b>, tentando ligar...', 'Cannot enter location: <b>{name}</b>, trying to call...', { name: charName }));
                 await aguardarRitmoHumano(DELAY_NAVEGACAO_MIN_MS, DELAY_NAVEGACAO_MAX_MS);
                 if (execucaoAbortada) return urlReferrerAtual;
 
@@ -1749,7 +1797,7 @@ async function interagirComContatoViaFetch(contato, myCityId, urlOrigemRelacoes,
 
         const itr = obterProximaInteracaoChar(id, docInteract);
         if (itr.id === -1) {
-            registrarLogInteracao(`Personagem <b>${nomeExibido}</b> não tem nenhuma interação disponível.`);
+            registrarLogInteracao(fmtUtils('Personagem <b>{name}</b> não tem nenhuma interação disponível.', 'Character <b>{name}</b> has no available interactions.', { name: nomeExibido }));
             return urlReferrerAtual;
         }
 
@@ -1762,18 +1810,23 @@ async function interagirComContatoViaFetch(contato, myCityId, urlOrigemRelacoes,
         const form = (intrBtn && intrBtn.closest('form')) || (ddl && ddl.closest('form')) || docInteract.querySelector('form');
 
         if (!ddl || !intrBtn || intrBtn.disabled || !form) {
-            registrarLogInteracao(`Personagem <b>${nomeExibido}</b> não tem nenhuma interação disponível.`);
+            registrarLogInteracao(fmtUtils('Personagem <b>{name}</b> não tem nenhuma interação disponível.', 'Character <b>{name}</b> has no available interactions.', { name: nomeExibido }));
             return urlReferrerAtual;
         }
 
         const nomeDdl = ddl.getAttribute('name') || ddl.id;
         const nomeBtn = intrBtn.getAttribute('name') || intrBtn.id;
         if (!nomeDdl || !nomeBtn) {
-            registrarLogInteracao(`Não foi possível montar o envio da interação com <b>${nomeExibido}</b>.`);
+            registrarLogInteracao(fmtUtils('Não foi possível montar o envio da interação com <b>{name}</b>.', 'Could not submit interaction with <b>{name}</b>.', { name: nomeExibido }));
             return urlReferrerAtual;
         }
 
-        registrarLogInteracao(`<b>${isPhone ? 'Ligando' : 'Interagindo'} ${itr.name} ${isPhone ? 'para' : 'com'} o personagem ${nomeExibido}</b>`);
+        const nomeAcaoTela = limparTexto(ddl.querySelector(`option[value="${itr.id}"]`)) || itr.name;
+        registrarLogInteracao(
+            isPhone
+                ? fmtUtils('<b>Ligando {acao} para o personagem {name}</b>', '<b>Calling ({acao}) character {name}</b>', { acao: nomeAcaoTela, name: nomeExibido })
+                : fmtUtils('<b>Interagindo {acao} com o personagem {name}</b>', '<b>Interacting ({acao}) with character {name}</b>', { acao: nomeAcaoTela, name: nomeExibido })
+        );
 
         const valorBtn = intrBtn.getAttribute('value') || limparTexto(intrBtn) || 'Interact';
         const extras = {
@@ -1846,7 +1899,7 @@ async function executarLoopInteracoesViaFetch() {
                 try {
                     ultimaUrlNavegada = await interagirComContatoViaFetch(contato, myCityId, urlPagina, estadoSessao);
                 } catch (err) {
-                    registrarLogInteracao(`Erro ao interagir com <b>${contato.nome || `ID ${contato.id}`}</b>: ${err.message}`);
+                    registrarLogInteracao(fmtUtils('Erro ao interagir com <b>{name}</b>: {msg}', 'Error interacting with <b>{name}</b>: {msg}', { name: contato.nome || `ID ${contato.id}`, msg: err.message }));
                 }
             }
 
@@ -1854,7 +1907,7 @@ async function executarLoopInteracoesViaFetch() {
                 break;
             }
 
-            atualizarJanelaStatusInteracao(`Carregando pág. ${paginaAtual + 1}/${totalPaginas}...`);
+            atualizarJanelaStatusInteracao(fmtUtils('Carregando pág. {cur}/{tot}...', 'Loading pg. {cur}/{tot}...', { cur: paginaAtual + 1, tot: totalPaginas }));
             const proxima = await avancarPaginaRelacoesViaFetch(
                 docPagina,
                 paginaAtual,
@@ -1874,15 +1927,15 @@ async function executarLoopInteracoesViaFetch() {
 
         if (execucaoAbortada) {
             await limparAvisosEAtualizarCharEmSegundoPlano(ultimaUrlNavegada, estadoSessao.houveAcoesNoServidor);
-            atualizarJanelaStatusInteracao('Interação interrompida pelo usuário');
-            registrarLogInteracao('<b>Interações interrompidas pelo usuário.</b>');
+            atualizarJanelaStatusInteracao(tUtils('Interação interrompida pelo usuário', 'Interaction stopped by user'));
+            registrarLogInteracao(tUtils('<b>Interações interrompidas pelo usuário.</b>', '<b>Interactions stopped by user.</b>'));
         } else {
             const totalFinal = Math.max(totalGeral, processados);
             salvarProgressoInteracao(totalFinal, totalFinal);
             await limparAvisosEAtualizarCharEmSegundoPlano(ultimaUrlNavegada, estadoSessao.houveAcoesNoServidor);
             pararInteracaoFlag(charAtual);
             localStorage.setItem(chaveEscopoChar('popmundo_interacao_finalizado_msg', charAtual), '1');
-            atualizarJanelaStatusInteracao('Script finalizado');
+            atualizarJanelaStatusInteracao(tUtils('Script finalizado', 'Script finished'));
             execucaoInteracoesEmAndamento = false;
             execucaoAbortada = false;
             if (ehRotaRelacoes(window.location.pathname || '')) {
@@ -1894,8 +1947,8 @@ async function executarLoopInteracoesViaFetch() {
             return;
         }
     } catch (err) {
-        registrarLogInteracao(`<b>Erro geral:</b> ${err.message}`);
-        atualizarJanelaStatusInteracao(`Erro: ${err.message}`);
+        registrarLogInteracao(fmtUtils('<b>Erro geral:</b> {msg}', '<b>General error:</b> {msg}', { msg: err.message }));
+        atualizarJanelaStatusInteracao(fmtUtils('Erro: {msg}', 'Error: {msg}', { msg: err.message }));
     } finally {
         execucaoInteracoesEmAndamento = false;
         execucaoAbortada = false;
@@ -1926,18 +1979,18 @@ function injetarGuiRelacoes() {
     box.className = 'box';
 
     const textoBotao = execucaoInteracoesEmAndamento
-        ? '<button type="button" id="interact-script-start" class="round" disabled>Script em execução, aguarde ou clique em "Parar interações"...</button>'
-        : '<button type="button" id="interact-script-start" class="round">Iniciar</button>';
+        ? `<button type="button" id="interact-script-start" class="round" disabled>${tUtils('Script em execução, aguarde ou clique em "Parar interações"...', 'Script running, wait or click "Stop interactions"...')}</button>`
+        : `<button type="button" id="interact-script-start" class="round">${tUtils('Iniciar', 'Start')}</button>`;
 
     box.innerHTML = `
-        <h2>Interação automatica</h2>
-        <p>Clique em iniciar para começar a interagir.</p>
-        <p style="color:red;"><b>Atenção: Você deve desablitiar os popups de confirmação em <a target="_blank" href="/User/Popmundo.aspx/User/ContentSettings">configurações</a>.</b></p>
+        <h2>${tUtils('Interação automática', 'Automatic interaction')}</h2>
+        <p>${tUtils('Clique em iniciar para começar a interagir.', 'Click start to begin interacting.')}</p>
+        <p style="color:red;"><b>${tUtils('Atenção: Você deve desabilitar os popups de confirmação em <a target="_blank" href="/User/Popmundo.aspx/User/ContentSettings">configurações</a>.', 'Warning: You must disable confirmation popups in <a target="_blank" href="/User/Popmundo.aspx/User/ContentSettings">settings</a>.')}</b></p>
         <hr>
         <table class="data" style="margin-top:10px" id="batutu-output">
             <thead>
                 <tr>
-                    <th>Ações</th>
+                    <th>${tUtils('Ações', 'Actions')}</th>
                 </tr>
             </thead>
         </table>
@@ -1949,7 +2002,7 @@ function injetarGuiRelacoes() {
     if (theadRow && !theadRow.querySelector('.th-prioridade-interacao')) {
         const th = document.createElement('th');
         th.className = 'th-prioridade-interacao';
-        th.textContent = 'Prioridade';
+        th.textContent = tUtils('Prioridade', 'Priority');
         theadRow.appendChild(th);
     }
 
@@ -1980,7 +2033,7 @@ function injetarGuiRelacoes() {
                 const labelOpt = rotuloPrioridade(opt) || opt;
                 options += `<option value="${opt}" ${selectedIteration === opt ? 'selected' : ''}>${labelOpt}</option>`;
             }
-            options += `<option value="skip" ${selectedIteration === 'skip' ? 'selected' : ''}>pular</option>`;
+            options += `<option value="skip" ${selectedIteration === 'skip' ? 'selected' : ''}>${rotuloPrioridade('skip')}</option>`;
             const td = document.createElement('td');
             td.innerHTML = `<select data-id="${id}" class="interaction-type round">${options}</select>`;
             elem.appendChild(td);
@@ -2148,8 +2201,15 @@ function iniciar() {
 
     return {
         id: 'char-interacao',
-        nome: 'Char - Interação',
-        descricao: 'Executa interações automáticas com a lista de relacionamentos conforme a prioridade definida (amizade, amor ou pular), otimizando movimentação no mesmo local e limpeza de notificações.',
+        get nome() {
+            return tUtils('Char - Interação', 'Char - Interaction');
+        },
+        get descricao() {
+            return tUtils(
+                'Executa interações automáticas com a lista de relacionamentos conforme a prioridade definida (amizade, amor ou pular), otimizando movimentação no mesmo local e limpeza de notificações.',
+                'Automatically interacts with your relationships list according to priority (friendship, romance, or skip), optimizing same-location movement and notification cleanup.'
+            );
+        },
         corDestaque: '#f472b6',
         montar,
         desmontar

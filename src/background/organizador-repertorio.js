@@ -1,3 +1,5 @@
+import { tUtils, fmtUtils } from '../core/i18n.js';
+
 // =========================================================================
 // MÓDULO ISOLADO 10: Organizador de Repertório (oculto na caixa de seleção;
 // disponível automaticamente na página /Artist/Repertoire/{bandId} através
@@ -10,15 +12,17 @@ export const ModuloOrganizadorRepertorio = (() => {
     const STORAGE_KEY_COR_NAO_PROPRIA = 'naoPropriaColor';
     const STORAGE_KEY_COR_SETLIST = 'setlistColor';
     const GRUPOS_PADRAO_INICIAIS = ['BH', 'RA', 'PR', 'MB', 'MM', 'MR'];
-    const LEGENDAS_GRUPOS_PADRAO = [
-        ['BH', 'Big hit'],
-        ['RA', 'Repertório atual'],
-        ['PR', 'Próximo repertório'],
-        ['MB', 'Músicas boas'],
-        ['MM', 'Músicas medianas'],
-        ['MR', 'Músicas ruins'],
-        ['N', 'Nenhum']
-    ];
+    function obterLegendasGruposPadrao() {
+        return [
+            ['BH', tUtils('Big hit', 'Big hit')],
+            ['RA', tUtils('Repertório atual', 'Current repertoire')],
+            ['PR', tUtils('Próximo repertório', 'Next repertoire')],
+            ['MB', tUtils('Músicas boas', 'Good songs')],
+            ['MM', tUtils('Músicas medianas', 'Average songs')],
+            ['MR', tUtils('Músicas ruins', 'Bad songs')],
+            ['N', tUtils('Nenhum', 'None')]
+        ];
+    }
     const COOLDOWN_BASE_MS = 1350;
     const COOLDOWN_JITTER_MS = 250;
     const STYLE_ID = 'pm-br-repertoire-styles';
@@ -421,7 +425,7 @@ export const ModuloOrganizadorRepertorio = (() => {
         const btnCancelar = document.createElement('input');
         btnCancelar.type = 'button';
         btnCancelar.className = 'cnf';
-        btnCancelar.value = 'Cancelar';
+        btnCancelar.value = tUtils('Cancelar', 'Cancel');
         btnCancelar.addEventListener('click', fechar);
 
         const btnConfirmar = document.createElement('input');
@@ -486,7 +490,7 @@ export const ModuloOrganizadorRepertorio = (() => {
         panel.className = 'box';
 
         const h2 = document.createElement('h2');
-        h2.textContent = 'Organizador de Repertório';
+        h2.textContent = tUtils('Organizador de Repertório', 'Repertoire Organizer');
         panel.appendChild(h2);
 
         const panelBody = document.createElement('div');
@@ -494,7 +498,10 @@ export const ModuloOrganizadorRepertorio = (() => {
 
         const introBalloon = document.createElement('div');
         introBalloon.className = 'pm-br-intro-balloon';
-        introBalloon.textContent = 'No primeiro uso o organizador irá identificar as músicas e catalogar, ficando salvo. Ao incluir novas músicas no repertório, ele identificará e catalogará elas também.';
+        introBalloon.textContent = tUtils(
+            'No primeiro uso o organizador irá identificar as músicas e catalogar, ficando salvo. Ao incluir novas músicas no repertório, ele identificará e catalogará elas também.',
+            'On first use, the organizer will identify and catalog the songs, saving them. When new songs are added to the repertoire, it will identify and catalog them as well.'
+        );
         panelBody.appendChild(introBalloon);
 
         // Linha 1: Cores
@@ -503,7 +510,8 @@ export const ModuloOrganizadorRepertorio = (() => {
 
         const lblPropria = document.createElement('label');
         lblPropria.className = 'pm-br-color-label';
-        lblPropria.textContent = 'Música própria:';
+        const txtPropria = document.createTextNode(tUtils('Música própria:', 'Own song:'));
+        lblPropria.appendChild(txtPropria);
         const inputCorPropria = document.createElement('input');
         inputCorPropria.type = 'color';
         inputCorPropria.value = gmGet(STORAGE_KEY_COR_PROPRIA, '#000000');
@@ -511,7 +519,8 @@ export const ModuloOrganizadorRepertorio = (() => {
 
         const lblNaoPropria = document.createElement('label');
         lblNaoPropria.className = 'pm-br-color-label';
-        lblNaoPropria.textContent = 'Comprada / Cover:';
+        const txtNaoPropria = document.createTextNode(tUtils('Comprada / Cover:', 'Bought / Cover:'));
+        lblNaoPropria.appendChild(txtNaoPropria);
         const inputCorNaoPropria = document.createElement('input');
         inputCorNaoPropria.type = 'color';
         inputCorNaoPropria.value = gmGet(STORAGE_KEY_COR_NAO_PROPRIA, '#008000');
@@ -519,8 +528,9 @@ export const ModuloOrganizadorRepertorio = (() => {
 
         const lblSetlist = document.createElement('label');
         lblSetlist.className = 'pm-br-color-label';
-        lblSetlist.title = 'Cor das músicas que estão no setlist atual';
-        lblSetlist.textContent = 'Música no setlist:';
+        lblSetlist.title = tUtils('Cor das músicas que estão no setlist atual', 'Color of songs currently in the setlist');
+        const txtSetlist = document.createTextNode(tUtils('Música no setlist:', 'Song in setlist:'));
+        lblSetlist.appendChild(txtSetlist);
         const inputCorSetlist = document.createElement('input');
         inputCorSetlist.type = 'color';
         inputCorSetlist.value = gmGet(STORAGE_KEY_COR_SETLIST, '#1f5f99');
@@ -529,7 +539,7 @@ export const ModuloOrganizadorRepertorio = (() => {
         const btnSalvarCores = document.createElement('input');
         btnSalvarCores.type = 'button';
         btnSalvarCores.className = 'cnf';
-        btnSalvarCores.value = 'Salvar Cores';
+        btnSalvarCores.value = tUtils('Salvar Cores', 'Save Colors');
 
         rowCores.appendChild(lblPropria);
         rowCores.appendChild(lblNaoPropria);
@@ -544,38 +554,38 @@ export const ModuloOrganizadorRepertorio = (() => {
         const btnCriarGrupo = document.createElement('input');
         btnCriarGrupo.type = 'button';
         btnCriarGrupo.className = 'cnf';
-        btnCriarGrupo.value = 'Criar novo grupo';
+        btnCriarGrupo.value = tUtils('Criar novo grupo', 'Create new group');
 
         const btnRenomearGrupo = document.createElement('input');
         btnRenomearGrupo.type = 'button';
         btnRenomearGrupo.className = 'cnf';
-        btnRenomearGrupo.value = 'Renomear Grupo';
+        btnRenomearGrupo.value = tUtils('Renomear Grupo', 'Rename Group');
 
         const btnDeletarGrupo = document.createElement('input');
         btnDeletarGrupo.type = 'button';
         btnDeletarGrupo.className = 'cnf';
-        btnDeletarGrupo.value = 'Deletar Grupos';
+        btnDeletarGrupo.value = tUtils('Deletar Grupos', 'Delete Groups');
 
         const btnCriarBackup = document.createElement('input');
         btnCriarBackup.type = 'button';
         btnCriarBackup.className = 'cnf';
-        btnCriarBackup.value = 'Criar Backup';
+        btnCriarBackup.value = tUtils('Criar Backup', 'Create Backup');
 
         const btnRestaurarBackup = document.createElement('input');
         btnRestaurarBackup.type = 'button';
         btnRestaurarBackup.className = 'cnf';
-        btnRestaurarBackup.value = 'Restaurar Backup';
+        btnRestaurarBackup.value = tUtils('Restaurar Backup', 'Restore Backup');
 
         const btnReescanearNotas = document.createElement('input');
         btnReescanearNotas.type = 'button';
         btnReescanearNotas.className = 'cnf';
-        btnReescanearNotas.value = 'Atualizar notas';
-        btnReescanearNotas.title = 'Reconsulta via fetch todas as músicas para atualizar notas (Melodia/Letra)';
+        btnReescanearNotas.value = tUtils('Atualizar notas', 'Update ratings');
+        btnReescanearNotas.title = tUtils('Reconsulta via fetch todas as músicas para atualizar notas (Melodia/Letra)', 'Re-fetches all songs to update ratings (Melody/Lyrics)');
 
         const btnPausarFetch = document.createElement('input');
         btnPausarFetch.type = 'button';
         btnPausarFetch.className = 'cnf';
-        btnPausarFetch.value = 'Pausar busca';
+        btnPausarFetch.value = tUtils('Pausar busca', 'Pause fetch');
         btnPausarFetch.style.display = 'none';
 
         rowAcoes.appendChild(btnCriarGrupo);
@@ -592,7 +602,7 @@ export const ModuloOrganizadorRepertorio = (() => {
         statusBar.className = 'pm-br-status-bar';
         const statusText = document.createElement('span');
         statusText.className = 'pm-br-status-text';
-        statusText.textContent = 'Pronto.';
+        statusText.textContent = tUtils('Pronto.', 'Ready.');
         statusBar.appendChild(statusText);
         panelBody.appendChild(statusBar);
 
@@ -600,20 +610,24 @@ export const ModuloOrganizadorRepertorio = (() => {
         infoBalloon.className = 'pm-br-info-balloon';
         const legendTitle = document.createElement('div');
         legendTitle.className = 'pm-br-legend-title';
-        legendTitle.textContent = 'Legendas';
+        legendTitle.textContent = tUtils('Legendas', 'Legend');
         infoBalloon.appendChild(legendTitle);
 
         const legendGrid = document.createElement('div');
         legendGrid.className = 'pm-br-legend-grid';
-        LEGENDAS_GRUPOS_PADRAO.forEach(([sigla, desc]) => {
-            const itemLeg = document.createElement('div');
-            itemLeg.className = 'pm-br-legend-item';
-            const bSigla = document.createElement('strong');
-            bSigla.textContent = sigla;
-            itemLeg.appendChild(bSigla);
-            itemLeg.appendChild(document.createTextNode(` - ${desc}`));
-            legendGrid.appendChild(itemLeg);
-        });
+        function preencherLegendas() {
+            legendGrid.textContent = '';
+            obterLegendasGruposPadrao().forEach(([sigla, desc]) => {
+                const itemLeg = document.createElement('div');
+                itemLeg.className = 'pm-br-legend-item';
+                const bSigla = document.createElement('strong');
+                bSigla.textContent = sigla;
+                itemLeg.appendChild(bSigla);
+                itemLeg.appendChild(document.createTextNode(` - ${desc}`));
+                legendGrid.appendChild(itemLeg);
+            });
+        }
+        preencherLegendas();
         infoBalloon.appendChild(legendGrid);
         panelBody.appendChild(infoBalloon);
 
@@ -759,7 +773,7 @@ export const ModuloOrganizadorRepertorio = (() => {
             if (headerRow && !headerRow.querySelector('.pm-br-col-grupo')) {
                 const th = document.createElement('th');
                 th.className = 'pm-br-col-grupo';
-                th.textContent = 'Grupo';
+                th.textContent = tUtils('Grupo', 'Group');
                 headerRow.appendChild(th);
             }
         }
@@ -774,7 +788,7 @@ export const ModuloOrganizadorRepertorio = (() => {
             const infoAcc = accordionMap[grupo];
             if (!infoAcc) return;
             const qtd = infoAcc.tbodyEl.querySelectorAll('tr').length;
-            infoAcc.titleSpan.textContent = `Grupo: ${nomeExibicaoGrupo(grupo, bandId)} (${qtd})`;
+            infoAcc.titleSpan.textContent = fmtUtils('Grupo: {nome} ({qtd})', 'Group: {nome} ({qtd})', { nome: nomeExibicaoGrupo(grupo, bandId), qtd });
             infoAcc.emptyEl.style.display = qtd === 0 ? 'block' : 'none';
             infoAcc.tableEl.style.display = qtd === 0 ? 'none' : 'table';
         }
@@ -791,7 +805,7 @@ export const ModuloOrganizadorRepertorio = (() => {
             accordionHeader.className = 'pm-br-accordion-header';
 
             const titleSpan = document.createElement('span');
-            titleSpan.textContent = `Grupo: ${nomeExibicaoGrupo(grupo, bandId)} (0)`;
+            titleSpan.textContent = fmtUtils('Grupo: {nome} (0)', 'Group: {nome} (0)', { nome: nomeExibicaoGrupo(grupo, bandId) });
 
             const arrowSpan = document.createElement('span');
             arrowSpan.className = 'pm-br-accordion-arrow';
@@ -810,7 +824,7 @@ export const ModuloOrganizadorRepertorio = (() => {
 
             const emptyEl = document.createElement('div');
             emptyEl.className = 'pm-br-accordion-empty';
-            emptyEl.textContent = 'Nenhuma música neste grupo.';
+            emptyEl.textContent = tUtils('Nenhuma música neste grupo.', 'No songs in this group.');
 
             accordionContent.appendChild(tableInterna);
             accordionContent.appendChild(emptyEl);
@@ -842,7 +856,7 @@ export const ModuloOrganizadorRepertorio = (() => {
             const optNenhum = document.createElement('option');
             optNenhum.value = '';
             optNenhum.textContent = 'N';
-            optNenhum.title = 'Nenhum';
+            optNenhum.title = tUtils('Nenhum', 'None');
             select.appendChild(optNenhum);
 
             const gruposBanda = obterGruposDaBanda(grupos, bandId);
@@ -937,14 +951,14 @@ export const ModuloOrganizadorRepertorio = (() => {
         // Modal Criar Grupo
         btnCriarGrupo.addEventListener('click', () => {
             abrirModalCustom({
-                titulo: 'Criar novo grupo',
-                textoConfirmar: 'Criar grupo',
+                titulo: tUtils('Criar novo grupo', 'Create new group'),
+                textoConfirmar: tUtils('Criar grupo', 'Create group'),
                 construirConteudo(body) {
                     const lbl = document.createElement('div');
-                    lbl.textContent = 'Digite o nome do novo grupo para esta banda:';
+                    lbl.textContent = tUtils('Digite o nome do novo grupo para esta banda:', 'Enter the name of the new group for this band:');
                     const inp = document.createElement('input');
                     inp.type = 'text';
-                    inp.placeholder = 'Ex.: Acústicas, Show Principal, Covers...';
+                    inp.placeholder = tUtils('Ex.: Acústicas, Show Principal, Covers...', 'E.g.: Acoustic, Main Show, Covers...');
                     body.appendChild(lbl);
                     body.appendChild(inp);
                     window.setTimeout(() => inp.focus(), 20);
@@ -953,18 +967,18 @@ export const ModuloOrganizadorRepertorio = (() => {
                 onConfirmar({ inp }, fechar, mostrarErro) {
                     const nomeLimpo = limparTexto(inp.value);
                     if (!nomeLimpo) {
-                        mostrarErro('Informe um nome válido para o grupo.');
+                        mostrarErro(tUtils('Informe um nome válido para o grupo.', 'Enter a valid group name.'));
                         return;
                     }
                     const chaveGrupo = `${bandId}_${nomeLimpo}`;
                     if (grupos.includes(chaveGrupo)) {
-                        mostrarErro(`O grupo "${nomeLimpo}" já existe nesta banda.`);
+                        mostrarErro(fmtUtils('O grupo "{nome}" já existe nesta banda.', 'Group "{nome}" already exists in this band.', { nome: nomeLimpo }));
                         return;
                     }
                     grupos = salvarGruposGlobais([...grupos, chaveGrupo]);
                     atualizarTodosSelectsEAccordions();
                     fechar();
-                    definirStatus(`Grupo "${nomeLimpo}" criado com sucesso.`, 'ok');
+                    definirStatus(fmtUtils('Grupo "{nome}" criado com sucesso.', 'Group "{nome}" created successfully.', { nome: nomeLimpo }), 'ok');
                 }
             });
         });
@@ -973,16 +987,16 @@ export const ModuloOrganizadorRepertorio = (() => {
         btnRenomearGrupo.addEventListener('click', () => {
             const gruposBanda = obterGruposDaBanda(grupos, bandId);
             if (gruposBanda.length === 0) {
-                definirStatus('Não há grupos cadastrados para esta banda.', 'err');
+                definirStatus(tUtils('Não há grupos cadastrados para esta banda.', 'There are no groups registered for this band.'), 'err');
                 return;
             }
 
             abrirModalCustom({
-                titulo: 'Renomear Grupo',
-                textoConfirmar: 'Salvar nome',
+                titulo: tUtils('Renomear Grupo', 'Rename Group'),
+                textoConfirmar: tUtils('Salvar nome', 'Save name'),
                 construirConteudo(body) {
                     const lblSel = document.createElement('div');
-                    lblSel.textContent = 'Qual grupo deseja alterar o nome?';
+                    lblSel.textContent = tUtils('Qual grupo deseja alterar o nome?', 'Which group do you want to rename?');
                     const sel = document.createElement('select');
                     gruposBanda.forEach(grupo => {
                         const opt = document.createElement('option');
@@ -992,7 +1006,7 @@ export const ModuloOrganizadorRepertorio = (() => {
                     });
 
                     const lblNovo = document.createElement('div');
-                    lblNovo.textContent = 'Novo nome do grupo:';
+                    lblNovo.textContent = tUtils('Novo nome do grupo:', 'New group name:');
                     lblNovo.style.marginTop = '10px';
                     const inpNovo = document.createElement('input');
                     inpNovo.type = 'text';
@@ -1017,7 +1031,7 @@ export const ModuloOrganizadorRepertorio = (() => {
                     const nomeAntigo = nomeExibicaoGrupo(grupoAntigo, bandId);
                     const novoNome = limparTexto(inpNovo.value);
                     if (!novoNome) {
-                        mostrarErro('Informe um novo nome válido para o grupo.');
+                        mostrarErro(tUtils('Informe um novo nome válido para o grupo.', 'Enter a valid new group name.'));
                         return;
                     }
                     if (novoNome === nomeAntigo) {
@@ -1026,7 +1040,7 @@ export const ModuloOrganizadorRepertorio = (() => {
                     }
                     const grupoNovo = `${bandId}_${novoNome}`;
                     if (grupos.includes(grupoNovo)) {
-                        mostrarErro(`Já existe um grupo chamado "${novoNome}" nesta banda.`);
+                        mostrarErro(fmtUtils('Já existe um grupo chamado "{nome}" nesta banda.', 'A group named "{nome}" already exists in this band.', { nome: novoNome }));
                         return;
                     }
 
@@ -1040,7 +1054,7 @@ export const ModuloOrganizadorRepertorio = (() => {
                     grupos = salvarGruposGlobais(grupos.map(g => (g === grupoAntigo ? grupoNovo : g)));
                     atualizarTodosSelectsEAccordions();
                     fechar();
-                    definirStatus(`Grupo "${nomeAntigo}" renomeado para "${novoNome}".`, 'ok');
+                    definirStatus(fmtUtils('Grupo "{antigo}" renomeado para "{novo}".', 'Group "{antigo}" renamed to "{novo}".', { antigo: nomeAntigo, novo: novoNome }), 'ok');
                 }
             });
         });
@@ -1049,16 +1063,16 @@ export const ModuloOrganizadorRepertorio = (() => {
         btnDeletarGrupo.addEventListener('click', () => {
             const gruposBanda = obterGruposDaBanda(grupos, bandId);
             if (gruposBanda.length === 0) {
-                definirStatus('Não há grupos cadastrados para esta banda.', 'err');
+                definirStatus(tUtils('Não há grupos cadastrados para esta banda.', 'There are no groups registered for this band.'), 'err');
                 return;
             }
 
             abrirModalCustom({
-                titulo: 'Deletar Grupo',
-                textoConfirmar: 'Deletar',
+                titulo: tUtils('Deletar Grupo', 'Delete Group'),
+                textoConfirmar: tUtils('Deletar', 'Delete'),
                 construirConteudo(body) {
                     const lbl = document.createElement('div');
-                    lbl.textContent = 'Selecione o grupo que deseja excluir:';
+                    lbl.textContent = tUtils('Selecione o grupo que deseja excluir:', 'Select the group you want to delete:');
                     const sel = document.createElement('select');
                     gruposBanda.forEach(grupo => {
                         const opt = document.createElement('option');
@@ -1073,7 +1087,7 @@ export const ModuloOrganizadorRepertorio = (() => {
                 onConfirmar({ sel }, fechar, mostrarErro) {
                     const selecionado = sel.value;
                     if (!selecionado) {
-                        mostrarErro('Selecione um grupo para deletar.');
+                        mostrarErro(tUtils('Selecione um grupo para deletar.', 'Select a group to delete.'));
                         return;
                     }
 
@@ -1089,7 +1103,7 @@ export const ModuloOrganizadorRepertorio = (() => {
                     grupos = salvarGruposGlobais(grupos.filter(g => g !== selecionado));
                     atualizarTodosSelectsEAccordions();
                     fechar();
-                    definirStatus(`Grupo "${nomeExibicaoGrupo(selecionado, bandId)}" deletado.`, 'ok');
+                    definirStatus(fmtUtils('Grupo "{nome}" deletado.', 'Group "{nome}" deleted.', { nome: nomeExibicaoGrupo(selecionado, bandId) }), 'ok');
                 }
             });
         });
@@ -1128,7 +1142,7 @@ export const ModuloOrganizadorRepertorio = (() => {
             document.body.removeChild(a);
             URL.revokeObjectURL(url);
 
-            definirStatus(`Backup criado (${gruposBanda.length} grupo(s) exportado(s)).`, 'ok');
+            definirStatus(fmtUtils('Backup criado ({n} grupo(s) exportado(s)).', 'Backup created ({n} group(s) exported).', { n: gruposBanda.length }), 'ok');
         });
 
         // Restaurar Backup
@@ -1148,11 +1162,11 @@ export const ModuloOrganizadorRepertorio = (() => {
                 try {
                     const backupData = JSON.parse(String((e.target && e.target.result) || '{}'));
                     if (String(backupData.bandId || '') !== String(bandId)) {
-                        definirStatus('O backup selecionado não corresponde a esta banda.', 'err');
+                        definirStatus(tUtils('O backup selecionado não corresponde a esta banda.', 'The selected backup does not match this band.'), 'err');
                         return;
                     }
                     if (!Array.isArray(backupData.grupos) || !backupData.musicas || typeof backupData.musicas !== 'object') {
-                        definirStatus('Arquivo de backup inválido ou corrompido.', 'err');
+                        definirStatus(tUtils('Arquivo de backup inválido ou corrompido.', 'Invalid or corrupted backup file.'), 'err');
                         return;
                     }
 
@@ -1183,9 +1197,9 @@ export const ModuloOrganizadorRepertorio = (() => {
                     });
 
                     atualizarTodosSelectsEAccordions();
-                    definirStatus(`Backup restaurado (${gruposRestaurados.length} grupo(s)).`, 'ok');
+                    definirStatus(fmtUtils('Backup restaurado ({n} grupo(s)).', 'Backup restored ({n} group(s)).', { n: gruposRestaurados.length }), 'ok');
                 } catch (err) {
-                    definirStatus(`Erro ao ler arquivo de backup: ${err.message}`, 'err');
+                    definirStatus(fmtUtils('Erro ao ler arquivo de backup: {msg}', 'Error reading backup file: {msg}', { msg: err.message }), 'err');
                 }
             };
             reader.readAsText(file);
@@ -1238,7 +1252,7 @@ export const ModuloOrganizadorRepertorio = (() => {
             }
             const html = await res.text();
             if (/\/Default\.aspx(?:$|[?#])|Login\.aspx/i.test(res.url || '') || /id=["'][^"']*btnLogin["']|name=["'][^"']*btnLogin["']/i.test(html)) {
-                throw new Error('Sessão do Popmundo expirada. Faça login novamente.');
+                throw new Error(tUtils('Sessão do Popmundo expirada. Faça login novamente.', 'Popmundo session expired. Please log in again.'));
             }
 
             const doc = new DOMParser().parseFromString(html, 'text/html');
@@ -1306,7 +1320,7 @@ export const ModuloOrganizadorRepertorio = (() => {
             pausadoFetch = false;
             btnReescanearNotas.disabled = true;
             btnPausarFetch.style.display = 'inline-block';
-            btnPausarFetch.value = 'Pausar busca';
+            btnPausarFetch.value = tUtils('Pausar busca', 'Pause fetch');
 
             const pendentes = [];
             let emCache = 0;
@@ -1326,7 +1340,7 @@ export const ModuloOrganizadorRepertorio = (() => {
             });
 
             if (pendentes.length === 0) {
-                definirStatus(`Notas carregadas do cache (${emCache}/${musicasTabela.length} músicas).`, 'ok');
+                definirStatus(fmtUtils('Notas carregadas do cache ({emCache}/{total} músicas).', 'Ratings loaded from cache ({emCache}/{total} songs).', { emCache, total: musicasTabela.length }), 'ok');
                 processandoFetch = false;
                 btnReescanearNotas.disabled = false;
                 btnPausarFetch.style.display = 'none';
@@ -1337,13 +1351,13 @@ export const ModuloOrganizadorRepertorio = (() => {
             try {
                 for (let i = 0; i < pendentes.length; i++) {
                     if (pausadoFetch) {
-                        definirStatus(`Busca pausada (${emCache + carregadas}/${musicasTabela.length} músicas). Clique em "Atualizar notas" para continuar.`, '');
+                        definirStatus(fmtUtils('Busca pausada ({done}/{total} músicas). Clique em "Atualizar notas" para continuar.', 'Fetch paused ({done}/{total} songs). Click "Update ratings" to continue.', { done: emCache + carregadas, total: musicasTabela.length }), '');
                         break;
                     }
 
                     const item = pendentes[i];
                     const nomeBase = extrairNomeOriginalMusica(item.link);
-                    definirStatus(`Buscando (${i + 1}/${pendentes.length}): ${nomeBase}...`);
+                    definirStatus(fmtUtils('Buscando ({cur}/{pend}): {nome}...', 'Fetching ({cur}/{pend}): {nome}...', { cur: i + 1, pend: pendentes.length, nome: nomeBase }));
 
                     try {
                         const dados = await buscarMusicaViaFetch(item);
@@ -1354,7 +1368,7 @@ export const ModuloOrganizadorRepertorio = (() => {
                             carregadas++;
                         }
                     } catch (err) {
-                        if (/sessão|login/i.test(err.message || '')) {
+                        if (/sessão|session|login/i.test(err.message || '')) {
                             definirStatus(err.message, 'err');
                             break;
                         }
@@ -1367,7 +1381,7 @@ export const ModuloOrganizadorRepertorio = (() => {
                 }
 
                 if (!pausadoFetch) {
-                    definirStatus(`Notas atualizadas (${emCache + carregadas}/${musicasTabela.length} músicas).`, 'ok');
+                    definirStatus(fmtUtils('Notas atualizadas ({done}/{total} músicas).', 'Ratings updated ({done}/{total} songs).', { done: emCache + carregadas, total: musicasTabela.length }), 'ok');
                 }
             } finally {
                 processandoFetch = false;
@@ -1379,7 +1393,7 @@ export const ModuloOrganizadorRepertorio = (() => {
         btnPausarFetch.addEventListener('click', () => {
             if (!processandoFetch) return;
             pausadoFetch = true;
-            btnPausarFetch.value = 'Pausando...';
+            btnPausarFetch.value = tUtils('Pausando...', 'Pausing...');
         });
 
         btnReescanearNotas.addEventListener('click', () => {
@@ -1426,9 +1440,51 @@ export const ModuloOrganizadorRepertorio = (() => {
             processarNotasMusicas(false);
         }
 
+        function aplicarIdioma() {
+            h2.textContent = tUtils('Organizador de Repertório', 'Repertoire Organizer');
+            introBalloon.textContent = tUtils(
+                'No primeiro uso o organizador irá identificar as músicas e catalogar, ficando salvo. Ao incluir novas músicas no repertório, ele identificará e catalogará elas também.',
+                'On first use, the organizer will identify and catalog the songs, saving them. When new songs are added to the repertoire, it will identify and catalog them as well.'
+            );
+            txtPropria.nodeValue = tUtils('Música própria:', 'Own song:');
+            txtNaoPropria.nodeValue = tUtils('Comprada / Cover:', 'Bought / Cover:');
+            txtSetlist.nodeValue = tUtils('Música no setlist:', 'Song in setlist:');
+            lblSetlist.title = tUtils('Cor das músicas que estão no setlist atual', 'Color of songs currently in the setlist');
+            btnSalvarCores.value = tUtils('Salvar Cores', 'Save Colors');
+            btnCriarGrupo.value = tUtils('Criar novo grupo', 'Create new group');
+            btnRenomearGrupo.value = tUtils('Renomear Grupo', 'Rename Group');
+            btnDeletarGrupo.value = tUtils('Deletar Grupos', 'Delete Groups');
+            btnCriarBackup.value = tUtils('Criar Backup', 'Create Backup');
+            btnRestaurarBackup.value = tUtils('Restaurar Backup', 'Restore Backup');
+            btnReescanearNotas.value = tUtils('Atualizar notas', 'Update ratings');
+            btnReescanearNotas.title = tUtils('Reconsulta via fetch todas as músicas para atualizar notas (Melodia/Letra)', 'Re-fetches all songs to update ratings (Melody/Lyrics)');
+            if (!pausadoFetch) {
+                btnPausarFetch.value = tUtils('Pausar busca', 'Pause fetch');
+            }
+            legendTitle.textContent = tUtils('Legendas', 'Legend');
+            preencherLegendas();
+            if (thead) {
+                const thGrupo = thead.querySelector('th.pm-br-col-grupo');
+                if (thGrupo) thGrupo.textContent = tUtils('Grupo', 'Group');
+            }
+            Object.keys(accordionMap).forEach(grupo => {
+                atualizarContadorAccordion(grupo);
+                accordionMap[grupo].emptyEl.textContent = tUtils('Nenhuma música neste grupo.', 'No songs in this group.');
+            });
+            document.querySelectorAll('select.pm-br-group-select option[value=""]').forEach(opt => {
+                opt.title = tUtils('Nenhum', 'None');
+            });
+        }
+
         processarNotasMusicas(false);
 
-        return { mostrar, ocultar };
+        return { mostrar, ocultar, aplicarIdioma };
+    }
+
+    let refAtualizarIdiomaLauncher = null;
+
+    function setIdioma() {
+        if (refAtualizarIdiomaLauncher) refAtualizarIdiomaLauncher();
     }
 
     function init() {
@@ -1449,8 +1505,8 @@ export const ModuloOrganizadorRepertorio = (() => {
         const btnLauncher = document.createElement('input');
         btnLauncher.type = 'button';
         btnLauncher.className = 'cnf pm-br-launcher-btn';
-        btnLauncher.value = 'Organizador de Repertório';
-        btnLauncher.title = 'Abrir ou ocultar o Organizador de Repertório';
+        btnLauncher.value = tUtils('Organizador de Repertório', 'Repertoire Organizer');
+        btnLauncher.title = tUtils('Abrir ou ocultar o Organizador de Repertório', 'Open or hide Repertoire Organizer');
 
         if (tituloAlvo && /^(H1|H2)$/i.test(tituloAlvo.tagName)) {
             tituloAlvo.appendChild(btnLauncher);
@@ -1464,6 +1520,16 @@ export const ModuloOrganizadorRepertorio = (() => {
         let organizadorInstancia = null;
         let organizadorVisivel = false;
 
+        refAtualizarIdiomaLauncher = () => {
+            btnLauncher.title = tUtils('Abrir ou ocultar o Organizador de Repertório', 'Open or hide Repertoire Organizer');
+            btnLauncher.value = organizadorVisivel
+                ? tUtils('Ocultar organizador', 'Hide organizer')
+                : tUtils('Organizador de Repertório', 'Repertoire Organizer');
+            if (organizadorInstancia && organizadorInstancia.aplicarIdioma) {
+                organizadorInstancia.aplicarIdioma();
+            }
+        };
+
         btnLauncher.addEventListener('click', () => {
             if (!organizadorInstancia) {
                 organizadorInstancia = montarOrganizador(bandId, table, tbody, thead);
@@ -1475,12 +1541,15 @@ export const ModuloOrganizadorRepertorio = (() => {
                 organizadorInstancia.mostrar();
                 organizadorVisivel = true;
             }
-            btnLauncher.value = organizadorVisivel ? 'Ocultar organizador' : 'Organizador de Repertório';
+            btnLauncher.value = organizadorVisivel
+                ? tUtils('Ocultar organizador', 'Hide organizer')
+                : tUtils('Organizador de Repertório', 'Repertoire Organizer');
             btnLauncher.classList.toggle('pm-br-active', organizadorVisivel);
         });
     }
 
     return {
-        init
+        init,
+        setIdioma
     };
 })();

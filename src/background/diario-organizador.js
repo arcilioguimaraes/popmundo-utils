@@ -1,3 +1,6 @@
+import { lerModoVisualJogo } from '../core/storage.js';
+import { tUtils } from '../core/i18n.js';
+
 // =========================================================================
 // MÓDULO ISOLADO 8: Organizador do Diário do Personagem (oculto na caixa de seleção;
 // funciona silenciosamente em segundo plano enquanto o Popmundo Utils estiver ativo)
@@ -6,11 +9,30 @@
 // buscando até 10 entradas recentes de cada tipo via 1 requisição em /Character/Diary.
 // =========================================================================
 export const ModuloDiarioOrganizador = (() => {
-    const STORAGE_KEY_VISUAL = 'pm_utils_visual_jogo_v1';
     const LIMITE_POR_CAIXA = 10;
 
     const BOX_INTERACOES_ID = 'pm-diary-box-interacoes';
     const BOX_OUTROS_ID = 'pm-diary-box-outros';
+    const DIARY_STYLE_ID = 'pm-diary-page-icons-style';
+    const DIARY_ICON_CLASS = 'pm-diary-page-icon';
+    const DIARY_ENTRY_CLASS = 'pm-diary-entry-has-icon';
+    const DIARY_ALERT_CLASS = 'pm-diary-entry-alert';
+
+    const DIARY_SVGS = {
+        presente: '<svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="#dc2626" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13"/><path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"/><path d="M7.5 8a2.5 2.5 0 0 1 0-5A4.8 8 0 0 1 12 8a4.8 8 0 0 1 4.5-5 2.5 2.5 0 0 1 0 5"/></svg>',
+        dinheiro: '<svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="#15803d" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M15 9.5a3 2.2 0 0 0-3-1.8 3 2.2 0 0 0 0 4.3 3 2.2 0 0 1 0 4.3 3 2.2 0 0 1-3-1.8"/><path d="M12 6v12"/></svg>',
+        habilidade: '<svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="#16a34a" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg>',
+        voo: '<svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="#0284c7" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z"/></svg>',
+        aniversario: '<svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="#db2777" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-8a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8"/><path d="M4 16s.5-1 2-1 2.5 2 4 2 2.5-2 4-2 2.5 2 4 2 2-1 2-1"/><path d="M2 21h20"/><path d="M7 8v3"/><path d="M12 8v3"/><path d="M17 8v3"/><path d="M7 4h.01"/><path d="M12 4h.01"/><path d="M17 4h.01"/></svg>',
+        musica: '<svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="#4f46e5" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>',
+        aviso_foco: '<svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="#dc2626" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>',
+        conquista: '<svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="#d97706" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg>',
+        show: '<svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="#9333ea" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/></svg>',
+        troca: '<svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="#0d9488" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m16 3 4 4-4 4"/><path d="M20 7H4"/><path d="m8 21-4-4 4-4"/><path d="M4 17h16"/></svg>',
+        encontro: '<svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="#ea580c" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="6.5"/><circle cx="12" cy="12" r="3"/><line x1="2" y1="5" x2="2" y2="19"/><line x1="22" y1="5" x2="22" y2="19"/></svg>',
+        casamento: '<svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="#d97706" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="13" r="5"/><circle cx="15" cy="11" r="5"/></svg>',
+        coracao: '<svg viewBox="0 0 24 24" width="11" height="11" fill="#e11d48" stroke="#be123c" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>'
+    };
 
     const REGEX_TITULO_DIARIO = /entradas recentes no di[áa]rio|recent diary entries/i;
     const REGEX_TITULO_ATENCAO = /aten[çc][ãa]o recente de amigos|recent attention from friends/i;
@@ -19,6 +41,21 @@ export const ModuloDiarioOrganizador = (() => {
     // Padrões de interações sociais / telefone / SMS / atenção entre personagens (PT-BR e EN)
     const REGEX_EH_INTERACAO = new RegExp([
         'me ligou',
+        'me ligar',
+        'acabou de me ligar',
+        'liga[çc][ãa]o rom[âa]ntica',
+        'chamada rom[âa]ntica',
+        'dizer que me ama',
+        'desejar feliz anivers[áa]rio',
+        'tomou em seus bra[çc]os',
+        'tascou um beijo',
+        'beijo daqueles',
+        'maiores palavras do mundo',
+        'que safadeza',
+        'chama de lagartixa',
+        'assim eu me apaixono',
+        'fingindo ser',
+        'n[ãa]o teve a menor gra[çc]a',
         'ligou para',
         'ligou passando um trote',
         'ao telefone',
@@ -62,6 +99,14 @@ export const ModuloDiarioOrganizador = (() => {
         'called to',
         'on the phone',
         'prank call',
+        'romantic (?:phone )?call',
+        'loves? me',
+        'wish(?:ed)? .*?happy birthday',
+        'took me in (?:his|her|their) arms',
+        'greatest words in the world',
+        'passionate kiss',
+        'called me pretending',
+        'pretending to be',
         'sent .*?\\bsms\\b',
         'text message',
         "what's up,",
@@ -91,6 +136,10 @@ export const ModuloDiarioOrganizador = (() => {
         'usou sua truta',
         'deu com uma truta',
         'cheirando a peixe',
+        'divertido truque',
+        'tirou um len[çc]o da minha orelha',
+        'fun trick',
+        'pulled a handkerchief',
         'spent .*? time together',
         'told .*? secrets',
         'shared some secrets',
@@ -101,18 +150,18 @@ export const ModuloDiarioOrganizador = (() => {
     let emExecucao = false;
     let urlJaBuscadaDiary = '';
     let cacheDiaryHtml = null;
+    let observerPaginaDiario = null;
 
     function estaNaPaginaVisaoGeralPersonagem() {
         return /^\/World\/Popmundo\.aspx\/Character(?:\/\d+)?(?:\/)?$/i.test(window.location.pathname || '');
     }
 
+    function estaNaPaginaDiario() {
+        return /^\/World\/Popmundo\.aspx\/Character\/Diary(?:\/\d+)?(?:\/)?$/i.test(window.location.pathname || '');
+    }
+
     function lerModoPreferido() {
-        try {
-            const salvo = localStorage.getItem(STORAGE_KEY_VISUAL);
-            return salvo === 'adaptada' ? 'adaptada' : 'original';
-        } catch (_) {
-            return 'original';
-        }
+        return lerModoVisualJogo();
     }
 
     function limparTexto(str) {
@@ -134,7 +183,7 @@ export const ModuloDiarioOrganizador = (() => {
         const chaves = new Set();
         el.querySelectorAll('a[href*="/Character/"]').forEach(a => {
             const href = (a.getAttribute('href') || '').trim();
-            const mId = href.match(/\/Character\/(\d+)(?:$|[?#])/i);
+            const mId = href.match(/\/Character\/(\d+)(?:\/|$|[?#])/i);
             if (mId && mId[1]) {
                 chaves.add(`id:${mId[1]}`);
             } else {
@@ -149,7 +198,11 @@ export const ModuloDiarioOrganizador = (() => {
         const t = limparTexto(texto);
         if (!t) return '';
         if (/\bsms\b|torpedo|text message/i.test(t)) return 'sms';
-        if (/trote|prank call/i.test(t)) return 'trote';
+        if (/feliz anivers[áa]rio|happy birthday/i.test(t)) return 'aniversario';
+        if (/liga[çc][ãa]o rom[âa]ntica|chamada rom[âa]ntica|romantic\s+(?:phone\s+)?call|dizer\s+que\s+me\s+ama|say\s+(?:he|she|they)\s+loves?\s+me|derrete\s+o\s+meu\s+cora[çc][ãa]o|melts\s+my\s+heart/i.test(t)) {
+            return 'ligacao_romantica';
+        }
+        if (/trote|prank call|fingindo\s+ser|acabou\s+de\s+me\s+ligar|n[ãa]o\s+teve\s+a\s+menor\s+gra[çc]a|called\s+(?:me\s+)?pretending|pretending\s+to\s+be/i.test(t)) return 'trote';
         if (/agradec|thanked/i.test(t)) return 'agradecer';
         if (/segredos|secrets|confidenciou/i.test(t)) return 'segredos';
         if (/truta|trout/i.test(t)) return 'truta';
@@ -162,7 +215,13 @@ export const ModuloDiarioOrganizador = (() => {
     function ehTextoInteracao(texto) {
         const limpo = limparTexto(texto);
         if (!limpo) return false;
-        // Autógrafos e transferências/ofertas de itens pertencem a "Outros registros"
+        // Declaração pública, nomeação de itens/presentes, autógrafos e transferências pertencem a "Registros do diário"
+        if (/^(?:\d{1,2}\/\d{1,2}\/\d{2,4}[,\s]+|\d{4}-\d{2}-\d{2}[,\s]+)?(?:\d{1,2}:\d{2}\s*:?\s*)?(?:atualiza[çc][ãa]o\s+de\s+declara[çc][ãa]o\s+p[úu]blica|public\s+statement\s+update)\s*:/i.test(limpo)) {
+            return false;
+        }
+        if (/^(?:\d{1,2}\/\d{1,2}\/\d{2,4}[,\s]+|\d{4}-\d{2}-\d{2}[,\s]+)?(?:\d{1,2}:\d{2}\s*:?\s*)?(?:dei\s+um\s+nome\s+a|named\s+(?:my|a)|renamed)\b/i.test(limpo)) {
+            return false;
+        }
         if (/aut[óo]grafo|autograph|ofertou|offered|transferido|transferred/i.test(limpo)) {
             return false;
         }
@@ -597,20 +656,20 @@ export const ModuloDiarioOrganizador = (() => {
             const precisandoDiario = !(urlJaBuscadaDiary === descobrirUrlDiario() && cacheDiaryHtml);
             preencherCaixaNativa(
                 boxOutros,
-                'Registros do diário',
+                tUtils('Registros do diário', 'Diary entries'),
                 inicial.outros,
                 modeloLista,
-                'Nenhum registro recente no diário.',
+                tUtils('Nenhum registro recente no diário.', 'No recent diary entries.'),
                 true,
-                precisandoDiario ? '(carregando...)' : '',
+                precisandoDiario ? tUtils('(carregando...)', '(loading...)') : '',
                 false
             );
             preencherCaixaNativa(
                 boxInter,
-                'Interações e atenção recente',
+                tUtils('Interações e atenção recente', 'Recent interactions & attention'),
                 inicial.interacoes,
                 modeloLista,
-                'Nenhuma interação recente encontrada.',
+                tUtils('Nenhuma interação recente encontrada.', 'No recent interactions found.'),
                 false,
                 '',
                 true
@@ -624,20 +683,20 @@ export const ModuloDiarioOrganizador = (() => {
                 const completo = montarListaCombinada(itensDiarioCompleto, itensOverview, itensAtencao);
                 preencherCaixaNativa(
                     boxOutros,
-                    'Registros do diário',
+                    tUtils('Registros do diário', 'Diary entries'),
                     completo.outros,
                     modeloLista,
-                    'Nenhum registro recente no diário.',
+                    tUtils('Nenhum registro recente no diário.', 'No recent diary entries.'),
                     true,
                     '',
                     false
                 );
                 preencherCaixaNativa(
                     boxInter,
-                    'Interações e atenção recente',
+                    tUtils('Interações e atenção recente', 'Recent interactions & attention'),
                     completo.interacoes,
                     modeloLista,
-                    'Nenhuma interação recente encontrada.',
+                    tUtils('Nenhuma interação recente encontrada.', 'No recent interactions found.'),
                     false,
                     '',
                     true
@@ -646,10 +705,10 @@ export const ModuloDiarioOrganizador = (() => {
                 // Remove indicador "(carregando...)" caso a requisição não traga itens adicionais
                 preencherCaixaNativa(
                     boxOutros,
-                    'Registros do diário',
+                    tUtils('Registros do diário', 'Diary entries'),
                     inicial.outros,
                     modeloLista,
-                    'Nenhum registro recente no diário.',
+                    tUtils('Nenhum registro recente no diário.', 'No recent diary entries.'),
                     true,
                     '',
                     false
@@ -660,7 +719,190 @@ export const ModuloDiarioOrganizador = (() => {
         }
     }
 
+    function injetarEstilosPaginaDiario() {
+        if (document.getElementById(DIARY_STYLE_ID)) return;
+        const style = document.createElement('style');
+        style.id = DIARY_STYLE_ID;
+        style.textContent = `
+            .${DIARY_ICON_CLASS} {
+                display: none;
+            }
+            body.pm-utils-modo-adaptado .${DIARY_ENTRY_CLASS} {
+                position: relative !important;
+            }
+            body.pm-utils-modo-adaptado .${DIARY_ICON_CLASS} {
+                position: absolute;
+                left: -14px;
+                top: 2px;
+                width: 11px;
+                height: 11px;
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                pointer-events: none;
+            }
+            body.pm-utils-modo-adaptado .pm-diary-list-padded {
+                padding-left: 14px !important;
+            }
+            body.pm-utils-modo-adaptado .${DIARY_ALERT_CLASS} {
+                background: linear-gradient(90deg, rgba(220, 38, 38, 0.08) 0%, rgba(220, 38, 38, 0.02) 85%, transparent 100%);
+                border-left: 2px solid #dc2626;
+                border-radius: 3px;
+                padding: 1px 6px 1px 6px;
+                margin-left: -8px;
+                color: #991b1b;
+                font-weight: 600;
+            }
+            body.pm-utils-modo-adaptado .${DIARY_ALERT_CLASS} > .${DIARY_ICON_CLASS} {
+                left: -6px;
+            }
+            body.pm-utils-modo-adaptado .${DIARY_ICON_CLASS} svg {
+                display: block;
+            }
+        `;
+        document.head.appendChild(style);
+    }
+
+    function identificarIconeEntradaDiario(texto) {
+        const t = limparTexto(texto);
+        if (!t) return '';
+        if (/\bsaco\.\.\.\s*focar\s+no\s+mesmo\s+objetivo\s+de\s+carreira\b|\bfocar\s+no\s+mesmo\s+objetivo\s+de\s+carreira\s+todo\s+o\s+tempo\s+[ée]\s+realmente\s+chato\b|same\s+career\s+focus\s+all\s+the\s+time\s+is\s+really\s+boring/i.test(t)) {
+            return 'aviso_foco';
+        }
+        if (/\bganhei\s+uma\s+conquista\s*:|\b(?:earned|got|unlocked)\s+an?\s+achievement\s*:/i.test(t)) {
+            return 'conquista';
+        }
+        if (/\bcom\s+joelhos\s+tremendo\s+e\s+m[ãa]os\s+suadas,\s*pedi\b.*?\bem\s+casamento|\bpedi\b.*?\bem\s+casamento|\bproposed\s+to\b|\basked\b.*?\bto\s+marry\b/i.test(t)) {
+            return 'casamento';
+        }
+        if (/\bme\s+disse\s+as\s+maiores\s+palavras\s+do\s+mundo\b|\bera\s+tudo\s+o\s+que\s+eu\s+queria\s+ouvir\b|\btold\s+me\s+the\s+greatest\s+words\s+in\s+the\s+world\b|\beverything\s+i\s+wanted\s+to\s+hear\b/i.test(t)) {
+            return 'coracao';
+        }
+        if (/\bfui\s+(?:a|ao|para)\b.*?\bpara\s+ter\s+um\s+encontro\s+com\b|\be\s+eu\s+terminamos\s+nosso\s+encontro\b|\bwent\s+to\b.*?\bfor\s+a\s+date\s+with\b|\band\s+i\s+(?:finished|ended)\s+our\s+.*?date\b/i.test(t)) {
+            return 'encontro';
+        }
+        if (/\bme\s+deu\s+um\(?a\)?\s+presente\b|\bgave\s+me\s+a\s+.*?(?:present|gift)\b/i.test(t)) {
+            return 'presente';
+        }
+        if (/\b(?:eu\s+dei|me\s+deu|deu)\s+[\d.,]+\s*m\$\b|\b(?:gave\s+me|i\s+gave)\s+[\d.,]+\s*(?:m\$|\$)/i.test(t)) {
+            return 'dinheiro';
+        }
+        if (/\bme\s+vendeu\b|\bvendi\b.*?\bpara\b|\beu\s+dei\s+um\(?a\)?\b.*?\bpara\b|\bme\s+deu\s+um\(?a\)?\b|\bsold\b.*?\bto\b|\bsold\s+me\b|\bgave\s+me\s+an?\b|\bi\s+gave\s+an?\b.*?\bto\b/i.test(t)) {
+            return 'troca';
+        }
+        if (/\bmelhorei\s+minhas\s+habilidades\s+em\b|\bimproved\s+my\s+skills\s+in\b/i.test(t)) {
+            return 'habilidade';
+        }
+        if (
+            /\bpeguei\s+um\s+voo\s+para\b|\bcheguei\s+no\s+aeroporto\s+de\b.*?\bdepois\s+de\s+uma\s+viagem\s+cansativa|\beu\s+deixei\s+a\s+cidade\s+com\b|\bcheguei\s+em\b.*?\bdepois\s+de\s+uma\s+viagem\s+agrad[áa]vel|\bboarded\s+a\s+flight\s+to\b|\barrived\s+at\s+the\s+airport\s+in\b|\bi\s+left\s+(?:the\s+)?city\s+with\b|\barrived\s+(?:at|in)\b.*?\bafter\s+a\s+pleasant\s+(?:trip|flight)/i.test(t)
+        ) {
+            return 'voo';
+        }
+        if (/o\s+tempo\s+passa,\s*o\s+tempo\s+voa.*?agora\s+eu\s+tenho\s+\d+\s+anos\s+de\s+idade|celebrei\s+meu\s+anivers[áa]rio\s+com\s+um\s+bolo\s+delicioso|time\s+flies.*?\bi\s+am\s+now\s+\d+\s+years\s+old|celebrated\s+my\s+birthday\s+with\s+a\s+delicious\s+cake/i.test(t)) {
+            return 'aniversario';
+        }
+        if (/\bok,\s*[ée]\s+hora\s+do\s+show\b|\bfoi\s+para\s+sua\s+apresenta[çc][ãa]o\s+em\b|\bo\s+rider\s+para\s+o\s+show\b|\bacabou\s+o\s+show\s+em\b|\bok,\s*show\s*time\b|\btook\s+(?:to\s+)?the\s+stage\s+at\b|\bthe\s+rider\s+for\s+the\s+show\b|\bthe\s+show\s+(?:in|at)\b.*?\b(?:is\s+over|ended|finished)\b/i.test(t)) {
+            return 'show';
+        }
+        if (/\bcomecei\s+uma\s+nova\s+m[úu]sica\s*:|\bdecidi\s+trabalhar\s+em\b.*?\ba\s+minha\s+nova\s+m[úu]sica|\btrabalhei\s+na\s+melodia\s+da\s+m[úu]sica\b|\bstarted\s+a\s+new\s+song\s*:|\bdecided\s+to\s+work\s+on\b.*?\bmy\s+new\s+song|\bworked\s+on\s+the\s+melody\s+of\b/i.test(t)) {
+            return 'musica';
+        }
+        return '';
+    }
+
+    function aplicarIconesPaginaDiario() {
+        if (!estaNaPaginaDiario() || lerModoPreferido() !== 'adaptada') return;
+        injetarEstilosPaginaDiario();
+
+        const ppmContent = document.getElementById('ppm-content');
+        if (!ppmContent) return;
+
+        const boxes = Array.from(ppmContent.querySelectorAll('.box')).filter(b => !b.classList.contains('pm-ba-ignore'));
+        boxes.forEach(box => {
+            const h2 = box.querySelector(':scope > h2, h2');
+            const tituloBox = limparTexto(h2 ? h2.textContent : '');
+            if (tituloBox && /navegar|filtrar|navigate|filter|op[çc][õo]es/i.test(tituloBox)) return;
+
+            const lis = Array.from(box.querySelectorAll('ul > li, ol > li')).filter(li =>
+                !li.closest('.pager, .pagination, [id*="Pager"]') &&
+                !li.querySelector('ul, ol')
+            );
+            const candidatos = lis.length > 0
+                ? lis
+                : Array.from(box.querySelectorAll('p, div')).filter(el => {
+                    if (el === box || el.closest('h2, .pager, .pagination')) return false;
+                    if (el.querySelector('p, ul, ol, table, select, input, button')) return false;
+                    return /^\d{1,2}:\d{2}\s*:/.test(limparTexto(el.textContent));
+                });
+
+            if (candidatos.length === 0) return;
+
+            const boxRect = box.getBoundingClientRect();
+            const primeiroRect = candidatos[0].getBoundingClientRect();
+            const espacoEsq = primeiroRect.left - boxRect.left;
+            if (espacoEsq >= 0 && espacoEsq < 12) {
+                const containerLista = candidatos[0].parentElement;
+                if (containerLista && containerLista !== box) {
+                    containerLista.classList.add('pm-diary-list-padded');
+                }
+            }
+
+            candidatos.forEach(el => {
+                const tipo = identificarIconeEntradaDiario(el.textContent);
+                const existente = el.querySelector(`:scope > .${DIARY_ICON_CLASS}`);
+                if (!tipo) {
+                    if (existente) existente.remove();
+                    el.classList.remove(DIARY_ENTRY_CLASS);
+                    el.classList.remove(DIARY_ALERT_CLASS);
+                    return;
+                }
+                el.classList.add(DIARY_ENTRY_CLASS);
+                el.classList.toggle(DIARY_ALERT_CLASS, tipo === 'aviso_foco');
+                if (existente && existente.dataset.pmDiaryIcon === tipo) return;
+                if (existente) existente.remove();
+
+                const span = document.createElement('span');
+                span.className = DIARY_ICON_CLASS;
+                span.dataset.pmDiaryIcon = tipo;
+                span.setAttribute('aria-hidden', 'true');
+                span.innerHTML = DIARY_SVGS[tipo] || '';
+                el.insertBefore(span, el.firstChild);
+            });
+        });
+    }
+
+    function observarPaginaDiario() {
+        const ppmContent = document.getElementById('ppm-content');
+        if (!ppmContent || observerPaginaDiario) return;
+        let agendado = false;
+        observerPaginaDiario = new MutationObserver(() => {
+            if (agendado || lerModoPreferido() !== 'adaptada' || !estaNaPaginaDiario()) return;
+            agendado = true;
+            window.requestAnimationFrame(() => {
+                agendado = false;
+                aplicarIconesPaginaDiario();
+            });
+        });
+        observerPaginaDiario.observe(ppmContent, { childList: true, subtree: true });
+    }
+
+    function pararObservarPaginaDiario() {
+        if (observerPaginaDiario) {
+            observerPaginaDiario.disconnect();
+            observerPaginaDiario = null;
+        }
+    }
+
     function setModo(modo) {
+        if (estaNaPaginaDiario()) {
+            if (modo === 'adaptada') {
+                aplicarIconesPaginaDiario();
+                observarPaginaDiario();
+            } else {
+                pararObservarPaginaDiario();
+            }
+            return;
+        }
         if (!estaNaPaginaVisaoGeralPersonagem()) return;
         if (modo === 'original') {
             aplicarModoOriginal();
@@ -674,6 +916,14 @@ export const ModuloDiarioOrganizador = (() => {
         if (window.__PM_DIARY_ORGANIZER_LOADED__) return;
         window.__PM_DIARY_ORGANIZER_LOADED__ = true;
 
+        if (estaNaPaginaDiario()) {
+            injetarEstilosPaginaDiario();
+            if (lerModoPreferido() === 'adaptada') {
+                aplicarIconesPaginaDiario();
+                observarPaginaDiario();
+            }
+            return;
+        }
         organizar();
     }
 

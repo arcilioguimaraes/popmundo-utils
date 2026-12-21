@@ -16,6 +16,7 @@ Userscript modular para Tampermonkey com utilitários isolados para o jogo Popmu
 - **Char - Controle do Blog** (`src/modules/char-controle-blog.js`)
 - **Char - Interação** (`src/modules/char-interacao.js`)
 - **Char - Itens trade** (`src/modules/char-itens-trade.js`)
+- **Char - Joystick de Mapas** (`src/modules/char-joystick-mapas.js`)
 - **Cia - Manutenção da companhia** (`src/modules/cia-manutencao.js`)
 - **Quests & Conquistas (Guias)** (`src/background/telegram-quests.js`)
 - **YouTube Mini Player** (`src/background/youtube-mini-player.js`)
