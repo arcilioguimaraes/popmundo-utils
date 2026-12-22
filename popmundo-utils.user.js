@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Popmundo Utils
 // @namespace    http://tampermonkey.net/
-// @version      1.7.7
+// @version      1.7.8
 // @description  Janela principal do Popmundo Utils com módulos isolados (PT/EN), visual adaptado, botão Guias, uso automático de itens, pichador automático, joystick de mapas, convidador de casamentos e convites para bandas.
 // @author       Arcilio Guimarães
 // @match        https://*.popmundo.com/*
@@ -58076,7 +58076,7 @@ ${locMode}`;
   })();
 
   // src/main.js
-  var VERSAO_SCRIPT = "1.7.7";
+  var VERSAO_SCRIPT = "1.7.8";
   var STORAGE_KEY_MODULO_ATIVO = "popmundo_utils_modulo_ativo_v1";
   var STORAGE_KEY_PAINEL_MIN = "popmundo_utils_painel_min_v1";
   var STORAGE_KEY_PAINEL_POS = "popmundo_utils_painel_pos_v1";
@@ -58104,9 +58104,65 @@ ${locMode}`;
   var modulosPorId = new Map(modulos.map((m) => [m.id, m]));
   var moduloMontadoAtual = null;
   var idModuloMontadoAtual = "";
+  var modulosSegundoPlanoIniciados = /* @__PURE__ */ new Set();
+  var aoRegistrarModuloExterno = null;
+  function obterHostCompartilhado() {
+    if (typeof unsafeWindow !== "undefined" && unsafeWindow) return unsafeWindow;
+    return window;
+  }
+  function registrarModuloExterno(mod) {
+    if (!mod || !mod.id || typeof mod.montar !== "function") return false;
+    const id = String(mod.id);
+    const idx = modulos.findIndex((m) => m.id === id);
+    if (idx >= 0) {
+      modulos[idx] = mod;
+    } else {
+      modulos.push(mod);
+    }
+    modulosPorId.set(id, mod);
+    if (typeof mod.setHostManaged === "function") {
+      try {
+        mod.setHostManaged(true, { idioma: lerIdiomaUtils() });
+      } catch (e) {
+        console.error(`[Popmundo Utils] Erro setHostManaged("${id}"):`, e);
+      }
+    }
+    if (typeof mod.iniciarSegundoPlano === "function" && !modulosSegundoPlanoIniciados.has(id)) {
+      modulosSegundoPlanoIniciados.add(id);
+      try {
+        mod.iniciarSegundoPlano();
+      } catch (e) {
+        console.error(`[Popmundo Utils] Falha ao iniciar segundo plano externo de "${mod.nome}":`, e);
+      }
+    }
+    if (typeof aoRegistrarModuloExterno === "function") {
+      aoRegistrarModuloExterno(mod);
+    }
+    return true;
+  }
+  function inicializarPonteModulosExternos() {
+    const host = obterHostCompartilhado();
+    host.__pmUtilsHostActive = true;
+    host.__popmundoUtilsRegisterModule = registrarModuloExterno;
+    if (Array.isArray(host.__pmUtilsPendingModules)) {
+      const pendentes = host.__pmUtilsPendingModules.splice(0);
+      pendentes.forEach(registrarModuloExterno);
+    }
+    if (!host.__pmUtilsBridgeListenerAttached) {
+      host.__pmUtilsBridgeListenerAttached = true;
+      window.addEventListener("popmundo-utils:register-module", (ev) => {
+        if (ev && ev.detail) registrarModuloExterno(ev.detail);
+      });
+    }
+    try {
+      window.dispatchEvent(new CustomEvent("popmundo-utils:host-ready"));
+    } catch (_) {
+    }
+  }
   function inicializarModulosSempreAtivos() {
     for (const mod of modulos) {
-      if (typeof mod.iniciarSegundoPlano === "function") {
+      if (typeof mod.iniciarSegundoPlano === "function" && !modulosSegundoPlanoIniciados.has(mod.id)) {
+        modulosSegundoPlanoIniciados.add(mod.id);
         try {
           mod.iniciarSegundoPlano();
         } catch (e) {
@@ -58157,6 +58213,7 @@ ${locMode}`;
       descEl.style.color = "#e5e7eb";
     }
     moduloMontadoAtual = mod.montar({
+      idioma: lerIdiomaUtils(),
       confirmar: (msg) => window.confirm(msg),
       minimizarPrincipal: () => {
         if (typeof solicitarMinimizacaoPrincipal === "function") {
@@ -58695,8 +58752,23 @@ ${locMode}`;
     janela.appendChild(corpo);
     alvo.appendChild(janela);
     const moduloSalvo = lerStorage(STORAGE_KEY_MODULO_ATIVO, "");
-    if (moduloSalvo && modulosPorId.has(moduloSalvo)) {
-      ativarModuloPorId(moduloSalvo, selectModulo, caixaDescricao);
+    obterHostCompartilhado().__popmundoUtilsActivateModule = (targetId) => {
+      if (!targetId || !modulosPorId.has(targetId)) return false;
+      ativarModuloPorId(targetId, selectModulo, caixaDescricao);
+      return true;
+    };
+    aoRegistrarModuloExterno = (mod) => {
+      const atualId = idModuloMontadoAtual || selectModulo.value || "";
+      popularSelectModulos(atualId);
+      const salvoAtual = lerStorage(STORAGE_KEY_MODULO_ATIVO, "");
+      if (salvoAtual === mod.id && !idModuloMontadoAtual) {
+        ativarModuloPorId(mod.id, selectModulo, caixaDescricao);
+      }
+    };
+    inicializarPonteModulosExternos();
+    const salvoAposPonte = lerStorage(STORAGE_KEY_MODULO_ATIVO, moduloSalvo);
+    if (salvoAposPonte && modulosPorId.has(salvoAposPonte) && !idModuloMontadoAtual) {
+      ativarModuloPorId(salvoAposPonte, selectModulo, caixaDescricao);
     }
   }
   if (document.readyState === "loading") {
