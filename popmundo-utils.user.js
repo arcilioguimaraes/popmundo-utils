@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Popmundo Utils
 // @namespace    http://tampermonkey.net/
-// @version      1.7.8
+// @version      1.7.9
 // @description  Janela principal do Popmundo Utils com módulos isolados (PT/EN), visual adaptado, botão Guias, uso automático de itens, pichador automático, joystick de mapas, convidador de casamentos e convites para bandas.
 // @author       Arcilio Guimarães
 // @match        https://*.popmundo.com/*
@@ -41614,15 +41614,13 @@ ${locMode}`;
       if (!scope) return [];
       const boxes = Array.from(scope.querySelectorAll(".box"));
       const resultados = [];
-      const chavesVistas = /* @__PURE__ */ new Set();
       const adicionarCandidato = (htmlBruto, textoBruto, elRef = null) => {
         const texto = limparTexto2(textoBruto);
         if (!texto || texto.length < 10 || texto.length > 550) return;
         if (/^(?:«|»|<|>|\d+|anterior|pr[óo]xima|previous|next|\s)+$/i.test(texto)) return;
         if (/^(?:p[áa]gina \d+|page \d+|nenhuma entrada|no diary entries)/i.test(texto)) return;
         const chave = normalizarChaveDedup(texto);
-        if (!chave || chavesVistas.has(chave)) return;
-        chavesVistas.add(chave);
+        if (!chave) return;
         resultados.push({
           texto,
           html: htmlBruto,
@@ -41720,19 +41718,15 @@ ${locMode}`;
       const interacoesDiario = [];
       const outrosDiario = [];
       const vistasInteracoes = /* @__PURE__ */ new Set();
-      const vistasOutros = /* @__PURE__ */ new Set();
       const vistasDiarioCharAcao = /* @__PURE__ */ new Set();
       for (const item of fonteDiario) {
         if (item.ehInteracao) {
-          if (!vistasInteracoes.has(item.chave)) {
-            vistasInteracoes.add(item.chave);
-            interacoesDiario.push(item);
-            if (item.categoriaAcao && Array.isArray(item.charKeys)) {
-              item.charKeys.forEach((ck) => vistasDiarioCharAcao.add(`${ck}|${item.categoriaAcao}`));
-            }
+          vistasInteracoes.add(item.chave);
+          interacoesDiario.push(item);
+          if (item.categoriaAcao && Array.isArray(item.charKeys)) {
+            item.charKeys.forEach((ck) => vistasDiarioCharAcao.add(`${ck}|${item.categoriaAcao}`));
           }
-        } else if (!vistasOutros.has(item.chave)) {
-          vistasOutros.add(item.chave);
+        } else {
           outrosDiario.push(item);
         }
       }
@@ -58076,7 +58070,7 @@ ${locMode}`;
   })();
 
   // src/main.js
-  var VERSAO_SCRIPT = "1.7.8";
+  var VERSAO_SCRIPT = "1.7.9";
   var STORAGE_KEY_MODULO_ATIVO = "popmundo_utils_modulo_ativo_v1";
   var STORAGE_KEY_PAINEL_MIN = "popmundo_utils_painel_min_v1";
   var STORAGE_KEY_PAINEL_POS = "popmundo_utils_painel_pos_v1";

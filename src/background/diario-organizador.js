@@ -308,7 +308,6 @@ export const ModuloDiarioOrganizador = (() => {
 
         const boxes = Array.from(scope.querySelectorAll('.box'));
         const resultados = [];
-        const chavesVistas = new Set();
 
         const adicionarCandidato = (htmlBruto, textoBruto, elRef = null) => {
             const texto = limparTexto(textoBruto);
@@ -317,8 +316,7 @@ export const ModuloDiarioOrganizador = (() => {
             if (/^(?:p[áa]gina \d+|page \d+|nenhuma entrada|no diary entries)/i.test(texto)) return;
 
             const chave = normalizarChaveDedup(texto);
-            if (!chave || chavesVistas.has(chave)) return;
-            chavesVistas.add(chave);
+            if (!chave) return;
 
             resultados.push({
                 texto,
@@ -438,20 +436,16 @@ export const ModuloDiarioOrganizador = (() => {
         const interacoesDiario = [];
         const outrosDiario = [];
         const vistasInteracoes = new Set();
-        const vistasOutros = new Set();
         const vistasDiarioCharAcao = new Set();
 
         for (const item of fonteDiario) {
             if (item.ehInteracao) {
-                if (!vistasInteracoes.has(item.chave)) {
-                    vistasInteracoes.add(item.chave);
-                    interacoesDiario.push(item);
-                    if (item.categoriaAcao && Array.isArray(item.charKeys)) {
-                        item.charKeys.forEach(ck => vistasDiarioCharAcao.add(`${ck}|${item.categoriaAcao}`));
-                    }
+                vistasInteracoes.add(item.chave);
+                interacoesDiario.push(item);
+                if (item.categoriaAcao && Array.isArray(item.charKeys)) {
+                    item.charKeys.forEach(ck => vistasDiarioCharAcao.add(`${ck}|${item.categoriaAcao}`));
                 }
-            } else if (!vistasOutros.has(item.chave)) {
-                vistasOutros.add(item.chave);
+            } else {
                 outrosDiario.push(item);
             }
         }
