@@ -28,7 +28,7 @@ import { ModuloTheInsider } from './background/the-insider.js';
 import { ModuloLocalInfo } from './background/local-info.js';
 import { ModuloCompanhiaLista } from './background/companhia-lista.js';
 
-const VERSAO_SCRIPT = '1.7.9';
+const VERSAO_SCRIPT = '1.7.10';
 const STORAGE_KEY_MODULO_ATIVO = 'popmundo_utils_modulo_ativo_v1';
 const STORAGE_KEY_PAINEL_MIN = 'popmundo_utils_painel_min_v1';
 const STORAGE_KEY_PAINEL_POS = 'popmundo_utils_painel_pos_v1';
@@ -174,7 +174,7 @@ function ativarModuloPorId(idModulo, selectEl = null, descEl = null) {
     }
 
     const mod = modulosPorId.get(idModulo);
-    salvarStorage(STORAGE_KEY_MODULO_ATIVO, idModulo);
+    salvarStorage(STORAGE_KEY_MODULO_ATIVO, mod.naoRestaurarNoLoad ? '' : idModulo);
     idModuloMontadoAtual = idModulo;
 
     if (selectEl) selectEl.value = idModulo;

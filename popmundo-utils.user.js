@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Popmundo Utils
 // @namespace    http://tampermonkey.net/
-// @version      1.7.9
+// @version      1.7.10
 // @description  Janela principal do Popmundo Utils com módulos isolados (PT/EN), visual adaptado, botão Guias, uso automático de itens, pichador automático, joystick de mapas, convidador de casamentos e convites para bandas.
 // @author       Arcilio Guimarães
 // @match        https://*.popmundo.com/*
@@ -58070,7 +58070,7 @@ ${locMode}`;
   })();
 
   // src/main.js
-  var VERSAO_SCRIPT = "1.7.9";
+  var VERSAO_SCRIPT = "1.7.10";
   var STORAGE_KEY_MODULO_ATIVO = "popmundo_utils_modulo_ativo_v1";
   var STORAGE_KEY_PAINEL_MIN = "popmundo_utils_painel_min_v1";
   var STORAGE_KEY_PAINEL_POS = "popmundo_utils_painel_pos_v1";
@@ -58199,7 +58199,7 @@ ${locMode}`;
       return;
     }
     const mod = modulosPorId.get(idModulo);
-    salvarStorage(STORAGE_KEY_MODULO_ATIVO, idModulo);
+    salvarStorage(STORAGE_KEY_MODULO_ATIVO, mod.naoRestaurarNoLoad ? "" : idModulo);
     idModuloMontadoAtual = idModulo;
     if (selectEl) selectEl.value = idModulo;
     if (descEl) {
