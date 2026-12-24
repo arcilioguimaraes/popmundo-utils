@@ -29,7 +29,7 @@ import { ModuloTheInsider } from './background/the-insider.js';
 import { ModuloLocalInfo } from './background/local-info.js';
 import { ModuloCompanhiaLista } from './background/companhia-lista.js';
 
-const VERSAO_SCRIPT = '1.7.35';
+const VERSAO_SCRIPT = '1.7.36';
 const STORAGE_KEY_MODULO_ATIVO = 'popmundo_utils_modulo_ativo_v1';
 const STORAGE_KEY_PAINEL_MIN = 'popmundo_utils_painel_min_v1';
 const STORAGE_KEY_PAINEL_POS = 'popmundo_utils_painel_pos_v1';
@@ -956,7 +956,7 @@ function montarJanelaPrincipal() {
         st.textContent = `
           #${MENUBAR_ITEM_ID} {
             list-style: none !important;
-            margin: 0 8px 0 0 !important;
+            margin: 0 8px 0 8px !important;
             padding: 0 0 2px 0 !important;
             box-sizing: border-box !important;
             background: transparent !important;
@@ -1007,6 +1007,103 @@ function montarJanelaPrincipal() {
             pointer-events: none !important;
           }
           .pm-utils-topbar-moved {
+            display: none !important;
+          }
+          .pm-utils-mobile-titlebar {
+            display: flex !important;
+            align-items: center !important;
+            position: relative !important;
+          }
+          #pm-utils-mobile-top-actions {
+            margin-left: auto !important;
+            display: inline-flex !important;
+            align-items: center !important;
+            gap: 6px !important;
+            padding-right: 6px !important;
+            flex-shrink: 0 !important;
+            position: relative !important;
+            z-index: 20 !important;
+          }
+          .pm-utils-mobile-minmax-btn {
+            display: inline-flex !important;
+            align-items: center !important;
+            justify-content: center !important;
+            width: 22px !important;
+            height: 22px !important;
+            min-width: 22px !important;
+            min-height: 22px !important;
+            padding: 0 !important;
+            margin: 0 !important;
+            border-radius: 4px !important;
+            background: rgba(255, 255, 255, 0.16) !important;
+            border: 1px solid rgba(255, 255, 255, 0.34) !important;
+            color: #ffffff !important;
+            text-decoration: none !important;
+            cursor: pointer !important;
+            box-sizing: border-box !important;
+          }
+          .pm-utils-mobile-logout-btn {
+            display: inline-flex !important;
+            align-items: center !important;
+            justify-content: center !important;
+            position: static !important;
+            top: auto !important;
+            right: auto !important;
+            margin: 0 !important;
+            float: none !important;
+          }
+          .pm-utils-mobile-drawer {
+            border-top: none !important;
+            border-bottom: none !important;
+            margin-top: 0 !important;
+            margin-bottom: 0 !important;
+            padding: 3px 6px !important;
+            min-height: 0 !important;
+            height: auto !important;
+            box-shadow: none !important;
+            background-image: none !important;
+          }
+          .pm-utils-mobile-drawer-row {
+            border-top: none !important;
+            border-bottom: none !important;
+            margin-top: 0 !important;
+            margin-bottom: 0 !important;
+            padding-top: 1px !important;
+            padding-bottom: 1px !important;
+            min-height: 0 !important;
+            height: auto !important;
+            display: flex !important;
+            flex-wrap: wrap !important;
+            align-items: center !important;
+            justify-content: space-between !important;
+            gap: 4px !important;
+          }
+          .pm-utils-mobile-drawer-row .pm-cr-top-clock-2l {
+            height: auto !important;
+            min-height: 0 !important;
+            gap: 3px !important;
+          }
+          .pm-utils-mobile-drawer-row .pm-cr-clock-pill {
+            font-size: 10px !important;
+            padding: 1px 5px !important;
+            line-height: 1.2 !important;
+          }
+          .pm-utils-mobile-drawer-row select {
+            max-width: 122px !important;
+            height: 22px !important;
+            font-size: 11px !important;
+            padding: 1px 4px !important;
+            margin: 0 !important;
+          }
+          .pm-utils-mobile-collapse-gap {
+            margin: 0 !important;
+            padding: 0 !important;
+            min-height: 0 !important;
+            height: auto !important;
+            border-top: none !important;
+            border-bottom: none !important;
+          }
+          .pm-utils-mobile-hidden-sep {
             display: none !important;
           }
           #${SHORTCUTS_POPOVER_ID} .pm-utils-sc-item:hover {
@@ -1120,6 +1217,10 @@ function montarJanelaPrincipal() {
 
     const topBarSnapshotMap = new WeakMap();
     const pipeNodesRestaurar = [];
+    const mobState = {
+        hamburgerOrig: null,
+        logoutOrig: null
+    };
     let ultimosGruposTopo = { right: [], shortcuts: [] };
     let popoverOutsideBound = false;
     let reordenandoAtalhos = false;
@@ -1415,8 +1516,8 @@ function montarJanelaPrincipal() {
                 return false;
             }
 
-            if (el.dataset && (el.dataset.pmUtilsMoved === 'right' || el.dataset.pmUtilsMoved === 'shortcut')) {
-                return true;
+            if (el.dataset && (el.dataset.pmUtilsMoved === 'right' || el.dataset.pmUtilsMoved === 'shortcut' || el.dataset.pmUtilsMoved === 'ignored')) {
+                return el.dataset.pmUtilsMoved !== 'ignored';
             }
             const rect = el.getBoundingClientRect ? el.getBoundingClientRect() : { width: 20, height: 20, top: 0, bottom: 20, left: 0, right: 20 };
             if (rect.width <= 0 || rect.height <= 0 || rect.width > 46 || rect.height > 46) return false;
@@ -1471,8 +1572,8 @@ function montarJanelaPrincipal() {
 
         const todosCandidatos = todosTopoRaw.filter(el => {
             if (excluidosEdge.has(el)) return false;
-            if (el.dataset && (el.dataset.pmUtilsMoved === 'right' || el.dataset.pmUtilsMoved === 'shortcut')) {
-                return true;
+            if (el.dataset && (el.dataset.pmUtilsMoved === 'right' || el.dataset.pmUtilsMoved === 'shortcut' || el.dataset.pmUtilsMoved === 'ignored')) {
+                return el.dataset.pmUtilsMoved !== 'ignored';
             }
             const rect = rectMap.get(el) || { width: 20, height: 20, top: 0, left: 0, right: 20 };
             const txt = String(el.textContent || '').replace(/\s+/g, ' ').trim();
@@ -1543,6 +1644,38 @@ function montarJanelaPrincipal() {
             }
         });
 
+        // Remove eventual botão branco de maximizar/minimizar que apareça em rightEls no mobile (fica na barra de título)
+        const idxHelp = rightEls.findIndex(e => {
+            const im = e.querySelector ? e.querySelector('img') : null;
+            const s = `${e.getAttribute('href') || ''} ${e.title || ''} ${e.id || ''} ${im ? (im.src + ' ' + im.alt + ' ' + im.title) : ''}`;
+            return /\/(?:Help|Guides)\b|ajuda|support|\bhelp\b|question/i.test(s);
+        });
+        if (idxHelp > 0 && rightEls.length - idxHelp >= 3) {
+            const extrasAntes = rightEls.splice(0, idxHelp);
+            extrasAntes.forEach(extra => {
+                extra.dataset.pmUtilsMoved = 'ignored';
+                extra.classList.add('pm-utils-topbar-moved');
+                if (extra.parentElement && extra.parentElement.tagName === 'LI') {
+                    extra.parentElement.classList.add('pm-utils-topbar-moved');
+                }
+            });
+        }
+        for (let idxR = rightEls.length - 1; idxR >= 0; idxR--) {
+            const candR = rightEls[idxR];
+            const imR = candR.querySelector ? candR.querySelector('img') : null;
+            const sR = `${candR.getAttribute('href') || ''} ${candR.title || ''} ${candR.id || ''} ${candR.className || ''} ${imR ? (imR.src + ' ' + imR.alt + ' ' + imR.title) : ''}`;
+            const pareceMinMax = /(?:minimize|maximize|minimizar|maximizar|collapse|expand|hdrtoggle|arrowdown|arrowup)/i.test(sR) &&
+                !/\/(?:Help|User|Account|Support|Vip|Report|Abuse)\b|nuclear/i.test(sR);
+            if (pareceMinMax) {
+                rightEls.splice(idxR, 1);
+                candR.dataset.pmUtilsMoved = 'ignored';
+                candR.classList.add('pm-utils-topbar-moved');
+                if (candR.parentElement && candR.parentElement.tagName === 'LI') {
+                    candR.parentElement.classList.add('pm-utils-topbar-moved');
+                }
+            }
+        }
+
         const headerBarraVisivel = Boolean(
             (clockRect && clockRect.width > 0) ||
             (selectRect && selectRect.width > 0) ||
@@ -1551,7 +1684,8 @@ function montarJanelaPrincipal() {
         );
 
         if (!headerBarraVisivel || (rightEls.length === 0 && shortcutEls.length === 0)) {
-            restaurarBotoesBarraTopo();
+            restaurarBotoesBarraTopo({ manterControlesMobile: true });
+            aplicarAjustesCabecalhoMobile(navInfo, headerScope, clockEl, selectEl, excluidosEdge);
             return false;
         }
 
@@ -1602,11 +1736,230 @@ function montarJanelaPrincipal() {
             }
         });
 
+        // Ajustes visuais exclusivos do layout mobile (barra de título + drawer compacto + Sair ao lado de Max/Min)
+        aplicarAjustesCabecalhoMobile(navInfo, headerScope, clockEl, selectEl, excluidosEdge);
+
         ultimosGruposTopo = {
             right: rightSnaps,
             shortcuts: shortcutSnaps
         };
         return true;
+    }
+
+    function restaurarControlesMobile() {
+        const actionsWrap = document.getElementById('pm-utils-mobile-top-actions');
+        if (mobState.hamburgerOrig) {
+            const { el, parent, nextSibling, html, title, cssText } = mobState.hamburgerOrig;
+            if (el) {
+                el.classList.remove('pm-utils-mobile-minmax-btn');
+                el.innerHTML = html;
+                el.title = title;
+                el.style.cssText = cssText;
+                if (parent && el.parentNode !== parent) {
+                    if (nextSibling && nextSibling.parentNode === parent) {
+                        parent.insertBefore(el, nextSibling);
+                    } else {
+                        parent.appendChild(el);
+                    }
+                }
+            }
+            mobState.hamburgerOrig = null;
+        }
+        if (mobState.logoutOrig) {
+            const { el, parent, nextSibling, cssText } = mobState.logoutOrig;
+            if (el) {
+                el.classList.remove('pm-utils-mobile-logout-btn');
+                el.style.cssText = cssText;
+                if (parent && el.parentNode !== parent) {
+                    if (nextSibling && nextSibling.parentNode === parent) {
+                        parent.insertBefore(el, nextSibling);
+                    } else {
+                        parent.appendChild(el);
+                    }
+                }
+            }
+            mobState.logoutOrig = null;
+        }
+        if (actionsWrap && actionsWrap.parentNode) {
+            actionsWrap.parentNode.removeChild(actionsWrap);
+        }
+        document.querySelectorAll('.pm-utils-mobile-titlebar, .pm-utils-mobile-drawer, .pm-utils-mobile-drawer-row, .pm-utils-mobile-collapse-gap, .pm-utils-mobile-hidden-sep').forEach(el => {
+            el.classList.remove(
+                'pm-utils-mobile-titlebar',
+                'pm-utils-mobile-drawer',
+                'pm-utils-mobile-drawer-row',
+                'pm-utils-mobile-collapse-gap',
+                'pm-utils-mobile-hidden-sep'
+            );
+        });
+    }
+
+    function aplicarAjustesCabecalhoMobile(navInfo, headerScope, clockEl, selectEl, excluidosEdge) {
+        const vw = window.innerWidth || 1280;
+        const logoCand = headerScope.querySelector('#ppm-logo, [id*="logo" i], [class*="logo" i], img[src*="logo" i]');
+        const logoRect = logoCand && logoCand.getBoundingClientRect ? logoCand.getBoundingClientRect() : null;
+        const ehBarraMobile = Boolean(logoCand && logoRect && logoRect.width > 40 && logoRect.height > 12 && vw <= 860);
+        if (!ehBarraMobile) {
+            restaurarControlesMobile();
+            return;
+        }
+
+        // Encontra a barra de título escura com o logo Popmundo
+        let titleBar = logoCand.parentElement;
+        while (titleBar && titleBar !== headerScope && titleBar !== document.body) {
+            const tr = titleBar.getBoundingClientRect ? titleBar.getBoundingClientRect() : null;
+            if (tr && tr.width >= 200 && tr.height >= 28 && tr.height <= 68 &&
+                (!clockEl || !titleBar.contains(clockEl)) &&
+                (!selectEl || !titleBar.contains(selectEl)) &&
+                !titleBar.contains(navInfo.container)) {
+                break;
+            }
+            titleBar = titleBar.parentElement;
+        }
+        if (!titleBar || titleBar === headerScope || (clockEl && titleBar.contains(clockEl)) || titleBar.contains(navInfo.container)) {
+            return;
+        }
+        titleBar.classList.add('pm-utils-mobile-titlebar');
+        const titleRect = titleBar.getBoundingClientRect();
+
+        // Identifica botão ☰ (maximizar/minimizar mobile) no lado direito da barra de título
+        let hamburgerBtn = mobState.hamburgerOrig ? mobState.hamburgerOrig.el : null;
+        if (!hamburgerBtn || !document.contains(hamburgerBtn)) {
+            hamburgerBtn = Array.from(titleBar.querySelectorAll('a, button, input')).find(el => {
+                if (el.contains(logoCand) || el === logoCand) return false;
+                const txt = String(el.textContent || '').trim();
+                const im = el.querySelector ? el.querySelector('img') : null;
+                const meta = `${txt} ${el.id || ''} ${el.className || ''} ${el.title || ''} ${el.getAttribute('href') || ''} ${im ? im.src : ''}`;
+                if (/^\s*!\s*$/.test(txt) || /notif|exclam|logo|logoff|logout|signout|\bsair\b/i.test(meta)) return false;
+                const r = el.getBoundingClientRect ? el.getBoundingClientRect() : null;
+                return r && r.width > 0 && r.left >= titleRect.left + titleRect.width * 0.45;
+            }) || null;
+        }
+
+        // Identifica botão Sair ([x] vermelho) na barra expandida, excluidosEdge ou cabeçalho antes do menu
+        let logoutBtn = mobState.logoutOrig ? mobState.logoutOrig.el : null;
+        if (!logoutBtn || !document.contains(logoutBtn)) {
+            const listaBusca = Array.from(excluidosEdge || []);
+            logoutBtn = listaBusca.find(el => {
+                if (titleBar.contains(el) && (!mobState.logoutOrig || mobState.logoutOrig.el !== el)) return false;
+                const im = el.querySelector ? el.querySelector('img') : null;
+                const meta = `${el.textContent || ''} ${el.title || ''} ${el.id || ''} ${el.className || ''} ${el.getAttribute('href') || ''} ${im ? (im.src + ' ' + im.alt + ' ' + im.title) : ''}`;
+                if (/logoff|logout|signout|\bsair\b|close|exit/i.test(meta)) return true;
+                const r = el.getBoundingClientRect ? el.getBoundingClientRect() : null;
+                return Boolean(r && r.width > 0 && r.width <= 36 && r.right >= titleRect.right - 44 && !/minimize|maximize|minimizar|maximizar|arrow/i.test(meta));
+            }) || null;
+
+            if (!logoutBtn) {
+                logoutBtn = Array.from(headerScope.querySelectorAll('a, button, input')).find(el => {
+                    if (navInfo.container.contains(el) || el.closest('#ppm-content, #ppm-sidemenu, #ppm-footer, .box')) return false;
+                    if (typeof Node !== 'undefined' && el.compareDocumentPosition) {
+                        if ((el.compareDocumentPosition(navInfo.container) & Node.DOCUMENT_POSITION_FOLLOWING) === 0) return false;
+                    }
+                    const im = el.querySelector ? el.querySelector('img') : null;
+                    const meta = `${el.title || ''} ${el.id || ''} ${el.getAttribute('href') || ''} ${im ? (im.src + ' ' + im.alt + ' ' + im.title) : ''}`;
+                    return /logoff|logout|signout|\bsair\b|btnLogout|lnkLogout/i.test(meta);
+                }) || null;
+            }
+        }
+
+        const estaExpandido = Boolean(
+            (selectEl && selectEl.getBoundingClientRect && selectEl.getBoundingClientRect().height > 0) ||
+            (clockEl && clockEl.getBoundingClientRect && clockEl.getBoundingClientRect().height > 0)
+        );
+
+        let actionsWrap = document.getElementById('pm-utils-mobile-top-actions');
+        if ((hamburgerBtn || logoutBtn) && !actionsWrap) {
+            actionsWrap = document.createElement('div');
+            actionsWrap.id = 'pm-utils-mobile-top-actions';
+            actionsWrap.className = 'pm-ba-ignore';
+            titleBar.appendChild(actionsWrap);
+        }
+
+        if (hamburgerBtn && actionsWrap) {
+            if (!mobState.hamburgerOrig) {
+                mobState.hamburgerOrig = {
+                    el: hamburgerBtn,
+                    parent: hamburgerBtn.parentNode,
+                    nextSibling: hamburgerBtn.nextSibling,
+                    html: hamburgerBtn.innerHTML,
+                    title: hamburgerBtn.title || '',
+                    cssText: hamburgerBtn.style.cssText
+                };
+            }
+            hamburgerBtn.classList.add('pm-utils-mobile-minmax-btn');
+            hamburgerBtn.title = estaExpandido
+                ? tUtils('Minimizar barra superior', 'Minimize top bar')
+                : tUtils('Maximizar barra superior', 'Maximize top bar');
+            hamburgerBtn.innerHTML = estaExpandido
+                ? '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" style="display:block;pointer-events:none;" aria-hidden="true"><polyline points="18 15 12 9 6 15"/></svg>'
+                : '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" style="display:block;pointer-events:none;" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>';
+            if (hamburgerBtn.parentNode !== actionsWrap) {
+                actionsWrap.appendChild(hamburgerBtn);
+            }
+        }
+
+        if (logoutBtn && actionsWrap) {
+            if (!mobState.logoutOrig) {
+                mobState.logoutOrig = {
+                    el: logoutBtn,
+                    parent: logoutBtn.parentNode,
+                    nextSibling: logoutBtn.nextSibling,
+                    cssText: logoutBtn.style.cssText
+                };
+            }
+            logoutBtn.classList.add('pm-utils-mobile-logout-btn');
+            if (logoutBtn.parentNode !== actionsWrap) {
+                actionsWrap.appendChild(logoutBtn);
+            }
+        }
+
+        // Compacta a área entre a barra de título e a barra Bem-vindo (sem divisor acima e sem vão abaixo)
+        if (clockEl || selectEl) {
+            const ancora = selectEl || clockEl;
+            let rowBox = ancora.parentElement;
+            if (clockEl && selectEl) {
+                let p = selectEl.parentElement;
+                while (p && p !== headerScope && p !== document.body) {
+                    if (p.contains(clockEl)) {
+                        rowBox = p;
+                        break;
+                    }
+                    p = p.parentElement;
+                }
+            }
+            if (rowBox && !rowBox.contains(titleBar) && !rowBox.contains(navInfo.container)) {
+                rowBox.classList.add('pm-utils-mobile-drawer-row');
+                let drawerCont = rowBox.parentElement;
+                while (drawerCont && drawerCont !== headerScope && drawerCont !== document.body &&
+                    !drawerCont.contains(titleBar) && !drawerCont.contains(navInfo.container)) {
+                    drawerCont.classList.add('pm-utils-mobile-drawer');
+                    drawerCont = drawerCont.parentElement;
+                }
+                if (rowBox.parentElement) {
+                    Array.from(rowBox.parentElement.children).forEach(ch => {
+                        if (ch === rowBox || ch === titleBar || ch.contains(clockEl) || (selectEl && ch.contains(selectEl))) return;
+                        if (ch.tagName === 'HR') {
+                            ch.classList.add('pm-utils-mobile-hidden-sep');
+                            return;
+                        }
+                        const r = ch.getBoundingClientRect ? ch.getBoundingClientRect() : null;
+                        const txtCh = String(ch.textContent || '').trim();
+                        if (!txtCh && r && r.height <= 10) {
+                            ch.classList.add('pm-utils-mobile-hidden-sep');
+                        } else if (ch.classList.contains('pm-utils-topbar-moved') || !ch.querySelector('select, a:not(.pm-utils-topbar-moved), button:not(.pm-utils-topbar-moved)')) {
+                            ch.classList.add('pm-utils-mobile-collapse-gap');
+                        }
+                    });
+                }
+            }
+        }
+
+        // Remove divisores <hr> soltos entre titleBar e navInfo.container
+        Array.from(headerScope.querySelectorAll('hr')).forEach(hr => {
+            if (!navInfo.container.contains(hr) && (!titleBar.contains(hr))) {
+                hr.classList.add('pm-utils-mobile-hidden-sep');
+            }
+        });
     }
 
     function fecharPopoverAtalhos() {
@@ -1616,8 +1969,11 @@ function montarJanelaPrincipal() {
         chaveAtalhoSelecionado = null;
     }
 
-    function restaurarBotoesBarraTopo() {
+    function restaurarBotoesBarraTopo(opcoes = {}) {
         fecharPopoverAtalhos();
+        if (!opcoes.manterControlesMobile) {
+            restaurarControlesMobile();
+        }
         document.querySelectorAll('.pm-utils-topbar-moved').forEach(el => {
             el.classList.remove('pm-utils-topbar-moved');
             if (el.dataset && el.dataset.pmUtilsMoved) {
