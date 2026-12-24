@@ -3702,7 +3702,7 @@ export const ModuloResumoPersonagem = (() => {
         if (!headerBar) return;
 
         const headerRect = headerBar.getBoundingClientRect();
-        if (headerRect.width <= 0) return;
+        if (headerRect.width < 500) return;
 
         const clockOrigRect = clockEl ? clockEl.getBoundingClientRect() : null;
         const selOrigRect = sel ? sel.getBoundingClientRect() : null;

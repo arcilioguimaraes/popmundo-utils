@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Popmundo Utils
 // @namespace    http://tampermonkey.net/
-// @version      1.7.34
+// @version      1.7.35
 // @description  Janela principal do Popmundo Utils com módulos isolados (PT/EN), visual adaptado, botão Guias, uso automático de itens, pichador automático, joystick de mapas, convidador de casamentos e convites para bandas.
 // @author       Arcilio Guimarães
 // @match        https://*.popmundo.com/*
@@ -46312,7 +46312,7 @@ ${locMode}`;
       if (!headerBar) headerBar = (clockEl || sel).parentElement;
       if (!headerBar) return;
       const headerRect = headerBar.getBoundingClientRect();
-      if (headerRect.width <= 0) return;
+      if (headerRect.width < 500) return;
       const clockOrigRect = clockEl ? clockEl.getBoundingClientRect() : null;
       const selOrigRect = sel ? sel.getBoundingClientRect() : null;
       const refMidY = selOrigRect ? selOrigRect.top + selOrigRect.height / 2 : clockOrigRect ? clockOrigRect.top + clockOrigRect.height / 2 : headerRect.top + 16;
@@ -59030,7 +59030,7 @@ ${locMode}`;
   })();
 
   // src/main.js
-  var VERSAO_SCRIPT = "1.7.34";
+  var VERSAO_SCRIPT = "1.7.35";
   var STORAGE_KEY_MODULO_ATIVO = "popmundo_utils_modulo_ativo_v1";
   var STORAGE_KEY_PAINEL_MIN = "popmundo_utils_painel_min_v1";
   var STORAGE_KEY_PAINEL_POS = "popmundo_utils_painel_pos_v1";
@@ -60248,21 +60248,39 @@ ${locMode}`;
     }
     function coletarEMoverBotoesBarraTopo(navInfo) {
       if (!navInfo || !navInfo.container) return;
-      const headerScope = document.getElementById("ppm-header") || document.getElementById("ppm-wrapper") || document.body;
+      const headerScope = document.getElementById("ppm-wrapper") || document.getElementById("ppm-header") || document.body;
       if (!headerScope) return;
       const navRect = navInfo.container.getBoundingClientRect ? navInfo.container.getBoundingClientRect() : { top: 9999 };
       const clockEl = Array.from(headerScope.querySelectorAll(".pm-cr-top-clock-2l, div, span, p, td, strong")).find((el) => {
         if (el.closest && el.closest("#ppm-content, #ppm-sidemenu, #ppm-footer, .box, #popmundo-utils-janela-principal, #popmundo-utils-modal-config, #pm-utils-menubar-item, #pm-utils-shortcuts-popover")) return false;
+        if (navInfo.container.contains(el)) return false;
         if (el.classList && el.classList.contains("pm-cr-top-clock-2l")) return true;
-        if (el.children && el.children.length > 0) return false;
-        return /^(?:Dia|Day)\s+\d+|\b(?:Domingo|Segunda|Ter[çc]a|Quarta|Quinta|Sexta|S[áa]bado|Sunday|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday)\s+\d{1,2}:\d{2}/i.test(String(el.textContent || "").trim());
+        if (el.querySelector && el.querySelector("select, a, button, input")) return false;
+        if (el.children && el.children.length > 4) return false;
+        return /^(?:Dia|Day)\s+\d+|\b(?:Domingo|Segunda|Ter[çc]a|Quarta|Quinta|Sexta|S[áa]bado|Sunday|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday)\s+\d{1,2}:\d{2}/i.test(String(el.textContent || "").replace(/\s+/g, " ").trim());
       }) || null;
       const selectEl = Array.from(headerScope.querySelectorAll("select")).find((sel) => {
         if (sel.closest && sel.closest("#ppm-content, #ppm-sidemenu, #ppm-footer, .box, #popmundo-utils-janela-principal")) return false;
+        if (navInfo.container.contains(sel)) return false;
         return true;
       }) || null;
       const clockRect = clockEl && clockEl.getBoundingClientRect ? clockEl.getBoundingClientRect() : null;
       const selectRect = selectEl && selectEl.getBoundingClientRect ? selectEl.getBoundingClientRect() : null;
+      const ehContLogoOuMobileDrawer = (el) => {
+        if (!el) return false;
+        if (el.closest && el.closest('#ppm-logo, [id*="logo" i], [class*="logo" i], [id*="MobileMenu" i], [class*="mobile-menu" i], [class*="hamburger" i]')) {
+          return true;
+        }
+        const box = el.closest ? el.closest("div, nav, header") : el.parentElement;
+        if (box && box !== headerScope && (!clockEl || !box.contains(clockEl)) && (!selectEl || !box.contains(selectEl))) {
+          const logoImg = box.querySelector && box.querySelector('img[src*="logo" i], a[id*="logo" i], a[class*="logo" i]');
+          if (logoImg) {
+            const lr = logoImg.getBoundingClientRect ? logoImg.getBoundingClientRect() : null;
+            if (!lr || lr.width > 48 || lr.width === 0) return true;
+          }
+        }
+        return false;
+      };
       const todosTopoRaw = Array.from(headerScope.querySelectorAll('a, button, input[type="image"], input[type="button"]')).filter((el) => {
         if (el.closest && el.closest(`#ppm-content, #ppm-sidemenu, #ppm-footer, .box, #popmundo-utils-janela-principal, #popmundo-utils-modal-config, #${MENUBAR_ITEM_ID}, #${SHORTCUTS_POPOVER_ID}, [data-pm-utils-window="1"]`)) {
           return false;
@@ -60272,6 +60290,13 @@ ${locMode}`;
           if ((el.compareDocumentPosition(navInfo.container) & Node.DOCUMENT_POSITION_FOLLOWING) === 0) return false;
         }
         if (clockEl && (el === clockEl || clockEl.contains(el))) return false;
+        if (ehContLogoOuMobileDrawer(el)) return false;
+        const im = el.querySelector ? el.querySelector("img") : null;
+        const txtRaw = String(el.textContent || "").replace(/\s+/g, " ").trim();
+        const metaCheck = `${txtRaw} ${el.title || ""} ${el.id || ""} ${el.className || ""} ${el.getAttribute("href") || ""} ${im ? im.src + " " + im.alt + " " + im.title : ""}`;
+        if (/^\s*!\s*$/.test(txtRaw) || /notif|exclam|hamburger|drawer|mobilemenu/i.test(metaCheck)) {
+          return false;
+        }
         if (el.dataset && (el.dataset.pmUtilsMoved === "right" || el.dataset.pmUtilsMoved === "shortcut")) {
           return true;
         }
@@ -60309,8 +60334,17 @@ ${locMode}`;
         }
         const imA = a.querySelector ? a.querySelector("img") : null;
         const metaA = `${a.textContent || ""} ${a.title || ""} ${a.id || ""} ${a.getAttribute("href") || ""} ${imA ? imA.src + " " + imA.alt + " " + imA.title : ""}`;
-        if (ra.right >= barRight - 40 && /(?:logoff|logout|signout|\bsair\b|close|minimize|maximize|minimizar|maximizar)/i.test(metaA)) {
+        if (ra.right >= barRight - 42 && /(?:logoff|logout|signout|\bsair\b|close|minimize|maximize|minimizar|maximizar)/i.test(metaA)) {
           excluidosEdge.add(a);
+        } else if (ra.right >= barRight - 44 && ra.top <= minCandTop + 22) {
+          const temVizinhoPerto = todosTopoRaw.some((o) => {
+            if (o === a) return false;
+            const ro = rectMap.get(o);
+            return ro && ro.width > 0 && Math.abs(ro.top - ra.top) <= 8 && Math.abs(ro.left - ra.left) >= 12 && Math.abs(ro.left - ra.left) <= 55;
+          });
+          if (!temVizinhoPerto) {
+            excluidosEdge.add(a);
+          }
         }
       }
       const todosCandidatos = todosTopoRaw.filter((el) => {
@@ -60375,6 +60409,13 @@ ${locMode}`;
           shortcutEls.push(...els);
         }
       });
+      const headerBarraVisivel = Boolean(
+        clockRect && clockRect.width > 0 || selectRect && selectRect.width > 0 || shortcutEls.length >= 2 || rightEls.some((e) => /\/(?:Help|User|Account|Logout|SignOut)\b|nuclear/i.test(`${e.getAttribute("href") || ""} ${e.title || ""}`))
+      );
+      if (!headerBarraVisivel || rightEls.length === 0 && shortcutEls.length === 0) {
+        restaurarBotoesBarraTopo();
+        return false;
+      }
       const rightSnaps = rightEls.map(snapshotBotaoTopo);
       const shortcutSnaps = shortcutEls.map(snapshotBotaoTopo);
       const contadoresChave = /* @__PURE__ */ new Map();
@@ -60421,6 +60462,7 @@ ${locMode}`;
         right: rightSnaps,
         shortcuts: shortcutSnaps
       };
+      return true;
     }
     function fecharPopoverAtalhos() {
       const pop = document.getElementById(SHORTCUTS_POPOVER_ID);
@@ -60444,6 +60486,27 @@ ${locMode}`;
       }
       ultimosGruposTopo = { right: [], shortcuts: [] };
     }
+    let headerObsIniciado = false;
+    function iniciarObserverCabecalhoTopo() {
+      if (headerObsIniciado || typeof MutationObserver !== "function") return;
+      const escopo = document.getElementById("ppm-header") || document.getElementById("ppm-wrapper");
+      if (!escopo) return;
+      headerObsIniciado = true;
+      let tmr = null;
+      const obs = new MutationObserver(() => {
+        if (lerModoVisualJogo() !== "adaptada") return;
+        if (tmr) clearTimeout(tmr);
+        tmr = setTimeout(() => {
+          if (document.getElementById(MENUBAR_BTN_ID)) {
+            sincronizarBarraTopoModoVisual("adaptada");
+          }
+        }, 150);
+      });
+      try {
+        obs.observe(escopo, { childList: true, subtree: true, attributes: true, attributeFilter: ["style", "class"] });
+      } catch (_) {
+      }
+    }
     function sincronizarBarraTopoModoVisual(modoInput) {
       const modo2 = modoInput || lerModoVisualJogo();
       const ehAdaptada = modo2 === "adaptada";
@@ -60452,11 +60515,12 @@ ${locMode}`;
         if (btnAtalhos) btnAtalhos.style.setProperty("display", "none", "important");
         restaurarBotoesBarraTopo();
       } else {
-        if (btnAtalhos) btnAtalhos.style.setProperty("display", "inline-flex", "important");
         const info = encontrarMenuTopoBemVindo();
-        if (info) {
-          coletarEMoverBotoesBarraTopo(info);
+        const ok = info ? coletarEMoverBotoesBarraTopo(info) : false;
+        if (btnAtalhos) {
+          btnAtalhos.style.setProperty("display", ok ? "inline-flex" : "none", "important");
         }
+        iniciarObserverCabecalhoTopo();
       }
       try {
         window.dispatchEvent(new CustomEvent("pm-utils:realign-header"));
