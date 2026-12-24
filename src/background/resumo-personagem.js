@@ -3159,7 +3159,8 @@ export const ModuloResumoPersonagem = (() => {
         // Personagem (visão geral e menu lateral)
         if (/[úu]ltima\s+postagem\s+no\s+blog|latest\s+blog|blog\s+(?:entry|post)/i.test(t)) return 'blog';
         if ((boxEl && boxEl.id === 'pm-diary-box-outros') || /registros\s+do\s+di[áa]rio|diary\s+entries|recent\s+diary/i.test(t)) return 'diario';
-        if ((boxEl && boxEl.id === 'pm-diary-box-interacoes') || /intera[çc][õo]es\s+e\s+aten[çc][ãa]o|recent\s+(?:interactions|attention)/i.test(t)) return 'interacoes';
+        if ((boxEl && boxEl.id === 'pm-diary-box-interacoes') || /^(?:intera[çc][õo]es|interactions)(?:\s*\(.*\))?$/i.test(t) || /intera[çc][õo]es\s+e\s+aten[çc][ãa]o|recent\s+interactions/i.test(t)) return 'interacoes';
+        if ((boxEl && boxEl.id === 'pm-diary-box-atencao') || /aten[çc][ãa]o\s+recente|recent\s+attention/i.test(t)) return 'coracao';
         if (/[úu]ltimos\s+rastros|hot\s+trace|last\s+seen|whereabouts/i.test(t) || (boxEl && boxEl.querySelector('[id$="_pnlHotTrace"]'))) return 'rastros';
         if (/roupas\s+e\s+tatuagens|clothes\s+and\s+tattoos|featured\s+items/i.test(t)) return 'roupas';
         if (/^(?:seguindo|following)$/i.test(t) && boxEl && !noSidemenu) return 'seguindo';

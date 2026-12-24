@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Popmundo Utils
 // @namespace    http://tampermonkey.net/
-// @version      1.7.36
+// @version      1.7.41
 // @description  Janela principal do Popmundo Utils com módulos isolados (PT/EN), visual adaptado, botão Guias, uso automático de itens, pichador automático, joystick de mapas, convidador de casamentos e convites para bandas.
 // @author       Arcilio Guimarães
 // @match        https://*.popmundo.com/*
@@ -42279,9 +42279,11 @@ ${locMode}`;
 
   // src/background/diario-organizador.js
   var ModuloDiarioOrganizador = (() => {
-    const LIMITE_POR_CAIXA = 10;
+    const LIMITE_REGISTROS = 15;
+    const LIMITE_INTERACOES = 10;
     const BOX_INTERACOES_ID = "pm-diary-box-interacoes";
     const BOX_OUTROS_ID = "pm-diary-box-outros";
+    const BOX_ATENCAO_ID = "pm-diary-box-atencao";
     const DIARY_STYLE_ID = "pm-diary-page-icons-style";
     const DIARY_ICON_CLASS = "pm-diary-page-icon";
     const DIARY_ENTRY_CLASS = "pm-diary-entry-has-icon";
@@ -42480,7 +42482,7 @@ ${locMode}`;
       const ppmContent = document.getElementById("ppm-content") || document.body;
       if (!ppmContent) return { boxDiario: null, boxAtencao: null };
       const boxes = Array.from(ppmContent.querySelectorAll(".box")).filter(
-        (b) => b.id !== BOX_INTERACOES_ID && b.id !== BOX_OUTROS_ID
+        (b) => b.id !== BOX_INTERACOES_ID && b.id !== BOX_OUTROS_ID && b.id !== BOX_ATENCAO_ID
       );
       let boxDiario = null;
       let boxAtencao = null;
@@ -42537,12 +42539,27 @@ ${locMode}`;
       }
       return `${window.location.origin}/World/Popmundo.aspx/Character/Diary`;
     }
+    function ehMeuPersonagem(boxAtencao = null) {
+      const sidemenu = document.getElementById("ppm-sidemenu");
+      if (sidemenu) {
+        const links = Array.from(sidemenu.querySelectorAll("a[href]"));
+        const temLinksProprios = links.some(
+          (a) => /\/Character\/(?:Diary|Focus|Improve)\/?(?:$|[?#])|\/User\/Settings/i.test(a.getAttribute("href") || "")
+        );
+        if (temLinksProprios) return true;
+        return Boolean(boxAtencao);
+      }
+      return !document.querySelector('a[href*="/Character/Interact"], a[href*="/Character/OfferGift"]');
+    }
     function extrairItensPaginaDiario(docDiary) {
       if (!docDiary) return [];
       const scope = docDiary.getElementById("ppm-content") || docDiary.body;
       if (!scope) return [];
       const boxes = Array.from(scope.querySelectorAll(".box"));
       const resultados = [];
+      let qtdOutros = 0;
+      let qtdInteracoes = 0;
+      const atingiuLimites = () => qtdOutros >= LIMITE_REGISTROS && qtdInteracoes >= LIMITE_INTERACOES || resultados.length >= 250;
       const adicionarCandidato = (htmlBruto, textoBruto, elRef = null) => {
         const texto = limparTexto2(textoBruto);
         if (!texto || texto.length < 10 || texto.length > 550) return;
@@ -42550,17 +42567,21 @@ ${locMode}`;
         if (/^(?:p[áa]gina \d+|page \d+|nenhuma entrada|no diary entries)/i.test(texto)) return;
         const chave = normalizarChaveDedup(texto);
         if (!chave) return;
+        const ehInteracao = ehTextoInteracao(texto);
+        if (ehInteracao) qtdInteracoes += 1;
+        else qtdOutros += 1;
         resultados.push({
           texto,
           html: htmlBruto,
           chave,
           charKeys: extrairChavesPersonagens(elRef),
           categoriaAcao: extrairCategoriaAcao(texto),
-          ehInteracao: ehTextoInteracao(texto),
+          ehInteracao,
           origem: "diary"
         });
       };
       for (const box of boxes) {
+        if (atingiuLimites()) break;
         if (box.classList.contains("charPresBox") || box.querySelector(".characterPresentation, .idHolder")) {
           continue;
         }
@@ -42574,11 +42595,12 @@ ${locMode}`;
           return true;
         });
         if (lis.length > 0) {
-          lis.forEach((li) => {
+          for (const li of lis) {
             const clone = sanitizarFragmentoElemento(li);
             adicionarCandidato(clone.innerHTML.trim(), clone.textContent, clone);
-          });
-          if (resultados.length >= 20) break;
+            if (atingiuLimites()) break;
+          }
+          if (atingiuLimites()) break;
           continue;
         }
         const trs = Array.from(box.querySelectorAll("table tr")).filter((tr) => {
@@ -42588,23 +42610,24 @@ ${locMode}`;
           return true;
         });
         if (trs.length > 0) {
-          trs.forEach((tr) => {
+          for (const tr of trs) {
             const tds = Array.from(tr.children).filter((c) => c.tagName === "TD");
-            if (tds.length === 0) return;
+            if (tds.length === 0) continue;
             if (tds.length >= 2) {
               const dataTxt = limparTexto2(tds[0].textContent);
               const cloneMsg = sanitizarFragmentoElemento(tds[1]);
               const msgHtml = cloneMsg.innerHTML.trim();
               const msgTxt = limparTexto2(cloneMsg.textContent);
-              if (!msgHtml) return;
+              if (!msgHtml) continue;
               const prefixo = dataTxt ? `<span style="color:#485663;">${dataTxt}:</span> ` : "";
               adicionarCandidato(`${prefixo}${msgHtml}`, `${dataTxt ? `${dataTxt}: ` : ""}${msgTxt}`, cloneMsg);
             } else {
               const clone = sanitizarFragmentoElemento(tds[0]);
               adicionarCandidato(clone.innerHTML.trim(), clone.textContent, clone);
             }
-          });
-          if (resultados.length >= 20) break;
+            if (atingiuLimites()) break;
+          }
+          if (atingiuLimites()) break;
           continue;
         }
         const ps = Array.from(box.querySelectorAll("p")).filter((p) => {
@@ -42612,11 +42635,12 @@ ${locMode}`;
           if (p.querySelector("input, select, textarea, button, form")) return false;
           return true;
         });
-        ps.forEach((p) => {
+        for (const p of ps) {
           const clone = sanitizarFragmentoElemento(p);
           adicionarCandidato(clone.innerHTML.trim(), clone.textContent, clone);
-        });
-        if (resultados.length >= 20) break;
+          if (atingiuLimites()) break;
+        }
+        if (atingiuLimites()) break;
       }
       return resultados;
     }
@@ -42642,47 +42666,26 @@ ${locMode}`;
         return null;
       }
     }
-    function montarListaCombinada(itensDiario, itensOverviewDiario, itensAtencao) {
-      const fonteDiario = Array.isArray(itensDiario) && itensDiario.length > 0 ? itensDiario : itensOverviewDiario;
+    function montarListasSeparadas(itensDiario, itensOverviewDiario, itensAtencao) {
+      const fonteDiario = Array.isArray(itensDiario) && itensDiario.length > 0 ? itensDiario : Array.isArray(itensOverviewDiario) ? itensOverviewDiario : [];
       const interacoesDiario = [];
       const outrosDiario = [];
-      const vistasInteracoes = /* @__PURE__ */ new Set();
-      const vistasDiarioCharAcao = /* @__PURE__ */ new Set();
       for (const item of fonteDiario) {
         if (item.ehInteracao) {
-          vistasInteracoes.add(item.chave);
-          interacoesDiario.push(item);
-          if (item.categoriaAcao && Array.isArray(item.charKeys)) {
-            item.charKeys.forEach((ck) => vistasDiarioCharAcao.add(`${ck}|${item.categoriaAcao}`));
+          if (interacoesDiario.length < LIMITE_INTERACOES) {
+            interacoesDiario.push(item);
           }
-        } else {
+        } else if (outrosDiario.length < LIMITE_REGISTROS) {
           outrosDiario.push(item);
         }
-      }
-      const atencoesUnicas = [];
-      for (const item of itensAtencao) {
-        if (vistasInteracoes.has(item.chave)) continue;
-        const duplicadoSemanticoNoDiario = Boolean(
-          item.categoriaAcao && Array.isArray(item.charKeys) && item.charKeys.some((ck) => vistasDiarioCharAcao.has(`${ck}|${item.categoriaAcao}`))
-        );
-        if (duplicadoSemanticoNoDiario) continue;
-        vistasInteracoes.add(item.chave);
-        atencoesUnicas.push(item);
-      }
-      const interacoesFinais = [];
-      let idxD = 0;
-      let idxA = 0;
-      while (interacoesFinais.length < LIMITE_POR_CAIXA && (idxD < interacoesDiario.length || idxA < atencoesUnicas.length)) {
-        if (idxD < interacoesDiario.length) {
-          interacoesFinais.push(interacoesDiario[idxD++]);
-        }
-        if (interacoesFinais.length < LIMITE_POR_CAIXA && idxA < atencoesUnicas.length) {
-          interacoesFinais.push(atencoesUnicas[idxA++]);
+        if (outrosDiario.length >= LIMITE_REGISTROS && interacoesDiario.length >= LIMITE_INTERACOES) {
+          break;
         }
       }
       return {
-        interacoes: interacoesFinais.slice(0, LIMITE_POR_CAIXA),
-        outros: outrosDiario.slice(0, LIMITE_POR_CAIXA)
+        outros: outrosDiario,
+        interacoes: interacoesDiario,
+        atencao: Array.isArray(itensAtencao) ? itensAtencao : []
       };
     }
     function detectarEstruturaLista(boxReferencia) {
@@ -42778,8 +42781,10 @@ ${locMode}`;
       const { boxDiario, boxAtencao } = encontrarCaixasOriginais();
       const boxInter = document.getElementById(BOX_INTERACOES_ID);
       const boxOutros = document.getElementById(BOX_OUTROS_ID);
+      const boxAtencaoOrg = document.getElementById(BOX_ATENCAO_ID);
       if (boxInter) boxInter.style.display = "none";
       if (boxOutros) boxOutros.style.display = "none";
+      if (boxAtencaoOrg) boxAtencaoOrg.style.display = "none";
       if (boxDiario) {
         boxDiario.style.display = "";
       }
@@ -42790,6 +42795,7 @@ ${locMode}`;
     function garantirCaixasOrganizadas(boxDiario) {
       let boxOutros = document.getElementById(BOX_OUTROS_ID);
       let boxInter = document.getElementById(BOX_INTERACOES_ID);
+      let boxAtencaoOrg = document.getElementById(BOX_ATENCAO_ID);
       if (!boxOutros) {
         boxOutros = document.createElement("div");
         boxOutros.id = BOX_OUTROS_ID;
@@ -42802,7 +42808,13 @@ ${locMode}`;
         boxInter.className = "box";
         boxDiario.parentNode.insertBefore(boxInter, boxDiario);
       }
-      return { boxInter, boxOutros };
+      if (!boxAtencaoOrg) {
+        boxAtencaoOrg = document.createElement("div");
+        boxAtencaoOrg.id = BOX_ATENCAO_ID;
+        boxAtencaoOrg.className = "box";
+        boxDiario.parentNode.insertBefore(boxAtencaoOrg, boxDiario);
+      }
+      return { boxInter, boxOutros, boxAtencaoOrg };
     }
     async function organizar() {
       if (emExecucao || !estaNaPaginaVisaoGeralPersonagem()) return;
@@ -42815,70 +42827,65 @@ ${locMode}`;
       emExecucao = true;
       try {
         const modeloLista = detectarEstruturaLista(boxDiario);
-        const { boxInter, boxOutros } = garantirCaixasOrganizadas(boxDiario);
+        const modeloAtencao = boxAtencao ? detectarEstruturaLista(boxAtencao) : modeloLista;
+        const { boxInter, boxOutros, boxAtencaoOrg } = garantirCaixasOrganizadas(boxDiario);
+        const ehProprio = ehMeuPersonagem(boxAtencao);
+        const mostrarAtencao = ehProprio && Boolean(boxAtencao);
         boxDiario.style.display = "none";
         if (boxAtencao) boxAtencao.style.display = "none";
         boxOutros.style.display = "";
         boxInter.style.display = "";
+        boxAtencaoOrg.style.display = mostrarAtencao ? "" : "none";
         const itensOverview = extrairItensDeCaixaOverview(boxDiario);
-        const itensAtencao = extrairItensDeCaixaOverview(boxAtencao, "atencao");
-        const inicial = montarListaCombinada(null, itensOverview, itensAtencao);
-        const precisandoDiario = !(urlJaBuscadaDiary === descobrirUrlDiario() && cacheDiaryHtml);
-        preencherCaixaNativa(
-          boxOutros,
-          tUtils("Registros do diário", "Diary entries"),
-          inicial.outros,
-          modeloLista,
-          tUtils("Nenhum registro recente no diário.", "No recent diary entries."),
-          true,
-          precisandoDiario ? tUtils("(carregando...)", "(loading...)") : "",
-          false
-        );
-        preencherCaixaNativa(
-          boxInter,
-          tUtils("Interações e atenção recente", "Recent interactions & attention"),
-          inicial.interacoes,
-          modeloLista,
-          tUtils("Nenhuma interação recente encontrada.", "No recent interactions found."),
-          false,
-          "",
-          true
-        );
-        const itensDiarioCompleto = await buscarDiarioEmSegundoPlano();
-        if (lerModoPreferido() === "original") return;
-        if (Array.isArray(itensDiarioCompleto) && itensDiarioCompleto.length > 0) {
-          const completo = montarListaCombinada(itensDiarioCompleto, itensOverview, itensAtencao);
+        const itensAtencao = mostrarAtencao ? extrairItensDeCaixaOverview(boxAtencao, "atencao") : [];
+        const renderizarDiarioEInteracoes = (dados, carregandoTxt = "") => {
           preencherCaixaNativa(
             boxOutros,
             tUtils("Registros do diário", "Diary entries"),
-            completo.outros,
+            dados.outros,
             modeloLista,
             tUtils("Nenhum registro recente no diário.", "No recent diary entries."),
             true,
-            "",
+            carregandoTxt,
             false
           );
           preencherCaixaNativa(
             boxInter,
-            tUtils("Interações e atenção recente", "Recent interactions & attention"),
-            completo.interacoes,
+            tUtils("Interações", "Interactions"),
+            dados.interacoes,
             modeloLista,
             tUtils("Nenhuma interação recente encontrada.", "No recent interactions found."),
             false,
-            "",
-            true
+            carregandoTxt,
+            false
           );
-        } else {
+        };
+        const inicial = montarListasSeparadas(null, itensOverview, itensAtencao);
+        const precisandoDiario = ehProprio && !(urlJaBuscadaDiary === descobrirUrlDiario() && cacheDiaryHtml);
+        renderizarDiarioEInteracoes(
+          inicial,
+          precisandoDiario ? tUtils("(carregando...)", "(loading...)") : ""
+        );
+        if (mostrarAtencao) {
           preencherCaixaNativa(
-            boxOutros,
-            tUtils("Registros do diário", "Diary entries"),
-            inicial.outros,
-            modeloLista,
-            tUtils("Nenhum registro recente no diário.", "No recent diary entries."),
-            true,
+            boxAtencaoOrg,
+            tUtils("Atenção recente", "Recent attention"),
+            inicial.atencao,
+            modeloAtencao,
+            tUtils("Nenhuma atenção recente encontrada.", "No recent attention found."),
+            false,
             "",
             false
           );
+        }
+        if (!ehProprio) return;
+        const itensDiarioCompleto = await buscarDiarioEmSegundoPlano();
+        if (lerModoPreferido() === "original") return;
+        if (Array.isArray(itensDiarioCompleto) && itensDiarioCompleto.length > 0) {
+          const completo = montarListasSeparadas(itensDiarioCompleto, itensOverview, itensAtencao);
+          renderizarDiarioEInteracoes(completo, "");
+        } else {
+          renderizarDiarioEInteracoes(inicial, "");
         }
       } finally {
         emExecucao = false;
@@ -45834,7 +45841,8 @@ ${locMode}`;
       if (ctx.emEscolhaPersonagem && !noSidemenu) return "personagem";
       if (/[úu]ltima\s+postagem\s+no\s+blog|latest\s+blog|blog\s+(?:entry|post)/i.test(t)) return "blog";
       if (boxEl && boxEl.id === "pm-diary-box-outros" || /registros\s+do\s+di[áa]rio|diary\s+entries|recent\s+diary/i.test(t)) return "diario";
-      if (boxEl && boxEl.id === "pm-diary-box-interacoes" || /intera[çc][õo]es\s+e\s+aten[çc][ãa]o|recent\s+(?:interactions|attention)/i.test(t)) return "interacoes";
+      if (boxEl && boxEl.id === "pm-diary-box-interacoes" || /^(?:intera[çc][õo]es|interactions)(?:\s*\(.*\))?$/i.test(t) || /intera[çc][õo]es\s+e\s+aten[çc][ãa]o|recent\s+interactions/i.test(t)) return "interacoes";
+      if (boxEl && boxEl.id === "pm-diary-box-atencao" || /aten[çc][ãa]o\s+recente|recent\s+attention/i.test(t)) return "coracao";
       if (/[úu]ltimos\s+rastros|hot\s+trace|last\s+seen|whereabouts/i.test(t) || boxEl && boxEl.querySelector('[id$="_pnlHotTrace"]')) return "rastros";
       if (/roupas\s+e\s+tatuagens|clothes\s+and\s+tattoos|featured\s+items/i.test(t)) return "roupas";
       if (/^(?:seguindo|following)$/i.test(t) && boxEl && !noSidemenu) return "seguindo";
@@ -59030,7 +59038,7 @@ ${locMode}`;
   })();
 
   // src/main.js
-  var VERSAO_SCRIPT = "1.7.36";
+  var VERSAO_SCRIPT = "1.7.41";
   var STORAGE_KEY_MODULO_ATIVO = "popmundo_utils_modulo_ativo_v1";
   var STORAGE_KEY_PAINEL_MIN = "popmundo_utils_painel_min_v1";
   var STORAGE_KEY_PAINEL_POS = "popmundo_utils_painel_pos_v1";
@@ -59933,38 +59941,115 @@ ${locMode}`;
           .pm-utils-topbar-moved {
             display: none !important;
           }
+          .pm-utils-mobile-hdr-clamp {
+            width: 100% !important;
+            max-width: 100vw !important;
+            min-width: 0 !important;
+            box-sizing: border-box !important;
+          }
           .pm-utils-mobile-titlebar {
             display: flex !important;
             align-items: center !important;
+            justify-content: flex-start !important;
+            width: 100% !important;
+            max-width: 100vw !important;
+            min-width: 0 !important;
+            height: 42px !important;
+            min-height: 42px !important;
+            padding: 0 58px 0 8px !important;
+            box-sizing: border-box !important;
+            gap: 6px !important;
             position: relative !important;
+            overflow: visible !important;
+            z-index: 900 !important;
           }
-          #pm-utils-mobile-top-actions {
-            margin-left: auto !important;
+          .pm-utils-mobile-notif-popup {
+            position: fixed !important;
+            top: var(--pm-utils-mob-notif-top, 76px) !important;
+            bottom: auto !important;
+            left: 8px !important;
+            right: auto !important;
+            width: min(320px, calc(100vw - 16px)) !important;
+            max-width: calc(100vw - 16px) !important;
+            z-index: 2147483645 !important;
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35) !important;
+            border-radius: 8px !important;
+            margin: 0 !important;
+          }
+          .pm-utils-mobile-notif-btn {
+            align-self: center !important;
+            margin-top: 0 !important;
+            margin-bottom: 0 !important;
+            top: auto !important;
+            bottom: auto !important;
+            vertical-align: middle !important;
+            float: none !important;
+            transform: none !important;
+          }
+          .pm-utils-mobile-title-item {
             display: inline-flex !important;
             align-items: center !important;
-            gap: 6px !important;
-            padding-right: 6px !important;
+            justify-content: center !important;
+            align-self: center !important;
+            position: static !important;
+            top: auto !important;
+            bottom: auto !important;
+            left: auto !important;
+            right: auto !important;
+            margin-top: 0 !important;
+            margin-bottom: 0 !important;
+            padding-top: 0 !important;
+            padding-bottom: 0 !important;
+            height: auto !important;
+            line-height: 1 !important;
+            vertical-align: middle !important;
+            float: none !important;
+            transform: none !important;
+          }
+          .pm-utils-mobile-title-item img {
+            display: block !important;
+            margin: 0 !important;
+            padding: 0 !important;
+            position: static !important;
+            top: auto !important;
+            vertical-align: middle !important;
+          }
+          #pm-utils-mobile-top-actions {
+            position: absolute !important;
+            right: 10px !important;
+            top: 50% !important;
+            transform: translateY(-50%) !important;
+            margin: 0 !important;
+            display: inline-flex !important;
+            align-items: center !important;
+            gap: 4px !important;
+            padding: 0 !important;
             flex-shrink: 0 !important;
-            position: relative !important;
             z-index: 20 !important;
           }
           .pm-utils-mobile-minmax-btn {
             display: inline-flex !important;
             align-items: center !important;
             justify-content: center !important;
-            width: 22px !important;
-            height: 22px !important;
-            min-width: 22px !important;
-            min-height: 22px !important;
+            position: static !important;
+            top: auto !important;
+            right: auto !important;
+            width: 20px !important;
+            height: 20px !important;
+            min-width: 20px !important;
+            min-height: 20px !important;
             padding: 0 !important;
             margin: 0 !important;
-            border-radius: 4px !important;
-            background: rgba(255, 255, 255, 0.16) !important;
-            border: 1px solid rgba(255, 255, 255, 0.34) !important;
+            border-radius: 3px !important;
+            background: linear-gradient(180deg, #566872 0%, #3f4e56 100%) !important;
+            border: 1px solid #303d44 !important;
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22) !important;
             color: #ffffff !important;
             text-decoration: none !important;
             cursor: pointer !important;
             box-sizing: border-box !important;
+            float: none !important;
+            transform: none !important;
           }
           .pm-utils-mobile-logout-btn {
             display: inline-flex !important;
@@ -59972,9 +60057,18 @@ ${locMode}`;
             justify-content: center !important;
             position: static !important;
             top: auto !important;
+            bottom: auto !important;
+            left: auto !important;
             right: auto !important;
             margin: 0 !important;
             float: none !important;
+            transform: none !important;
+            width: 20px !important;
+            height: 20px !important;
+            min-width: 20px !important;
+            min-height: 20px !important;
+            padding: 0 !important;
+            border-radius: 3px !important;
           }
           .pm-utils-mobile-drawer {
             border-top: none !important;
@@ -60367,9 +60461,28 @@ ${locMode}`;
       }) || null;
       const clockRect = clockEl && clockEl.getBoundingClientRect ? clockEl.getBoundingClientRect() : null;
       const selectRect = selectEl && selectEl.getBoundingClientRect ? selectEl.getBoundingClientRect() : null;
+      const logoBarraMobile = headerScope.querySelector('#ppm-logo, [id*="logo" i], [class*="logo" i], img[src*="logo" i]');
+      const logoBarraRect = logoBarraMobile && logoBarraMobile.getBoundingClientRect ? logoBarraMobile.getBoundingClientRect() : null;
+      let mobileTitleBand = null;
+      if (logoBarraMobile && logoBarraRect && logoBarraRect.width > 40 && logoBarraRect.height > 12 && (window.innerWidth || 1280) <= 860) {
+        let pTitle = logoBarraMobile.parentElement;
+        let bestTitle = pTitle;
+        while (pTitle && pTitle !== headerScope && pTitle !== document.body) {
+          const tr = pTitle.getBoundingClientRect ? pTitle.getBoundingClientRect() : null;
+          if (tr && tr.height <= 74 && (!clockEl || !pTitle.contains(clockEl)) && (!selectEl || !pTitle.contains(selectEl)) && !pTitle.contains(navInfo.container)) {
+            bestTitle = pTitle;
+            pTitle = pTitle.parentElement;
+          } else {
+            break;
+          }
+        }
+        if (bestTitle && bestTitle.getBoundingClientRect) {
+          mobileTitleBand = bestTitle.getBoundingClientRect();
+        }
+      }
       const ehContLogoOuMobileDrawer = (el) => {
         if (!el) return false;
-        if (el.closest && el.closest('#ppm-logo, [id*="logo" i], [class*="logo" i], [id*="MobileMenu" i], [class*="mobile-menu" i], [class*="hamburger" i]')) {
+        if (el.closest && el.closest('#ppm-logo, [id*="logo" i], [class*="logo" i], [id*="MobileMenu" i], [class*="mobile-menu" i], [class*="hamburger" i], #pm-utils-mobile-top-actions')) {
           return true;
         }
         const box = el.closest ? el.closest("div, nav, header") : el.parentElement;
@@ -60394,17 +60507,29 @@ ${locMode}`;
         if (ehContLogoOuMobileDrawer(el)) return false;
         const im = el.querySelector ? el.querySelector("img") : null;
         const txtRaw = String(el.textContent || "").replace(/\s+/g, " ").trim();
-        const metaCheck = `${txtRaw} ${el.title || ""} ${el.id || ""} ${el.className || ""} ${el.getAttribute("href") || ""} ${im ? im.src + " " + im.alt + " " + im.title : ""}`;
-        if (/^\s*!\s*$/.test(txtRaw) || /notif|exclam|hamburger|drawer|mobilemenu/i.test(metaCheck)) {
+        const hrefVal = String(el.getAttribute("href") || "").trim();
+        const metaCheck = `${txtRaw} ${el.title || ""} ${el.id || ""} ${el.className || ""} ${hrefVal} ${im ? im.src + " " + im.alt + " " + im.title : ""}`;
+        if (/^\s*!\s*$/.test(txtRaw) || /(?:notif|exclam|\bhamburger\b|\bdrawer\b|\bmobile-?menu\b|\barrow(?:down|up)?\b|\blistras?\b|\bbars\b|fa-bars|\btoggle\b|\bcollapse\b|\bexpand\b|\bminimize\b|\bmaximize\b|\bminimizar\b|\bmaximizar\b)/i.test(metaCheck)) {
           return false;
         }
         if (el.dataset && (el.dataset.pmUtilsMoved === "right" || el.dataset.pmUtilsMoved === "shortcut" || el.dataset.pmUtilsMoved === "ignored")) {
           return el.dataset.pmUtilsMoved !== "ignored";
         }
         const rect = el.getBoundingClientRect ? el.getBoundingClientRect() : { width: 20, height: 20, top: 0, bottom: 20, left: 0, right: 20 };
-        if (rect.width <= 0 || rect.height <= 0 || rect.width > 46 || rect.height > 46) return false;
-        if (navRect.top > 0 && rect.bottom > navRect.top + 8) return false;
-        return true;
+        if (mobileTitleBand && rect.width > 0 && rect.top >= mobileTitleBand.top - 10 && rect.bottom <= mobileTitleBand.bottom + 10) {
+          return false;
+        }
+        if (rect.width > 0 && rect.height > 0) {
+          if (rect.width > 46 || rect.height > 46) return false;
+          if (navRect.top > 0 && rect.bottom > navRect.top + 8) return false;
+          if ((hrefVal === "#" || /^javascript:void/i.test(hrefVal)) && !/\/(?:Popmundo|User|Help)/i.test(metaCheck)) return false;
+          return true;
+        }
+        if (txtRaw.length > 0) return false;
+        if (!im && !el.querySelector("i")) return false;
+        if (!hrefVal || hrefVal === "#" || /^javascript:/i.test(hrefVal)) return false;
+        if (/logoff|logout|signout|\bsair\b/i.test(metaCheck)) return false;
+        return /\/(?:Popmundo\.aspx|World|User|Character|Artist|Locale|City|Help|Forum|Messages|Bookmarks|Diary|Search)/i.test(hrefVal);
       });
       const headerRect = headerScope.getBoundingClientRect ? headerScope.getBoundingClientRect() : { top: 0, right: window.innerWidth || 1280 };
       const rectMap = /* @__PURE__ */ new Map();
@@ -60495,16 +60620,20 @@ ${locMode}`;
           const infoStr = `${e.getAttribute("href") || ""} ${e.title || ""} ${im ? im.src + " " + im.alt + " " + im.title : ""}`;
           return /\/(?:Help|User|Account|Logout|LogOut|SignOut)\b|nuclear|log\s*out|sair|suporte/i.test(infoStr);
         });
-        const rects = els.map((e) => e.getBoundingClientRect ? e.getBoundingClientRect() : { left: 0, right: 0, top: 0 });
+        const rects = els.map((e) => e.getBoundingClientRect ? e.getBoundingClientRect() : { left: 0, right: 0, top: 0, width: 0 });
+        const temRectVisivel = rects.some((r) => r.width > 0);
         const avgLeft = rects.reduce((s, r) => s + r.left, 0) / Math.max(1, rects.length);
         const avgTop = rects.reduce((s, r) => s + r.top, 0) / Math.max(1, rects.length);
+        const aposSelectDom = Boolean(
+          selectEl && typeof Node !== "undefined" && selectEl.compareDocumentPosition && (selectEl.compareDocumentPosition(cont) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0
+        );
         if (contHasAddShortcut || els.length >= 5) {
           shortcutEls.push(...els);
-        } else if (els.length <= 4 && (contHasRightUtility || selectRect && avgLeft > selectRect.right + 12 || clockRect && avgTop < clockRect.top - 10 && els.length <= 3)) {
+        } else if (els.length <= 4 && (contHasRightUtility || aposSelectDom || temRectVisivel && (selectRect && selectRect.width > 0 && avgLeft > selectRect.right + 12 || clockRect && clockRect.width > 0 && avgTop < clockRect.top - 10 && els.length <= 3))) {
           rightEls.push(...els);
-        } else if (clockRect && clockRect.width > 0 && avgLeft < clockRect.left) {
+        } else if (temRectVisivel && clockRect && clockRect.width > 0 && avgLeft < clockRect.left) {
           shortcutEls.push(...els);
-        } else if (selectRect && selectRect.width > 0 && avgLeft > selectRect.right) {
+        } else if (temRectVisivel && selectRect && selectRect.width > 0 && avgLeft > selectRect.right) {
           rightEls.push(...els);
         } else {
           shortcutEls.push(...els);
@@ -60633,9 +60762,13 @@ ${locMode}`;
       if (actionsWrap && actionsWrap.parentNode) {
         actionsWrap.parentNode.removeChild(actionsWrap);
       }
-      document.querySelectorAll(".pm-utils-mobile-titlebar, .pm-utils-mobile-drawer, .pm-utils-mobile-drawer-row, .pm-utils-mobile-collapse-gap, .pm-utils-mobile-hidden-sep").forEach((el) => {
+      document.querySelectorAll(".pm-utils-mobile-hdr-clamp, .pm-utils-mobile-titlebar, .pm-utils-mobile-title-item, .pm-utils-mobile-notif-btn, .pm-utils-mobile-notif-popup, .pm-utils-mobile-drawer, .pm-utils-mobile-drawer-row, .pm-utils-mobile-collapse-gap, .pm-utils-mobile-hidden-sep").forEach((el) => {
         el.classList.remove(
+          "pm-utils-mobile-hdr-clamp",
           "pm-utils-mobile-titlebar",
+          "pm-utils-mobile-title-item",
+          "pm-utils-mobile-notif-btn",
+          "pm-utils-mobile-notif-popup",
           "pm-utils-mobile-drawer",
           "pm-utils-mobile-drawer-row",
           "pm-utils-mobile-collapse-gap",
@@ -60653,34 +60786,119 @@ ${locMode}`;
         return;
       }
       let titleBar = logoCand.parentElement;
+      let bestTitleBar = titleBar;
       while (titleBar && titleBar !== headerScope && titleBar !== document.body) {
         const tr = titleBar.getBoundingClientRect ? titleBar.getBoundingClientRect() : null;
-        if (tr && tr.width >= 200 && tr.height >= 28 && tr.height <= 68 && (!clockEl || !titleBar.contains(clockEl)) && (!selectEl || !titleBar.contains(selectEl)) && !titleBar.contains(navInfo.container)) {
+        if (tr && tr.height <= 74 && (!clockEl || !titleBar.contains(clockEl)) && (!selectEl || !titleBar.contains(selectEl)) && !titleBar.contains(navInfo.container)) {
+          bestTitleBar = titleBar;
+          titleBar = titleBar.parentElement;
+        } else {
           break;
         }
-        titleBar = titleBar.parentElement;
       }
+      titleBar = bestTitleBar;
       if (!titleBar || titleBar === headerScope || clockEl && titleBar.contains(clockEl) || titleBar.contains(navInfo.container)) {
         return;
       }
-      titleBar.classList.add("pm-utils-mobile-titlebar");
+      titleBar.classList.add("pm-utils-mobile-titlebar", "pm-utils-mobile-hdr-clamp");
       const titleRect = titleBar.getBoundingClientRect();
+      const logoAnchorOrBox = logoCand.closest && logoCand.closest("a, div, span") || logoCand;
+      if (logoAnchorOrBox && titleBar.contains(logoAnchorOrBox) && logoAnchorOrBox !== titleBar) {
+        logoAnchorOrBox.classList.add("pm-utils-mobile-title-item");
+        if (logoAnchorOrBox.parentElement && logoAnchorOrBox.parentElement !== titleBar) {
+          logoAnchorOrBox.parentElement.classList.add("pm-utils-mobile-title-item");
+        }
+      }
+      const posicionarPopupNotificacoesMobile = () => {
+        try {
+          const nr = navInfo.container.getBoundingClientRect ? navInfo.container.getBoundingClientRect() : null;
+          const tr = titleBar.getBoundingClientRect ? titleBar.getBoundingClientRect() : null;
+          const topPx = nr && nr.bottom > 0 ? Math.round(nr.bottom + 4) : tr ? Math.round(tr.bottom + 36) : 76;
+          if (document.documentElement) {
+            document.documentElement.style.setProperty("--pm-utils-mob-notif-top", `${topPx}px`);
+          }
+        } catch (_) {
+        }
+        const escopoNotif = [titleBar, headerScope, document.body].filter(Boolean);
+        for (const esc of escopoNotif) {
+          const cands = Array.from(esc.querySelectorAll("div, ul")).filter((el) => {
+            if (el === titleBar || el === headerScope || el.contains(titleBar) || el.contains(navInfo.container)) return false;
+            if (el.closest && el.closest("#ppm-content, #ppm-main, #ppm-sidemenu, #ppm-footer, #popmundo-utils-janela-principal, #popmundo-utils-modal-config, #pm-utils-shortcuts-popover, #pm-utils-menubar-item")) return false;
+            const txt = String(el.textContent || "");
+            if (!/(?:notifica[çc][õo]es|notifications)/i.test(txt)) return false;
+            if (!/(?:limpar\s+tudo|clear\s+all|ir\s+[àa]\s+p[áa]gina|go\s+to\s+page)/i.test(txt)) return false;
+            const filhoMatch = Array.from(el.children || []).some((c) => {
+              const ct = String(c.textContent || "");
+              return /(?:notifica[çc][õo]es|notifications)/i.test(ct) && /(?:limpar\s+tudo|clear\s+all|ir\s+[àa]\s+p[áa]gina|go\s+to\s+page)/i.test(ct);
+            });
+            return !filhoMatch;
+          });
+          if (cands.length > 0) {
+            cands.forEach((c) => c.classList.add("pm-utils-mobile-notif-popup"));
+            break;
+          }
+        }
+      };
+      Array.from(titleBar.querySelectorAll("a, button")).forEach((el) => {
+        if (el === titleBar || el.contains(logoCand)) return;
+        const txt = String(el.textContent || "").trim();
+        const im = el.querySelector ? el.querySelector("img") : null;
+        const meta = `${txt} ${el.id || ""} ${el.className || ""} ${el.title || ""} ${im ? im.src + " " + im.alt : ""}`;
+        if (/^\s*!\s*$/.test(txt) || /notif|exclam/i.test(meta)) {
+          el.classList.add("pm-utils-mobile-notif-btn");
+          if (el.parentElement && el.parentElement !== titleBar && el.parentElement.children.length <= 2) {
+            el.parentElement.classList.add("pm-utils-mobile-notif-btn");
+          }
+          if (!el.dataset.pmUtilsNotifBound) {
+            el.dataset.pmUtilsNotifBound = "1";
+            el.addEventListener("click", () => {
+              posicionarPopupNotificacoesMobile();
+              setTimeout(posicionarPopupNotificacoesMobile, 30);
+              setTimeout(posicionarPopupNotificacoesMobile, 180);
+            }, { passive: true });
+          }
+        }
+      });
+      posicionarPopupNotificacoesMobile();
       let hamburgerBtn = mobState.hamburgerOrig ? mobState.hamburgerOrig.el : null;
+      const botoesNaMesmaFaixaY = Array.from(headerScope.querySelectorAll("a, button, input")).filter((el) => {
+        if (el.contains(logoCand) || el === logoCand) return false;
+        if (el.closest && el.closest("#pm-utils-mobile-top-actions, #ppm-content, #ppm-sidemenu, #ppm-footer, .box")) return false;
+        if (navInfo.container.contains(el)) return false;
+        const txt = String(el.textContent || "").trim();
+        const im = el.querySelector ? el.querySelector("img") : null;
+        const meta = `${txt} ${el.id || ""} ${el.className || ""} ${el.title || ""} ${el.getAttribute("href") || ""} ${im ? im.src + " " + im.alt + " " + im.title : ""}`;
+        if (/^\s*!\s*$/.test(txt) || /notif|exclam|logo|logoff|logout|signout|\bsair\b/i.test(meta)) return false;
+        const r = el.getBoundingClientRect ? el.getBoundingClientRect() : null;
+        if (!r || r.width <= 0 || r.width > 48 || r.height > 48) return false;
+        return titleBar.contains(el) || r.top >= titleRect.top - 10 && r.bottom <= titleRect.bottom + 10;
+      });
+      const botoesBarraTitulo = botoesNaMesmaFaixaY;
+      const ehSetaMinMax = (el) => {
+        const im = el.querySelector ? el.querySelector("img") : null;
+        const meta = `${el.id || ""} ${el.className || ""} ${el.title || ""} ${im ? im.src + " " + im.alt : ""}`;
+        return /arrow|down|up|collapse|expand|min|max|toggle|status|userbar/i.test(meta);
+      };
+      const menu3Listras = botoesBarraTitulo.find((el) => {
+        if (ehSetaMinMax(el)) return false;
+        const im = el.querySelector ? el.querySelector("img") : null;
+        const meta = `${el.id || ""} ${el.className || ""} ${el.title || ""} ${im ? im.src + " " + im.alt : ""}`;
+        return /menu|nav|hamburger|bars|listra/i.test(meta);
+      }) || (botoesBarraTitulo.length >= 2 ? botoesBarraTitulo.find((el, i) => i > 0 && !ehSetaMinMax(el)) || botoesBarraTitulo[1] : null);
+      if (menu3Listras) {
+        menu3Listras.classList.add("pm-utils-mobile-hidden-sep");
+        if (menu3Listras.parentElement && menu3Listras.parentElement.tagName === "LI") {
+          menu3Listras.parentElement.classList.add("pm-utils-mobile-hidden-sep");
+        }
+      }
       if (!hamburgerBtn || !document.contains(hamburgerBtn)) {
-        hamburgerBtn = Array.from(titleBar.querySelectorAll("a, button, input")).find((el) => {
-          if (el.contains(logoCand) || el === logoCand) return false;
-          const txt = String(el.textContent || "").trim();
-          const im = el.querySelector ? el.querySelector("img") : null;
-          const meta = `${txt} ${el.id || ""} ${el.className || ""} ${el.title || ""} ${el.getAttribute("href") || ""} ${im ? im.src : ""}`;
-          if (/^\s*!\s*$/.test(txt) || /notif|exclam|logo|logoff|logout|signout|\bsair\b/i.test(meta)) return false;
-          const r = el.getBoundingClientRect ? el.getBoundingClientRect() : null;
-          return r && r.width > 0 && r.left >= titleRect.left + titleRect.width * 0.45;
-        }) || null;
+        hamburgerBtn = botoesBarraTitulo.find((el) => el !== menu3Listras && ehSetaMinMax(el)) || botoesBarraTitulo.find((el) => el !== menu3Listras) || menu3Listras || null;
       }
       let logoutBtn = mobState.logoutOrig ? mobState.logoutOrig.el : null;
       if (!logoutBtn || !document.contains(logoutBtn)) {
         const listaBusca = Array.from(excluidosEdge || []);
         logoutBtn = listaBusca.find((el) => {
+          if (el === hamburgerBtn || el === menu3Listras) return false;
           if (titleBar.contains(el) && (!mobState.logoutOrig || mobState.logoutOrig.el !== el)) return false;
           const im = el.querySelector ? el.querySelector("img") : null;
           const meta = `${el.textContent || ""} ${el.title || ""} ${el.id || ""} ${el.className || ""} ${el.getAttribute("href") || ""} ${im ? im.src + " " + im.alt + " " + im.title : ""}`;
@@ -60690,6 +60908,7 @@ ${locMode}`;
         }) || null;
         if (!logoutBtn) {
           logoutBtn = Array.from(headerScope.querySelectorAll("a, button, input")).find((el) => {
+            if (el === hamburgerBtn || el === menu3Listras) return false;
             if (navInfo.container.contains(el) || el.closest("#ppm-content, #ppm-sidemenu, #ppm-footer, .box")) return false;
             if (typeof Node !== "undefined" && el.compareDocumentPosition) {
               if ((el.compareDocumentPosition(navInfo.container) & Node.DOCUMENT_POSITION_FOLLOWING) === 0) return false;
@@ -60710,6 +60929,21 @@ ${locMode}`;
         actionsWrap.className = "pm-ba-ignore";
         titleBar.appendChild(actionsWrap);
       }
+      if (logoutBtn && actionsWrap) {
+        if (!mobState.logoutOrig) {
+          mobState.logoutOrig = {
+            el: logoutBtn,
+            parent: logoutBtn.parentNode,
+            nextSibling: logoutBtn.nextSibling,
+            cssText: logoutBtn.style.cssText
+          };
+        }
+        logoutBtn.classList.remove("pm-utils-topbar-moved", "pm-utils-mobile-hidden-sep");
+        logoutBtn.classList.add("pm-utils-mobile-logout-btn");
+        if (logoutBtn.parentNode !== actionsWrap) {
+          actionsWrap.appendChild(logoutBtn);
+        }
+      }
       if (hamburgerBtn && actionsWrap) {
         if (!mobState.hamburgerOrig) {
           mobState.hamburgerOrig = {
@@ -60721,25 +60955,12 @@ ${locMode}`;
             cssText: hamburgerBtn.style.cssText
           };
         }
+        hamburgerBtn.classList.remove("pm-utils-topbar-moved", "pm-utils-mobile-hidden-sep");
         hamburgerBtn.classList.add("pm-utils-mobile-minmax-btn");
         hamburgerBtn.title = estaExpandido ? tUtils("Minimizar barra superior", "Minimize top bar") : tUtils("Maximizar barra superior", "Maximize top bar");
-        hamburgerBtn.innerHTML = estaExpandido ? '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" style="display:block;pointer-events:none;" aria-hidden="true"><polyline points="18 15 12 9 6 15"/></svg>' : '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" style="display:block;pointer-events:none;" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>';
+        hamburgerBtn.innerHTML = estaExpandido ? '<svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor" style="display:block;pointer-events:none;" aria-hidden="true"><polygon points="5,16 19,16 12,7"/></svg>' : '<svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor" style="display:block;pointer-events:none;" aria-hidden="true"><polygon points="5,8 19,8 12,17"/></svg>';
         if (hamburgerBtn.parentNode !== actionsWrap) {
           actionsWrap.appendChild(hamburgerBtn);
-        }
-      }
-      if (logoutBtn && actionsWrap) {
-        if (!mobState.logoutOrig) {
-          mobState.logoutOrig = {
-            el: logoutBtn,
-            parent: logoutBtn.parentNode,
-            nextSibling: logoutBtn.nextSibling,
-            cssText: logoutBtn.style.cssText
-          };
-        }
-        logoutBtn.classList.add("pm-utils-mobile-logout-btn");
-        if (logoutBtn.parentNode !== actionsWrap) {
-          actionsWrap.appendChild(logoutBtn);
         }
       }
       if (clockEl || selectEl) {
@@ -60841,9 +61062,9 @@ ${locMode}`;
         restaurarBotoesBarraTopo();
       } else {
         const info = encontrarMenuTopoBemVindo();
-        const ok = info ? coletarEMoverBotoesBarraTopo(info) : false;
+        if (info) coletarEMoverBotoesBarraTopo(info);
         if (btnAtalhos) {
-          btnAtalhos.style.setProperty("display", ok ? "inline-flex" : "none", "important");
+          btnAtalhos.style.setProperty("display", "inline-flex", "important");
         }
         iniciarObserverCabecalhoTopo();
       }

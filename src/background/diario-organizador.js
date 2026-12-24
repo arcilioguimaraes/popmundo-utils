@@ -4,15 +4,18 @@ import { tUtils } from '../core/i18n.js';
 // =========================================================================
 // MÓDULO ISOLADO 8: Organizador do Diário do Personagem (oculto na caixa de seleção;
 // funciona silenciosamente em segundo plano enquanto o Popmundo Utils estiver ativo)
-// Reorganiza "Entradas recentes no diário" + "Atenção recente de amigos"
-// em duas caixas nativas ("Interações e atenção recente" e "Outros registros do diário"),
-// buscando até 10 entradas recentes de cada tipo via 1 requisição em /Character/Diary.
+// Reorganiza a visão geral do personagem no modo adaptado em 3 caixas nativas:
+// 1) "Registros do diário" (até 15 entradas não-interação exatas do /Character/Diary)
+// 2) "Interações" (até 10 entradas de interação exatas do /Character/Diary)
+// 3) "Atenção recente" (espelha "Atenção recente de amigos", somente no próprio char)
 // =========================================================================
 export const ModuloDiarioOrganizador = (() => {
-    const LIMITE_POR_CAIXA = 10;
+    const LIMITE_REGISTROS = 15;
+    const LIMITE_INTERACOES = 10;
 
     const BOX_INTERACOES_ID = 'pm-diary-box-interacoes';
     const BOX_OUTROS_ID = 'pm-diary-box-outros';
+    const BOX_ATENCAO_ID = 'pm-diary-box-atencao';
     const DIARY_STYLE_ID = 'pm-diary-page-icons-style';
     const DIARY_ICON_CLASS = 'pm-diary-page-icon';
     const DIARY_ENTRY_CLASS = 'pm-diary-entry-has-icon';
@@ -233,7 +236,7 @@ export const ModuloDiarioOrganizador = (() => {
         if (!ppmContent) return { boxDiario: null, boxAtencao: null };
 
         const boxes = Array.from(ppmContent.querySelectorAll('.box')).filter(
-            b => b.id !== BOX_INTERACOES_ID && b.id !== BOX_OUTROS_ID
+            b => b.id !== BOX_INTERACOES_ID && b.id !== BOX_OUTROS_ID && b.id !== BOX_ATENCAO_ID
         );
 
         let boxDiario = null;
@@ -301,6 +304,19 @@ export const ModuloDiarioOrganizador = (() => {
         return `${window.location.origin}/World/Popmundo.aspx/Character/Diary`;
     }
 
+    function ehMeuPersonagem(boxAtencao = null) {
+        const sidemenu = document.getElementById('ppm-sidemenu');
+        if (sidemenu) {
+            const links = Array.from(sidemenu.querySelectorAll('a[href]'));
+            const temLinksProprios = links.some(a =>
+                /\/Character\/(?:Diary|Focus|Improve)\/?(?:$|[?#])|\/User\/Settings/i.test(a.getAttribute('href') || '')
+            );
+            if (temLinksProprios) return true;
+            return Boolean(boxAtencao);
+        }
+        return !document.querySelector('a[href*="/Character/Interact"], a[href*="/Character/OfferGift"]');
+    }
+
     function extrairItensPaginaDiario(docDiary) {
         if (!docDiary) return [];
         const scope = docDiary.getElementById('ppm-content') || docDiary.body;
@@ -308,6 +324,10 @@ export const ModuloDiarioOrganizador = (() => {
 
         const boxes = Array.from(scope.querySelectorAll('.box'));
         const resultados = [];
+        let qtdOutros = 0;
+        let qtdInteracoes = 0;
+        const atingiuLimites = () =>
+            (qtdOutros >= LIMITE_REGISTROS && qtdInteracoes >= LIMITE_INTERACOES) || resultados.length >= 250;
 
         const adicionarCandidato = (htmlBruto, textoBruto, elRef = null) => {
             const texto = limparTexto(textoBruto);
@@ -318,18 +338,23 @@ export const ModuloDiarioOrganizador = (() => {
             const chave = normalizarChaveDedup(texto);
             if (!chave) return;
 
+            const ehInteracao = ehTextoInteracao(texto);
+            if (ehInteracao) qtdInteracoes += 1;
+            else qtdOutros += 1;
+
             resultados.push({
                 texto,
                 html: htmlBruto,
                 chave,
                 charKeys: extrairChavesPersonagens(elRef),
                 categoriaAcao: extrairCategoriaAcao(texto),
-                ehInteracao: ehTextoInteracao(texto),
+                ehInteracao,
                 origem: 'diary'
             });
         };
 
         for (const box of boxes) {
+            if (atingiuLimites()) break;
             if (
                 box.classList.contains('charPresBox') ||
                 box.querySelector('.characterPresentation, .idHolder')
@@ -349,11 +374,12 @@ export const ModuloDiarioOrganizador = (() => {
             });
 
             if (lis.length > 0) {
-                lis.forEach(li => {
+                for (const li of lis) {
                     const clone = sanitizarFragmentoElemento(li);
                     adicionarCandidato(clone.innerHTML.trim(), clone.textContent, clone);
-                });
-                if (resultados.length >= 20) break;
+                    if (atingiuLimites()) break;
+                }
+                if (atingiuLimites()) break;
                 continue;
             }
 
@@ -366,23 +392,24 @@ export const ModuloDiarioOrganizador = (() => {
             });
 
             if (trs.length > 0) {
-                trs.forEach(tr => {
+                for (const tr of trs) {
                     const tds = Array.from(tr.children).filter(c => c.tagName === 'TD');
-                    if (tds.length === 0) return;
+                    if (tds.length === 0) continue;
                     if (tds.length >= 2) {
                         const dataTxt = limparTexto(tds[0].textContent);
                         const cloneMsg = sanitizarFragmentoElemento(tds[1]);
                         const msgHtml = cloneMsg.innerHTML.trim();
                         const msgTxt = limparTexto(cloneMsg.textContent);
-                        if (!msgHtml) return;
+                        if (!msgHtml) continue;
                         const prefixo = dataTxt ? `<span style="color:#485663;">${dataTxt}:</span> ` : '';
                         adicionarCandidato(`${prefixo}${msgHtml}`, `${dataTxt ? `${dataTxt}: ` : ''}${msgTxt}`, cloneMsg);
                     } else {
                         const clone = sanitizarFragmentoElemento(tds[0]);
                         adicionarCandidato(clone.innerHTML.trim(), clone.textContent, clone);
                     }
-                });
-                if (resultados.length >= 20) break;
+                    if (atingiuLimites()) break;
+                }
+                if (atingiuLimites()) break;
                 continue;
             }
 
@@ -393,11 +420,12 @@ export const ModuloDiarioOrganizador = (() => {
                 return true;
             });
 
-            ps.forEach(p => {
+            for (const p of ps) {
                 const clone = sanitizarFragmentoElemento(p);
                 adicionarCandidato(clone.innerHTML.trim(), clone.textContent, clone);
-            });
-            if (resultados.length >= 20) break;
+                if (atingiuLimites()) break;
+            }
+            if (atingiuLimites()) break;
         }
 
         return resultados;
@@ -428,59 +456,31 @@ export const ModuloDiarioOrganizador = (() => {
         }
     }
 
-    function montarListaCombinada(itensDiario, itensOverviewDiario, itensAtencao) {
+    function montarListasSeparadas(itensDiario, itensOverviewDiario, itensAtencao) {
         const fonteDiario = Array.isArray(itensDiario) && itensDiario.length > 0
             ? itensDiario
-            : itensOverviewDiario;
+            : (Array.isArray(itensOverviewDiario) ? itensOverviewDiario : []);
 
         const interacoesDiario = [];
         const outrosDiario = [];
-        const vistasInteracoes = new Set();
-        const vistasDiarioCharAcao = new Set();
 
         for (const item of fonteDiario) {
             if (item.ehInteracao) {
-                vistasInteracoes.add(item.chave);
-                interacoesDiario.push(item);
-                if (item.categoriaAcao && Array.isArray(item.charKeys)) {
-                    item.charKeys.forEach(ck => vistasDiarioCharAcao.add(`${ck}|${item.categoriaAcao}`));
+                if (interacoesDiario.length < LIMITE_INTERACOES) {
+                    interacoesDiario.push(item);
                 }
-            } else {
+            } else if (outrosDiario.length < LIMITE_REGISTROS) {
                 outrosDiario.push(item);
             }
-        }
-
-        const atencoesUnicas = [];
-        for (const item of itensAtencao) {
-            if (vistasInteracoes.has(item.chave)) continue;
-
-            const duplicadoSemanticoNoDiario = Boolean(
-                item.categoriaAcao &&
-                Array.isArray(item.charKeys) &&
-                item.charKeys.some(ck => vistasDiarioCharAcao.has(`${ck}|${item.categoriaAcao}`))
-            );
-            if (duplicadoSemanticoNoDiario) continue;
-
-            vistasInteracoes.add(item.chave);
-            atencoesUnicas.push(item);
-        }
-
-        // Intercala interações do Diário e Atenção recente de amigos para preservar ambos no limite de 10
-        const interacoesFinais = [];
-        let idxD = 0;
-        let idxA = 0;
-        while (interacoesFinais.length < LIMITE_POR_CAIXA && (idxD < interacoesDiario.length || idxA < atencoesUnicas.length)) {
-            if (idxD < interacoesDiario.length) {
-                interacoesFinais.push(interacoesDiario[idxD++]);
-            }
-            if (interacoesFinais.length < LIMITE_POR_CAIXA && idxA < atencoesUnicas.length) {
-                interacoesFinais.push(atencoesUnicas[idxA++]);
+            if (outrosDiario.length >= LIMITE_REGISTROS && interacoesDiario.length >= LIMITE_INTERACOES) {
+                break;
             }
         }
 
         return {
-            interacoes: interacoesFinais.slice(0, LIMITE_POR_CAIXA),
-            outros: outrosDiario.slice(0, LIMITE_POR_CAIXA)
+            outros: outrosDiario,
+            interacoes: interacoesDiario,
+            atencao: Array.isArray(itensAtencao) ? itensAtencao : []
         };
     }
 
@@ -589,9 +589,11 @@ export const ModuloDiarioOrganizador = (() => {
         const { boxDiario, boxAtencao } = encontrarCaixasOriginais();
         const boxInter = document.getElementById(BOX_INTERACOES_ID);
         const boxOutros = document.getElementById(BOX_OUTROS_ID);
+        const boxAtencaoOrg = document.getElementById(BOX_ATENCAO_ID);
 
         if (boxInter) boxInter.style.display = 'none';
         if (boxOutros) boxOutros.style.display = 'none';
+        if (boxAtencaoOrg) boxAtencaoOrg.style.display = 'none';
 
         if (boxDiario) {
             boxDiario.style.display = '';
@@ -604,6 +606,7 @@ export const ModuloDiarioOrganizador = (() => {
     function garantirCaixasOrganizadas(boxDiario) {
         let boxOutros = document.getElementById(BOX_OUTROS_ID);
         let boxInter = document.getElementById(BOX_INTERACOES_ID);
+        let boxAtencaoOrg = document.getElementById(BOX_ATENCAO_ID);
 
         if (!boxOutros) {
             boxOutros = document.createElement('div');
@@ -619,7 +622,14 @@ export const ModuloDiarioOrganizador = (() => {
             boxDiario.parentNode.insertBefore(boxInter, boxDiario);
         }
 
-        return { boxInter, boxOutros };
+        if (!boxAtencaoOrg) {
+            boxAtencaoOrg = document.createElement('div');
+            boxAtencaoOrg.id = BOX_ATENCAO_ID;
+            boxAtencaoOrg.className = 'box';
+            boxDiario.parentNode.insertBefore(boxAtencaoOrg, boxDiario);
+        }
+
+        return { boxInter, boxOutros, boxAtencaoOrg };
     }
 
     async function organizar() {
@@ -635,78 +645,76 @@ export const ModuloDiarioOrganizador = (() => {
         emExecucao = true;
         try {
             const modeloLista = detectarEstruturaLista(boxDiario);
-            const { boxInter, boxOutros } = garantirCaixasOrganizadas(boxDiario);
+            const modeloAtencao = boxAtencao ? detectarEstruturaLista(boxAtencao) : modeloLista;
+            const { boxInter, boxOutros, boxAtencaoOrg } = garantirCaixasOrganizadas(boxDiario);
+            const ehProprio = ehMeuPersonagem(boxAtencao);
+            const mostrarAtencao = ehProprio && Boolean(boxAtencao);
 
             boxDiario.style.display = 'none';
             if (boxAtencao) boxAtencao.style.display = 'none';
             boxOutros.style.display = '';
             boxInter.style.display = '';
+            boxAtencaoOrg.style.display = mostrarAtencao ? '' : 'none';
 
             const itensOverview = extrairItensDeCaixaOverview(boxDiario);
-            const itensAtencao = extrairItensDeCaixaOverview(boxAtencao, 'atencao');
+            const itensAtencao = mostrarAtencao ? extrairItensDeCaixaOverview(boxAtencao, 'atencao') : [];
 
-            // Renderização instantânea com o que já existe na tela
-            const inicial = montarListaCombinada(null, itensOverview, itensAtencao);
-            const precisandoDiario = !(urlJaBuscadaDiary === descobrirUrlDiario() && cacheDiaryHtml);
-            preencherCaixaNativa(
-                boxOutros,
-                tUtils('Registros do diário', 'Diary entries'),
-                inicial.outros,
-                modeloLista,
-                tUtils('Nenhum registro recente no diário.', 'No recent diary entries.'),
-                true,
-                precisandoDiario ? tUtils('(carregando...)', '(loading...)') : '',
-                false
-            );
-            preencherCaixaNativa(
-                boxInter,
-                tUtils('Interações e atenção recente', 'Recent interactions & attention'),
-                inicial.interacoes,
-                modeloLista,
-                tUtils('Nenhuma interação recente encontrada.', 'No recent interactions found.'),
-                false,
-                '',
-                true
-            );
-
-            // 1 única requisição em /Character/Diary para completar até 10 de cada tipo
-            const itensDiarioCompleto = await buscarDiarioEmSegundoPlano();
-            if (lerModoPreferido() === 'original') return;
-
-            if (Array.isArray(itensDiarioCompleto) && itensDiarioCompleto.length > 0) {
-                const completo = montarListaCombinada(itensDiarioCompleto, itensOverview, itensAtencao);
+            const renderizarDiarioEInteracoes = (dados, carregandoTxt = '') => {
                 preencherCaixaNativa(
                     boxOutros,
                     tUtils('Registros do diário', 'Diary entries'),
-                    completo.outros,
+                    dados.outros,
                     modeloLista,
                     tUtils('Nenhum registro recente no diário.', 'No recent diary entries.'),
                     true,
-                    '',
+                    carregandoTxt,
                     false
                 );
                 preencherCaixaNativa(
                     boxInter,
-                    tUtils('Interações e atenção recente', 'Recent interactions & attention'),
-                    completo.interacoes,
+                    tUtils('Interações', 'Interactions'),
+                    dados.interacoes,
                     modeloLista,
                     tUtils('Nenhuma interação recente encontrada.', 'No recent interactions found.'),
                     false,
-                    '',
-                    true
+                    carregandoTxt,
+                    false
                 );
-            } else {
-                // Remove indicador "(carregando...)" caso a requisição não traga itens adicionais
+            };
+
+            // Renderização instantânea com o que já existe na tela
+            const inicial = montarListasSeparadas(null, itensOverview, itensAtencao);
+            const precisandoDiario = ehProprio && !(urlJaBuscadaDiary === descobrirUrlDiario() && cacheDiaryHtml);
+            renderizarDiarioEInteracoes(
+                inicial,
+                precisandoDiario ? tUtils('(carregando...)', '(loading...)') : ''
+            );
+
+            if (mostrarAtencao) {
                 preencherCaixaNativa(
-                    boxOutros,
-                    tUtils('Registros do diário', 'Diary entries'),
-                    inicial.outros,
-                    modeloLista,
-                    tUtils('Nenhum registro recente no diário.', 'No recent diary entries.'),
-                    true,
+                    boxAtencaoOrg,
+                    tUtils('Atenção recente', 'Recent attention'),
+                    inicial.atencao,
+                    modeloAtencao,
+                    tUtils('Nenhuma atenção recente encontrada.', 'No recent attention found.'),
+                    false,
                     '',
                     false
                 );
+            }
+
+            if (!ehProprio) return;
+
+            // 1 única requisição em /Character/Diary para completar até 15 registros e 10 interações
+            const itensDiarioCompleto = await buscarDiarioEmSegundoPlano();
+            if (lerModoPreferido() === 'original') return;
+
+            if (Array.isArray(itensDiarioCompleto) && itensDiarioCompleto.length > 0) {
+                const completo = montarListasSeparadas(itensDiarioCompleto, itensOverview, itensAtencao);
+                renderizarDiarioEInteracoes(completo, '');
+            } else {
+                // Remove indicador "(carregando...)" caso a requisição não traga itens adicionais
+                renderizarDiarioEInteracoes(inicial, '');
             }
         } finally {
             emExecucao = false;
