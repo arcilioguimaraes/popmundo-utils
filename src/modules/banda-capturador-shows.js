@@ -1154,6 +1154,7 @@ export function criarModuloCapturadorShows() {
             linha.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px;';
 
             const btnCapturar = document.createElement('button');
+            btnCapturar.className = 'pmu-primary-action-btn';
             btnCapturar.type = 'button';
             btnCapturar.textContent = tUtils('Capturar', 'Capture');
             btnCapturar.style.cssText = [

@@ -1537,7 +1537,7 @@ export function criarModuloCharUsoItens() {
                     <button id="ppm-item-import-characters" type="button" style="${makeButtonCSS('#252b3b')}">
                         ${escapeHtml(t('importAccount'))}
                     </button>
-                    <button id="ppm-item-save-characters" type="button" style="${makeButtonCSS(STYLE.btnSecondary)}">
+                    <button id="ppm-item-save-characters" class="pmu-dark-contrast-btn" type="button" style="${makeButtonCSS(STYLE.btnSecondary)}">
                         ${escapeHtml(t('save'))}
                     </button>
                 </div>
@@ -1579,7 +1579,7 @@ export function criarModuloCharUsoItens() {
                 ${itemListMarkup(t('extra2'), EXTRA_2)}
             </div>
 
-            <button id="ppm-item-start" type="button" style="${makeButtonCSS(isRunning() ? STYLE.btnStop : STYLE.btnStart)}">
+            <button id="ppm-item-start" class="pmu-primary-action-btn${isRunning() ? ' is-running' : ''}" type="button" style="${makeButtonCSS(isRunning() ? STYLE.btnStop : STYLE.btnStart)}">
                 ${escapeHtml(isRunning() ? t('stop') : t('start'))}
             </button>
 
@@ -1606,6 +1606,7 @@ export function criarModuloCharUsoItens() {
     function updateStartButton() {
         const button = document.getElementById('ppm-item-start');
         if (!button) return;
+        button.classList.toggle('is-running', isRunning());
         if (isRunning()) {
             button.textContent = t('stop');
             button.style.background = STYLE.btnStop;

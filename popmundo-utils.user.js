@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Popmundo Utils
 // @namespace    http://tampermonkey.net/
-// @version      1.7.10
+// @version      1.7.34
 // @description  Janela principal do Popmundo Utils com módulos isolados (PT/EN), visual adaptado, botão Guias, uso automático de itens, pichador automático, joystick de mapas, convidador de casamentos e convites para bandas.
 // @author       Arcilio Guimarães
 // @match        https://*.popmundo.com/*
@@ -87,18 +87,18 @@
     return "original";
   }
   function salvarModoVisualJogo(novoModo) {
-    const modo = novoModo === "adaptada" ? "adaptada" : "original";
+    const modo2 = novoModo === "adaptada" ? "adaptada" : "original";
     if (typeof GM_setValue === "function") {
       try {
-        GM_setValue(STORAGE_KEY_VISUAL_JOGO, modo);
+        GM_setValue(STORAGE_KEY_VISUAL_JOGO, modo2);
       } catch (_) {
       }
     }
     try {
-      localStorage.setItem(STORAGE_KEY_VISUAL_JOGO, modo);
+      localStorage.setItem(STORAGE_KEY_VISUAL_JOGO, modo2);
     } catch (_) {
     }
-    return modo;
+    return modo2;
   }
   function lerIdiomaUtils() {
     let salvoGm = null;
@@ -176,6 +176,876 @@
     return base;
   }
 
+  // src/core/theme.js
+  var STORAGE_KEY_TEMA_UTILS = "pm_utils_tema_v1";
+  var STYLE_TEMA_OVERRIDE_ID = "popmundo-utils-theme-override-style";
+  var TEMAS_PREDEFINIDOS = [
+    {
+      id: "padrao",
+      nomePt: "Padrão",
+      nomeEn: "Default",
+      bg: "#181b22",
+      surface: "#232732",
+      accent: "#3b82f6",
+      text: "#ffffff",
+      primaryBtn: "#2563eb"
+    },
+    {
+      id: "oled",
+      nomePt: "Preto OLED",
+      nomeEn: "OLED Black",
+      bg: "#0b0d12",
+      surface: "#141821",
+      accent: "#60a5fa",
+      text: "#f8fafc",
+      primaryBtn: "#2563eb"
+    },
+    {
+      id: "azul-noturno",
+      nomePt: "Azul Noturno",
+      nomeEn: "Midnight Blue",
+      bg: "#0f172a",
+      surface: "#1e293b",
+      accent: "#38bdf8",
+      text: "#f8fafc",
+      primaryBtn: "#0284c7"
+    },
+    {
+      id: "roxo",
+      nomePt: "Roxo Noturno",
+      nomeEn: "Night Purple",
+      bg: "#18122b",
+      surface: "#261e40",
+      accent: "#a855f7",
+      text: "#f8fafc",
+      primaryBtn: "#7c3aed"
+    },
+    {
+      id: "rosa-pastel",
+      nomePt: "Rosa Pastel",
+      nomeEn: "Pastel Rose",
+      bg: "#fdf2f8",
+      surface: "#fce7f3",
+      accent: "#db2777",
+      text: "#4a1533",
+      primaryBtn: "#db2777"
+    },
+    {
+      id: "rosa-bebe",
+      nomePt: "Rosa Bebê",
+      nomeEn: "Baby Pink",
+      bg: "#fbd5e5",
+      surface: "#f7bad4",
+      accent: "#db2777",
+      text: "#4a1230",
+      primaryBtn: "#db2777"
+    },
+    {
+      id: "verde",
+      nomePt: "Verde Floresta",
+      nomeEn: "Forest Green",
+      bg: "#0f1f1a",
+      surface: "#172e26",
+      accent: "#10b981",
+      text: "#f8fafc",
+      primaryBtn: "#059669"
+    },
+    {
+      id: "ambar",
+      nomePt: "Âmbar",
+      nomeEn: "Amber",
+      bg: "#181a1f",
+      surface: "#23262e",
+      accent: "#f59e0b",
+      text: "#f8fafc",
+      primaryBtn: "#d97706"
+    },
+    {
+      id: "claro",
+      nomePt: "Claro",
+      nomeEn: "Light",
+      bg: "#f1f5f9",
+      surface: "#e2e8f0",
+      accent: "#2563eb",
+      text: "#0f172a",
+      primaryBtn: "#2563eb"
+    },
+    {
+      id: "popmundo",
+      nomePt: "Popmundo",
+      nomeEn: "Popmundo",
+      bg: "#e4e8eb",
+      surface: "#dce3e7",
+      headerBg: "#7a919c",
+      headerText: "#ffffff",
+      accent: "#1866b4",
+      text: "#1f2933",
+      primaryBtn: "#727272"
+    }
+  ];
+  var ESCOPOS_TEMA = [
+    "#popmundo-utils-janela-principal",
+    "#popmundo-utils-modal-config",
+    '[data-pm-utils-window="1"]',
+    "#ppm-utils-tg-quests-top",
+    "#char-assistente-viagem-painel",
+    "#pm-char-casamentos-root",
+    "#char-coletor-autografos-painel",
+    "#char-interacao-status-painel",
+    "#char-itens-trade-painel",
+    "#pm-char-pichador-root",
+    "#jmap-hud",
+    "#jmap-mini",
+    "#jmap-maps-modal",
+    "#jmap-editor-modal",
+    "#pm-unified-invites-panel-v3",
+    "#pmui-queue-control-dock",
+    "#pm-char-cacador-root",
+    "#pm-char-cacador-modal"
+  ];
+  var temaAtivoObserverRef = null;
+  var temaObserverDom = null;
+  var ignorandoMutacoesTema = false;
+  var agendandoAdaptacaoTema = false;
+  function normalizarHex(cor, fallback) {
+    const str = String(cor || "").trim();
+    if (/^#[0-9a-fA-F]{6}$/.test(str)) return str.toLowerCase();
+    if (/^#[0-9a-fA-F]{3}$/.test(str)) {
+      const [, r, g, b] = /^#([0-9a-fA-F])([0-9a-fA-F])([0-9a-fA-F])$/.exec(str);
+      return `#${r}${r}${g}${g}${b}${b}`.toLowerCase();
+    }
+    return fallback;
+  }
+  function hexParaRgb(hex) {
+    const limpo = normalizarHex(hex, "#181b22").slice(1);
+    return {
+      r: parseInt(limpo.slice(0, 2), 16),
+      g: parseInt(limpo.slice(2, 4), 16),
+      b: parseInt(limpo.slice(4, 6), 16)
+    };
+  }
+  function rgbParaHex(r, g, b) {
+    const clamp = (n) => Math.max(0, Math.min(255, Math.round(n)));
+    return `#${[clamp(r), clamp(g), clamp(b)].map((v) => v.toString(16).padStart(2, "0")).join("")}`;
+  }
+  function parseCssCor(str) {
+    const s = String(str || "").trim().toLowerCase();
+    if (!s || s === "transparent" || s === "inherit" || s === "initial" || s === "none") return null;
+    if (/^#[0-9a-f]{3}$|^#[0-9a-f]{6}$/.test(s)) {
+      const rgb = hexParaRgb(s);
+      return { ...rgb, a: 1, hex: normalizarHex(s, "#000000") };
+    }
+    const m = /^rgba?\(\s*([\d.]+)\s*[,\s]\s*([\d.]+)\s*[,\s]\s*([\d.]+)(?:\s*[,/]\s*([\d.]+%?))?\s*\)$/i.exec(s);
+    if (!m) return null;
+    let a = 1;
+    if (m[4] !== void 0) {
+      a = m[4].endsWith("%") ? parseFloat(m[4]) / 100 : parseFloat(m[4]);
+      if (!Number.isFinite(a)) a = 1;
+    }
+    const r = Math.max(0, Math.min(255, Math.round(parseFloat(m[1]))));
+    const g = Math.max(0, Math.min(255, Math.round(parseFloat(m[2]))));
+    const b = Math.max(0, Math.min(255, Math.round(parseFloat(m[3]))));
+    return { r, g, b, a, hex: rgbParaHex(r, g, b) };
+  }
+  function parseCssGradiente(str) {
+    const s = String(str || "").trim();
+    if (!s || !/gradient\(/i.test(s)) return null;
+    const matchCor = s.match(/#[0-9a-fA-F]{3,6}|rgba?\([^)]+\)/);
+    return matchCor ? parseCssCor(matchCor[0]) : null;
+  }
+  function parseCssOrGrad(bgColorStr, bgStr) {
+    return parseCssCor(bgColorStr) || parseCssGradiente(bgStr);
+  }
+  function misturarHex(hexA, hexB, pesoB) {
+    const a = hexParaRgb(hexA);
+    const b = hexParaRgb(hexB);
+    return rgbParaHex(
+      a.r * (1 - pesoB) + b.r * pesoB,
+      a.g * (1 - pesoB) + b.g * pesoB,
+      a.b * (1 - pesoB) + b.b * pesoB
+    );
+  }
+  function luminanciaRgb(r, g, b) {
+    return (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  }
+  function luminancia(hex) {
+    const { r, g, b } = hexParaRgb(hex);
+    return luminanciaRgb(r, g, b);
+  }
+  function escurecerMantendoMatiz(rgbObj, maxLum = 0.28) {
+    let { r, g, b } = rgbObj;
+    const min = Math.min(r, g, b);
+    const max = Math.max(r, g, b);
+    if (max > min) {
+      const scale = 230 / max;
+      r = Math.max(0, Math.min(255, Math.round((r - min * 0.45) * scale)));
+      g = Math.max(0, Math.min(255, Math.round((g - min * 0.45) * scale)));
+      b = Math.max(0, Math.min(255, Math.round((b - min * 0.45) * scale)));
+    }
+    let i = 0;
+    while (luminanciaRgb(r, g, b) > maxLum && i < 10) {
+      r = Math.floor(r * 0.78);
+      g = Math.floor(g * 0.78);
+      b = Math.floor(b * 0.78);
+      i += 1;
+    }
+    return rgbParaHex(r, g, b);
+  }
+  function avivarBalaoParaFundoClaro(rgbObj) {
+    const min = Math.min(rgbObj.r, rgbObj.g, rgbObj.b);
+    const max = Math.max(rgbObj.r, rgbObj.g, rgbObj.b);
+    if (max <= min) return "#ffffff";
+    const nr = (rgbObj.r - min) / (max - min) * 255;
+    const ng = (rgbObj.g - min) / (max - min) * 255;
+    const nb = (rgbObj.b - min) / (max - min) * 255;
+    return rgbParaHex(
+      255 * 0.78 + nr * 0.22,
+      255 * 0.78 + ng * 0.22,
+      255 * 0.78 + nb * 0.22
+    );
+  }
+  function obterTemaPadrao() {
+    return expandirTema(TEMAS_PREDEFINIDOS[0]);
+  }
+  function expandirTema(base) {
+    const def = TEMAS_PREDEFINIDOS[0];
+    const src = base && typeof base === "object" ? base : def;
+    const bg = normalizarHex(src.bg, def.bg);
+    const surface = normalizarHex(src.surface, def.surface);
+    const accent = normalizarHex(src.accent, def.accent);
+    const text = normalizarHex(src.text, def.text);
+    const primaryBtn = normalizarHex(src.primaryBtn, src.bg === def.bg && !src.primaryBtn ? def.primaryBtn : accent);
+    const hasExplicitHeader = Boolean(src.headerBg);
+    const explicitHeaderBg = hasExplicitHeader ? normalizarHex(src.headerBg, surface) : null;
+    const isLight = luminancia(bg) > 0.55;
+    const { r: ar, g: ag, b: ab } = hexParaRgb(accent);
+    const preset = TEMAS_PREDEFINIDOS.find(
+      (p) => p.bg === bg && p.surface === surface && p.accent === accent && p.text === text && p.primaryBtn === primaryBtn && (!explicitHeaderBg || (p.headerBg || p.surface) === explicitHeaderBg)
+    );
+    const id = preset ? preset.id : src.id === "padrao" && bg === def.bg && surface === def.surface && accent === def.accent && text === def.text && !src.primaryBtn && (!explicitHeaderBg || explicitHeaderBg === def.surface) ? "padrao" : "custom";
+    const headerBg = explicitHeaderBg || (preset && preset.headerBg ? preset.headerBg : surface);
+    const headerIsDark = luminancia(headerBg) < 0.58;
+    const headerText = preset && preset.headerText && (preset.headerBg || preset.surface) === headerBg ? preset.headerText : headerIsDark ? "#ffffff" : text;
+    const headerMuted = headerIsDark ? "rgba(255,255,255,0.82)" : null;
+    const card = id === "padrao" ? "#1e2330" : isLight ? misturarHex("#ffffff", surface, 0.16) : misturarHex(bg, surface, 0.58);
+    const inputBg = id === "padrao" ? "#131720" : isLight ? "#ffffff" : misturarHex(bg, "#000000", 0.24);
+    const border = id === "padrao" ? "#3c4459" : misturarHex(surface, isLight ? "#475569" : "#94a3b8", isLight ? 0.38 : 0.28);
+    const cardBorder = id === "padrao" ? "#2f364a" : misturarHex(card, border, isLight ? 0.72 : 0.65);
+    const muted = id === "padrao" ? "#9ca3af" : misturarHex(text, bg, isLight ? 0.28 : 0.4);
+    const accentText = luminancia(accent) > 0.62 ? "#111827" : "#ffffff";
+    const primaryBtnText = luminancia(primaryBtn) > 0.62 ? "#111827" : "#ffffff";
+    const accentSoft = `rgba(${ar}, ${ag}, ${ab}, ${isLight ? 0.14 : 0.2})`;
+    return {
+      id,
+      isPadrao: id === "padrao",
+      isLight,
+      bg,
+      surface,
+      headerBg,
+      headerText,
+      headerMuted: headerMuted || muted,
+      headerIsDark,
+      card,
+      inputBg,
+      border,
+      cardBorder,
+      accent,
+      accentSoft,
+      accentText,
+      primaryBtn,
+      primaryBtnText,
+      text,
+      muted
+    };
+  }
+  function lerTemaUtils() {
+    const salvo = lerStorage(STORAGE_KEY_TEMA_UTILS, null);
+    if (!salvo || typeof salvo !== "object") {
+      return obterTemaPadrao();
+    }
+    return expandirTema(salvo);
+  }
+  function salvarTemaUtils(novoTema) {
+    const completo = expandirTema(novoTema);
+    salvarStorage(STORAGE_KEY_TEMA_UTILS, {
+      id: completo.id,
+      bg: completo.bg,
+      surface: completo.surface,
+      headerBg: completo.headerBg,
+      accent: completo.accent,
+      text: completo.text,
+      primaryBtn: completo.primaryBtn
+    });
+    return completo;
+  }
+  function nomeTema(preset) {
+    return tUtils(preset.nomePt, preset.nomeEn);
+  }
+  function restaurarInlineTema(raiz) {
+    if (!raiz || typeof raiz.querySelectorAll !== "function") return;
+    const alvos = [raiz, ...raiz.querySelectorAll('[data-pm-t-orig="1"]')];
+    ignorandoMutacoesTema = true;
+    try {
+      for (const el of alvos) {
+        if (!el || !el.dataset || el.dataset.pmTOrig !== "1") continue;
+        if ("pmOrigC" in el.dataset) el.style.color = el.dataset.pmOrigC;
+        if ("pmOrigB" in el.dataset) el.style.backgroundColor = el.dataset.pmOrigB;
+        if ("pmOrigBr" in el.dataset) el.style.borderColor = el.dataset.pmOrigBr;
+        delete el.dataset.pmTOrig;
+        delete el.dataset.pmOrigC;
+        delete el.dataset.pmOrigB;
+        delete el.dataset.pmOrigBr;
+        delete el.dataset.pmAppliedC;
+        delete el.dataset.pmAppliedB;
+        delete el.dataset.pmAppliedBr;
+      }
+      if (temaObserverDom && typeof temaObserverDom.takeRecords === "function") {
+        temaObserverDom.takeRecords();
+      }
+    } finally {
+      ignorandoMutacoesTema = false;
+    }
+  }
+  function obterLuminanciaFundoEfetivo(el, raizEscopo, tema) {
+    let cur = el;
+    let factorOverlay = null;
+    while (cur && cur.nodeType === 1) {
+      if (cur === raizEscopo) break;
+      if (cur.classList?.contains("pmw-shell-hdr") || cur.classList?.contains("pmh-header") || cur.parentElement === raizEscopo && raizEscopo.firstElementChild === cur) {
+        const lumSurf = luminancia(tema.headerBg || tema.surface);
+        return factorOverlay ? lumSurf * (1 - factorOverlay.a) + factorOverlay.lum * factorOverlay.a : lumSurf;
+      }
+      const parsed = cur.style ? parseCssOrGrad(cur.style.backgroundColor, cur.style.background) : null;
+      if (parsed) {
+        if (parsed.a >= 0.72) {
+          const lumBase = luminanciaRgb(parsed.r, parsed.g, parsed.b);
+          if (!factorOverlay) return lumBase;
+          return lumBase * (1 - factorOverlay.a) + factorOverlay.lum * factorOverlay.a;
+        }
+        if (parsed.a > 0.08 && !factorOverlay) {
+          factorOverlay = { lum: luminanciaRgb(parsed.r, parsed.g, parsed.b), a: parsed.a };
+        }
+      }
+      cur = cur.parentElement;
+    }
+    const base = luminancia(tema.bg);
+    if (factorOverlay) {
+      return base * (1 - factorOverlay.a) + factorOverlay.lum * factorOverlay.a;
+    }
+    return base;
+  }
+  function adaptarElementoInline(el, raizEscopo, tema) {
+    if (!el || el.nodeType !== 1 || !el.style || !el.dataset) return;
+    if (el.dataset.pmThemeSwatch === "1") return;
+    if (el.tagName === "INPUT" && el.type === "color") return;
+    if (el.tagName === "STYLE" || el.tagName === "SCRIPT") return;
+    const ehCacador = raizEscopo && (raizEscopo.id === "pm-char-cacador-root" || raizEscopo.id === "pm-char-cacador-modal");
+    if (el.dataset.pmTOrig !== "1") {
+      el.dataset.pmTOrig = "1";
+      el.dataset.pmOrigC = el.style.color || "";
+      el.dataset.pmOrigB = el.style.backgroundColor || "";
+      el.dataset.pmOrigBr = el.style.borderColor || "";
+    }
+    const origB = el.dataset.pmOrigB || "";
+    const origC = el.dataset.pmOrigC || "";
+    const origBr = el.dataset.pmOrigBr || "";
+    const isBtn = el.tagName === "BUTTON";
+    const isInput = el.tagName === "INPUT" || el.tagName === "SELECT" || el.tagName === "TEXTAREA";
+    const gerenciadoPorCssBtn = isBtn && (el.classList?.contains("pmu-primary-action-btn") || el.classList?.contains("pmu-dark-contrast-btn"));
+    if (!ehCacador && !gerenciadoPorCssBtn) {
+      const bgParsed = parseCssCor(origB);
+      if (bgParsed && el !== raizEscopo) {
+        const chromaBg = Math.max(bgParsed.r, bgParsed.g, bgParsed.b) - Math.min(bgParsed.r, bgParsed.g, bgParsed.b);
+        const lumBg = luminanciaRgb(bgParsed.r, bgParsed.g, bgParsed.b);
+        if (bgParsed.a >= 0.65) {
+          if (isBtn) {
+            if (chromaBg <= 34 && lumBg < 0.36) {
+              el.style.backgroundColor = tema.surface;
+              el.style.borderColor = tema.border;
+            } else {
+              el.style.backgroundColor = origB;
+              el.style.borderColor = origBr;
+            }
+          } else if (isInput) {
+            el.style.backgroundColor = tema.inputBg;
+            if (origBr) el.style.borderColor = tema.border;
+          } else if (chromaBg <= 38 && lumBg < 0.42) {
+            el.style.backgroundColor = tema.card;
+            if (origBr) el.style.borderColor = tema.cardBorder;
+          } else if (tema.isLight && lumBg < 0.34) {
+            el.style.backgroundColor = avivarBalaoParaFundoClaro(bgParsed);
+          } else {
+            el.style.backgroundColor = origB;
+            el.style.borderColor = origBr;
+          }
+        } else if (tema.isLight && bgParsed.a >= 0.08 && !isBtn) {
+          if (chromaBg > 12) {
+            el.style.backgroundColor = avivarBalaoParaFundoClaro(bgParsed);
+          } else {
+            el.style.backgroundColor = tema.card;
+          }
+        } else {
+          el.style.backgroundColor = origB;
+          el.style.borderColor = origBr;
+        }
+      }
+    }
+    if (origC && !gerenciadoPorCssBtn) {
+      const cParsed = parseCssCor(origC);
+      if (cParsed) {
+        const chromaC = Math.max(cParsed.r, cParsed.g, cParsed.b) - Math.min(cParsed.r, cParsed.g, cParsed.b);
+        const lumC = luminanciaRgb(cParsed.r, cParsed.g, cParsed.b);
+        const efetivaBgLum = obterLuminanciaFundoEfetivo(el, raizEscopo, tema);
+        if (efetivaBgLum > 0.55) {
+          if (chromaC <= 34) {
+            if (lumC > 0.72) {
+              el.style.color = tema.text;
+            } else if (lumC >= 0.36) {
+              el.style.color = tema.muted;
+            } else {
+              el.style.color = origC;
+            }
+          } else if (lumC > 0.44) {
+            el.style.color = escurecerMantendoMatiz(cParsed, 0.26);
+          } else {
+            el.style.color = origC;
+          }
+        } else if (!ehCacador) {
+          if (chromaC <= 34 && lumC < 0.36) {
+            el.style.color = isBtn ? "#ffffff" : tema.isLight ? "#ffffff" : tema.text;
+          } else {
+            el.style.color = origC;
+          }
+        }
+      }
+    } else if (el === raizEscopo) {
+      el.style.color = tema.text;
+    }
+    el.dataset.pmAppliedC = el.style.color || "";
+    el.dataset.pmAppliedB = el.style.backgroundColor || "";
+    el.dataset.pmAppliedBr = el.style.borderColor || "";
+  }
+  function adaptarContrasteEscopos(tema) {
+    if (typeof document.querySelectorAll !== "function") return;
+    const seletorEscopos = ESCOPOS_TEMA.join(", ");
+    let raizes = [];
+    try {
+      raizes = Array.from(document.querySelectorAll(seletorEscopos));
+    } catch (_) {
+      return;
+    }
+    ignorandoMutacoesTema = true;
+    try {
+      for (const raiz of raizes) {
+        if (!raiz) continue;
+        adaptarElementoInline(raiz, raiz, tema);
+        const filhos = raiz.querySelectorAll("*");
+        for (const filho of filhos) {
+          adaptarElementoInline(filho, raiz, tema);
+        }
+      }
+      if (temaObserverDom && typeof temaObserverDom.takeRecords === "function") {
+        temaObserverDom.takeRecords();
+      }
+    } finally {
+      ignorandoMutacoesTema = false;
+    }
+  }
+  function garantirObserverTema() {
+    if (typeof MutationObserver !== "function") return;
+    const alvo = document.body || document.documentElement;
+    if (!alvo || temaObserverDom) return;
+    const seletorEscopos = ESCOPOS_TEMA.join(", ");
+    temaObserverDom = new MutationObserver((mutations) => {
+      if (ignorandoMutacoesTema || !temaAtivoObserverRef || temaAtivoObserverRef.isPadrao) return;
+      let precisaAdaptar = false;
+      for (const m of mutations) {
+        const target = m.target;
+        if (!target || target.nodeType !== 1) continue;
+        const escopo = typeof target.closest === "function" ? target.closest(seletorEscopos) : null;
+        if (!escopo) continue;
+        if (m.type === "attributes" && m.attributeName === "style" && target.dataset) {
+          if (target.dataset.pmTOrig !== "1") {
+            target.dataset.pmTOrig = "1";
+            target.dataset.pmOrigC = target.style.color || "";
+            target.dataset.pmOrigB = target.style.backgroundColor || "";
+            target.dataset.pmOrigBr = target.style.borderColor || "";
+          } else {
+            if ((target.style.color || "") !== (target.dataset.pmAppliedC || "")) {
+              target.dataset.pmOrigC = target.style.color || "";
+            }
+            if ((target.style.backgroundColor || "") !== (target.dataset.pmAppliedB || "")) {
+              target.dataset.pmOrigB = target.style.backgroundColor || "";
+            }
+            if ((target.style.borderColor || "") !== (target.dataset.pmAppliedBr || "")) {
+              target.dataset.pmOrigBr = target.style.borderColor || "";
+            }
+          }
+        }
+        precisaAdaptar = true;
+      }
+      if (precisaAdaptar && !agendandoAdaptacaoTema) {
+        agendandoAdaptacaoTema = true;
+        Promise.resolve().then(() => {
+          agendandoAdaptacaoTema = false;
+          if (temaAtivoObserverRef && !temaAtivoObserverRef.isPadrao) {
+            adaptarContrasteEscopos(temaAtivoObserverRef);
+          }
+        });
+      }
+    });
+    temaObserverDom.observe(alvo, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["style"]
+    });
+  }
+  function desligarObserverTema() {
+    if (temaObserverDom) {
+      try {
+        temaObserverDom.disconnect();
+      } catch (_) {
+      }
+      temaObserverDom = null;
+    }
+    temaAtivoObserverRef = null;
+  }
+  function aplicarCssGlobalTema(temaInput) {
+    const tema = expandirTema(temaInput);
+    const antigo = document.getElementById(STYLE_TEMA_OVERRIDE_ID);
+    if (tema.isPadrao) {
+      desligarObserverTema();
+      if (antigo && antigo.parentNode) {
+        antigo.parentNode.removeChild(antigo);
+      }
+      if (typeof document.querySelectorAll === "function") {
+        restaurarInlineTema(document);
+      }
+      return tema;
+    }
+    const escoposInternos = ESCOPOS_TEMA.filter((s) => s !== "#pm-char-cacador-root" && s !== "#pm-char-cacador-modal");
+    const rootRules = escoposInternos.join(",\n");
+    const hdrRules = escoposInternos.map((s) => `${s} > div:first-child`).join(",\n");
+    const hdrTextRules = [
+      ...escoposInternos.map((s) => `${s} > div:first-child span`),
+      ...escoposInternos.map((s) => `${s} > div:first-child strong`),
+      ...escoposInternos.map((s) => `${s} .pmw-shell-title`),
+      ...escoposInternos.map((s) => `${s} .pmw-title`),
+      ...escoposInternos.map((s) => `${s} .pmp-title`),
+      ...escoposInternos.map((s) => `${s} .jmap-htitle-txt`),
+      ...escoposInternos.map((s) => `${s} .pmui-title`)
+    ].join(",\n");
+    const inputRules = ESCOPOS_TEMA.map((s) => `${s} input:not([type="color"]), ${s} select, ${s} textarea`).join(",\n");
+    const cardSelectors = escoposInternos.map(
+      (s) => `${s} .pmw-card, ${s} .pmw-stat-card, ${s} .pmw-sel-bar, ${s} .pmw-rel-item, ${s} .pmw-import-box, ${s} .pmw-status-box, ${s} .pmw-log, ${s} .pmw-log-box, ${s} .pmw-rel-list, ${s} .pmp-card, ${s} .pmp-stat-card, ${s} details.pmp-collapsible, ${s} .pmp-details-body, ${s} .pmp-status-box, ${s} .pmp-log-box, ${s} .pmp-cat-list, ${s} .jmap-card, ${s} .jmap-legend, ${s} .jmap-legend2, ${s} .jmap-key, ${s} .jmap-help-body, ${s} .jmap-mcard, ${s} .jmap-modebar, ${s} .pmui-card, ${s} .pmui-advanced, ${s} .pmui-sheet-card, ${s} .pmui-status, ${s} .pmui-task, ${s} .pmui-profile-item, ${s} .pmui-verify-item, ${s} .pmui-import-preview-item, ${s} .pmui-modal, ${s} .pmui-queue-help, ${s} .pmui-file-picker, ${s} #pmui-report, ${s} #pmui-report tbody, ${s} #pmui-report tr, ${s} #pmui-report td, ${s} .pmbr-card, ${s} .pmbr-person, ${s} .pmbr-list, ${s} .pmbr-updates-meta`
+    ).join(",\n");
+    const mutedSelectors = escoposInternos.map(
+      (s) => `${s} .pmw-stat-lbl, ${s} .pmw-sel-lbl, ${s} .pmw-acc-right, ${s} .pmw-muted, ${s} .pmw-footer, ${s} .pmp-sub, ${s} .pmp-lbl, ${s} .pmp-stat-label, ${s} .pmp-progress-line, ${s} .pmp-chevron, ${s} .pmp-footer, ${s} .jmap-lbl, ${s} .jmap-charbar, ${s} .jmap-last-sub, ${s} .jmap-steps span, ${s} .jmap-key span, ${s} .jmap-hempty, ${s} .jmap-hrow time, ${s} .jmap-help-toggle, ${s} .jmap-footer-credit, ${s} .jmap-posform label, ${s} .jmap-legend2, ${s} .pmui-small, ${s} .pmui-task-meta, ${s} .pmui-profile-item small, ${s} .pmui-verify-item-sub, ${s} .pmui-import-preview-meta, ${s} .pmui-help-body, ${s} .pmui-example-line, ${s} .pmui-muted, ${s} #pmui-queue-control-dock .pmui-dock-summary small, ${s} .pmbr-updates-meta, ${s} .pmbr-person-status, ${s} .pmbr-empty`
+    ).join(",\n");
+    const textSelectors = escoposInternos.map(
+      (s) => `${s} .pmw-stat-val, ${s} .pmw-rel-name, ${s} .pmw-sel-val, ${s} .pmw-acc > summary, ${s} .pmw-log-box, ${s} .pmw-log-entry, ${s} .pmp-val, ${s} .pmp-stat-val, ${s} .pmp-label, ${s} details.pmp-collapsible > summary, ${s} .pmp-cat-item, ${s} .pmp-log-box, ${s} .pmp-log-entry, ${s} .jmap-charbar b, ${s} .jmap-last-dir, ${s} .jmap-steps b, ${s} .jmap-hrow b, ${s} .jmap-help-body, ${s} .jmap-key kbd, ${s} .jmap-hrow kbd, ${s} .pmui-step-card > summary, ${s} .pmui-advanced > summary, ${s} .pmui-sheet-card > summary, ${s} .pmui-step-heading strong, ${s} .pmui-section-hero strong, ${s} .pmui-summary-main strong, ${s} .pmui-section-title, ${s} .pmui-task-name, ${s} .pmui-profile-item strong, ${s} .pmui-verify-item-title, ${s} .pmui-import-preview-name, ${s} .pmui-prefix-dropdown summary, ${s} .pmui-prefix-options label, ${s} .pmui-queue-help summary, ${s} #pmui-report td, ${s} #pmui-queue-control-dock .pmui-dock-summary strong, ${s} .pmbr-person-name, ${s} .pmbr-stat span, ${s} strong, ${s} label, ${s} h1, ${s} h2, ${s} h3, ${s} h4`
+    ).join(",\n");
+    const secBtnSelectors = escoposInternos.map(
+      (s) => `${s} .pmw-btn-sec, ${s} .pmw-icon-btn, ${s} .pmp-btn, ${s} .pmp-btn-sec, ${s} .pmp-icon-btn, ${s} .pmp-mini-btn, ${s} .jmap-btn:not(.jmap-warn), ${s} .jmap-hbtn:not(.jmap-hclose):not(.is-on):not(.is-ajax), ${s} .jmap-mreset:not(.jmap-warn):not(.is-on), ${s} .pmui-btn, ${s} .pmui-btn-sec, ${s} .pmui-secondary, ${s} .pmui-tab:not(.active), ${s} .pmui-win-btn, ${s} .pmui-close:not(.pmui-close-btn), ${s} .pmui-language-switch button:not(.active), ${s} .pmui-dock-pause, ${s} .pmbr-tab:not(.active):not(.is-active), ${s} .pmbr-action`
+    ).join(",\n");
+    const priBtnSelectors = [
+      ".pmu-primary-action-btn:not(.is-running):not(:disabled)",
+      "#pm-char-pichador-root .pmp-btn-primary:not(.is-running)",
+      "#pm-char-casamentos-root .pmw-btn-primary:not(.is-running)",
+      "#popmundo-modulo-char-controle-blog .pmbr-tab.is-active",
+      "#popmundo-modulo-char-controle-blog .pmbr-tab.active",
+      "#pm-unified-invites-panel-v3 .pmui-tab.active",
+      "#pm-unified-invites-panel-v3 .pmui-language-switch button.active",
+      "#pm-unified-invites-panel-v3 .pmui-start",
+      "#pm-unified-invites-panel-v3 .pmui-task-send",
+      "#pmui-queue-control-dock .pmui-dock-start",
+      "#pm-char-cacador-root .pmh-btn-primary"
+    ].join(",\n");
+    const closeBtnCss = tema.isLight ? `.pmw-shell-close, .pmp-close-btn, .jmap-hbtn.jmap-hclose, #pm-unified-invites-panel-v3 .pmui-close-btn { background: #fee2e2 !important; color: #b91c1c !important; border-color: #fca5a5 !important; }` : `.pmw-shell-close, .pmp-close-btn, .jmap-hbtn.jmap-hclose, #pm-unified-invites-panel-v3 .pmui-close-btn { background: #3a1f24 !important; color: #fecdd3 !important; border-color: #7c3541 !important; }`;
+    const modulesExtraCss = `
+      ${escoposInternos.map((s) => `${s} .pmw-footer, ${s} .pmp-footer, ${s} .jmap-charbar, ${s} .jmap-tools, ${s} .jmap-foot, ${s} .jmap-posform, ${s} .jmap-strip, ${s} .jmap-hist, ${s} .jmap-hint, ${s} .jmap-help-wrap, ${s} .jmap-footer-credit, ${s} .jmap-zonebar, ${s} .jmap-mhead, ${s} .jmap-legend2, ${s} .pmp-summary-badge, ${s} .pmui-tabs, ${s} .pmui-toolbar, ${s} .pmui-sheet-selector, ${s} .pmui-prefix-dropdown, ${s} .pmui-table-wrap, ${s} #pmui-report thead`).join(",\n")} {
+        background: ${tema.surface} !important;
+        border-color: ${tema.cardBorder} !important;
+        color: ${tema.text} !important;
+      }
+      ${escoposInternos.map((s) => `${s} .pmw-progress-bar`).join(",\n")} {
+        background: ${tema.surface} !important;
+        border-color: ${tema.border} !important;
+      }
+      #jmap-mini .jmap-mwrap,
+      #jmap-mini #jmap-canvas {
+        background: #101318 !important;
+      }
+      #jmap-hud, #jmap-hud *, #jmap-mini, #jmap-mini *, #jmap-maps-modal, #jmap-editor-modal {
+        color-scheme: ${tema.isLight ? "light" : "dark"} !important;
+      }
+      .jmap-key kbd, .jmap-hrow kbd {
+        background: ${tema.surface} !important;
+        border-color: ${tema.border} !important;
+        color: ${tema.text} !important;
+      }
+      .jmap-compass-badge:not(.is-ok) {
+        background: ${tema.card} !important;
+        border-color: ${tema.border} !important;
+        color: ${tema.muted} !important;
+      }
+      #pm-unified-invites-panel-v3 .pmui-step-body,
+      #pm-unified-invites-panel-v3 .pmui-advanced-body,
+      #pm-unified-invites-panel-v3 .pmui-sheet-body,
+      #pm-unified-invites-panel-v3 .pmui-defaults-grid,
+      #pm-unified-invites-panel-v3 .pmui-divider,
+      #pm-unified-invites-panel-v3 #pmui-report th,
+      #pm-unified-invites-panel-v3 #pmui-report td,
+      #pm-char-casamentos-root .pmw-acc-body,
+      #pm-char-casamentos-root .pmw-log-entry,
+      #pm-char-pichador-root .pmp-details-body,
+      #pm-char-pichador-root .pmp-log-entry {
+        border-color: ${tema.cardBorder} !important;
+      }
+    `;
+    const blogStatsCss = tema.isLight ? `
+      .pmbr-stat.pmbr-stat-followers { background: #fef3c7 !important; border-color: #f59e0b !important; }
+      .pmbr-stat.pmbr-stat-followers strong { color: #b45309 !important; }
+      .pmbr-stat.pmbr-stat-followers span { color: #78350f !important; }
+      .pmbr-stat.pmbr-stat-mutual { background: #d1fae5 !important; border-color: #10b981 !important; }
+      .pmbr-stat.pmbr-stat-mutual strong { color: #047857 !important; }
+      .pmbr-stat.pmbr-stat-mutual span { color: #065f46 !important; }
+      .pmbr-stat.pmbr-stat-oneway { background: #ffe4e6 !important; border-color: #f43f5e !important; }
+      .pmbr-stat.pmbr-stat-oneway strong { color: #be123c !important; }
+      .pmbr-stat.pmbr-stat-oneway span { color: #881337 !important; }
+      #pm-char-casamentos-root .pmw-pill.is-sent, #pm-char-pichador-root .pmp-pill.is-ok, .jmap-hbtn.is-on, .jmap-compass-badge.is-ok {
+        background: #d1fae5 !important; border-color: #10b981 !important; color: #047857 !important;
+      }
+      .jmap-legend2 .jmap-lg-shadow { border-top-color: rgba(15, 23, 42, 0.45) !important; }
+      .jmap-legend2 .jmap-lg-old { background: rgba(15, 23, 42, 0.25) !important; }
+      .jmap-legend2 .jmap-lg-travel { color: #7e22ce !important; }
+      #pm-char-casamentos-root .pmw-pill.is-skip, #pm-char-pichador-root .pmp-pill.is-skip.has-val, .jmap-last-glyph.jmap-fl, .jmap-chip.jmap-fl, .jmap-floor {
+        background: #fef3c7 !important; border-color: #f59e0b !important; color: #b45309 !important;
+      }
+      #pm-char-casamentos-root .pmw-pill.is-err, .jmap-btn.jmap-warn, .jmap-mreset.jmap-warn {
+        background: #ffe4e6 !important; border-color: #f43f5e !important; color: #be123c !important;
+      }
+      #pm-char-pichador-root .pmp-pill.is-already, .jmap-hbtn.is-ajax, .jmap-last-glyph:not(.jmap-fl), .jmap-key.jmap-center, .jmap-chip:not(.jmap-fl), .jmap-zonecnt,
+      #pm-unified-invites-panel-v3 .pmui-order, #pm-unified-invites-panel-v3 .pmui-count-badge, #pm-unified-invites-panel-v3 .pmui-optional, #pm-unified-invites-panel-v3 .pmui-prefix-count, #pm-unified-invites-panel-v3 .pmui-hero-icon, #pm-unified-invites-panel-v3 .pmui-summary-icon {
+        background: #e0f2fe !important; border-color: #38bdf8 !important; color: #0369a1 !important;
+      }
+      .jmap-steps small, .jmap-npad, .jmap-hint, .jmap-hrow.jmap-fl .jmap-hg, .jmap-hrow.jmap-fl b {
+        color: #b45309 !important;
+      }
+      .jmap-help-item b, .jmap-hrow .jmap-hg {
+        color: #0369a1 !important;
+      }
+      #pm-char-pichador-root .pmp-stat-val.is-ok { color: #15803d !important; }
+      #pm-char-pichador-root .pmp-stat-val.is-warn { color: #b45309 !important; }
+      #pm-char-pichador-root .pmp-stat-val.is-err { color: #b91c1c !important; }
+      #pm-char-casamentos-root .pmw-rel-tag.is-sent { background: #d1fae5 !important; color: #047857 !important; }
+      #pm-char-casamentos-root .pmw-rel-tag.is-skip { background: #fef3c7 !important; color: #b45309 !important; }
+      #pm-char-casamentos-root .pmw-rel-tag.is-partner { background: #fce7f3 !important; color: #be185d !important; }
+      #pmui-page-notice { background: #fef3c7 !important; border-color: #f59e0b !important; color: #78350f !important; }
+      #pmui-page-notice, #pmui-page-notice *, #pm-unified-invites-panel-v3 .pmui-verify-balloon, #pm-unified-invites-panel-v3 .pmui-verify-balloon * { color: #78350f !important; }
+      #pm-unified-invites-panel-v3 .pmui-verify-balloon { background: #fef3c7 !important; border-color: #f59e0b !important; }
+      ${escoposInternos.map((s) => `${s} a`).join(",\n")} {
+        color: ${tema.accent} !important;
+      }
+    ` : "";
+    const shellIconBg = tema.headerIsDark ? "rgba(255,255,255,0.2)" : tema.accentSoft;
+    const shellIconBorder = tema.headerIsDark ? "rgba(255,255,255,0.48)" : tema.accent;
+    const shellIconColor = tema.headerIsDark ? "#ffffff" : tema.accent;
+    const shellIconAndContrastCss = `
+      .pmu-dark-contrast-btn {
+        background: #334155 !important;
+        border-color: #475569 !important;
+        color: #ffffff !important;
+      }
+      ${escoposInternos.map((s) => `${s} .pmw-shell-icon, ${s} .pmp-title-icon, ${s} .jmap-hicon, ${s} .pmui-brand-icon`).join(",\n")} {
+        background: ${shellIconBg} !important;
+        border-color: ${shellIconBorder} !important;
+        color: ${shellIconColor} !important;
+      }
+    `;
+    const cacadorVarsCss = `
+      #pm-char-cacador-root,
+      #pm-char-cacador-modal {
+        --pmh-bg: ${tema.bg};
+        --pmh-surface: ${tema.surface};
+        --pmh-tabs-bg: ${tema.surface};
+        --pmh-btn-bg: ${tema.card};
+        --pmh-btn-border: ${tema.border};
+        --pmh-card: ${tema.card};
+        --pmh-card-hover: ${tema.surface};
+        --pmh-input-bg: ${tema.inputBg};
+        --pmh-footer-bg: ${tema.surface};
+        --pmh-border: ${tema.border};
+        --pmh-card-border: ${tema.cardBorder};
+        --pmh-input-border: ${tema.border};
+        --pmh-text: ${tema.text};
+        --pmh-text-sec: ${tema.text};
+        --pmh-muted: ${tema.muted};
+        --pmh-accent: ${tema.accent};
+        --pmh-accent-hi: ${tema.accent};
+        --pmh-accent-soft: ${tema.accentSoft};
+        --pmh-accent-soft-border: ${tema.accent};
+        --pmh-accent-tab-bg: ${tema.accentSoft};
+        --pmh-accent-text: ${tema.primaryBtnText};
+        --pmh-primary-bg: ${tema.primaryBtn};
+        --pmh-ok-text: ${tema.isLight ? "#15803d" : "#86efac"};
+        --pmh-cd-text: ${tema.isLight ? "#0369a1" : "#7dd3fc"};
+        --pmh-wait-text: ${tema.isLight ? "#b45309" : "#fde68a"};
+        --pmh-err-text: ${tema.isLight ? "#b91c1c" : "#fecaca"};
+        background: ${tema.bg} !important;
+        color: ${tema.text} !important;
+        border-color: ${tema.border} !important;
+      }
+      #pm-char-cacador-root .pmh-header,
+      #pm-char-cacador-modal .pmh-modal-hdr {
+        background: ${tema.headerBg} !important;
+        border-color: ${tema.cardBorder} !important;
+        color: ${tema.headerText} !important;
+      }
+      #pm-char-cacador-root .pmh-footer {
+        background: ${tema.surface} !important;
+        border-color: ${tema.cardBorder} !important;
+        color: ${tema.muted} !important;
+      }
+      #pm-char-cacador-root .pmh-title,
+      #pm-char-cacador-modal .pmh-modal-title {
+        color: ${tema.headerText} !important;
+      }
+      #pm-char-cacador-root .pmh-ver {
+        color: ${tema.headerMuted} !important;
+      }
+      #pm-char-cacador-root .pmh-item-name {
+        color: ${tema.text} !important;
+      }
+      #pm-char-cacador-root .pmh-title-icon {
+        background: ${tema.headerIsDark ? "rgba(255,255,255,0.2)" : tema.accentSoft} !important;
+        border-color: ${tema.headerIsDark ? "rgba(255,255,255,0.48)" : tema.accent} !important;
+        color: ${tema.headerIsDark ? "#ffffff" : tema.accent} !important;
+      }
+      #pm-char-cacador-root .pmh-tabs {
+        background: ${tema.isLight ? tema.surface : tema.bg} !important;
+        border-bottom-color: ${tema.cardBorder} !important;
+      }
+      #pm-char-cacador-root .pmh-tab-btn {
+        color: ${tema.muted} !important;
+      }
+      #pm-char-cacador-root .pmh-tab-btn.active {
+        color: ${tema.accent} !important;
+        border-bottom-color: ${tema.accent} !important;
+        background: ${tema.accentSoft} !important;
+      }
+      #pm-char-cacador-root .pmh-card,
+      #pm-char-cacador-root .pmh-switch-row,
+      #pm-char-cacador-root .pmh-stat-card,
+      #pm-char-cacador-root .pmh-item-row,
+      #pm-char-cacador-modal .pmh-modal-sum-box,
+      #pm-char-cacador-modal .pmh-modal-row,
+      #pm-char-cacador-modal .pmh-rank-row {
+        background: ${tema.card} !important;
+        border-color: ${tema.cardBorder} !important;
+        color: ${tema.text} !important;
+      }
+      #pm-char-cacador-root .pmh-stat-lbl,
+      #pm-char-cacador-root .pmh-lbl,
+      #pm-char-cacador-root .pmh-item-bot,
+      #pm-char-cacador-modal .pmh-modal-sum-lbl {
+        color: ${tema.muted} !important;
+      }
+      #pm-char-cacador-root .pmh-stat-val:not([style*="color"]),
+      #pm-char-cacador-modal .pmh-modal-sum-val:not([style*="color"]) {
+        color: ${tema.text} !important;
+      }
+      #pm-char-cacador-root .pmh-icon-btn,
+      #pm-char-cacador-root .pmh-btn-sec,
+      #pm-char-cacador-root .pmh-mini-btn,
+      #pm-char-cacador-modal .pmh-modal-btn {
+        background: ${tema.surface} !important;
+        color: ${tema.text} !important;
+        border-color: ${tema.border} !important;
+      }
+      #pm-char-cacador-root .pmh-btn-primary,
+      #pm-char-cacador-modal .pmh-modal-bar-fill {
+        background: ${tema.primaryBtn} !important;
+        color: ${tema.primaryBtnText} !important;
+      }
+      #pm-char-cacador-root .pmh-status-box,
+      #pm-char-cacador-root .pmh-list,
+      #pm-char-cacador-root .pmh-log-box {
+        background: ${tema.inputBg} !important;
+        border-color: ${tema.cardBorder} !important;
+        color: ${tema.text} !important;
+      }
+    `;
+    const css = `
+      ${rootRules} {
+        background: ${tema.bg} !important;
+        color: ${tema.text} !important;
+        border-color: ${tema.border} !important;
+      }
+      ${hdrRules},
+      ${escoposInternos.map((s) => `${s} .pmw-shell-hdr, ${s} .pmw-header, ${s} .pmp-header, ${s} .jmap-hhead, ${s} .jmap-mhead, ${s} .pmui-header`).join(",\n")} {
+        background: ${tema.headerBg} !important;
+        border-bottom-color: ${tema.cardBorder} !important;
+        color: ${tema.headerText} !important;
+      }
+      ${hdrTextRules} {
+        color: ${tema.headerText} !important;
+      }
+      ${escoposInternos.map((s) => `${s} .pmp-ver, ${s} .jmap-ver, ${s} .jmap-msteps, ${s} .pmui-subtitle`).join(",\n")} {
+        color: ${tema.headerMuted} !important;
+      }
+      ${escoposInternos.map((s) => `${s} .pmw-shell-min, ${s} .pmui-win-btn:not(.pmui-close-btn)`).join(",\n")} {
+        background: ${tema.card} !important;
+        color: ${tema.text} !important;
+        border-color: ${tema.border} !important;
+      }
+      ${closeBtnCss}
+      ${cardSelectors} {
+        background: ${tema.card} !important;
+        border-color: ${tema.cardBorder} !important;
+        color: ${tema.text} !important;
+      }
+      ${textSelectors} {
+        color: ${tema.text} !important;
+      }
+      ${mutedSelectors} {
+        color: ${tema.muted} !important;
+      }
+      ${inputRules} {
+        background: ${tema.inputBg} !important;
+        color: ${tema.text} !important;
+        border-color: ${tema.border} !important;
+      }
+      ${secBtnSelectors} {
+        background: ${tema.surface} !important;
+        color: ${tema.text} !important;
+        border-color: ${tema.border} !important;
+      }
+      ${priBtnSelectors} {
+        background: ${tema.primaryBtn} !important;
+        background-color: ${tema.primaryBtn} !important;
+        color: ${tema.primaryBtnText} !important;
+        border-color: ${tema.primaryBtn} !important;
+      }
+      ${modulesExtraCss}
+      ${shellIconAndContrastCss}
+      ${blogStatsCss}
+      ${cacadorVarsCss}
+    `;
+    let styleEl = antigo;
+    if (!styleEl) {
+      styleEl = document.createElement("style");
+      styleEl.id = STYLE_TEMA_OVERRIDE_ID;
+      (document.head || document.documentElement).appendChild(styleEl);
+    }
+    styleEl.textContent = css;
+    temaAtivoObserverRef = tema;
+    garantirObserverTema();
+    adaptarContrasteEscopos(tema);
+    return tema;
+  }
+
   // src/core/dom.js
   function sleep(ms) {
     return new Promise((resolve) => setTimeout(resolve, ms));
@@ -188,6 +1058,47 @@
   }
 
   // src/core/window.js
+  var ICONES_MODULOS_POR_ID = {
+    "popmundo-modulo-capturador-shows": "🎫",
+    "popmundo-modulo-manutencao-banda": "🎸",
+    "char-assistente-viagem-painel": "✈️",
+    "char-coletor-autografos-painel": "✍️",
+    "popmundo-modulo-char-controle-blog": "📝",
+    "char-interacao-status-painel": "🤝",
+    "char-itens-trade-painel": "📦",
+    "popmundo-modulo-char-uso-itens": "🧪",
+    "popmundo-modulo-cia-manutencao": "🏢"
+  };
+  function corParaRgba(cor, alpha) {
+    const str = String(cor || "").trim();
+    if (/^#[0-9a-fA-F]{6}$/.test(str)) {
+      const r = parseInt(str.slice(1, 3), 16);
+      const g = parseInt(str.slice(3, 5), 16);
+      const b = parseInt(str.slice(5, 7), 16);
+      return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+    }
+    return `rgba(56, 189, 248, ${alpha})`;
+  }
+  function criarBadgeIconeModulo(icone, corDestaque = "#38bdf8") {
+    const box = document.createElement("span");
+    box.className = "pmw-shell-icon";
+    box.textContent = icone || "⚙️";
+    box.style.cssText = [
+      "width:24px",
+      "height:24px",
+      "border-radius:7px",
+      `background:${corParaRgba(corDestaque, 0.16)}`,
+      `border:1px solid ${corParaRgba(corDestaque, 0.42)}`,
+      `color:${corDestaque}`,
+      "display:inline-flex",
+      "align-items:center",
+      "justify-content:center",
+      "font-size:12.5px",
+      "line-height:1",
+      "flex-shrink:0"
+    ].join(";");
+    return box;
+  }
   function criarJanelaModuloDireita(idJanela, tituloModulo, corDestaque = "#38bdf8", onFechar = null) {
     const anterior = document.getElementById(idJanela);
     if (anterior && anterior.parentNode) {
@@ -197,6 +1108,8 @@
     if (!alvo) return null;
     const janelaMod = document.createElement("div");
     janelaMod.id = idJanela;
+    janelaMod.classList?.add("pmw-shell-root");
+    janelaMod.setAttribute?.("data-pm-utils-window", "1");
     janelaMod.style.cssText = [
       "position:fixed",
       "bottom:16px",
@@ -206,6 +1119,7 @@
       "max-width:calc(100vw - 32px)",
       "max-height:calc(100vh - 32px)",
       "overflow-y:auto",
+      "overflow-x:hidden",
       "background:#181b22",
       "color:#ffffff",
       "border:1px solid #3c4459",
@@ -216,26 +1130,21 @@
       "box-sizing:border-box"
     ].join(";");
     const cabecalho = document.createElement("div");
+    cabecalho.classList?.add("pmw-shell-hdr");
     cabecalho.style.cssText = [
       "display:flex",
       "align-items:center",
       "justify-content:space-between",
       "gap:8px",
-      "padding:10px 12px",
+      "padding:9px 11px",
       "background:#232732",
       "border-bottom:1px solid #2e3442"
     ].join(";");
     const esq = document.createElement("div");
     esq.style.cssText = "display:flex;align-items:center;gap:7px;min-width:0;";
-    const dot = document.createElement("span");
-    dot.style.cssText = [
-      "width:8px",
-      "height:8px",
-      "border-radius:50%",
-      `background:${corDestaque}`,
-      "flex-shrink:0"
-    ].join(";");
+    const iconeBadge = criarBadgeIconeModulo(ICONES_MODULOS_POR_ID[idJanela] || "🧩", corDestaque);
     const tituloEl = document.createElement("span");
+    tituloEl.classList?.add("pmw-shell-title");
     tituloEl.textContent = tituloModulo;
     tituloEl.style.cssText = [
       "font-size:13px",
@@ -248,6 +1157,7 @@
     const dirControles = document.createElement("div");
     dirControles.style.cssText = "display:flex;align-items:center;gap:5px;flex-shrink:0;";
     const btnMin = document.createElement("button");
+    btnMin.classList?.add("pmw-shell-btn", "pmw-shell-min");
     btnMin.type = "button";
     btnMin.textContent = "−";
     btnMin.title = tUtils("Minimizar ou expandir", "Minimize or expand");
@@ -266,6 +1176,7 @@
       "cursor:pointer"
     ].join(";");
     const btnFechar = document.createElement("button");
+    btnFechar.classList?.add("pmw-shell-btn", "pmw-shell-close");
     btnFechar.type = "button";
     btnFechar.textContent = "×";
     btnFechar.title = tUtils("Fechar módulo", "Close module");
@@ -303,7 +1214,7 @@
         destruir();
       }
     };
-    esq.appendChild(dot);
+    esq.appendChild(iconeBadge);
     esq.appendChild(tituloEl);
     dirControles.appendChild(btnMin);
     dirControles.appendChild(btnFechar);
@@ -1318,6 +2229,7 @@
         const linha = document.createElement("div");
         linha.style.cssText = "display:flex;flex-wrap:wrap;gap:6px;";
         const btnCapturar = document.createElement("button");
+        btnCapturar.className = "pmu-primary-action-btn";
         btnCapturar.type = "button";
         btnCapturar.textContent = tUtils("Capturar", "Capture");
         btnCapturar.style.cssText = [
@@ -2165,6 +3077,7 @@
         }
       }
       const btnExecutar = document.createElement("button");
+      btnExecutar.className = "pmu-primary-action-btn";
       btnExecutar.type = "button";
       btnExecutar.textContent = tUtils("Executar manutenção", "Run maintenance");
       btnExecutar.style.cssText = [
@@ -2741,6 +3654,7 @@
       if (!panel) return;
       panel.querySelectorAll(".pmbr-tab").forEach((button) => {
         const active = button.dataset.tab === tabValida;
+        button.classList.toggle("is-active", active);
         button.style.background = active ? "#6d28d9" : "#232733";
         button.style.color = "#ffffff";
         button.style.borderColor = active ? "#a78bfa" : "#444c61";
@@ -4929,60 +5843,65 @@
         "color:#ffffff",
         "border:1px solid #3c4459",
         "border-radius:12px",
-        "padding:12px 13px",
-        'font-family:"Segoe UI",Arial,sans-serif',
+        "overflow-x:hidden",
+        'font-family:"Segoe UI",system-ui,-apple-system,Arial,sans-serif',
         "font-size:12px",
-        "box-shadow:0 10px 24px rgba(0,0,0,0.5)",
+        "box-shadow:0 12px 28px rgba(0,0,0,0.55)",
         "box-sizing:border-box"
       ].join(";");
       const cabecalho = document.createElement("div");
+      cabecalho.classList?.add("pmw-shell-hdr");
       cabecalho.style.cssText = [
         "display:flex",
         "align-items:center",
         "justify-content:space-between",
         "gap:8px",
-        "padding-bottom:8px",
-        "margin-bottom:10px",
-        "border-bottom:1px solid #2e3547"
+        "padding:9px 11px",
+        "background:#232732",
+        "border-bottom:1px solid #2e3442"
       ].join(";");
       const tituloWrap = document.createElement("div");
-      tituloWrap.style.cssText = "display:flex;align-items:center;gap:7px;";
-      const dot = document.createElement("span");
-      dot.style.cssText = [
-        "width:9px",
-        "height:9px",
-        "border-radius:50%",
-        "background:#38bdf8",
-        "flex-shrink:0"
-      ].join(";");
+      tituloWrap.style.cssText = "display:flex;align-items:center;gap:7px;min-width:0;";
+      const dot = criarBadgeIconeModulo("✈️", "#38bdf8");
       const titulo = document.createElement("span");
+      titulo.classList?.add("pmw-shell-title");
       titulo.textContent = tUtils("Char - Assistente de viagem", "Char - Travel assistant");
-      titulo.style.cssText = "font-size:14px;font-weight:700;color:#ffffff;";
+      titulo.style.cssText = "font-size:13px;font-weight:700;color:#ffffff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;";
       const btnMin = document.createElement("button");
+      btnMin.classList?.add("pmw-shell-btn", "pmw-shell-min");
       btnMin.type = "button";
       btnMin.textContent = "−";
       btnMin.title = tUtils("Minimizar ou expandir painel", "Minimize or expand panel");
       btnMin.style.cssText = [
-        "background:#252b3a",
+        "width:26px",
+        "height:24px",
+        "display:inline-flex",
+        "align-items:center",
+        "justify-content:center",
+        "background:#2b303d",
         "color:#ffffff",
-        "border:1px solid #414a61",
+        "border:1px solid #3c4354",
         "border-radius:6px",
-        "padding:2px 8px",
         "font-size:12px",
         "font-weight:700",
         "cursor:pointer"
       ].join(";");
       const btnFechar = document.createElement("button");
+      btnFechar.classList?.add("pmw-shell-btn", "pmw-shell-close");
       btnFechar.type = "button";
       btnFechar.textContent = "×";
       btnFechar.title = tUtils("Fechar módulo", "Close module");
       btnFechar.style.cssText = [
+        "width:26px",
+        "height:24px",
+        "display:inline-flex",
+        "align-items:center",
+        "justify-content:center",
         "background:#3a1f24",
         "color:#fecdd3",
         "border:1px solid #7c3541",
         "border-radius:6px",
-        "padding:2px 8px",
-        "font-size:12px",
+        "font-size:13px",
         "font-weight:700",
         "cursor:pointer"
       ].join(";");
@@ -5005,6 +5924,7 @@
       cabecalho.appendChild(tituloWrap);
       cabecalho.appendChild(dirControles);
       const corpo = document.createElement("div");
+      corpo.style.cssText = "padding:11px 12px;";
       let minimizado = false;
       btnMin.onclick = () => {
         minimizado = !minimizado;
@@ -9529,60 +10449,65 @@
         "color:#ffffff",
         "border:1px solid #3c4459",
         "border-radius:12px",
-        "padding:12px 13px",
-        'font-family:"Segoe UI",Arial,sans-serif',
+        "overflow-x:hidden",
+        'font-family:"Segoe UI",system-ui,-apple-system,Arial,sans-serif',
         "font-size:12px",
-        "box-shadow:0 10px 24px rgba(0,0,0,0.5)",
+        "box-shadow:0 12px 28px rgba(0,0,0,0.55)",
         "box-sizing:border-box"
       ].join(";");
       const cabecalho = document.createElement("div");
+      cabecalho.classList?.add("pmw-shell-hdr");
       cabecalho.style.cssText = [
         "display:flex",
         "align-items:center",
         "justify-content:space-between",
         "gap:8px",
-        "padding-bottom:8px",
-        "margin-bottom:10px",
-        "border-bottom:1px solid #2e3547"
+        "padding:9px 11px",
+        "background:#232732",
+        "border-bottom:1px solid #2e3442"
       ].join(";");
       const tituloWrap = document.createElement("div");
-      tituloWrap.style.cssText = "display:flex;align-items:center;gap:7px;";
-      const dot = document.createElement("span");
-      dot.style.cssText = [
-        "width:9px",
-        "height:9px",
-        "border-radius:50%",
-        "background:#a78bfa",
-        "flex-shrink:0"
-      ].join(";");
+      tituloWrap.style.cssText = "display:flex;align-items:center;gap:7px;min-width:0;";
+      const dot = criarBadgeIconeModulo("✍️", "#a78bfa");
       const titulo = document.createElement("span");
+      titulo.classList?.add("pmw-shell-title");
       titulo.textContent = tUtils("Char - Coletor de autógrafos", "Char - Autograph collector");
-      titulo.style.cssText = "font-size:14px;font-weight:700;color:#ffffff;";
+      titulo.style.cssText = "font-size:13px;font-weight:700;color:#ffffff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;";
       const btnMin = document.createElement("button");
+      btnMin.classList?.add("pmw-shell-btn", "pmw-shell-min");
       btnMin.type = "button";
       btnMin.textContent = "−";
       btnMin.title = tUtils("Minimizar ou expandir painel", "Minimize or expand panel");
       btnMin.style.cssText = [
-        "background:#252b3a",
+        "width:26px",
+        "height:24px",
+        "display:inline-flex",
+        "align-items:center",
+        "justify-content:center",
+        "background:#2b303d",
         "color:#ffffff",
-        "border:1px solid #414a61",
+        "border:1px solid #3c4354",
         "border-radius:6px",
-        "padding:2px 8px",
         "font-size:12px",
         "font-weight:700",
         "cursor:pointer"
       ].join(";");
       const btnFechar = document.createElement("button");
+      btnFechar.classList?.add("pmw-shell-btn", "pmw-shell-close");
       btnFechar.type = "button";
       btnFechar.textContent = "×";
       btnFechar.title = tUtils("Fechar módulo", "Close module");
       btnFechar.style.cssText = [
+        "width:26px",
+        "height:24px",
+        "display:inline-flex",
+        "align-items:center",
+        "justify-content:center",
         "background:#3a1f24",
         "color:#fecdd3",
         "border:1px solid #7c3541",
         "border-radius:6px",
-        "padding:2px 8px",
-        "font-size:12px",
+        "font-size:13px",
         "font-weight:700",
         "cursor:pointer"
       ].join(";");
@@ -9605,6 +10530,7 @@
       cabecalho.appendChild(tituloWrap);
       cabecalho.appendChild(dirControles);
       const corpo = document.createElement("div");
+      corpo.style.cssText = "padding:11px 12px;";
       let minimizado = false;
       btnMin.onclick = () => {
         minimizado = !minimizado;
@@ -9651,6 +10577,7 @@
       linhaBotoesPrincipais.style.cssText = "display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:6px;";
       const btnIniciar = document.createElement("button");
       btnIniciar.id = "char-autografos-btn-iniciar";
+      btnIniciar.className = "pmu-primary-action-btn";
       btnIniciar.type = "button";
       btnIniciar.textContent = tUtils("Iniciar", "Start");
       btnIniciar.style.cssText = [
@@ -10558,38 +11485,34 @@
         "color:#ffffff",
         "border:1px solid #3c4459",
         "border-radius:12px",
-        "padding:12px 13px",
-        'font-family:"Segoe UI",Arial,sans-serif',
+        "overflow-x:hidden",
+        'font-family:"Segoe UI",system-ui,-apple-system,Arial,sans-serif',
         "font-size:12px",
-        "box-shadow:0 10px 24px rgba(0,0,0,0.5)",
+        "box-shadow:0 12px 28px rgba(0,0,0,0.55)",
         "box-sizing:border-box"
       ].join(";");
       const cabecalho = document.createElement("div");
+      cabecalho.classList?.add("pmw-shell-hdr");
       cabecalho.style.cssText = [
         "display:flex",
         "align-items:center",
         "justify-content:space-between",
         "gap:8px",
-        "padding-bottom:8px",
-        "margin-bottom:10px",
-        "border-bottom:1px solid #2e3547"
+        "padding:9px 11px",
+        "background:#232732",
+        "border-bottom:1px solid #2e3442"
       ].join(";");
       const tituloWrap = document.createElement("div");
-      tituloWrap.style.cssText = "display:flex;align-items:center;gap:7px;";
-      const dot = document.createElement("span");
-      dot.style.cssText = [
-        "width:9px",
-        "height:9px",
-        "border-radius:50%",
-        "background:#f472b6",
-        "flex-shrink:0"
-      ].join(";");
+      tituloWrap.style.cssText = "display:flex;align-items:center;gap:7px;min-width:0;";
+      const dot = criarBadgeIconeModulo("🤝", "#f472b6");
       const titulo = document.createElement("span");
+      titulo.classList?.add("pmw-shell-title");
       titulo.textContent = tUtils("Char - Interação", "Char - Interaction");
-      titulo.style.cssText = "font-size:13px;font-weight:700;color:#ffffff;";
+      titulo.style.cssText = "font-size:13px;font-weight:700;color:#ffffff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;";
       const dirControles = document.createElement("div");
       dirControles.style.cssText = "display:flex;align-items:center;gap:5px;flex-shrink:0;";
       const btnMin = document.createElement("button");
+      btnMin.classList?.add("pmw-shell-btn", "pmw-shell-min");
       btnMin.type = "button";
       btnMin.textContent = "−";
       btnMin.title = tUtils("Minimizar ou expandir janela de status", "Minimize or expand status window");
@@ -10608,7 +11531,7 @@
         "cursor:pointer"
       ].join(";");
       const btnFechar = document.createElement("button");
-      btnFechar.type = "button";
+      btnFechar.classList?.add("pmw-shell-btn", "pmw-shell-close");
       btnFechar.textContent = "×";
       btnFechar.title = tUtils("Fechar módulo", "Close module");
       btnFechar.style.cssText = [
@@ -10642,6 +11565,7 @@
       cabecalho.appendChild(tituloWrap);
       cabecalho.appendChild(dirControles);
       const corpo = document.createElement("div");
+      corpo.style.cssText = "padding:11px 12px;";
       let minimizado = false;
       btnMin.onclick = () => {
         minimizado = !minimizado;
@@ -10734,6 +11658,7 @@
       espacoBotaoIniciar.style.cssText = "height:10px;";
       const btnIniciarPainel = document.createElement("button");
       btnIniciarPainel.id = "char-interacao-btn-iniciar";
+      btnIniciarPainel.className = "pmu-primary-action-btn";
       btnIniciarPainel.type = "button";
       btnIniciarPainel.textContent = tUtils("Iniciar", "Start");
       btnIniciarPainel.style.cssText = [
@@ -11940,8 +12865,8 @@
         extrairModo(texto) {
           return /aceit[áa]-l[oa]|accept it/i.test(texto) ? "aceitar" : "transacao";
         },
-        formatarResumo(total, destino, modo) {
-          const complemento = modo === "aceitar" ? tUtils("Agora cabe a ele ou ela aceitá-los.", "Now it is up to them to accept them.") : tUtils("Agora cabe a ele ou ela completar a transação.", "Now it is up to them to complete the transaction.");
+        formatarResumo(total, destino, modo2) {
+          const complemento = modo2 === "aceitar" ? tUtils("Agora cabe a ele ou ela aceitá-los.", "Now it is up to them to accept them.") : tUtils("Agora cabe a ele ou ela completar a transação.", "Now it is up to them to complete the transaction.");
           return destino ? fmtUtils("Os itens foram ofertados a {dest}. {comp}", "The items were offered to {dest}. {comp}", { dest: destino, comp: complemento }) : fmtUtils("Os itens foram ofertados. {comp}", "The items were offered. {comp}", { comp: complemento });
         },
         ocultarSeUnica: () => false
@@ -12547,64 +13472,69 @@
         "max-width:calc(100vw - 32px)",
         "max-height:calc(100vh - 32px)",
         "overflow-y:auto",
+        "overflow-x:hidden",
         "background:#181b22",
         "color:#ffffff",
         "border:1px solid #3c4459",
         "border-radius:12px",
-        "padding:12px 13px",
-        'font-family:"Segoe UI",Arial,sans-serif',
+        'font-family:"Segoe UI",system-ui,-apple-system,Arial,sans-serif',
         "font-size:12px",
-        "box-shadow:0 10px 24px rgba(0,0,0,0.5)",
+        "box-shadow:0 12px 28px rgba(0,0,0,0.55)",
         "box-sizing:border-box"
       ].join(";");
       const cabecalho = document.createElement("div");
+      cabecalho.classList?.add("pmw-shell-hdr");
       cabecalho.style.cssText = [
         "display:flex",
         "align-items:center",
         "justify-content:space-between",
         "gap:8px",
-        "padding-bottom:8px",
-        "margin-bottom:10px",
-        "border-bottom:1px solid #2e3547"
+        "padding:9px 11px",
+        "background:#232732",
+        "border-bottom:1px solid #2e3442"
       ].join(";");
       const tituloWrap = document.createElement("div");
-      tituloWrap.style.cssText = "display:flex;align-items:center;gap:7px;";
-      const dot = document.createElement("span");
-      dot.style.cssText = [
-        "width:9px",
-        "height:9px",
-        "border-radius:50%",
-        "background:#f472b6",
-        "flex-shrink:0"
-      ].join(";");
+      tituloWrap.style.cssText = "display:flex;align-items:center;gap:7px;min-width:0;";
+      const dot = criarBadgeIconeModulo("📦", "#f59e0b");
       const titulo = document.createElement("span");
+      titulo.classList?.add("pmw-shell-title");
       titulo.textContent = tUtils("Char - Itens trade", "Char - Item trade");
-      titulo.style.cssText = "font-size:14px;font-weight:700;color:#ffffff;";
+      titulo.style.cssText = "font-size:13px;font-weight:700;color:#ffffff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;";
       const btnMin = document.createElement("button");
+      btnMin.classList?.add("pmw-shell-btn", "pmw-shell-min");
       btnMin.type = "button";
       btnMin.textContent = "−";
       btnMin.title = tUtils("Minimizar ou expandir painel", "Minimize or expand panel");
       btnMin.style.cssText = [
-        "background:#252b3a",
+        "width:26px",
+        "height:24px",
+        "display:inline-flex",
+        "align-items:center",
+        "justify-content:center",
+        "background:#2b303d",
         "color:#ffffff",
-        "border:1px solid #414a61",
+        "border:1px solid #3c4354",
         "border-radius:6px",
-        "padding:2px 8px",
         "font-size:12px",
         "font-weight:700",
         "cursor:pointer"
       ].join(";");
       const btnFechar = document.createElement("button");
+      btnFechar.classList?.add("pmw-shell-btn", "pmw-shell-close");
       btnFechar.type = "button";
       btnFechar.textContent = "×";
       btnFechar.title = tUtils("Fechar módulo", "Close module");
       btnFechar.style.cssText = [
+        "width:26px",
+        "height:24px",
+        "display:inline-flex",
+        "align-items:center",
+        "justify-content:center",
         "background:#3a1f24",
         "color:#fecdd3",
         "border:1px solid #7c3541",
         "border-radius:6px",
-        "padding:2px 8px",
-        "font-size:12px",
+        "font-size:13px",
         "font-weight:700",
         "cursor:pointer"
       ].join(";");
@@ -12627,6 +13557,7 @@
       cabecalho.appendChild(tituloWrap);
       cabecalho.appendChild(dirControles);
       const corpo = document.createElement("div");
+      corpo.style.cssText = "padding:11px 12px;";
       let minimizado = false;
       btnMin.onclick = () => {
         minimizado = !minimizado;
@@ -12762,6 +13693,7 @@
       const botoesRodarEnviar = document.createElement("div");
       botoesRodarEnviar.style.cssText = "display:flex;gap:6px;";
       const btnEnviarSelecionados = document.createElement("button");
+      btnEnviarSelecionados.className = "pmu-primary-action-btn";
       btnEnviarSelecionados.type = "button";
       btnEnviarSelecionados.textContent = tUtils("Enviar selecionados", "Send selected");
       btnEnviarSelecionados.style.cssText = "flex:1;padding:7px 9px;background:#2563eb;color:#fff;border:1px solid #3b82f6;border-radius:7px;font-size:11px;font-weight:700;cursor:pointer;";
@@ -12923,6 +13855,7 @@
         const envioAtivo = abaAtiva === "enviar";
         secEnviar.style.display = envioAtivo ? "block" : "none";
         secReceber.style.display = envioAtivo ? "none" : "block";
+        tabEnviar.classList.toggle("pmu-primary-action-btn", envioAtivo);
         tabEnviar.style.cssText = [
           "padding:6px 8px",
           "border-radius:7px",
@@ -13311,7 +14244,7 @@
           statusBox.textContent = enviadosPendentes > 0 && transferidosDireto === 0 ? fmtUtils("Envio concluído: {ok}/{tot} item(ns) ofertado(s) — pendente(s) de aceitação.", "Send finished: {ok}/{tot} item(s) offered — pending acceptance.", { ok: enviados, tot: selecionados.length }) : fmtUtils("Envio concluído: {ok}/{tot} item(ns) ofertado(s).", "Send finished: {ok}/{tot} item(s) offered.", { ok: enviados, tot: selecionados.length });
         }
       };
-      async function executarAcaoRecebidosSelecionados(modo) {
+      async function executarAcaoRecebidosSelecionados(modo2) {
         if (tradeEmExecucao) return;
         const selecionadosSnapshot = ofertasRecebidasCarregadas.filter((o) => chavesRecebidasSelecionadas.has(o.key));
         if (!selecionadosSnapshot.length) {
@@ -13325,7 +14258,7 @@
         const removidosPorDescricao = /* @__PURE__ */ new Map();
         const aceitosPorRemetente = /* @__PURE__ */ new Map();
         try {
-          registrarLog(fmtUtils("Processando {n} item(ns) selecionado(s) [{modo}] em segundo plano...", "Processing {n} selected item(s) [{modo}] in background...", { n: selecionadosSnapshot.length, modo }));
+          registrarLog(fmtUtils("Processando {n} item(ns) selecionado(s) [{modo}] em segundo plano...", "Processing {n} selected item(s) [{modo}] in background...", { n: selecionadosSnapshot.length, modo: modo2 }));
           for (let i = 0; i < selecionadosSnapshot.length; i++) {
             if (tradeCancelarSolicitado) {
               registrarLog(tUtils("Operação de recebidos interrompida.", "Received operation stopped."));
@@ -13351,18 +14284,18 @@
             }
             let campoNome = null;
             let campoValor = null;
-            if (modo === "accept") {
+            if (modo2 === "accept") {
               campoNome = ofertaAlvo.acceptName;
               campoValor = ofertaAlvo.acceptValue;
-            } else if (modo === "acceptPay") {
+            } else if (modo2 === "acceptPay") {
               campoNome = ofertaAlvo.acceptPayName;
               campoValor = ofertaAlvo.acceptPayValue;
-            } else if (modo === "reject") {
+            } else if (modo2 === "reject") {
               campoNome = ofertaAlvo.rejectName;
               campoValor = ofertaAlvo.rejectValue;
             }
             if (!campoNome) {
-              const rotuloModo = modo === "acceptPay" ? tUtils("+ Pagar", "+ Pay") : modo;
+              const rotuloModo = modo2 === "acceptPay" ? tUtils("+ Pagar", "+ Pay") : modo2;
               registrarLog(fmtUtils('Ação "{modo}" indisponível para: {desc}', 'Action "{modo}" unavailable for: {desc}', { modo: rotuloModo, desc: ofertaAlvo.descricao }));
               continue;
             }
@@ -13394,7 +14327,7 @@
             const confirmouAcao = !teveErroResp && (ofertaSumiu || REGEX_NOTIF_TRADE_GERAL.test(textoResp));
             if (!confirmouAcao) {
               const detalhe = erroExplicit || tUtils("oferta permaneceu na lista sem confirmação", "offer remained on list without confirmation");
-              registrarLog(fmtUtils("Falha ({modo}): {desc} ({det})", "Failed ({modo}): {desc} ({det})", { modo, desc: ofertaAlvo.descricao, det: detalhe }));
+              registrarLog(fmtUtils("Falha ({modo}): {desc} ({det})", "Failed ({modo}): {desc} ({det})", { modo: modo2, desc: ofertaAlvo.descricao, det: detalhe }));
             } else {
               processados++;
               chavesRecebidasSelecionadas.delete(alvoSnapshot.key);
@@ -13404,14 +14337,14 @@
                   (removidosPorDescricao.get(alvoSnapshot.descricao) || 0) + 1
                 );
               }
-              if (modo === "accept" || modo === "acceptPay") {
+              if (modo2 === "accept" || modo2 === "acceptPay") {
                 const nomeRem = ofertaAlvo.remetente || "";
                 aceitosPorRemetente.set(nomeRem, (aceitosPorRemetente.get(nomeRem) || 0) + 1);
               }
-              registrarLog(`OK (${modo}): ${ofertaAlvo.descricao}`);
+              registrarLog(`OK (${modo2}): ${ofertaAlvo.descricao}`);
             }
           }
-          const ehAceite = modo === "accept" || modo === "acceptPay";
+          const ehAceite = modo2 === "accept" || modo2 === "acceptPay";
           if (processados > 0 && ehAceite && aceitosPorRemetente.size > 0) {
             salvarResumoAceitesSessao(Object.fromEntries(aceitosPorRemetente.entries()));
           }
@@ -14546,6 +15479,19 @@
           display: flex;
           flex-direction: column;
           overflow-y: auto;
+        }
+        .jmap-modebar {
+          display: flex;
+          align-items: center;
+          gap: 6px;
+          padding: 6px 10px;
+          background: #161920;
+          border-bottom: 1px solid #262c38;
+        }
+        .jmap-modebar .jmap-hbtn {
+          flex: 1;
+          height: 25px;
+          font-size: 10.5px;
         }
         .jmap-charbar {
           display: flex;
@@ -18432,8 +19378,6 @@ ${locMode}`;
       }
     }
     function applyTexts() {
-      const langBtn = document.getElementById("jmap-lang-btn");
-      if (langBtn) langBtn.textContent = getLang().toUpperCase();
       const set = (id, txt) => {
         const el = document.getElementById(id);
         if (el) el.textContent = txt;
@@ -18443,7 +19387,6 @@ ${locMode}`;
         if (el) el.setAttribute(attr, txt);
       };
       set("jmap-hud-title", t("Joystick de Mapas", "Map Joystick"));
-      setAttr("jmap-lang-btn", "title", t("Alternar idioma (PT/EN)", "Switch language (PT/EN)"));
       setAttr("jmap-hud-min", "title", t("Minimizar / Expandir", "Minimize / Expand"));
       setAttr("jmap-mini-min", "title", t("Minimizar / Expandir", "Minimize / Expand"));
       setAttr("jmap-hud-close", "title", t("Fechar módulo", "Close module"));
@@ -18623,14 +19566,15 @@ ${locMode}`;
           </div>
         </div>
         <div class="jmap-hdr-btns">
-          <button id="jmap-active-btn" class="jmap-hbtn" type="button"></button>
-          <button id="jmap-ajax-btn" class="jmap-hbtn" type="button"></button>
-          <button id="jmap-lang-btn" class="jmap-hbtn" type="button" title="Idioma / Language">PT</button>
           <button id="jmap-hud-min" class="jmap-hbtn" type="button" title="Minimizar / Expandir">${hudMinimized ? "+" : "−"}</button>
           <button id="jmap-hud-close" class="jmap-hbtn jmap-hclose" type="button" title="Fechar módulo">✕</button>
         </div>
       </div>
       <div class="jmap-hud-body">
+        <div class="jmap-modebar">
+          <button id="jmap-active-btn" class="jmap-hbtn" type="button"></button>
+          <button id="jmap-ajax-btn" class="jmap-hbtn" type="button"></button>
+        </div>
         <div class="jmap-charbar">
           <span><span id="jmap-char-lbl">Char:</span> <b id="jmap-char-name">—</b></span>
           <span id="jmap-compass-badge" class="jmap-compass-badge">Sem bússola</span>
@@ -18976,15 +19920,6 @@ ${locMode}`;
         storeSet(STORAGE_KEYS.ajaxMode, ajaxMode);
         syncHeaderModeButtons();
         showToast(ajaxMode ? t("Modo AJAX ativado (sem recarregar página)", "AJAX mode enabled (no page reload)") : t("Modo Recarga ativado (recarrega a página)", "Reload mode enabled (full page reload)"));
-      });
-      document.getElementById("jmap-lang-btn")?.addEventListener("click", (e) => {
-        e.currentTarget.blur();
-        const nextLang = getLang() === "pt" ? "en" : "pt";
-        if (onToggleIdiomaCallback) {
-          onToggleIdiomaCallback(nextLang);
-        } else {
-          applyTexts();
-        }
       });
       document.getElementById("jmap-hud-close")?.addEventListener("click", (e) => {
         e.currentTarget.blur();
@@ -21322,7 +22257,7 @@ ${locMode}`;
                     <button id="ppm-item-import-characters" type="button" style="${makeButtonCSS("#252b3b")}">
                         ${escapeHtml2(t("importAccount"))}
                     </button>
-                    <button id="ppm-item-save-characters" type="button" style="${makeButtonCSS(STYLE.btnSecondary)}">
+                    <button id="ppm-item-save-characters" class="pmu-dark-contrast-btn" type="button" style="${makeButtonCSS(STYLE.btnSecondary)}">
                         ${escapeHtml2(t("save"))}
                     </button>
                 </div>
@@ -21364,7 +22299,7 @@ ${locMode}`;
                 ${itemListMarkup(t("extra2"), EXTRA_2)}
             </div>
 
-            <button id="ppm-item-start" type="button" style="${makeButtonCSS(isRunning() ? STYLE.btnStop : STYLE.btnStart)}">
+            <button id="ppm-item-start" class="pmu-primary-action-btn${isRunning() ? " is-running" : ""}" type="button" style="${makeButtonCSS(isRunning() ? STYLE.btnStop : STYLE.btnStart)}">
                 ${escapeHtml2(isRunning() ? t("stop") : t("start"))}
             </button>
 
@@ -21389,6 +22324,7 @@ ${locMode}`;
     function updateStartButton() {
       const button = document.getElementById("ppm-item-start");
       if (!button) return;
+      button.classList.toggle("is-running", isRunning());
       if (isRunning()) {
         button.textContent = t("stop");
         button.style.background = STYLE.btnStop;
@@ -22823,7 +23759,7 @@ ${locMode}`;
       if (resetBtn) {
         resetBtn.disabled = !!charState.isRunning;
       }
-      ["pmp-cat-all", "pmp-cat-common", "pmp-cat-none", "pmp-refresh-info", "pmp-rename-btn"].forEach((id) => {
+      ["pmp-cat-all", "pmp-cat-common", "pmp-cat-none", "pmp-rename-btn"].forEach((id) => {
         const b = document.getElementById(id);
         if (b) b.disabled = !!(charState.isRunning || isRenamingSprays);
       });
@@ -22855,7 +23791,6 @@ ${locMode}`;
         if (el) el.title = txt;
       };
       setText(".pmp-title-text", t("Char - Pichador", "Char - Tagging"));
-      setTitle("#pmp-refresh-info", t("Atualizar cidade e latas", "Refresh city and cans"));
       setTitle("#pmp-min-btn", t("Minimizar / Expandir", "Minimize / Expand"));
       setTitle("#pmp-close-btn", t("Fechar módulo", "Close module"));
       setText('[data-i18n="lbl-char"]', t("Personagem", "Character"));
@@ -23136,11 +24071,9 @@ ${locMode}`;
           <span class="pmp-title-icon"><i class="fa-solid fa-spray-can-sparkles"></i></span>
           <div class="pmp-title">
             <span class="pmp-title-text">Char - Pichador</span>
-            <span class="pmp-ver">v${SCRIPT_VERSION}</span>
           </div>
         </div>
         <div class="pmp-hdr-btns">
-          <button id="pmp-refresh-info" class="pmp-icon-btn" type="button" title="Atualizar cidade e latas"><i class="fa-solid fa-rotate"></i></button>
           <button id="pmp-min-btn" class="pmp-icon-btn" type="button" title="Minimizar / Expandir"><i class="fa-solid ${root.classList.contains("minimized") ? "fa-plus" : "fa-minus"}"></i></button>
           <button id="pmp-close-btn" class="pmp-icon-btn pmp-close-btn" type="button" title="Fechar módulo"><i class="fa-solid fa-xmark"></i></button>
         </div>
@@ -23258,15 +24191,6 @@ ${locMode}`;
         const cb = onFecharCallback;
         desmontar();
         if (typeof cb === "function") cb();
-      });
-      root.querySelector("#pmp-refresh-info").addEventListener("click", async () => {
-        try {
-          await refreshCharCityAndSprays({ logInfo: true });
-        } catch (err) {
-          if (!isMounted(expectedToken)) return;
-          addLog(`❌ ${err.message || err}`);
-          setStatus(`❌ ${err.message || err}`);
-        }
       });
       root.querySelector("#pmp-rename-input").addEventListener("input", (e) => {
         charState.lastRenameText = e.target.value || "";
@@ -23953,6 +24877,7 @@ ${locMode}`;
         balaoLocais.valorEl.textContent = totalLocais === null ? "…" : String(totalLocais);
       }
       const btnReparar = document.createElement("button");
+      btnReparar.className = "pmu-primary-action-btn";
       btnReparar.type = "button";
       btnReparar.textContent = tUtils("Reparar todos os locais", "Repair all locales");
       btnReparar.style.cssText = [
@@ -28179,7 +29104,7 @@ ${locMode}`;
   `;
       panel.innerHTML = `
     <div class="pmui-header">
-      <span class="pmui-status-dot" aria-hidden="true"></span>
+      <span class="pmui-brand-icon pmw-shell-icon" style="font-size:17px;line-height:1;" aria-hidden="true">🎶</span>
 
       <div class="pmui-brand-text">
         <div class="pmui-title">Cia - Convites para Bandas</div>
@@ -30532,6 +31457,10 @@ ${locMode}`;
               `#pmui-tab-${name}`
             );
             const active = name === tab;
+            button.classList.toggle(
+              "active",
+              active
+            );
             button.style.background = active ? THEME.tabActive : THEME.tabInactive;
             button.style.color = active ? "#ffffff" : THEME.subtext;
           }
@@ -42112,9 +43041,9 @@ ${locMode}`;
         observerPaginaDiario = null;
       }
     }
-    function setModo(modo) {
+    function setModo(modo2) {
       if (estaNaPaginaDiario()) {
-        if (modo === "adaptada") {
+        if (modo2 === "adaptada") {
           aplicarIconesPaginaDiario();
           observarPaginaDiario();
         } else {
@@ -42123,7 +43052,7 @@ ${locMode}`;
         return;
       }
       if (!estaNaPaginaVisaoGeralPersonagem()) return;
-      if (modo === "original") {
+      if (modo2 === "original") {
         aplicarModoOriginal();
       } else {
         organizar();
@@ -44910,7 +45839,7 @@ ${locMode}`;
       if (/roupas\s+e\s+tatuagens|clothes\s+and\s+tattoos|featured\s+items/i.test(t)) return "roupas";
       if (/^(?:seguindo|following)$/i.test(t) && boxEl && !noSidemenu) return "seguindo";
       if (!noSidemenu && /^(?:explorando|exploring):?$/i.test(t)) return "quests";
-      if (!noSidemenu && /^(?:viajando|travell?ing):?$/i.test(t)) return "aviao";
+      if (!noSidemenu && /^(?:viajando|travell?ing|voando|flying):?$/i.test(t)) return "aviao";
       if (/^(?:personagem|character)$/i.test(t) && boxEl && (noSidemenu || boxEl.querySelector('a[href*="/Character/"]'))) return "personagem";
       if (/^(?:paradas|charts)$/i.test(t) && noSidemenu) return "ranking";
       if (ctx.emCidade && noSidemenu && /^(?:selecione\s+a\s+cidade|select\s+city)$/i.test(t)) return "cidade";
@@ -45459,13 +46388,29 @@ ${locMode}`;
           if (btnTrocar && (el === btnTrocar || btnTrocar.contains(el))) return false;
           return el.getBoundingClientRect().left > switchRight + 22;
         });
-        if (rightIcons.length > 0) {
-          helpLeft = Math.min(...rightIcons.map((el) => el.getBoundingClientRect().left));
-          const helpRefRect = rightIcons.reduce(
+        const edgeRightIcons = Array.from(raiz.querySelectorAll("a, button, input, img")).filter((el) => {
+          if (el.closest("#ppm-content, #ppm-sidemenu, #ppm-footer, .box, .pm-ba-ignore, select")) return false;
+          if (clockEl && (el === clockEl || clockEl.contains(el))) return false;
+          if (switchElements.some((sw) => sw === el || sw.contains(el))) return false;
+          if (btnTrocar && (el === btnTrocar || btnTrocar.contains(el))) return false;
+          try {
+            const r = el.getBoundingClientRect();
+            const midY = r.top + r.height / 2;
+            return r.width > 0 && r.height > 0 && r.height <= 36 && r.width <= 48 && Math.abs(midY - refMidY) <= 30 && r.left > switchRight + 16 && r.left >= headerRect.right - 60;
+          } catch (_) {
+            return false;
+          }
+        });
+        const barraFoiLimpa = Boolean(document.querySelector(".pm-utils-topbar-moved"));
+        const iconesAlvoDir = rightIcons.length > 0 ? rightIcons : edgeRightIcons;
+        if (iconesAlvoDir.length > 0) {
+          helpLeft = Math.min(...iconesAlvoDir.map((el) => el.getBoundingClientRect().left));
+          const helpRefRect = iconesAlvoDir.reduce(
             (minEl, cur) => cur.getBoundingClientRect().left < minEl.getBoundingClientRect().left ? cur : minEl
           ).getBoundingClientRect();
           const helpMidY = helpRefRect.top + helpRefRect.height / 2;
-          const gapTotal = 16;
+          const somenteEdgeToggles = barraFoiLimpa && iconesAlvoDir.every((el) => el.getBoundingClientRect().left >= headerRect.right - 60);
+          const gapTotal = somenteEdgeToggles ? 10 : 16;
           shiftX = Math.max(0, Math.round(helpLeft - gapTotal - switchRight));
           if (shiftX > 0) {
             switchElements.forEach((el) => {
@@ -45473,15 +46418,25 @@ ${locMode}`;
               el.style.setProperty("--pm-cr-switch-shift-x", `${shiftX}px`);
             });
           }
-          if (window.getComputedStyle(headerBar).position === "static") {
-            headerBar.classList.add("pm-cr-top-header-rel");
+          if (!somenteEdgeToggles) {
+            if (window.getComputedStyle(headerBar).position === "static") {
+              headerBar.classList.add("pm-cr-top-header-rel");
+            }
+            const divider = document.createElement("span");
+            divider.className = "pm-cr-top-divider pm-ba-ignore";
+            divider.setAttribute("aria-hidden", "true");
+            divider.style.left = `${Math.round(helpLeft - headerRect.left - 8)}px`;
+            divider.style.top = `${Math.round(helpMidY - headerRect.top - 9)}px`;
+            headerBar.appendChild(divider);
           }
-          const divider = document.createElement("span");
-          divider.className = "pm-cr-top-divider pm-ba-ignore";
-          divider.setAttribute("aria-hidden", "true");
-          divider.style.left = `${Math.round(helpLeft - headerRect.left - 8)}px`;
-          divider.style.top = `${Math.round(helpMidY - headerRect.top - 9)}px`;
-          headerBar.appendChild(divider);
+        } else if (headerRect.width >= 500) {
+          shiftX = Math.max(0, Math.round(headerRect.right - 12 - switchRight));
+          if (shiftX > 0) {
+            switchElements.forEach((el) => {
+              el.classList.add("pm-cr-top-switch-shifted");
+              el.style.setProperty("--pm-cr-switch-shift-x", `${shiftX}px`);
+            });
+          }
         }
       } else {
         rightIcons = topLeafsRaiz.filter((el) => {
@@ -45493,6 +46448,7 @@ ${locMode}`;
         }
       }
       if (clockEl && clockOrigRect) {
+        const mesmaLinhaQueSelect = !selOrigRect || Math.abs(clockOrigRect.top + clockOrigRect.height / 2 - (selOrigRect.top + selOrigRect.height / 2)) <= 24;
         const leftGroupIcons = topLeafsRaiz.filter((el) => {
           if (switchElements.some((sw) => sw === el || sw.contains(el))) return false;
           if (rightIcons.includes(el)) return false;
@@ -45500,10 +46456,10 @@ ${locMode}`;
           return r.right <= clockOrigRect.left + 16;
         });
         const spaceLeft = (leftGroupIcons.length > 0 ? Math.max(...leftGroupIcons.map((e) => e.getBoundingClientRect().right)) : headerRect.left) + 12;
-        const limiteDirBruto = sel ? switchLeft + shiftX : helpLeft > 0 ? helpLeft : headerRect.right;
+        const limiteDirBruto = sel && mesmaLinhaQueSelect ? switchLeft + shiftX : helpLeft > 0 ? helpLeft : headerRect.right;
         const spaceRight = limiteDirBruto - 14;
         if (spaceRight > spaceLeft + 20) {
-          const targetCenter = (spaceLeft + spaceRight) / 2;
+          const targetCenter = leftGroupIcons.length === 0 ? (headerRect.left + headerRect.right) / 2 : (spaceLeft + spaceRight) / 2;
           const currCenter = (clockOrigRect.left + clockOrigRect.right) / 2;
           let clockShiftX = Math.round(targetCenter - currCenter);
           const minShift = Math.ceil(spaceLeft - clockOrigRect.left);
@@ -45524,6 +46480,10 @@ ${locMode}`;
         if (!document.body.classList.contains(BODY_CLASS_ADAPTADO)) return;
         if (cabecalhoResizeTimer) window.clearTimeout(cabecalhoResizeTimer);
         cabecalhoResizeTimer = window.setTimeout(alinharLayoutCabecalhoTopo, 80);
+      });
+      window.addEventListener("pm-utils:realign-header", () => {
+        if (!document.body.classList.contains(BODY_CLASS_ADAPTADO)) return;
+        alinharLayoutCabecalhoTopo();
       });
       window.addEventListener("load", () => {
         if (document.body.classList.contains(BODY_CLASS_ADAPTADO)) {
@@ -45588,10 +46548,10 @@ ${locMode}`;
       });
       observerRelogioTopo.observe(el, { characterData: true, childList: true, subtree: true });
     }
-    function atualizarRelogioTopoPorModo(modo) {
+    function atualizarRelogioTopoPorModo(modo2) {
       const el = encontrarElementoRelogioTopo();
       if (!el) return;
-      if (modo !== "adaptada") {
+      if (modo2 !== "adaptada") {
         pararObservarRelogioTopo();
         limparLayoutCabecalhoTopo();
         el.classList.remove("pm-cr-top-clock-2l");
@@ -46095,9 +47055,9 @@ ${locMode}`;
         }
       }
     }
-    function aplicarClasseVisualGlobal(modo) {
+    function aplicarClasseVisualGlobal(modo2) {
       if (!document.body) return;
-      if (modo === "adaptada") {
+      if (modo2 === "adaptada") {
         document.body.classList.add(BODY_CLASS_ADAPTADO);
       } else {
         document.body.classList.remove(BODY_CLASS_ADAPTADO);
@@ -46516,11 +47476,11 @@ ${locMode}`;
         });
       });
     }
-    function setModo(modo) {
+    function setModo(modo2) {
       injetarEstilos();
-      aplicarClasseVisualGlobal(modo);
-      atualizarRelogioTopoPorModo(modo);
-      if (modo === "adaptada") {
+      aplicarClasseVisualGlobal(modo2);
+      atualizarRelogioTopoPorModo(modo2);
+      if (modo2 === "adaptada") {
         aplicarIconesJanelas();
         observarTitulosJanelas();
         inicializarTrocaAutomaticaPersonagem();
@@ -46537,7 +47497,7 @@ ${locMode}`;
         presCache = encontrarApresentacaoOriginal();
       }
       if (!estruturaCache && !presCache) return;
-      if (modo === "original") {
+      if (modo2 === "original") {
         ativarModoOriginal();
       } else {
         ativarModoOrganizado();
@@ -50956,8 +51916,8 @@ ${locMode}`;
       shell.appendChild(bodyDiv);
       app.appendChild(shell);
     }
-    function setModo(modo) {
-      if (modo === "adaptada") {
+    function setModo(modo2) {
+      if (modo2 === "adaptada") {
         montar();
       } else {
         desmontar();
@@ -51986,11 +52946,11 @@ ${locMode}`;
       }
       renderizarConteudo(wrap, dadosCache);
     }
-    function setModo(modo) {
+    function setModo(modo2) {
       if (!estaNaPaginaFamilia()) return;
       const box = boxFamiliaCache || encontrarCaixaFamilia();
       if (!box) return;
-      if (modo === "adaptada") {
+      if (modo2 === "adaptada") {
         aplicarVisualAdaptado();
       } else {
         restaurarConteudoOriginal(box);
@@ -52968,9 +53928,9 @@ ${locMode}`;
         }
       });
     }
-    function setModo(modo) {
+    function setModo(modo2) {
       if (!estaNaPaginaHistoricoDiversos()) return;
-      if (modo === "adaptada") {
+      if (modo2 === "adaptada") {
         aplicarVisualAdaptado();
       } else {
         restaurarOriginal();
@@ -53932,9 +54892,9 @@ ${locMode}`;
       });
       renderizarConteudo(box, h2, dados);
     }
-    function setModo(modo) {
+    function setModo(modo2) {
       if (!estaNaPaginaPersonagem()) return;
-      if (modo === "adaptada") {
+      if (modo2 === "adaptada") {
         aplicarVisualAdaptado();
       } else {
         restaurarOriginal();
@@ -54944,9 +55904,9 @@ ${locMode}`;
         }
       });
     }
-    function setModo(modo) {
+    function setModo(modo2) {
       if (!estaNaPaginaCorpoSaude()) return;
-      if (modo === "adaptada") {
+      if (modo2 === "adaptada") {
         aplicarVisualAdaptado();
       } else {
         restaurarOriginal();
@@ -56388,8 +57348,8 @@ ${locMode}`;
     }
     function aplicar() {
       if (!estaNaPaginaTheInsider()) return;
-      const modo = lerModoVisualJogo("original");
-      if (modo !== "adaptada") {
+      const modo2 = lerModoVisualJogo("original");
+      if (modo2 !== "adaptada") {
         restaurarOriginal();
         return;
       }
@@ -56403,8 +57363,8 @@ ${locMode}`;
       }
       estilizarEventosFallback();
     }
-    function setModo(modo) {
-      if (modo !== "adaptada") {
+    function setModo(modo2) {
+      if (modo2 !== "adaptada") {
         restaurarOriginal();
         return;
       }
@@ -56762,8 +57722,8 @@ ${locMode}`;
       const alvo = encontrarCaixaInfoLocal();
       if (!alvo) return;
       const { box, h2 } = alvo;
-      const modo = lerModoVisualJogo("original");
-      if (modo !== "adaptada") {
+      const modo2 = lerModoVisualJogo("original");
+      if (modo2 !== "adaptada") {
         restaurarOriginal();
         return;
       }
@@ -56851,8 +57811,8 @@ ${locMode}`;
       footer.appendChild(btnOrig);
       wrap.appendChild(footer);
     }
-    function setModo(modo) {
-      if (modo !== "adaptada") {
+    function setModo(modo2) {
+      if (modo2 !== "adaptada") {
         restaurarOriginal();
         return;
       }
@@ -57661,8 +58621,8 @@ ${locMode}`;
       if (!det) return;
       const { ppmContent, hInfo, boxInfo, boxNotas, tableInfo, tituloInternoNaTabela, headingNome, editLink, descP } = det;
       const hostOrigBtn = boxInfo || tableInfo.parentNode || ppmContent;
-      const modo = lerModoVisualJogo("original");
-      if (modo !== "adaptada") {
+      const modo2 = lerModoVisualJogo("original");
+      if (modo2 !== "adaptada") {
         restaurarDetalheCompanhia();
         return;
       }
@@ -57867,8 +58827,8 @@ ${locMode}`;
       const sec = encontrarSecaoSelecioneCompanhia();
       if (!sec) return;
       const { host, table, heading, introP, headers } = sec;
-      const modo = lerModoVisualJogo("original");
-      if (modo !== "adaptada") {
+      const modo2 = lerModoVisualJogo("original");
+      if (modo2 !== "adaptada") {
         restaurarOriginal();
         return;
       }
@@ -58048,16 +59008,16 @@ ${locMode}`;
       wrap.appendChild(footer);
     }
     function aplicarTudo() {
-      const modo = lerModoVisualJogo("original");
-      if (modo !== "adaptada") {
+      const modo2 = lerModoVisualJogo("original");
+      if (modo2 !== "adaptada") {
         restaurarOriginal();
         return;
       }
       renderizar();
       renderizarDetalhesCompanhia();
     }
-    function setModo(modo) {
-      if (modo !== "adaptada") {
+    function setModo(modo2) {
+      if (modo2 !== "adaptada") {
         restaurarOriginal();
         return;
       }
@@ -58070,12 +59030,20 @@ ${locMode}`;
   })();
 
   // src/main.js
-  var VERSAO_SCRIPT = "1.7.10";
+  var VERSAO_SCRIPT = "1.7.34";
   var STORAGE_KEY_MODULO_ATIVO = "popmundo_utils_modulo_ativo_v1";
   var STORAGE_KEY_PAINEL_MIN = "popmundo_utils_painel_min_v1";
   var STORAGE_KEY_PAINEL_POS = "popmundo_utils_painel_pos_v1";
+  var STORAGE_KEY_PAINEL_OCULTO = "popmundo_utils_painel_oculto_v1";
+  var STORAGE_KEY_ATALHOS_ORDEM = "popmundo_utils_atalhos_ordem_v1";
+  var MENUBAR_ITEM_ID = "pm-utils-menubar-item";
+  var MENUBAR_BTN_ID = "pm-utils-menubar-toggle";
+  var SHORTCUTS_BTN_ID = "pm-utils-shortcuts-toggle";
+  var SHORTCUTS_POPOVER_ID = "pm-utils-shortcuts-popover";
+  var MODAL_CONFIG_ID = "popmundo-utils-modal-config";
   var solicitarMinimizacaoPrincipal = null;
   var solicitarAlternarIdiomaPrincipal = null;
+  var temaAtualUtils = null;
   var modulos = [
     criarModuloCapturadorShows(),
     criarModuloManutencaoBanda(),
@@ -58116,7 +59084,7 @@ ${locMode}`;
     modulosPorId.set(id, mod);
     if (typeof mod.setHostManaged === "function") {
       try {
-        mod.setHostManaged(true, { idioma: lerIdiomaUtils() });
+        mod.setHostManaged(true, { idioma: lerIdiomaUtils(), tema: temaAtualUtils || lerTemaUtils() });
       } catch (e) {
         console.error(`[Popmundo Utils] Erro setHostManaged("${id}"):`, e);
       }
@@ -58137,6 +59105,7 @@ ${locMode}`;
   function inicializarPonteModulosExternos() {
     const host = obterHostCompartilhado();
     host.__pmUtilsHostActive = true;
+    host.__pmUtilsCurrentTema = temaAtualUtils || lerTemaUtils();
     host.__popmundoUtilsRegisterModule = registrarModuloExterno;
     if (Array.isArray(host.__pmUtilsPendingModules)) {
       const pendentes = host.__pmUtilsPendingModules.splice(0);
@@ -58208,6 +59177,7 @@ ${locMode}`;
     }
     moduloMontadoAtual = mod.montar({
       idioma: lerIdiomaUtils(),
+      tema: temaAtualUtils || lerTemaUtils(),
       confirmar: (msg) => window.confirm(msg),
       minimizarPrincipal: () => {
         if (typeof solicitarMinimizacaoPrincipal === "function") {
@@ -58240,6 +59210,8 @@ ${locMode}`;
     const alvo = document.body || document.documentElement;
     if (!alvo) return;
     inicializarModulosSempreAtivos();
+    temaAtualUtils = lerTemaUtils();
+    aplicarCssGlobalTema(temaAtualUtils);
     ModuloTelegramQuests.init();
     ModuloYouTubeMiniPlayer.init();
     ModuloBestAppearance.init();
@@ -58403,202 +59375,166 @@ ${locMode}`;
       "line-height:1.4",
       "color:#9ca3af"
     ].join(";");
-    const caixaVisual = document.createElement("div");
-    caixaVisual.style.cssText = [
+    const btnConfig = document.createElement("button");
+    btnConfig.id = "pm-utils-btn-config";
+    btnConfig.type = "button";
+    btnConfig.style.cssText = [
       "margin-top:8px",
-      "padding:7px 9px",
+      "width:100%",
+      "padding:7px 10px",
       "background:#1e2330",
       "border:1px solid #2f364a",
-      "border-radius:7px"
-    ].join(";");
-    const cabecalhoVisual = document.createElement("div");
-    cabecalhoVisual.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:6px;";
-    const labelVisual = document.createElement("div");
-    labelVisual.textContent = tUtils("Escolha o visual do jogo:", "Choose game visual:");
-    labelVisual.style.cssText = "font-size:11px;font-weight:600;color:#cbd5e1;";
-    const btnVisualToggle = document.createElement("button");
-    btnVisualToggle.type = "button";
-    btnVisualToggle.style.cssText = [
-      "width:20px",
-      "height:20px",
-      "padding:0",
-      "display:inline-flex",
+      "border-radius:7px",
+      "color:#f8fafc",
+      "font-size:11.5px",
+      "font-weight:700",
+      "cursor:pointer",
+      "display:flex",
       "align-items:center",
       "justify-content:center",
-      "background:#2b303d",
-      "color:#cbd5e1",
-      "border:1px solid #3c4354",
-      "border-radius:5px",
-      "cursor:pointer",
-      "flex-shrink:0"
+      "gap:6px",
+      "box-sizing:border-box",
+      "transition:border-color 0.15s ease,background 0.15s ease"
     ].join(";");
-    const linhaBotoesVisual = document.createElement("div");
-    linhaBotoesVisual.style.cssText = "display:flex;gap:6px;";
-    const btnVisualOriginal = document.createElement("button");
-    btnVisualOriginal.type = "button";
-    btnVisualOriginal.textContent = "Original";
-    const btnVisualAdaptada = document.createElement("button");
-    btnVisualAdaptada.type = "button";
-    btnVisualAdaptada.textContent = tUtils("Adaptada", "Adapted");
-    let visualCardMinimizado = true;
-    function aplicarEstadoCardVisual() {
-      linhaBotoesVisual.style.display = visualCardMinimizado ? "none" : "flex";
-      cabecalhoVisual.style.marginBottom = visualCardMinimizado ? "0" : "6px";
-      btnVisualToggle.title = visualCardMinimizado ? tUtils("Expandir opções de visual", "Expand visual options") : tUtils("Minimizar opções de visual", "Minimize visual options");
-      btnVisualToggle.innerHTML = visualCardMinimizado ? '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>' : '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="18 15 12 9 6 15"/></svg>';
+    function atualizarTextoBtnConfig() {
+      btnConfig.innerHTML = `⚙️ <span>${tUtils("Configurações", "Settings")}</span>`;
+      btnConfig.title = tUtils("Abrir configurações visuais, idioma e cores", "Open visual, language and color settings");
     }
-    btnVisualToggle.onclick = (e) => {
-      e.stopPropagation();
-      visualCardMinimizado = !visualCardMinimizado;
-      aplicarEstadoCardVisual();
-    };
-    function lerVisualPreferido() {
-      return lerModoVisualJogo();
+    atualizarTextoBtnConfig();
+    function fecharModalConfig() {
+      const prev = document.getElementById(MODAL_CONFIG_ID);
+      if (prev && prev.parentNode) prev.parentNode.removeChild(prev);
     }
-    function aplicarEstiloBotoesVisual(modoAtual) {
-      const estiloBase = [
-        "flex:1",
-        "padding:4px 8px",
-        "border-radius:5px",
-        "font-size:10.5px",
-        "font-weight:600",
-        "cursor:pointer",
-        "transition:background 0.15s ease,border-color 0.15s ease,color 0.15s ease"
-      ];
-      const estiloInativo = [...estiloBase, "background:#181b22", "border:1px solid #2f364a", "color:#9ca3af"].join(";");
-      const estiloAtivo = [...estiloBase, "background:#26334d", "border:1px solid #3b82f6", "color:#f8fafc"].join(";");
-      btnVisualOriginal.style.cssText = modoAtual === "original" ? estiloAtivo : estiloInativo;
-      btnVisualAdaptada.style.cssText = modoAtual === "adaptada" ? estiloAtivo : estiloInativo;
+    function aplicarTemaNoLauncher(tema) {
+      janela.style.background = tema.bg;
+      janela.style.color = tema.text;
+      janela.style.borderColor = tema.border;
+      cabecalho.style.background = tema.headerBg || tema.surface;
+      cabecalho.style.borderBottomColor = tema.cardBorder;
+      titulo.style.color = tema.headerText || tema.text;
+      versaoSpan.style.color = tema.headerMuted || tema.muted;
+      labelModulo.style.color = tema.isPadrao ? "#cbd5e1" : tema.text;
+      selectModulo.style.background = tema.surface;
+      selectModulo.style.color = tema.text;
+      selectModulo.style.borderColor = tema.border;
+      Array.from(selectModulo.options || []).forEach((opt) => {
+        opt.style.backgroundColor = tema.surface;
+        opt.style.color = tema.text;
+      });
+      caixaDescricao.style.background = tema.card;
+      caixaDescricao.style.borderColor = tema.cardBorder;
+      caixaDescricao.style.color = idModuloMontadoAtual ? tema.isPadrao ? "#e5e7eb" : tema.text : tema.muted;
+      btnConfig.style.background = tema.card;
+      btnConfig.style.borderColor = tema.cardBorder;
+      btnConfig.style.color = tema.text;
+      rodape.style.borderTopColor = tema.cardBorder;
+      rodape.style.background = tema.isPadrao ? "" : tema.surface;
+      rodape.style.color = tema.muted;
+      if (tema.isPadrao) {
+        btnGuias.style.background = "#1e3a5f";
+        btnGuias.style.color = "#bfdbfe";
+        btnGuias.style.borderColor = "#3b82f6";
+        btnPos.style.background = "#2b303d";
+        btnPos.style.color = "#cbd5e1";
+        btnPos.style.borderColor = "#3c4354";
+        btnMin.style.background = "#2b303d";
+        btnMin.style.color = "#ffffff";
+        btnMin.style.borderColor = "#3c4354";
+      } else {
+        btnGuias.style.background = tema.headerIsDark ? tema.card : tema.accentSoft;
+        btnGuias.style.color = tema.isLight || tema.headerIsDark ? tema.accent : "#ffffff";
+        btnGuias.style.borderColor = tema.headerIsDark ? tema.border : tema.accent;
+        btnPos.style.background = tema.card;
+        btnPos.style.color = tema.text;
+        btnPos.style.borderColor = tema.border;
+        btnMin.style.background = tema.card;
+        btnMin.style.color = tema.text;
+        btnMin.style.borderColor = tema.border;
+      }
     }
     function alterarVisualJogo(novoModo) {
-      const modo = salvarModoVisualJogo(novoModo);
-      aplicarEstiloBotoesVisual(modo);
-      if (typeof ModuloResumoPersonagem.setModo === "function") {
-        ModuloResumoPersonagem.setModo(modo);
-      }
-      if (typeof ModuloDiarioOrganizador.setModo === "function") {
-        ModuloDiarioOrganizador.setModo(modo);
-      }
-      if (typeof ModuloPainelArtista.setModo === "function") {
-        ModuloPainelArtista.setModo(modo);
-      }
-      if (typeof ModuloFamiliaArvore.setModo === "function") {
-        ModuloFamiliaArvore.setModo(modo);
-      }
-      if (typeof ModuloHistoricoDiversos.setModo === "function") {
-        ModuloHistoricoDiversos.setModo(modo);
-      }
-      if (typeof ModuloCorpoSaude.setModo === "function") {
-        ModuloCorpoSaude.setModo(modo);
-      }
-      if (typeof ModuloRoupasTatuagens.setModo === "function") {
-        ModuloRoupasTatuagens.setModo(modo);
-      }
-      if (typeof ModuloTheInsider.setModo === "function") {
-        ModuloTheInsider.setModo(modo);
-      }
-      if (typeof ModuloLocalInfo.setModo === "function") {
-        ModuloLocalInfo.setModo(modo);
-      }
-      if (typeof ModuloCompanhiaLista.setModo === "function") {
-        ModuloCompanhiaLista.setModo(modo);
-      }
-    }
-    aplicarEstiloBotoesVisual(lerVisualPreferido());
-    aplicarEstadoCardVisual();
-    btnVisualOriginal.onclick = () => alterarVisualJogo("original");
-    btnVisualAdaptada.onclick = () => alterarVisualJogo("adaptada");
-    cabecalhoVisual.appendChild(labelVisual);
-    cabecalhoVisual.appendChild(btnVisualToggle);
-    linhaBotoesVisual.appendChild(btnVisualOriginal);
-    linhaBotoesVisual.appendChild(btnVisualAdaptada);
-    caixaVisual.appendChild(cabecalhoVisual);
-    caixaVisual.appendChild(linhaBotoesVisual);
-    const caixaIdioma = document.createElement("div");
-    caixaIdioma.style.cssText = [
-      "margin-top:8px",
-      "padding:7px 9px",
-      "background:#1e2330",
-      "border:1px solid #2f364a",
-      "border-radius:7px"
-    ].join(";");
-    const cabecalhoIdioma = document.createElement("div");
-    cabecalhoIdioma.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:6px;";
-    const labelIdioma = document.createElement("div");
-    labelIdioma.textContent = tUtils("Escolha o idioma do Utils:", "Choose Utils language:");
-    labelIdioma.style.cssText = "font-size:11px;font-weight:600;color:#cbd5e1;";
-    const btnIdiomaToggle = document.createElement("button");
-    btnIdiomaToggle.type = "button";
-    btnIdiomaToggle.style.cssText = [
-      "width:20px",
-      "height:20px",
-      "padding:0",
-      "display:inline-flex",
-      "align-items:center",
-      "justify-content:center",
-      "background:#2b303d",
-      "color:#cbd5e1",
-      "border:1px solid #3c4354",
-      "border-radius:5px",
-      "cursor:pointer",
-      "flex-shrink:0"
-    ].join(";");
-    const linhaBotoesIdioma = document.createElement("div");
-    linhaBotoesIdioma.style.cssText = "display:flex;gap:6px;";
-    const btnIdiomaPt = document.createElement("button");
-    btnIdiomaPt.type = "button";
-    btnIdiomaPt.textContent = "Português";
-    const btnIdiomaEn = document.createElement("button");
-    btnIdiomaEn.type = "button";
-    btnIdiomaEn.textContent = "English";
-    let idiomaCardMinimizado = true;
-    function aplicarEstadoCardIdioma() {
-      linhaBotoesIdioma.style.display = idiomaCardMinimizado ? "none" : "flex";
-      cabecalhoIdioma.style.marginBottom = idiomaCardMinimizado ? "0" : "6px";
-      btnIdiomaToggle.title = idiomaCardMinimizado ? tUtils("Expandir opções de idioma", "Expand language options") : tUtils("Minimizar opções de idioma", "Minimize language options");
-      btnIdiomaToggle.innerHTML = idiomaCardMinimizado ? '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>' : '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="18 15 12 9 6 15"/></svg>';
-    }
-    btnIdiomaToggle.onclick = (e) => {
-      e.stopPropagation();
-      idiomaCardMinimizado = !idiomaCardMinimizado;
-      aplicarEstadoCardIdioma();
-    };
-    function aplicarEstiloBotoesIdioma(idiomaAtual) {
-      const estiloBase = [
-        "flex:1",
-        "padding:4px 8px",
-        "border-radius:5px",
-        "font-size:10.5px",
-        "font-weight:600",
-        "cursor:pointer",
-        "transition:background 0.15s ease,border-color 0.15s ease,color 0.15s ease"
+      const modo2 = salvarModoVisualJogo(novoModo);
+      const modulosAdaptaveis = [
+        ModuloResumoPersonagem,
+        ModuloDiarioOrganizador,
+        ModuloPainelArtista,
+        ModuloFamiliaArvore,
+        ModuloHistoricoDiversos,
+        ModuloCorpoSaude,
+        ModuloRoupasTatuagens,
+        ModuloTheInsider,
+        ModuloLocalInfo,
+        ModuloCompanhiaLista
       ];
-      const estiloInativo = [...estiloBase, "background:#181b22", "border:1px solid #2f364a", "color:#9ca3af"].join(";");
-      const estiloAtivo = [...estiloBase, "background:#26334d", "border:1px solid #3b82f6", "color:#f8fafc"].join(";");
-      btnIdiomaPt.style.cssText = idiomaAtual === "pt" ? estiloAtivo : estiloInativo;
-      btnIdiomaEn.style.cssText = idiomaAtual === "en" ? estiloAtivo : estiloInativo;
+      modulosAdaptaveis.forEach((m) => {
+        if (m && typeof m.setModo === "function") {
+          m.setModo(modo2);
+        }
+      });
+      if (document.getElementById(MODAL_CONFIG_ID)) {
+        renderizarConteudoModalConfig();
+      }
+      if (typeof sincronizarBarraTopoModoVisual === "function") {
+        sincronizarBarraTopoModoVisual(modo2);
+      }
+    }
+    function aplicarTemaEmTodosModulos(tema) {
+      temaAtualUtils = tema;
+      aplicarCssGlobalTema(tema);
+      aplicarTemaNoLauncher(tema);
+      atualizarBotaoMenuTopo();
+      const host = obterHostCompartilhado();
+      host.__pmUtilsCurrentTema = tema;
+      modulos.forEach((m) => {
+        if (m && typeof m.setTema === "function") {
+          try {
+            m.setTema(tema);
+          } catch (e) {
+            console.error(`[Popmundo Utils] Erro setTema("${m.id}"):`, e);
+          }
+        }
+      });
+      if (moduloMontadoAtual && typeof moduloMontadoAtual.setTema === "function") {
+        try {
+          moduloMontadoAtual.setTema(tema);
+        } catch (_) {
+        }
+      }
+      try {
+        window.dispatchEvent(new CustomEvent("popmundo-utils:theme-change", { detail: tema }));
+        if (host && host !== window && typeof host.dispatchEvent === "function") {
+          host.dispatchEvent(new CustomEvent("popmundo-utils:theme-change", { detail: tema }));
+        }
+      } catch (_) {
+      }
+    }
+    function alterarTemaUtils(novoTema) {
+      const salvo = salvarTemaUtils(novoTema);
+      aplicarTemaEmTodosModulos(salvo);
+      if (document.getElementById(MODAL_CONFIG_ID)) {
+        renderizarConteudoModalConfig();
+      }
+      if (typeof sincronizarBarraTopoModoVisual === "function") {
+        sincronizarBarraTopoModoVisual(modo);
+      }
     }
     function alterarIdiomaUtils(novoIdioma) {
       const idiomaAnterior = lerIdiomaUtils();
       const idioma = salvarIdiomaUtils(novoIdioma);
-      aplicarEstiloBotoesIdioma(idioma);
       btnGuias.textContent = tUtils("Guias", "Guides");
       btnGuias.title = tUtils("Abrir ou fechar Quests & Conquistas", "Open or close Quests & Achievements");
       btnMin.title = tUtils("Minimizar ou expandir", "Minimize or expand");
       labelModulo.textContent = tUtils("Selecione o módulo:", "Select module:");
-      labelVisual.textContent = tUtils("Escolha o visual do jogo:", "Choose game visual:");
-      btnVisualAdaptada.textContent = tUtils("Adaptada", "Adapted");
-      labelIdioma.textContent = tUtils("Escolha o idioma do Utils:", "Choose Utils language:");
       rodape.textContent = tUtils("Criado por Arcilio", "Created by Arcilio");
-      aplicarEstadoCardVisual();
-      aplicarEstadoCardIdioma();
+      atualizarTextoBtnConfig();
       aplicarPosicaoJanela();
+      atualizarBotaoMenuTopo();
       const moduloAtualId = idModuloMontadoAtual || selectModulo.value || "";
       popularSelectModulos(moduloAtualId);
       if (moduloAtualId && modulosPorId.has(moduloAtualId)) {
         const modAtual = modulosPorId.get(moduloAtualId);
         caixaDescricao.textContent = modAtual.descricao || "";
-        caixaDescricao.style.color = "#e5e7eb";
+        caixaDescricao.style.color = temaAtualUtils?.isPadrao === false ? temaAtualUtils.text : "#e5e7eb";
         if (typeof modAtual.setIdioma === "function") {
           try {
             modAtual.setIdioma(idioma);
@@ -58610,7 +59546,7 @@ ${locMode}`;
         }
       } else {
         caixaDescricao.textContent = textoPlaceholderModulo();
-        caixaDescricao.style.color = "#9ca3af";
+        caixaDescricao.style.color = temaAtualUtils?.muted || "#9ca3af";
       }
       const modulosBackground = [
         ModuloTelegramQuests,
@@ -58661,17 +59597,226 @@ ${locMode}`;
           }
         });
       }
+      if (document.getElementById(MODAL_CONFIG_ID)) {
+        renderizarConteudoModalConfig();
+      }
+      if (typeof sincronizarBarraTopoModoVisual === "function") {
+        sincronizarBarraTopoModoVisual(modo);
+      }
     }
-    aplicarEstiloBotoesIdioma(lerIdiomaUtils());
-    aplicarEstadoCardIdioma();
-    btnIdiomaPt.onclick = () => alterarIdiomaUtils("pt");
-    btnIdiomaEn.onclick = () => alterarIdiomaUtils("en");
-    cabecalhoIdioma.appendChild(labelIdioma);
-    cabecalhoIdioma.appendChild(btnIdiomaToggle);
-    linhaBotoesIdioma.appendChild(btnIdiomaPt);
-    linhaBotoesIdioma.appendChild(btnIdiomaEn);
-    caixaIdioma.appendChild(cabecalhoIdioma);
-    caixaIdioma.appendChild(linhaBotoesIdioma);
+    function renderizarConteudoModalConfig() {
+      const modal = document.getElementById(MODAL_CONFIG_ID);
+      if (!modal) return;
+      const tema = temaAtualUtils || lerTemaUtils();
+      const modoAtual = lerModoVisualJogo();
+      const idiomaAtual = lerIdiomaUtils();
+      modal.style.background = tema.bg;
+      modal.style.color = tema.text;
+      modal.style.borderColor = tema.border;
+      const hdr = modal.querySelector(".pmu-cfg-hdr");
+      const titleEl = modal.querySelector(".pmu-cfg-title");
+      const closeBtn = modal.querySelector("#pmu-cfg-close");
+      const body = modal.querySelector(".pmu-cfg-body");
+      if (hdr) {
+        hdr.style.background = tema.headerBg || tema.surface;
+        hdr.style.borderBottomColor = tema.cardBorder;
+      }
+      if (titleEl) {
+        titleEl.textContent = `⚙️ ${tUtils("Configurações do Popmundo Utils", "Popmundo Utils Settings")}`;
+        titleEl.style.color = tema.headerText || tema.text;
+      }
+      if (closeBtn) {
+        closeBtn.style.background = tema.card;
+        closeBtn.style.color = tema.text;
+        closeBtn.style.borderColor = tema.border;
+        closeBtn.title = tUtils("Fechar (Esc)", "Close (Esc)");
+      }
+      if (!body) return;
+      const btnSegCss = (ativo) => [
+        "flex:1",
+        "padding:6px 8px",
+        "border-radius:6px",
+        "font-size:11px",
+        "font-weight:700",
+        "cursor:pointer",
+        `background:${ativo ? tema.accentSoft : tema.inputBg}`,
+        `border:1px solid ${ativo ? tema.accent : tema.cardBorder}`,
+        `color:${ativo ? tema.isLight ? tema.accent : "#ffffff" : tema.muted}`
+      ].join(";");
+      body.innerHTML = `
+          <div style="background:${tema.card};border:1px solid ${tema.cardBorder};border-radius:8px;padding:8px 10px;display:flex;flex-direction:column;gap:6px;">
+            <div style="font-size:11px;font-weight:700;color:${tema.text};">${tUtils("Escolha o visual do jogo:", "Choose game visual:")}</div>
+            <div style="display:flex;gap:6px;">
+              <button type="button" data-pmu-vis="original" style="${btnSegCss(modoAtual === "original")}">Original</button>
+              <button type="button" data-pmu-vis="adaptada" style="${btnSegCss(modoAtual === "adaptada")}">${tUtils("Adaptada", "Adapted")}</button>
+            </div>
+          </div>
+          <div style="background:${tema.card};border:1px solid ${tema.cardBorder};border-radius:8px;padding:8px 10px;display:flex;flex-direction:column;gap:6px;">
+            <div style="font-size:11px;font-weight:700;color:${tema.text};">${tUtils("Escolha o idioma do Utils:", "Choose Utils language:")}</div>
+            <div style="display:flex;gap:6px;">
+              <button type="button" data-pmu-lang="pt" style="${btnSegCss(idiomaAtual === "pt")}">Português</button>
+              <button type="button" data-pmu-lang="en" style="${btnSegCss(idiomaAtual === "en")}">English</button>
+            </div>
+          </div>
+          <div style="background:${tema.card};border:1px solid ${tema.cardBorder};border-radius:8px;padding:8px 10px;display:flex;flex-direction:column;gap:8px;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+              <span style="font-size:11px;font-weight:700;color:${tema.text};">🎨 ${tUtils("Temas do Script:", "Script Themes:")}</span>
+              <button type="button" id="pmu-cfg-reset-theme" style="padding:3px 7px;border-radius:5px;border:1px solid ${tema.border};background:${tema.surface};color:${tema.text};font-size:10px;font-weight:600;cursor:pointer;">↺ ${tUtils("Restaurar padrão", "Reset default")}</button>
+            </div>
+            <div style="display:flex;flex-wrap:wrap;justify-content:center;gap:5px;">
+              ${(() => {
+        const locCfg = localeUtils();
+        const ordenados = [
+          TEMAS_PREDEFINIDOS[0],
+          ...TEMAS_PREDEFINIDOS.slice(1).sort(
+            (a, b) => nomeTema(a).localeCompare(nomeTema(b), locCfg, { sensitivity: "base" })
+          )
+        ];
+        return ordenados.map((p) => {
+          const ativo = tema.id === p.id;
+          return `<button type="button" data-pmu-preset="${p.id}" style="flex:0 0 calc((100% - 10px) / 3);box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;gap:4px;padding:4px 4px;border-radius:6px;font-size:10.5px;font-weight:600;cursor:pointer;white-space:nowrap;background:${ativo ? tema.accentSoft : tema.inputBg};border:1px solid ${ativo ? tema.accent : tema.cardBorder};color:${tema.text};">
+                        <span data-pm-theme-swatch="1" style="width:10px;height:10px;border-radius:50%;flex-shrink:0;box-sizing:border-box;background:${p.bg};border:2px solid ${p.headerBg || p.accent};display:inline-block;"></span>
+                        <span style="overflow:hidden;text-overflow:ellipsis;">${nomeTema(p)}</span>
+                      </button>`;
+        }).join("");
+      })()}
+            </div>
+            <div style="font-size:10.5px;font-weight:700;color:${tema.text};padding-top:2px;">${tUtils("Personalize as cores atuais:", "Customize current colors:")}</div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
+              <label style="display:flex;align-items:center;justify-content:space-between;gap:6px;background:${tema.inputBg};border:1px solid ${tema.cardBorder};border-radius:6px;padding:4px 7px;font-size:10.5px;color:${tema.text};cursor:pointer;">
+                <span>${tUtils("Fundo", "Background")}</span>
+                <input type="color" id="pmu-color-bg" value="${tema.bg}" style="width:26px;height:18px;border:none;background:transparent;padding:0;cursor:pointer;">
+              </label>
+              <label style="display:flex;align-items:center;justify-content:space-between;gap:6px;background:${tema.inputBg};border:1px solid ${tema.cardBorder};border-radius:6px;padding:4px 7px;font-size:10.5px;color:${tema.text};cursor:pointer;">
+                <span>${tUtils("Cabeçalho", "Header")}</span>
+                <input type="color" id="pmu-color-header" value="${tema.headerBg}" style="width:26px;height:18px;border:none;background:transparent;padding:0;cursor:pointer;">
+              </label>
+              <label style="display:flex;align-items:center;justify-content:space-between;gap:6px;background:${tema.inputBg};border:1px solid ${tema.cardBorder};border-radius:6px;padding:4px 7px;font-size:10.5px;color:${tema.text};cursor:pointer;">
+                <span>${tUtils("Rodapé", "Footer")}</span>
+                <input type="color" id="pmu-color-surface" value="${tema.surface}" style="width:26px;height:18px;border:none;background:transparent;padding:0;cursor:pointer;">
+              </label>
+              <label style="display:flex;align-items:center;justify-content:space-between;gap:6px;background:${tema.inputBg};border:1px solid ${tema.cardBorder};border-radius:6px;padding:4px 7px;font-size:10.5px;color:${tema.text};cursor:pointer;">
+                <span>${tUtils("Destaque", "Accent")}</span>
+                <input type="color" id="pmu-color-accent" value="${tema.accent}" style="width:26px;height:18px;border:none;background:transparent;padding:0;cursor:pointer;">
+              </label>
+              <label style="display:flex;align-items:center;justify-content:space-between;gap:6px;background:${tema.inputBg};border:1px solid ${tema.cardBorder};border-radius:6px;padding:4px 7px;font-size:10.5px;color:${tema.text};cursor:pointer;">
+                <span>${tUtils("Texto", "Text")}</span>
+                <input type="color" id="pmu-color-text" value="${tema.text}" style="width:26px;height:18px;border:none;background:transparent;padding:0;cursor:pointer;">
+              </label>
+              <label style="display:flex;align-items:center;justify-content:space-between;gap:6px;background:${tema.inputBg};border:1px solid ${tema.cardBorder};border-radius:6px;padding:4px 7px;font-size:10.5px;color:${tema.text};cursor:pointer;">
+                <span>${tUtils("Botão principal", "Primary button")}</span>
+                <input type="color" id="pmu-color-btn" value="${tema.primaryBtn}" style="width:26px;height:18px;border:none;background:transparent;padding:0;cursor:pointer;">
+              </label>
+            </div>
+            <div style="font-size:10px;color:${tema.muted};">${tUtils("Aplica em todo o Popmundo Utils e seus módulos.", "Applies to Popmundo Utils and all its modules.")}</div>
+          </div>
+        `;
+      body.querySelectorAll("button[data-pmu-vis]").forEach((b) => {
+        b.addEventListener("click", () => alterarVisualJogo(b.getAttribute("data-pmu-vis")));
+      });
+      body.querySelectorAll("button[data-pmu-lang]").forEach((b) => {
+        b.addEventListener("click", () => alterarIdiomaUtils(b.getAttribute("data-pmu-lang")));
+      });
+      body.querySelectorAll("button[data-pmu-preset]").forEach((b) => {
+        b.addEventListener("click", () => {
+          const pId = b.getAttribute("data-pmu-preset");
+          const found = TEMAS_PREDEFINIDOS.find((x) => x.id === pId);
+          if (found) alterarTemaUtils(found);
+        });
+      });
+      const resetBtn = body.querySelector("#pmu-cfg-reset-theme");
+      if (resetBtn) {
+        resetBtn.addEventListener("click", () => alterarTemaUtils(obterTemaPadrao()));
+      }
+      const bindColor = (id, field) => {
+        const el = body.querySelector(`#${id}`);
+        if (!el) return;
+        el.addEventListener("input", () => {
+          const cur = temaAtualUtils || lerTemaUtils();
+          alterarTemaUtils({ id: "custom", bg: cur.bg, surface: cur.surface, headerBg: cur.headerBg, accent: cur.accent, text: cur.text, primaryBtn: cur.primaryBtn, [field]: el.value });
+        });
+      };
+      bindColor("pmu-color-bg", "bg");
+      bindColor("pmu-color-header", "headerBg");
+      bindColor("pmu-color-surface", "surface");
+      bindColor("pmu-color-accent", "accent");
+      bindColor("pmu-color-text", "text");
+      bindColor("pmu-color-btn", "primaryBtn");
+    }
+    let modalEscBound = false;
+    function abrirOuAlternarModalConfig() {
+      if (document.getElementById(MODAL_CONFIG_ID)) {
+        fecharModalConfig();
+        return;
+      }
+      const modal = document.createElement("div");
+      modal.id = MODAL_CONFIG_ID;
+      modal.style.cssText = [
+        "position:fixed",
+        "top:50%",
+        "left:50%",
+        "transform:translate(-50%,-50%)",
+        "width:360px",
+        "max-width:calc(100vw - 24px)",
+        "max-height:80vh",
+        "z-index:2147483647",
+        "background:#181b22",
+        "color:#ffffff",
+        "border:1px solid #3c4459",
+        "border-radius:12px",
+        "box-shadow:0 16px 40px rgba(0,0,0,0.65)",
+        "display:flex",
+        "flex-direction:column",
+        "overflow:hidden",
+        'font-family:"Segoe UI",system-ui,-apple-system,Arial,sans-serif',
+        "font-size:12px",
+        "box-sizing:border-box"
+      ].join(";");
+      modal.innerHTML = `
+          <div class="pmu-cfg-hdr" style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;background:#232732;border-bottom:1px solid #2e3442;cursor:move;user-select:none;">
+            <span class="pmu-cfg-title" style="font-size:13px;font-weight:700;"></span>
+            <button id="pmu-cfg-close" type="button" style="width:24px;height:24px;border-radius:6px;border:1px solid #3c4354;background:#2b303d;color:#cbd5e1;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;">✕</button>
+          </div>
+          <div class="pmu-cfg-body" style="padding:10px 12px;overflow-y:auto;display:flex;flex-direction:column;gap:8px;"></div>
+        `;
+      (document.body || document.documentElement).appendChild(modal);
+      modal.querySelector("#pmu-cfg-close").addEventListener("click", fecharModalConfig);
+      const hdr = modal.querySelector(".pmu-cfg-hdr");
+      hdr.addEventListener("mousedown", (e) => {
+        if (e.target && e.target.closest && e.target.closest("button")) return;
+        const startX = e.clientX;
+        const startY = e.clientY;
+        const rect = modal.getBoundingClientRect();
+        modal.style.transform = "none";
+        modal.style.left = `${rect.left}px`;
+        modal.style.top = `${rect.top}px`;
+        const origLeft = rect.left;
+        const origTop = rect.top;
+        const onMove = (ev) => {
+          modal.style.left = `${Math.max(4, Math.min(window.innerWidth - rect.width - 4, origLeft + ev.clientX - startX))}px`;
+          modal.style.top = `${Math.max(4, Math.min(window.innerHeight - 40, origTop + ev.clientY - startY))}px`;
+        };
+        const onUp = () => {
+          document.removeEventListener("mousemove", onMove);
+          document.removeEventListener("mouseup", onUp);
+        };
+        document.addEventListener("mousemove", onMove);
+        document.addEventListener("mouseup", onUp);
+      });
+      if (!modalEscBound) {
+        modalEscBound = true;
+        document.addEventListener("keydown", (ev) => {
+          if (ev.key === "Escape" && document.getElementById(MODAL_CONFIG_ID)) {
+            fecharModalConfig();
+          }
+        });
+      }
+      renderizarConteudoModalConfig();
+    }
+    btnConfig.onclick = (e) => {
+      e.stopPropagation();
+      abrirOuAlternarModalConfig();
+    };
     const rodape = document.createElement("div");
     rodape.textContent = tUtils("Criado por Arcilio", "Created by Arcilio");
     rodape.style.cssText = [
@@ -58705,12 +59850,889 @@ ${locMode}`;
       salvarStorage(STORAGE_KEY_PAINEL_POS, posicaoTopo ? "top" : "bottom");
       aplicarPosicaoJanela();
     };
+    let ocultoTotal = Boolean(lerStorage(STORAGE_KEY_PAINEL_OCULTO, false));
     let minimizado = Boolean(lerStorage(STORAGE_KEY_PAINEL_MIN, false));
     function aplicarEstadoMinimizado() {
       corpo.style.display = minimizado ? "none" : "block";
       btnMin.textContent = minimizado ? "+" : "−";
     }
     aplicarEstadoMinimizado();
+    function atualizarBotaoMenuTopo() {
+      const btnMenu = document.getElementById(MENUBAR_BTN_ID);
+      if (btnMenu) {
+        btnMenu.title = ocultoTotal ? tUtils("Abrir Popmundo Utils", "Open Popmundo Utils") : tUtils("Minimizar totalmente o Popmundo Utils", "Completely minimize Popmundo Utils");
+        btnMenu.setAttribute("aria-pressed", ocultoTotal ? "false" : "true");
+        btnMenu.style.setProperty("opacity", ocultoTotal ? "0.72" : "1", "important");
+        btnMenu.style.setProperty("box-shadow", ocultoTotal ? "none" : "0 1px 2px rgba(0,0,0,0.25)", "important");
+      }
+      const btnAtalhos = document.getElementById(SHORTCUTS_BTN_ID);
+      if (btnAtalhos) {
+        btnAtalhos.title = tUtils("Atalhos e opções do topo", "Top shortcuts & quick actions");
+      }
+      if (document.getElementById(SHORTCUTS_POPOVER_ID)) {
+        renderizarPopoverAtalhos();
+      }
+    }
+    function garantirCssBarraMenu() {
+      if (document.getElementById("pm-utils-menubar-style")) return;
+      const st = document.createElement("style");
+      st.id = "pm-utils-menubar-style";
+      st.textContent = `
+          #${MENUBAR_ITEM_ID} {
+            list-style: none !important;
+            margin: 0 8px 0 0 !important;
+            padding: 0 0 2px 0 !important;
+            box-sizing: border-box !important;
+            background: transparent !important;
+            border: none !important;
+            width: auto !important;
+            min-width: 0 !important;
+            max-width: none !important;
+            min-height: 0 !important;
+            line-height: 1 !important;
+            vertical-align: middle !important;
+            align-items: center !important;
+            justify-content: center !important;
+            align-self: center !important;
+            gap: 5px !important;
+            flex-shrink: 0 !important;
+          }
+          #${MENUBAR_BTN_ID},
+          #${SHORTCUTS_BTN_ID} {
+            all: unset !important;
+            box-sizing: border-box !important;
+            display: inline-flex !important;
+            align-items: center !important;
+            justify-content: center !important;
+            width: 22px !important;
+            min-width: 22px !important;
+            max-width: 22px !important;
+            height: 15px !important;
+            min-height: 15px !important;
+            max-height: 15px !important;
+            padding: 0 !important;
+            margin: 0 !important;
+            border-radius: 4px !important;
+            cursor: pointer !important;
+            vertical-align: middle !important;
+            flex-shrink: 0 !important;
+            line-height: 1 !important;
+            transition: opacity 0.15s ease, transform 0.12s ease !important;
+          }
+          #${MENUBAR_BTN_ID} svg,
+          #${SHORTCUTS_BTN_ID} svg {
+            display: block !important;
+            width: 22px !important;
+            min-width: 22px !important;
+            max-width: 22px !important;
+            height: 15px !important;
+            min-height: 15px !important;
+            max-height: 15px !important;
+            pointer-events: none !important;
+          }
+          .pm-utils-topbar-moved {
+            display: none !important;
+          }
+          #${SHORTCUTS_POPOVER_ID} .pm-utils-sc-item:hover {
+            filter: brightness(1.08);
+          }
+        `;
+      (document.head || document.documentElement || document.body).appendChild(st);
+    }
+    function aplicarEstadoOcultoTotal() {
+      const temBotaoMenu = Boolean(document.getElementById(MENUBAR_BTN_ID));
+      const deveOcultar = ocultoTotal && temBotaoMenu;
+      janela.style.display = deveOcultar ? "none" : "block";
+      if (deveOcultar) {
+        fecharModalConfig();
+      }
+      atualizarBotaoMenuTopo();
+    }
+    function alternarOcultoTotal() {
+      ocultoTotal = !ocultoTotal;
+      salvarStorage(STORAGE_KEY_PAINEL_OCULTO, ocultoTotal);
+      if (!ocultoTotal && minimizado) {
+        minimizado = false;
+        salvarStorage(STORAGE_KEY_PAINEL_MIN, false);
+        aplicarEstadoMinimizado();
+      }
+      aplicarEstadoOcultoTotal();
+    }
+    function encontrarMenuTopoBemVindo() {
+      const textosBemVindo = /^(?:bem[\s-]?vindo|welcome|start|home|in[íi]cio|hem|v[äa]lkommen|bienvenido|benvenuto|bienvenue)$/i;
+      const textosOutrasAbas = /^(?:cidade|city|local|locale|personagem|character|artista|artist|companhia|company|guia|guides?|paradas|charts|social|loja|shop)$/i;
+      const linksBemVindo = Array.from(document.querySelectorAll("a")).filter((a) => {
+        if (a.closest && a.closest('#ppm-content, #ppm-sidemenu, #ppm-footer, .box, #popmundo-utils-janela-principal, #popmundo-utils-modal-config, [data-pm-utils-window="1"]')) {
+          return false;
+        }
+        const txt = String(a.textContent || "").replace(/\s+/g, " ").trim();
+        return Boolean(txt && textosBemVindo.test(txt));
+      });
+      for (const bemVindoAnchor of linksBemVindo) {
+        const directLi = bemVindoAnchor.closest ? bemVindoAnchor.closest("li") : null;
+        const listParent = directLi && directLi.parentElement ? directLi.parentElement : null;
+        const candidatosCont = [listParent, bemVindoAnchor.closest && bemVindoAnchor.closest("ul, ol, nav"), bemVindoAnchor.parentElement].filter(Boolean);
+        for (const cont of candidatosCont) {
+          const links = Array.from(cont.querySelectorAll("a"));
+          const qtdAbasTexto = links.filter((a) => {
+            if (a === bemVindoAnchor) return false;
+            const txt = String(a.textContent || "").replace(/\s+/g, " ").trim();
+            return Boolean(txt && textosOutrasAbas.test(txt));
+          }).length;
+          if (qtdAbasTexto >= 2) {
+            const isList = Boolean(directLi && directLi.parentElement === cont);
+            return {
+              container: cont,
+              anchorNode: isList ? directLi : bemVindoAnchor,
+              isList
+            };
+          }
+        }
+      }
+      return null;
+    }
+    function criarIconePuSvg() {
+      return `<svg viewBox="0 0 36 24" width="22" height="15" style="display:block;width:22px;height:15px;" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+          <defs>
+            <linearGradient id="pmuPuGrad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#879da8"/>
+              <stop offset="100%" stop-color="#5e7480"/>
+            </linearGradient>
+          </defs>
+          <rect x="0.75" y="0.75" width="34.5" height="22.5" rx="5.5" fill="url(#pmuPuGrad)" stroke="#475963" stroke-width="1.2"/>
+          <g transform="translate(0.6,0.8)" fill="#2d3b42" opacity="0.55">
+            <path fill-rule="evenodd" d="M6.2 7.8 C5.5 6.3 6.8 4.6 9.2 4.6 L14.4 4.6 C17.3 4.6 18.6 6.8 17.9 9.5 C17.3 12.0 15.1 13.5 12.3 13.5 L10.3 13.5 L9.4 19.1 L6.2 19.1 L8.0 8.5 L6.7 8.5 Z M11.4 7.3 L10.8 10.8 L12.7 10.8 C14.0 10.8 14.7 10.1 14.9 9.0 C15.1 7.9 14.5 7.3 13.3 7.3 Z"/>
+            <path d="M18.9 5.0 L22.1 5.0 L20.8 13.4 C20.5 15.4 21.1 16.4 22.7 16.4 C24.3 16.4 25.2 15.3 25.6 13.3 L26.9 5.0 L30.1 5.0 L28.7 13.8 C28.5 15.1 28.7 15.9 29.5 16.3 C29.9 16.5 30.0 17.5 29.1 18.4 C28.0 19.4 26.8 19.1 25.8 18.0 C24.6 18.9 23.3 19.3 21.7 19.3 C18.2 19.3 17.0 16.9 17.6 13.4 Z"/>
+          </g>
+          <g fill="#ffffff">
+            <path fill-rule="evenodd" d="M6.2 7.8 C5.5 6.3 6.8 4.6 9.2 4.6 L14.4 4.6 C17.3 4.6 18.6 6.8 17.9 9.5 C17.3 12.0 15.1 13.5 12.3 13.5 L10.3 13.5 L9.4 19.1 L6.2 19.1 L8.0 8.5 L6.7 8.5 Z M11.4 7.3 L10.8 10.8 L12.7 10.8 C14.0 10.8 14.7 10.1 14.9 9.0 C15.1 7.9 14.5 7.3 13.3 7.3 Z"/>
+            <path d="M18.9 5.0 L22.1 5.0 L20.8 13.4 C20.5 15.4 21.1 16.4 22.7 16.4 C24.3 16.4 25.2 15.3 25.6 13.3 L26.9 5.0 L30.1 5.0 L28.7 13.8 C28.5 15.1 28.7 15.9 29.5 16.3 C29.9 16.5 30.0 17.5 29.1 18.4 C28.0 19.4 26.8 19.1 25.8 18.0 C24.6 18.9 23.3 19.3 21.7 19.3 C18.2 19.3 17.0 16.9 17.6 13.4 Z"/>
+          </g>
+        </svg>`;
+    }
+    function criarIconeAtalhosSvg() {
+      return `<svg viewBox="0 0 36 24" width="22" height="15" style="display:block;width:22px;height:15px;" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+          <defs>
+            <linearGradient id="pmuScGrad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#879da8"/>
+              <stop offset="100%" stop-color="#5e7480"/>
+            </linearGradient>
+          </defs>
+          <rect x="0.75" y="0.75" width="34.5" height="22.5" rx="5.5" fill="url(#pmuScGrad)" stroke="#475963" stroke-width="1.2"/>
+          <g fill="#2d3b42" opacity="0.5" transform="translate(0.5,0.6)">
+            <rect x="6.5" y="5.6" width="5.2" height="5.2" rx="1.2"/>
+            <rect x="13.4" y="5.6" width="5.2" height="5.2" rx="1.2"/>
+            <rect x="6.5" y="12.6" width="5.2" height="5.2" rx="1.2"/>
+            <rect x="13.4" y="12.6" width="5.2" height="5.2" rx="1.2"/>
+          </g>
+          <g fill="#ffffff">
+            <rect x="6.5" y="5.6" width="5.2" height="5.2" rx="1.2"/>
+            <rect x="13.4" y="5.6" width="5.2" height="5.2" rx="1.2"/>
+            <rect x="6.5" y="12.6" width="5.2" height="5.2" rx="1.2"/>
+            <rect x="13.4" y="12.6" width="5.2" height="5.2" rx="1.2"/>
+          </g>
+          <path d="M22.4 9.6 L26.0 14.2 L29.6 9.6" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>`;
+    }
+    const topBarSnapshotMap = /* @__PURE__ */ new WeakMap();
+    const pipeNodesRestaurar = [];
+    let ultimosGruposTopo = { right: [], shortcuts: [] };
+    let popoverOutsideBound = false;
+    let reordenandoAtalhos = false;
+    let chaveAtalhoSelecionado = null;
+    function obterTemaPopoverPopmundo() {
+      const presetPop = TEMAS_PREDEFINIDOS.find((t) => t.id === "popmundo") || TEMAS_PREDEFINIDOS[0];
+      return expandirTema(presetPop);
+    }
+    function snapshotBotaoTopo(origEl) {
+      if (topBarSnapshotMap.has(origEl)) return topBarSnapshotMap.get(origEl);
+      const img = origEl.querySelector ? origEl.querySelector("img") : null;
+      const svgOrI = origEl.querySelector ? origEl.querySelector("i, svg") : null;
+      const tooltip = String(
+        origEl.getAttribute("title") || img && (img.getAttribute("title") || img.getAttribute("alt")) || origEl.getAttribute("aria-label") || ""
+      ).trim();
+      let bgImg = "";
+      let bgPos = "";
+      let bgSize = "";
+      let bgRepeat = "";
+      const bgTarget = img || origEl;
+      try {
+        const cs = window.getComputedStyle ? window.getComputedStyle(bgTarget) : null;
+        if (cs && cs.backgroundImage && cs.backgroundImage !== "none") {
+          bgImg = cs.backgroundImage;
+          bgPos = cs.backgroundPosition || "0 0";
+          bgSize = cs.backgroundSize || "auto";
+          bgRepeat = cs.backgroundRepeat || "no-repeat";
+        }
+      } catch (_) {
+      }
+      const imgSrc = img ? img.src || img.getAttribute("src") || "" : "";
+      const hrefClean = String(origEl.getAttribute("href") || origEl.id || origEl.name || "").trim().split("?")[0];
+      const imgName = imgSrc ? String(imgSrc).split("/").pop().split("?")[0] : "";
+      const baseKey = `${hrefClean}|${imgName}|${tooltip}`;
+      const snap = {
+        origEl,
+        tooltip,
+        imgSrc,
+        baseKey,
+        key: baseKey,
+        hasBg: Boolean(bgImg),
+        bgImg,
+        bgPos,
+        bgSize,
+        bgRepeat,
+        iconHtml: svgOrI ? svgOrI.outerHTML : "",
+        fallbackText: String(origEl.textContent || "").replace(/\s+/g, " ").trim().slice(0, 2) || "•"
+      };
+      topBarSnapshotMap.set(origEl, snap);
+      return snap;
+    }
+    function ehBotaoMaisAtalho(snap) {
+      if (!snap) return false;
+      return /shortcut|quicklink|atalho|addshort|plus|adicionar/i.test(`${snap.baseKey} ${snap.tooltip} ${snap.imgSrc}`);
+    }
+    function particionarEOrdenarAtalhos(rawShortcuts) {
+      if (!Array.isArray(rawShortcuts) || rawShortcuts.length === 0) {
+        return { fixedGame: [], movable: [], fixedPlus: null, customAll: [] };
+      }
+      const fixedGame = rawShortcuts.slice(0, 6);
+      const userRaw = rawShortcuts.slice(6);
+      if (userRaw.length === 0) {
+        return { fixedGame, movable: [], fixedPlus: null, customAll: [] };
+      }
+      const ultimo = userRaw[userRaw.length - 1];
+      const fixedPlus = ehBotaoMaisAtalho(ultimo) ? ultimo : null;
+      const baseMovable = fixedPlus ? userRaw.slice(0, -1) : userRaw.slice();
+      const ordemSalva = lerStorage(STORAGE_KEY_ATALHOS_ORDEM, []);
+      if (!Array.isArray(ordemSalva) || ordemSalva.length === 0) {
+        return {
+          fixedGame,
+          movable: baseMovable,
+          fixedPlus,
+          customAll: fixedPlus ? [...baseMovable, fixedPlus] : [...baseMovable]
+        };
+      }
+      const porChave = new Map(baseMovable.map((s) => [s.key, s]));
+      const usados = /* @__PURE__ */ new Set();
+      const ordenados = [];
+      ordemSalva.forEach((k) => {
+        if (porChave.has(k) && !usados.has(k)) {
+          usados.add(k);
+          ordenados.push(porChave.get(k));
+        }
+      });
+      baseMovable.forEach((s) => {
+        if (!usados.has(s.key)) {
+          usados.add(s.key);
+          ordenados.push(s);
+        }
+      });
+      return {
+        fixedGame,
+        movable: ordenados,
+        fixedPlus,
+        customAll: fixedPlus ? [...ordenados, fixedPlus] : [...ordenados]
+      };
+    }
+    function criarBotaoVisualPopover(snap, tema, opcoes = {}) {
+      const { movable = false, isPlusFixed = false } = opcoes;
+      const emReord = reordenandoAtalhos;
+      const selecionado = emReord && movable && chaveAtalhoSelecionado === snap.key;
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "pm-utils-sc-item";
+      btn.title = emReord && movable ? selecionado ? tUtils("Selecionado — clique em outra posição para mover", "Selected — click destination slot to move") : chaveAtalhoSelecionado ? tUtils("Clique para mover para esta posição", "Click to move to this position") : tUtils("Clique para escolher este atalho e mover", "Click to pick this shortcut to move") : snap.tooltip;
+      let bgBtn = tema.card;
+      let borderCss = `1px solid ${tema.cardBorder}`;
+      let shadowCss = "none";
+      let opacityCss = "1";
+      let cursorCss = "pointer";
+      if (emReord && movable) {
+        if (selecionado) {
+          bgBtn = tema.accentSoft;
+          borderCss = `2px solid ${tema.accent}`;
+          shadowCss = "0 0 0 2px rgba(24,102,180,0.28)";
+        } else {
+          borderCss = `1px dashed ${tema.accent}`;
+        }
+      } else if (emReord && isPlusFixed) {
+        opacityCss = "0.45";
+        cursorCss = "default";
+      }
+      btn.style.cssText = [
+        "width:28px",
+        "height:28px",
+        "padding:0",
+        "margin:0",
+        "border-radius:6px",
+        `background:${bgBtn}`,
+        `border:${borderCss}`,
+        `box-shadow:${shadowCss}`,
+        `opacity:${opacityCss}`,
+        `color:${tema.text}`,
+        "display:inline-flex",
+        "align-items:center",
+        "justify-content:center",
+        `cursor:${cursorCss}`,
+        "flex-shrink:0",
+        "box-sizing:border-box"
+      ].join(";");
+      if (snap.iconHtml) {
+        const wrap = document.createElement("span");
+        wrap.style.cssText = "display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;pointer-events:none;";
+        wrap.innerHTML = snap.iconHtml;
+        btn.appendChild(wrap);
+      } else if (snap.imgSrc && !/blank\.gif|spacer\.gif|transparent\.gif/i.test(snap.imgSrc)) {
+        const im = document.createElement("img");
+        im.src = snap.imgSrc;
+        im.alt = "";
+        im.style.cssText = "width:16px;height:16px;object-fit:contain;display:block;pointer-events:none;";
+        if (snap.hasBg) {
+          im.style.backgroundImage = snap.bgImg;
+          im.style.backgroundPosition = snap.bgPos;
+          im.style.backgroundSize = snap.bgSize;
+          im.style.backgroundRepeat = snap.bgRepeat;
+        }
+        btn.appendChild(im);
+      } else if (snap.hasBg) {
+        const sp = document.createElement("span");
+        sp.style.cssText = "display:inline-block;width:16px;height:16px;pointer-events:none;";
+        sp.style.backgroundImage = snap.bgImg;
+        sp.style.backgroundPosition = snap.bgPos;
+        sp.style.backgroundSize = snap.bgSize;
+        sp.style.backgroundRepeat = snap.bgRepeat;
+        btn.appendChild(sp);
+      } else {
+        const sp = document.createElement("span");
+        sp.textContent = snap.fallbackText;
+        sp.style.cssText = "font-size:11px;font-weight:700;line-height:1;pointer-events:none;";
+        btn.appendChild(sp);
+      }
+      btn.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (emReord) {
+          if (!movable) return;
+          if (!chaveAtalhoSelecionado) {
+            chaveAtalhoSelecionado = snap.key;
+            renderizarPopoverAtalhos();
+            return;
+          }
+          if (chaveAtalhoSelecionado === snap.key) {
+            chaveAtalhoSelecionado = null;
+            renderizarPopoverAtalhos();
+            return;
+          }
+          const { movable: listaAtual } = particionarEOrdenarAtalhos(ultimosGruposTopo.shortcuts);
+          const idxDe = listaAtual.findIndex((s) => s.key === chaveAtalhoSelecionado);
+          const idxPara = listaAtual.findIndex((s) => s.key === snap.key);
+          if (idxDe >= 0 && idxPara >= 0) {
+            const [movido] = listaAtual.splice(idxDe, 1);
+            listaAtual.splice(idxPara, 0, movido);
+            salvarStorage(STORAGE_KEY_ATALHOS_ORDEM, listaAtual.map((s) => s.key));
+          }
+          chaveAtalhoSelecionado = null;
+          renderizarPopoverAtalhos();
+          return;
+        }
+        fecharPopoverAtalhos();
+        try {
+          snap.origEl.click();
+        } catch (_) {
+          if (snap.origEl && snap.origEl.href && !snap.origEl.href.startsWith("javascript:")) {
+            window.location.href = snap.origEl.href;
+          }
+        }
+      });
+      return btn;
+    }
+    function coletarEMoverBotoesBarraTopo(navInfo) {
+      if (!navInfo || !navInfo.container) return;
+      const headerScope = document.getElementById("ppm-header") || document.getElementById("ppm-wrapper") || document.body;
+      if (!headerScope) return;
+      const navRect = navInfo.container.getBoundingClientRect ? navInfo.container.getBoundingClientRect() : { top: 9999 };
+      const clockEl = Array.from(headerScope.querySelectorAll(".pm-cr-top-clock-2l, div, span, p, td, strong")).find((el) => {
+        if (el.closest && el.closest("#ppm-content, #ppm-sidemenu, #ppm-footer, .box, #popmundo-utils-janela-principal, #popmundo-utils-modal-config, #pm-utils-menubar-item, #pm-utils-shortcuts-popover")) return false;
+        if (el.classList && el.classList.contains("pm-cr-top-clock-2l")) return true;
+        if (el.children && el.children.length > 0) return false;
+        return /^(?:Dia|Day)\s+\d+|\b(?:Domingo|Segunda|Ter[çc]a|Quarta|Quinta|Sexta|S[áa]bado|Sunday|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday)\s+\d{1,2}:\d{2}/i.test(String(el.textContent || "").trim());
+      }) || null;
+      const selectEl = Array.from(headerScope.querySelectorAll("select")).find((sel) => {
+        if (sel.closest && sel.closest("#ppm-content, #ppm-sidemenu, #ppm-footer, .box, #popmundo-utils-janela-principal")) return false;
+        return true;
+      }) || null;
+      const clockRect = clockEl && clockEl.getBoundingClientRect ? clockEl.getBoundingClientRect() : null;
+      const selectRect = selectEl && selectEl.getBoundingClientRect ? selectEl.getBoundingClientRect() : null;
+      const todosTopoRaw = Array.from(headerScope.querySelectorAll('a, button, input[type="image"], input[type="button"]')).filter((el) => {
+        if (el.closest && el.closest(`#ppm-content, #ppm-sidemenu, #ppm-footer, .box, #popmundo-utils-janela-principal, #popmundo-utils-modal-config, #${MENUBAR_ITEM_ID}, #${SHORTCUTS_POPOVER_ID}, [data-pm-utils-window="1"]`)) {
+          return false;
+        }
+        if (navInfo.container.contains(el)) return false;
+        if (typeof Node !== "undefined" && el.compareDocumentPosition) {
+          if ((el.compareDocumentPosition(navInfo.container) & Node.DOCUMENT_POSITION_FOLLOWING) === 0) return false;
+        }
+        if (clockEl && (el === clockEl || clockEl.contains(el))) return false;
+        if (el.dataset && (el.dataset.pmUtilsMoved === "right" || el.dataset.pmUtilsMoved === "shortcut")) {
+          return true;
+        }
+        const rect = el.getBoundingClientRect ? el.getBoundingClientRect() : { width: 20, height: 20, top: 0, bottom: 20, left: 0, right: 20 };
+        if (rect.width <= 0 || rect.height <= 0 || rect.width > 46 || rect.height > 46) return false;
+        if (navRect.top > 0 && rect.bottom > navRect.top + 8) return false;
+        return true;
+      });
+      const headerRect = headerScope.getBoundingClientRect ? headerScope.getBoundingClientRect() : { top: 0, right: window.innerWidth || 1280 };
+      const rectMap = /* @__PURE__ */ new Map();
+      let maxCandRight = headerRect.right || 0;
+      let minCandTop = headerRect.top || 0;
+      todosTopoRaw.forEach((el) => {
+        const r = el.getBoundingClientRect ? el.getBoundingClientRect() : { left: 0, right: 0, top: 0, bottom: 20, width: 20, height: 20 };
+        rectMap.set(el, r);
+        if (r.right > maxCandRight) maxCandRight = r.right;
+        if (minCandTop === 0 || r.top > 0 && r.top < minCandTop) minCandTop = r.top;
+      });
+      const barRight = Math.max(headerRect.right || 0, maxCandRight);
+      const excluidosEdge = /* @__PURE__ */ new Set();
+      for (let i = 0; i < todosTopoRaw.length; i++) {
+        const a = todosTopoRaw[i];
+        if (a.dataset && a.dataset.pmUtilsMoved) continue;
+        const ra = rectMap.get(a);
+        if (!ra || ra.width <= 0) continue;
+        for (let j = i + 1; j < todosTopoRaw.length; j++) {
+          const b = todosTopoRaw[j];
+          if (b.dataset && b.dataset.pmUtilsMoved) continue;
+          const rb = rectMap.get(b);
+          if (!rb || rb.width <= 0) continue;
+          if (Math.abs(ra.left - rb.left) <= 16 && Math.abs(ra.top - rb.top) >= 6 && Math.min(ra.right, rb.right) >= barRight - 75) {
+            excluidosEdge.add(a);
+            excluidosEdge.add(b);
+          }
+        }
+        const imA = a.querySelector ? a.querySelector("img") : null;
+        const metaA = `${a.textContent || ""} ${a.title || ""} ${a.id || ""} ${a.getAttribute("href") || ""} ${imA ? imA.src + " " + imA.alt + " " + imA.title : ""}`;
+        if (ra.right >= barRight - 40 && /(?:logoff|logout|signout|\bsair\b|close|minimize|maximize|minimizar|maximizar)/i.test(metaA)) {
+          excluidosEdge.add(a);
+        }
+      }
+      const todosCandidatos = todosTopoRaw.filter((el) => {
+        if (excluidosEdge.has(el)) return false;
+        if (el.dataset && (el.dataset.pmUtilsMoved === "right" || el.dataset.pmUtilsMoved === "shortcut")) {
+          return true;
+        }
+        const rect = rectMap.get(el) || { width: 20, height: 20, top: 0, left: 0, right: 20 };
+        const txt = String(el.textContent || "").replace(/\s+/g, " ").trim();
+        if (/^(?:[×x✕▼▲▾▴]|fechar|close|ocultar|hide|minimizar|minimize)$/i.test(txt)) return false;
+        if (el.closest && el.closest('[id*="Toggle" i], [id*="Hide" i], [id*="Close" i], [id*="Minimize" i], [id*="Maximize" i]')) return false;
+        if (selectEl && selectRect && selectRect.width > 0) {
+          const ehSelectRefresh = rect.left >= selectRect.left - 24 && rect.left <= selectRect.right + 30 && Math.abs(rect.top + rect.height / 2 - (selectRect.top + selectRect.height / 2)) <= 16;
+          const im = el.querySelector ? el.querySelector("img") : null;
+          const srcOrTitle = `${el.title || ""} ${el.id || ""} ${el.name || ""} ${im ? im.src + " " + im.alt + " " + im.title : ""}`;
+          if (ehSelectRefresh && !/help|ajuda|support|user|account|nuclear/i.test(srcOrTitle)) {
+            return false;
+          }
+        }
+        return true;
+      });
+      const gruposPorCont = /* @__PURE__ */ new Map();
+      todosCandidatos.forEach((el) => {
+        const cont = el.closest && el.closest("ul, ol") || el.parentElement;
+        if (!cont) return;
+        if (!gruposPorCont.has(cont)) gruposPorCont.set(cont, []);
+        gruposPorCont.get(cont).push(el);
+      });
+      const rightEls = [];
+      const shortcutEls = [];
+      gruposPorCont.forEach((els, cont) => {
+        if (els.every((e) => e.dataset && e.dataset.pmUtilsMoved === "right")) {
+          rightEls.push(...els);
+          return;
+        }
+        if (els.every((e) => e.dataset && e.dataset.pmUtilsMoved === "shortcut")) {
+          shortcutEls.push(...els);
+          return;
+        }
+        const contHasAddShortcut = els.some((e) => {
+          const im = e.querySelector ? e.querySelector("img") : null;
+          const infoStr = `${e.getAttribute("href") || ""} ${e.title || ""} ${im ? im.src + " " + im.alt + " " + im.title : ""}`;
+          return /shortcut|quicklink|atalho|addshort/i.test(infoStr);
+        });
+        const contHasRightUtility = els.some((e) => {
+          const im = e.querySelector ? e.querySelector("img") : null;
+          const infoStr = `${e.getAttribute("href") || ""} ${e.title || ""} ${im ? im.src + " " + im.alt + " " + im.title : ""}`;
+          return /\/(?:Help|User|Account|Logout|LogOut|SignOut)\b|nuclear|log\s*out|sair|suporte/i.test(infoStr);
+        });
+        const rects = els.map((e) => e.getBoundingClientRect ? e.getBoundingClientRect() : { left: 0, right: 0, top: 0 });
+        const avgLeft = rects.reduce((s, r) => s + r.left, 0) / Math.max(1, rects.length);
+        const avgTop = rects.reduce((s, r) => s + r.top, 0) / Math.max(1, rects.length);
+        if (contHasAddShortcut || els.length >= 5) {
+          shortcutEls.push(...els);
+        } else if (els.length <= 4 && (contHasRightUtility || selectRect && avgLeft > selectRect.right + 12 || clockRect && avgTop < clockRect.top - 10 && els.length <= 3)) {
+          rightEls.push(...els);
+        } else if (clockRect && clockRect.width > 0 && avgLeft < clockRect.left) {
+          shortcutEls.push(...els);
+        } else if (selectRect && selectRect.width > 0 && avgLeft > selectRect.right) {
+          rightEls.push(...els);
+        } else {
+          shortcutEls.push(...els);
+        }
+      });
+      const rightSnaps = rightEls.map(snapshotBotaoTopo);
+      const shortcutSnaps = shortcutEls.map(snapshotBotaoTopo);
+      const contadoresChave = /* @__PURE__ */ new Map();
+      shortcutSnaps.forEach((s) => {
+        const n = (contadoresChave.get(s.baseKey) || 0) + 1;
+        contadoresChave.set(s.baseKey, n);
+        s.key = n === 1 ? s.baseKey : `${s.baseKey}#${n}`;
+      });
+      rightEls.forEach((el) => {
+        el.dataset.pmUtilsMoved = "right";
+        el.classList.add("pm-utils-topbar-moved");
+        if (el.parentElement && el.parentElement.tagName === "LI") {
+          el.parentElement.classList.add("pm-utils-topbar-moved");
+        }
+        const prev = el.previousSibling;
+        if (prev && prev.nodeType === 3 && /^\s*\|\s*$/.test(prev.nodeValue || "")) {
+          if (!pipeNodesRestaurar.some((p) => p.node === prev)) {
+            pipeNodesRestaurar.push({ node: prev, origVal: prev.nodeValue });
+          }
+          prev.nodeValue = "";
+        } else if (el.previousElementSibling && /^\s*\|\s*$/.test(el.previousElementSibling.textContent || "")) {
+          el.previousElementSibling.classList.add("pm-utils-topbar-moved");
+        }
+      });
+      const shortcutContainers = /* @__PURE__ */ new Set();
+      shortcutEls.forEach((el) => {
+        el.dataset.pmUtilsMoved = "shortcut";
+        el.classList.add("pm-utils-topbar-moved");
+        const parentBox = el.closest && el.closest("ul, ol") || el.parentElement;
+        if (parentBox) shortcutContainers.add(parentBox);
+        if (el.parentElement && el.parentElement.tagName === "LI") {
+          el.parentElement.classList.add("pm-utils-topbar-moved");
+        }
+      });
+      shortcutContainers.forEach((cont) => {
+        if (clockEl && cont.contains(clockEl)) return;
+        if (selectEl && cont.contains(selectEl)) return;
+        const unmoved = Array.from(cont.querySelectorAll("a, button, input, select")).filter((x) => !x.dataset?.pmUtilsMoved);
+        if (unmoved.length === 0) {
+          cont.classList.add("pm-utils-topbar-moved");
+        }
+      });
+      ultimosGruposTopo = {
+        right: rightSnaps,
+        shortcuts: shortcutSnaps
+      };
+    }
+    function fecharPopoverAtalhos() {
+      const pop = document.getElementById(SHORTCUTS_POPOVER_ID);
+      if (pop && pop.parentNode) pop.parentNode.removeChild(pop);
+      reordenandoAtalhos = false;
+      chaveAtalhoSelecionado = null;
+    }
+    function restaurarBotoesBarraTopo() {
+      fecharPopoverAtalhos();
+      document.querySelectorAll(".pm-utils-topbar-moved").forEach((el) => {
+        el.classList.remove("pm-utils-topbar-moved");
+        if (el.dataset && el.dataset.pmUtilsMoved) {
+          delete el.dataset.pmUtilsMoved;
+        }
+      });
+      while (pipeNodesRestaurar.length > 0) {
+        const item = pipeNodesRestaurar.pop();
+        if (item && item.node) {
+          item.node.nodeValue = item.origVal;
+        }
+      }
+      ultimosGruposTopo = { right: [], shortcuts: [] };
+    }
+    function sincronizarBarraTopoModoVisual(modoInput) {
+      const modo2 = modoInput || lerModoVisualJogo();
+      const ehAdaptada = modo2 === "adaptada";
+      const btnAtalhos = document.getElementById(SHORTCUTS_BTN_ID);
+      if (!ehAdaptada) {
+        if (btnAtalhos) btnAtalhos.style.setProperty("display", "none", "important");
+        restaurarBotoesBarraTopo();
+      } else {
+        if (btnAtalhos) btnAtalhos.style.setProperty("display", "inline-flex", "important");
+        const info = encontrarMenuTopoBemVindo();
+        if (info) {
+          coletarEMoverBotoesBarraTopo(info);
+        }
+      }
+      try {
+        window.dispatchEvent(new CustomEvent("pm-utils:realign-header"));
+        if (typeof window.requestAnimationFrame === "function") {
+          window.requestAnimationFrame(() => {
+            window.dispatchEvent(new CustomEvent("pm-utils:realign-header"));
+          });
+        }
+      } catch (_) {
+      }
+    }
+    function criarBotaoReorganizarPopover(tema) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.id = "pm-utils-sc-reorder-btn";
+      btn.className = "pm-utils-sc-item";
+      btn.title = reordenandoAtalhos ? tUtils("Concluir reorganização dos atalhos", "Finish reordering shortcuts") : tUtils("Reorganizar posição dos atalhos", "Reorder shortcuts");
+      btn.style.cssText = [
+        "width:28px",
+        "height:28px",
+        "padding:0",
+        "margin:0",
+        "border-radius:6px",
+        `background:${reordenandoAtalhos ? tema.accent : tema.surface}`,
+        `border:1px solid ${reordenandoAtalhos ? tema.accent : tema.border}`,
+        `color:${reordenandoAtalhos ? "#ffffff" : tema.accent}`,
+        "display:inline-flex",
+        "align-items:center",
+        "justify-content:center",
+        "cursor:pointer",
+        "flex-shrink:0",
+        "box-sizing:border-box"
+      ].join(";");
+      btn.innerHTML = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="display:block;pointer-events:none;" aria-hidden="true"><path d="M7 15V4"/><path d="M3.5 7.5 7 4l3.5 3.5"/><path d="M17 9v11"/><path d="M13.5 16.5 17 20l3.5-3.5"/></svg>';
+      btn.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        reordenandoAtalhos = !reordenandoAtalhos;
+        chaveAtalhoSelecionado = null;
+        renderizarPopoverAtalhos();
+      });
+      return btn;
+    }
+    function renderizarPopoverAtalhos() {
+      const pop = document.getElementById(SHORTCUTS_POPOVER_ID);
+      if (!pop) return;
+      const tema = obterTemaPopoverPopmundo();
+      pop.style.background = tema.bg;
+      pop.style.borderColor = tema.border;
+      pop.style.color = tema.text;
+      pop.innerHTML = "";
+      const { right, shortcuts } = ultimosGruposTopo;
+      const { fixedGame, movable, fixedPlus, customAll } = particionarEOrdenarAtalhos(shortcuts);
+      const podeReordenar = movable.length >= 2;
+      const outerWrap = document.createElement("div");
+      outerWrap.style.cssText = "display:flex;flex-direction:column;gap:6px;";
+      const gridWrap = document.createElement("div");
+      gridWrap.style.cssText = "display:flex;flex-direction:row;align-items:flex-start;gap:6px;";
+      const criarColunaElementos = (elementos) => {
+        const col = document.createElement("div");
+        col.style.cssText = "display:flex;flex-direction:column;gap:4px;";
+        elementos.forEach((el) => col.appendChild(el));
+        return col;
+      };
+      const adicionarSeparador = () => {
+        const sep = document.createElement("div");
+        sep.style.cssText = `width:1px;align-self:stretch;background:${tema.border};margin:2px 1px;flex-shrink:0;`;
+        gridWrap.appendChild(sep);
+      };
+      const col1Els = right.map((s) => criarBotaoVisualPopover(s, tema));
+      if (podeReordenar) {
+        col1Els.push(criarBotaoReorganizarPopover(tema));
+      }
+      if (col1Els.length > 0) {
+        for (let i = 0; i < col1Els.length; i += 6) {
+          gridWrap.appendChild(criarColunaElementos(col1Els.slice(i, i + 6)));
+        }
+      }
+      if (col1Els.length > 0 && fixedGame.length > 0) {
+        adicionarSeparador();
+      }
+      if (fixedGame.length > 0) {
+        gridWrap.appendChild(criarColunaElementos(fixedGame.map((s) => criarBotaoVisualPopover(s, tema))));
+      }
+      if (customAll.length > 0) {
+        if (col1Els.length > 0 || fixedGame.length > 0) {
+          adicionarSeparador();
+        }
+        const userColsWrap = document.createElement("div");
+        userColsWrap.style.cssText = "display:flex;flex-direction:row;align-items:flex-start;gap:4px;";
+        const slotsUser = [];
+        movable.forEach((s) => slotsUser.push(criarBotaoVisualPopover(s, tema, { movable: true })));
+        if (fixedPlus) {
+          slotsUser.push(criarBotaoVisualPopover(fixedPlus, tema, { movable: false, isPlusFixed: true }));
+        }
+        for (let i = 0; i < slotsUser.length; i += 6) {
+          userColsWrap.appendChild(criarColunaElementos(slotsUser.slice(i, i + 6)));
+        }
+        gridWrap.appendChild(userColsWrap);
+      }
+      if (right.length === 0 && shortcuts.length === 0) {
+        const emptyMsg = document.createElement("div");
+        emptyMsg.textContent = tUtils("Nenhum atalho encontrado no topo.", "No top-bar shortcuts found.");
+        emptyMsg.style.cssText = `font-size:11px;color:${tema.muted};padding:4px 6px;white-space:nowrap;`;
+        gridWrap.appendChild(emptyMsg);
+      }
+      outerWrap.appendChild(gridWrap);
+      if (reordenandoAtalhos && podeReordenar) {
+        const barReord = document.createElement("div");
+        barReord.style.cssText = [
+          "display:flex",
+          "align-items:center",
+          "justify-content:space-between",
+          "gap:6px",
+          `background:${tema.card}`,
+          `border:1px solid ${tema.cardBorder}`,
+          "border-radius:6px",
+          "padding:3px 6px",
+          "font-size:10px",
+          "font-weight:600",
+          `color:${tema.text}`
+        ].join(";");
+        const hint = document.createElement("span");
+        hint.textContent = chaveAtalhoSelecionado ? tUtils("Clique na nova posição", "Click new position") : tUtils("Clique em um ícone p/ mover", "Click icon to move");
+        hint.style.cssText = "white-space:nowrap;";
+        const actions = document.createElement("div");
+        actions.style.cssText = "display:inline-flex;align-items:center;gap:4px;flex-shrink:0;";
+        const btnResetOrdem = document.createElement("button");
+        btnResetOrdem.type = "button";
+        btnResetOrdem.textContent = "↺";
+        btnResetOrdem.title = tUtils("Restaurar ordem original", "Restore default order");
+        btnResetOrdem.style.cssText = `width:20px;height:18px;padding:0;border-radius:4px;border:1px solid ${tema.border};background:${tema.surface};color:${tema.text};font-size:11px;font-weight:700;cursor:pointer;line-height:1;`;
+        btnResetOrdem.addEventListener("click", (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          salvarStorage(STORAGE_KEY_ATALHOS_ORDEM, []);
+          chaveAtalhoSelecionado = null;
+          renderizarPopoverAtalhos();
+        });
+        const btnOkOrdem = document.createElement("button");
+        btnOkOrdem.type = "button";
+        btnOkOrdem.textContent = "✓";
+        btnOkOrdem.title = tUtils("Concluir", "Done");
+        btnOkOrdem.style.cssText = `width:20px;height:18px;padding:0;border-radius:4px;border:1px solid ${tema.accent};background:${tema.accent};color:#ffffff;font-size:11px;font-weight:700;cursor:pointer;line-height:1;`;
+        btnOkOrdem.addEventListener("click", (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          reordenandoAtalhos = false;
+          chaveAtalhoSelecionado = null;
+          renderizarPopoverAtalhos();
+        });
+        actions.appendChild(btnResetOrdem);
+        actions.appendChild(btnOkOrdem);
+        barReord.appendChild(hint);
+        barReord.appendChild(actions);
+        outerWrap.appendChild(barReord);
+      }
+      pop.appendChild(outerWrap);
+    }
+    function abrirOuAlternarPopoverAtalhos() {
+      if (lerModoVisualJogo() !== "adaptada") {
+        fecharPopoverAtalhos();
+        return;
+      }
+      if (document.getElementById(SHORTCUTS_POPOVER_ID)) {
+        fecharPopoverAtalhos();
+        return;
+      }
+      const navInfo = encontrarMenuTopoBemVindo();
+      if (navInfo) {
+        coletarEMoverBotoesBarraTopo(navInfo);
+      }
+      const btnAtalhos = document.getElementById(SHORTCUTS_BTN_ID);
+      if (!btnAtalhos) return;
+      const rect = btnAtalhos.getBoundingClientRect ? btnAtalhos.getBoundingClientRect() : { left: 16, bottom: 80 };
+      const tema = obterTemaPopoverPopmundo();
+      const pop = document.createElement("div");
+      pop.id = SHORTCUTS_POPOVER_ID;
+      pop.className = "pm-ba-ignore";
+      pop.style.cssText = [
+        "position:fixed",
+        `top:${Math.round(rect.bottom + 5)}px`,
+        `left:${Math.max(6, Math.round(rect.left))}px`,
+        "z-index:2147483647",
+        `background:${tema.bg}`,
+        `border:1px solid ${tema.border}`,
+        "border-radius:8px",
+        "padding:6px",
+        "box-shadow:0 10px 26px rgba(0,0,0,0.45)",
+        "max-width:calc(100vw - 16px)",
+        "overflow-x:auto",
+        "box-sizing:border-box"
+      ].join(";");
+      (document.body || document.documentElement).appendChild(pop);
+      renderizarPopoverAtalhos();
+      try {
+        const popRect = pop.getBoundingClientRect();
+        const vw = window.innerWidth || 360;
+        if (popRect.right > vw - 6) {
+          pop.style.left = `${Math.max(6, Math.round(vw - popRect.width - 6))}px`;
+        }
+      } catch (_) {
+      }
+      if (!popoverOutsideBound) {
+        popoverOutsideBound = true;
+        document.addEventListener("click", (ev) => {
+          const p = document.getElementById(SHORTCUTS_POPOVER_ID);
+          if (!p) return;
+          if (ev.target && (p.contains(ev.target) || ev.target.closest && ev.target.closest(`#${SHORTCUTS_BTN_ID}`))) {
+            return;
+          }
+          fecharPopoverAtalhos();
+        });
+        document.addEventListener("keydown", (ev) => {
+          if (ev.key === "Escape") fecharPopoverAtalhos();
+        });
+        window.addEventListener("scroll", fecharPopoverAtalhos, { passive: true });
+      }
+    }
+    function instalarIconeBarraMenu() {
+      const info = encontrarMenuTopoBemVindo();
+      if (document.getElementById(MENUBAR_BTN_ID)) {
+        sincronizarBarraTopoModoVisual();
+        aplicarEstadoOcultoTotal();
+        return true;
+      }
+      if (!info) return false;
+      garantirCssBarraMenu();
+      const btnMenu = document.createElement("button");
+      btnMenu.id = MENUBAR_BTN_ID;
+      btnMenu.type = "button";
+      btnMenu.className = "pm-ba-ignore";
+      btnMenu.innerHTML = criarIconePuSvg();
+      btnMenu.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        alternarOcultoTotal();
+      });
+      const btnAtalhos = document.createElement("button");
+      btnAtalhos.id = SHORTCUTS_BTN_ID;
+      btnAtalhos.type = "button";
+      btnAtalhos.className = "pm-ba-ignore";
+      btnAtalhos.innerHTML = criarIconeAtalhosSvg();
+      btnAtalhos.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        abrirOuAlternarPopoverAtalhos();
+      });
+      const tagItem = info.isList ? "li" : "span";
+      const itemEl = document.createElement(tagItem);
+      itemEl.id = MENUBAR_ITEM_ID;
+      itemEl.className = "pm-ba-ignore";
+      let usaFloat = false;
+      let anchorH = 0;
+      try {
+        const cs = window.getComputedStyle ? window.getComputedStyle(info.anchorNode) : null;
+        usaFloat = Boolean(cs && cs.float === "left");
+        const rect = info.anchorNode.getBoundingClientRect ? info.anchorNode.getBoundingClientRect() : null;
+        if (rect && rect.height > 15 && rect.height < 60) anchorH = Math.round(rect.height);
+      } catch (_) {
+      }
+      itemEl.style.setProperty("display", "inline-flex", "important");
+      if (usaFloat) {
+        itemEl.style.setProperty("float", "left", "important");
+      }
+      if (anchorH > 0) {
+        itemEl.style.setProperty("height", `${anchorH}px`, "important");
+        itemEl.style.setProperty("vertical-align", "top", "important");
+      }
+      itemEl.appendChild(btnMenu);
+      itemEl.appendChild(btnAtalhos);
+      info.container.insertBefore(itemEl, info.anchorNode);
+      sincronizarBarraTopoModoVisual();
+      aplicarEstadoOcultoTotal();
+      return true;
+    }
     btnMin.onclick = () => {
       minimizado = !minimizado;
       salvarStorage(STORAGE_KEY_PAINEL_MIN, minimizado);
@@ -58739,12 +60761,29 @@ ${locMode}`;
     corpo.appendChild(labelModulo);
     corpo.appendChild(selectModulo);
     corpo.appendChild(caixaDescricao);
-    corpo.appendChild(caixaVisual);
-    corpo.appendChild(caixaIdioma);
+    corpo.appendChild(btnConfig);
     corpo.appendChild(rodape);
+    aplicarTemaNoLauncher(temaAtualUtils);
     janela.appendChild(cabecalho);
     janela.appendChild(corpo);
     alvo.appendChild(janela);
+    if (!instalarIconeBarraMenu()) {
+      let menuObsTimer = null;
+      if (typeof MutationObserver === "function") {
+        const menuObs = new MutationObserver(() => {
+          if (instalarIconeBarraMenu()) {
+            menuObs.disconnect();
+          }
+        });
+        try {
+          menuObs.observe(alvo, { childList: true, subtree: true });
+          menuObsTimer = setTimeout(() => menuObs.disconnect(), 8e3);
+        } catch (_) {
+          if (menuObsTimer) clearTimeout(menuObsTimer);
+        }
+      }
+    }
+    aplicarEstadoOcultoTotal();
     const moduloSalvo = lerStorage(STORAGE_KEY_MODULO_ATIVO, "");
     obterHostCompartilhado().__popmundoUtilsActivateModule = (targetId) => {
       if (!targetId || !modulosPorId.has(targetId)) return false;

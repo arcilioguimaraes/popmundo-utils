@@ -622,6 +622,7 @@ export function criarModuloManutencaoBanda() {
         }
 
         const btnExecutar = document.createElement('button');
+        btnExecutar.className = 'pmu-primary-action-btn';
         btnExecutar.type = 'button';
         btnExecutar.textContent = tUtils('Executar manutenção', 'Run maintenance');
         btnExecutar.style.cssText = [

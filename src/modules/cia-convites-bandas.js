@@ -6537,7 +6537,7 @@ export function criarModuloCiaConvitesBandas() {
 
   panel.innerHTML = `
     <div class="pmui-header">
-      <span class="pmui-status-dot" aria-hidden="true"></span>
+      <span class="pmui-brand-icon pmw-shell-icon" style="font-size:17px;line-height:1;" aria-hidden="true">🎶</span>
 
       <div class="pmui-brand-text">
         <div class="pmui-title">Cia - Convites para Bandas</div>
@@ -8941,6 +8941,11 @@ export function criarModuloCiaConvitesBandas() {
         const active =
           name ===
           tab;
+
+        button.classList.toggle(
+          "active",
+          active
+        );
 
         button.style.background =
           active

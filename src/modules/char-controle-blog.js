@@ -461,6 +461,7 @@ export function criarModuloControleBlog() {
 
         panel.querySelectorAll('.pmbr-tab').forEach(button => {
             const active = button.dataset.tab === tabValida;
+            button.classList.toggle('is-active', active);
             button.style.background = active ? '#6d28d9' : '#232733';
             button.style.color = '#ffffff';
             button.style.borderColor = active ? '#a78bfa' : '#444c61';

@@ -1372,7 +1372,7 @@ export function criarModuloCharPichador() {
       resetBtn.disabled = !!charState.isRunning;
     }
 
-    ['pmp-cat-all', 'pmp-cat-common', 'pmp-cat-none', 'pmp-refresh-info', 'pmp-rename-btn'].forEach(id => {
+    ['pmp-cat-all', 'pmp-cat-common', 'pmp-cat-none', 'pmp-rename-btn'].forEach(id => {
       const b = document.getElementById(id);
       if (b) b.disabled = !!(charState.isRunning || isRenamingSprays);
     });
@@ -1407,7 +1407,6 @@ export function criarModuloCharPichador() {
       if (el) el.title = txt;
     };
     setText('.pmp-title-text', t('Char - Pichador', 'Char - Tagging'));
-    setTitle('#pmp-refresh-info', t('Atualizar cidade e latas', 'Refresh city and cans'));
     setTitle('#pmp-min-btn', t('Minimizar / Expandir', 'Minimize / Expand'));
     setTitle('#pmp-close-btn', t('Fechar módulo', 'Close module'));
     setText('[data-i18n="lbl-char"]', t('Personagem', 'Character'));
@@ -1734,11 +1733,9 @@ export function criarModuloCharPichador() {
           <span class="pmp-title-icon"><i class="fa-solid fa-spray-can-sparkles"></i></span>
           <div class="pmp-title">
             <span class="pmp-title-text">Char - Pichador</span>
-            <span class="pmp-ver">v${SCRIPT_VERSION}</span>
           </div>
         </div>
         <div class="pmp-hdr-btns">
-          <button id="pmp-refresh-info" class="pmp-icon-btn" type="button" title="Atualizar cidade e latas"><i class="fa-solid fa-rotate"></i></button>
           <button id="pmp-min-btn" class="pmp-icon-btn" type="button" title="Minimizar / Expandir"><i class="fa-solid ${root.classList.contains('minimized') ? 'fa-plus' : 'fa-minus'}"></i></button>
           <button id="pmp-close-btn" class="pmp-icon-btn pmp-close-btn" type="button" title="Fechar módulo"><i class="fa-solid fa-xmark"></i></button>
         </div>
@@ -1860,16 +1857,6 @@ export function criarModuloCharPichador() {
       const cb = onFecharCallback;
       desmontar();
       if (typeof cb === 'function') cb();
-    });
-
-    root.querySelector('#pmp-refresh-info').addEventListener('click', async () => {
-      try {
-        await refreshCharCityAndSprays({ logInfo: true });
-      } catch (err) {
-        if (!isMounted(expectedToken)) return;
-        addLog(`❌ ${err.message || err}`);
-        setStatus(`❌ ${err.message || err}`);
-      }
     });
 
     root.querySelector('#pmp-rename-input').addEventListener('input', e => {

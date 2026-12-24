@@ -1,4 +1,5 @@
 import { tUtils, fmtUtils, localeUtils } from '../core/i18n.js';
+import { criarBadgeIconeModulo } from '../core/window.js';
 
 // =========================================================================
 // MÓDULO ISOLADO 8: Char - Assistente de viagem (integralmente isolado)
@@ -874,66 +875,71 @@ function criarPainelViagem(alvoMontagem) {
         'color:#ffffff',
         'border:1px solid #3c4459',
         'border-radius:12px',
-        'padding:12px 13px',
-        'font-family:"Segoe UI",Arial,sans-serif',
+        'overflow-x:hidden',
+        'font-family:"Segoe UI",system-ui,-apple-system,Arial,sans-serif',
         'font-size:12px',
-        'box-shadow:0 10px 24px rgba(0,0,0,0.5)',
+        'box-shadow:0 12px 28px rgba(0,0,0,0.55)',
         'box-sizing:border-box'
     ].join(';');
 
     const cabecalho = document.createElement('div');
+    cabecalho.classList?.add('pmw-shell-hdr');
     cabecalho.style.cssText = [
         'display:flex',
         'align-items:center',
         'justify-content:space-between',
         'gap:8px',
-        'padding-bottom:8px',
-        'margin-bottom:10px',
-        'border-bottom:1px solid #2e3547'
+        'padding:9px 11px',
+        'background:#232732',
+        'border-bottom:1px solid #2e3442'
     ].join(';');
 
     const tituloWrap = document.createElement('div');
-    tituloWrap.style.cssText = 'display:flex;align-items:center;gap:7px;';
+    tituloWrap.style.cssText = 'display:flex;align-items:center;gap:7px;min-width:0;';
 
-    const dot = document.createElement('span');
-    dot.style.cssText = [
-        'width:9px',
-        'height:9px',
-        'border-radius:50%',
-        'background:#38bdf8',
-        'flex-shrink:0'
-    ].join(';');
+    const dot = criarBadgeIconeModulo('✈️', '#38bdf8');
 
     const titulo = document.createElement('span');
+    titulo.classList?.add('pmw-shell-title');
     titulo.textContent = tUtils('Char - Assistente de viagem', 'Char - Travel assistant');
-    titulo.style.cssText = 'font-size:14px;font-weight:700;color:#ffffff;';
+    titulo.style.cssText = 'font-size:13px;font-weight:700;color:#ffffff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
 
     const btnMin = document.createElement('button');
+    btnMin.classList?.add('pmw-shell-btn', 'pmw-shell-min');
     btnMin.type = 'button';
     btnMin.textContent = '−';
     btnMin.title = tUtils('Minimizar ou expandir painel', 'Minimize or expand panel');
     btnMin.style.cssText = [
-        'background:#252b3a',
+        'width:26px',
+        'height:24px',
+        'display:inline-flex',
+        'align-items:center',
+        'justify-content:center',
+        'background:#2b303d',
         'color:#ffffff',
-        'border:1px solid #414a61',
+        'border:1px solid #3c4354',
         'border-radius:6px',
-        'padding:2px 8px',
         'font-size:12px',
         'font-weight:700',
         'cursor:pointer'
     ].join(';');
 
     const btnFechar = document.createElement('button');
+    btnFechar.classList?.add('pmw-shell-btn', 'pmw-shell-close');
     btnFechar.type = 'button';
     btnFechar.textContent = '×';
     btnFechar.title = tUtils('Fechar módulo', 'Close module');
     btnFechar.style.cssText = [
+        'width:26px',
+        'height:24px',
+        'display:inline-flex',
+        'align-items:center',
+        'justify-content:center',
         'background:#3a1f24',
         'color:#fecdd3',
         'border:1px solid #7c3541',
         'border-radius:6px',
-        'padding:2px 8px',
-        'font-size:12px',
+        'font-size:13px',
         'font-weight:700',
         'cursor:pointer'
     ].join(';');
@@ -960,6 +966,7 @@ function criarPainelViagem(alvoMontagem) {
     cabecalho.appendChild(dirControles);
 
     const corpo = document.createElement('div');
+    corpo.style.cssText = 'padding:11px 12px;';
 
     let minimizado = false;
     btnMin.onclick = () => {

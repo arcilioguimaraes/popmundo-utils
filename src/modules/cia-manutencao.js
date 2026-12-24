@@ -365,6 +365,7 @@ export function criarModuloManutencaoCompanhia() {
         }
 
         const btnReparar = document.createElement('button');
+        btnReparar.className = 'pmu-primary-action-btn';
         btnReparar.type = 'button';
         btnReparar.textContent = tUtils('Reparar todos os locais', 'Repair all locales');
         btnReparar.style.cssText = [

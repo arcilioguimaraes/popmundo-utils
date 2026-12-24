@@ -3164,7 +3164,7 @@ export const ModuloResumoPersonagem = (() => {
         if (/roupas\s+e\s+tatuagens|clothes\s+and\s+tattoos|featured\s+items/i.test(t)) return 'roupas';
         if (/^(?:seguindo|following)$/i.test(t) && boxEl && !noSidemenu) return 'seguindo';
         if (!noSidemenu && /^(?:explorando|exploring):?$/i.test(t)) return 'quests';
-        if (!noSidemenu && /^(?:viajando|travell?ing):?$/i.test(t)) return 'aviao';
+        if (!noSidemenu && /^(?:viajando|travell?ing|voando|flying):?$/i.test(t)) return 'aviao';
         if (/^(?:personagem|character)$/i.test(t) && boxEl && (noSidemenu || boxEl.querySelector('a[href*="/Character/"]'))) return 'personagem';
 
         // Paradas
@@ -3798,14 +3798,37 @@ export const ModuloResumoPersonagem = (() => {
                 return el.getBoundingClientRect().left > switchRight + 22;
             });
 
-            if (rightIcons.length > 0) {
-                helpLeft = Math.min(...rightIcons.map(el => el.getBoundingClientRect().left));
-                const helpRefRect = rightIcons.reduce((minEl, cur) =>
+            // Também detecta [x]/[▼] na borda direita caso estejam levemente acima do centro da barra
+            const edgeRightIcons = Array.from(raiz.querySelectorAll('a, button, input, img')).filter(el => {
+                if (el.closest('#ppm-content, #ppm-sidemenu, #ppm-footer, .box, .pm-ba-ignore, select')) return false;
+                if (clockEl && (el === clockEl || clockEl.contains(el))) return false;
+                if (switchElements.some(sw => sw === el || sw.contains(el))) return false;
+                if (btnTrocar && (el === btnTrocar || btnTrocar.contains(el))) return false;
+                try {
+                    const r = el.getBoundingClientRect();
+                    const midY = r.top + r.height / 2;
+                    return r.width > 0 && r.height > 0 && r.height <= 36 && r.width <= 48 &&
+                        Math.abs(midY - refMidY) <= 30 &&
+                        r.left > switchRight + 16 &&
+                        r.left >= headerRect.right - 60;
+                } catch (_) {
+                    return false;
+                }
+            });
+
+            const barraFoiLimpa = Boolean(document.querySelector('.pm-utils-topbar-moved'));
+            const iconesAlvoDir = rightIcons.length > 0 ? rightIcons : edgeRightIcons;
+
+            if (iconesAlvoDir.length > 0) {
+                helpLeft = Math.min(...iconesAlvoDir.map(el => el.getBoundingClientRect().left));
+                const helpRefRect = iconesAlvoDir.reduce((minEl, cur) =>
                     cur.getBoundingClientRect().left < minEl.getBoundingClientRect().left ? cur : minEl
                 ).getBoundingClientRect();
                 const helpMidY = helpRefRect.top + helpRefRect.height / 2;
 
-                const gapTotal = 16;
+                const somenteEdgeToggles = barraFoiLimpa &&
+                    iconesAlvoDir.every(el => el.getBoundingClientRect().left >= headerRect.right - 60);
+                const gapTotal = somenteEdgeToggles ? 10 : 16;
                 shiftX = Math.max(0, Math.round(helpLeft - gapTotal - switchRight));
                 if (shiftX > 0) {
                     switchElements.forEach(el => {
@@ -3814,15 +3837,25 @@ export const ModuloResumoPersonagem = (() => {
                     });
                 }
 
-                if (window.getComputedStyle(headerBar).position === 'static') {
-                    headerBar.classList.add('pm-cr-top-header-rel');
+                if (!somenteEdgeToggles) {
+                    if (window.getComputedStyle(headerBar).position === 'static') {
+                        headerBar.classList.add('pm-cr-top-header-rel');
+                    }
+                    const divider = document.createElement('span');
+                    divider.className = 'pm-cr-top-divider pm-ba-ignore';
+                    divider.setAttribute('aria-hidden', 'true');
+                    divider.style.left = `${Math.round(helpLeft - headerRect.left - 8)}px`;
+                    divider.style.top = `${Math.round(helpMidY - headerRect.top - 9)}px`;
+                    headerBar.appendChild(divider);
                 }
-                const divider = document.createElement('span');
-                divider.className = 'pm-cr-top-divider pm-ba-ignore';
-                divider.setAttribute('aria-hidden', 'true');
-                divider.style.left = `${Math.round(helpLeft - headerRect.left - 8)}px`;
-                divider.style.top = `${Math.round(helpMidY - headerRect.top - 9)}px`;
-                headerBar.appendChild(divider);
+            } else if (headerRect.width >= 500) {
+                shiftX = Math.max(0, Math.round(headerRect.right - 12 - switchRight));
+                if (shiftX > 0) {
+                    switchElements.forEach(el => {
+                        el.classList.add('pm-cr-top-switch-shifted');
+                        el.style.setProperty('--pm-cr-switch-shift-x', `${shiftX}px`);
+                    });
+                }
             }
         } else {
             rightIcons = topLeafsRaiz.filter(el => {
@@ -3835,6 +3868,8 @@ export const ModuloResumoPersonagem = (() => {
         }
 
         if (clockEl && clockOrigRect) {
+            const mesmaLinhaQueSelect = !selOrigRect ||
+                Math.abs((clockOrigRect.top + clockOrigRect.height / 2) - (selOrigRect.top + selOrigRect.height / 2)) <= 24;
             const leftGroupIcons = topLeafsRaiz.filter(el => {
                 if (switchElements.some(sw => sw === el || sw.contains(el))) return false;
                 if (rightIcons.includes(el)) return false;
@@ -3844,13 +3879,15 @@ export const ModuloResumoPersonagem = (() => {
             const spaceLeft = (leftGroupIcons.length > 0
                 ? Math.max(...leftGroupIcons.map(e => e.getBoundingClientRect().right))
                 : headerRect.left) + 12;
-            const limiteDirBruto = sel
+            const limiteDirBruto = (sel && mesmaLinhaQueSelect)
                 ? (switchLeft + shiftX)
                 : (helpLeft > 0 ? helpLeft : headerRect.right);
             const spaceRight = limiteDirBruto - 14;
 
             if (spaceRight > spaceLeft + 20) {
-                const targetCenter = (spaceLeft + spaceRight) / 2;
+                const targetCenter = leftGroupIcons.length === 0
+                    ? (headerRect.left + headerRect.right) / 2
+                    : (spaceLeft + spaceRight) / 2;
                 const currCenter = (clockOrigRect.left + clockOrigRect.right) / 2;
                 let clockShiftX = Math.round(targetCenter - currCenter);
                 const minShift = Math.ceil(spaceLeft - clockOrigRect.left);
@@ -3872,6 +3909,10 @@ export const ModuloResumoPersonagem = (() => {
             if (!document.body.classList.contains(BODY_CLASS_ADAPTADO)) return;
             if (cabecalhoResizeTimer) window.clearTimeout(cabecalhoResizeTimer);
             cabecalhoResizeTimer = window.setTimeout(alinharLayoutCabecalhoTopo, 80);
+        });
+        window.addEventListener('pm-utils:realign-header', () => {
+            if (!document.body.classList.contains(BODY_CLASS_ADAPTADO)) return;
+            alinharLayoutCabecalhoTopo();
         });
         window.addEventListener('load', () => {
             if (document.body.classList.contains(BODY_CLASS_ADAPTADO)) {

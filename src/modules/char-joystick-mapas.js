@@ -1014,6 +1014,19 @@ export function criarModuloCharJoystickMapas() {
           flex-direction: column;
           overflow-y: auto;
         }
+        .jmap-modebar {
+          display: flex;
+          align-items: center;
+          gap: 6px;
+          padding: 6px 10px;
+          background: #161920;
+          border-bottom: 1px solid #262c38;
+        }
+        .jmap-modebar .jmap-hbtn {
+          flex: 1;
+          height: 25px;
+          font-size: 10.5px;
+        }
         .jmap-charbar {
           display: flex;
           align-items: center;
@@ -5126,9 +5139,6 @@ export function criarModuloCharJoystickMapas() {
 
   /* ---------------- Idioma & Estado ---------------- */
   function applyTexts() {
-    const langBtn = document.getElementById('jmap-lang-btn');
-    if (langBtn) langBtn.textContent = getLang().toUpperCase();
-
     const set = (id, txt) => {
       const el = document.getElementById(id);
       if (el) el.textContent = txt;
@@ -5139,7 +5149,6 @@ export function criarModuloCharJoystickMapas() {
     };
 
     set('jmap-hud-title', t('Joystick de Mapas', 'Map Joystick'));
-    setAttr('jmap-lang-btn', 'title', t('Alternar idioma (PT/EN)', 'Switch language (PT/EN)'));
     setAttr('jmap-hud-min', 'title', t('Minimizar / Expandir', 'Minimize / Expand'));
     setAttr('jmap-mini-min', 'title', t('Minimizar / Expandir', 'Minimize / Expand'));
     setAttr('jmap-hud-close', 'title', t('Fechar módulo', 'Close module'));
@@ -5353,14 +5362,15 @@ export function criarModuloCharJoystickMapas() {
           </div>
         </div>
         <div class="jmap-hdr-btns">
-          <button id="jmap-active-btn" class="jmap-hbtn" type="button"></button>
-          <button id="jmap-ajax-btn" class="jmap-hbtn" type="button"></button>
-          <button id="jmap-lang-btn" class="jmap-hbtn" type="button" title="Idioma / Language">PT</button>
           <button id="jmap-hud-min" class="jmap-hbtn" type="button" title="Minimizar / Expandir">${hudMinimized ? '+' : '−'}</button>
           <button id="jmap-hud-close" class="jmap-hbtn jmap-hclose" type="button" title="Fechar módulo">✕</button>
         </div>
       </div>
       <div class="jmap-hud-body">
+        <div class="jmap-modebar">
+          <button id="jmap-active-btn" class="jmap-hbtn" type="button"></button>
+          <button id="jmap-ajax-btn" class="jmap-hbtn" type="button"></button>
+        </div>
         <div class="jmap-charbar">
           <span><span id="jmap-char-lbl">Char:</span> <b id="jmap-char-name">—</b></span>
           <span id="jmap-compass-badge" class="jmap-compass-badge">Sem bússola</span>
@@ -5728,16 +5738,6 @@ export function criarModuloCharJoystickMapas() {
       showToast(ajaxMode
         ? t('Modo AJAX ativado (sem recarregar página)', 'AJAX mode enabled (no page reload)')
         : t('Modo Recarga ativado (recarrega a página)', 'Reload mode enabled (full page reload)'));
-    });
-
-    document.getElementById('jmap-lang-btn')?.addEventListener('click', e => {
-      e.currentTarget.blur();
-      const nextLang = getLang() === 'pt' ? 'en' : 'pt';
-      if (onToggleIdiomaCallback) {
-        onToggleIdiomaCallback(nextLang);
-      } else {
-        applyTexts();
-      }
     });
 
     document.getElementById('jmap-hud-close')?.addEventListener('click', e => {
