@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Popmundo Utils
 // @namespace    http://tampermonkey.net/
-// @version      1.7.52
+// @version      1.7.60
 // @description  Janela principal do Popmundo Utils com módulos isolados (PT/EN), visual adaptado, botão Guias, uso automático de itens, pichador automático, joystick de mapas, convidador de casamentos e convites para bandas.
 // @author       Arcilio Guimarães
 // @match        https://*.popmundo.com/*
@@ -5957,7 +5957,7 @@
     function parseHTML2(html) {
       return new DOMParser().parseFromString(html, "text/html");
     }
-    function limparTexto2(el) {
+    function limparTexto3(el) {
       return el ? el.textContent.replace(/\s+/g, " ").trim() : "";
     }
     function normalizarTextoComparacao(str) {
@@ -6013,7 +6013,7 @@
       const candidatos = Array.from(doc.querySelectorAll("*")).filter((el) => {
         const tag = el.tagName ? el.tagName.toLowerCase() : "";
         if (["script", "style", "html", "body", "form"].includes(tag)) return false;
-        return regex.test(limparTexto2(el));
+        return regex.test(limparTexto3(el));
       });
       candidatos.sort((a, b) => a.querySelectorAll("*").length - b.querySelectorAll("*").length);
       return candidatos[0] || null;
@@ -6053,7 +6053,7 @@
       const nomeAtivo = normalizarTextoComparacao(obterNomePersonagemBarraAtiva(root));
       if (!nomeAtivo) return false;
       const titulo = root.querySelector("#ppm-content h1, #ctl00_cphLeftColumn h1, .charPresBox h2, #ppm-sidemenu .box > h2");
-      const nomeTitulo = normalizarTextoComparacao(limparTexto2(titulo));
+      const nomeTitulo = normalizarTextoComparacao(limparTexto3(titulo));
       return Boolean(nomeTitulo && (nomeTitulo === nomeAtivo || nomeTitulo.includes(nomeAtivo)));
     }
     function extrairCidadeDeDocPersonagem(doc) {
@@ -6062,7 +6062,7 @@
       if (!pres) return "";
       const linksCidade = Array.from(pres.querySelectorAll('a[href*="/World/Popmundo.aspx/City/"]'));
       for (const a of linksCidade) {
-        const txt = limparTexto2(a);
+        const txt = limparTexto3(a);
         if (txt && txt.length > 1 && txt.length < 60 && !/selecione|select/i.test(txt)) {
           return txt;
         }
@@ -6074,7 +6074,7 @@
       const conteudo = root.querySelector("#ctl00_cphLeftColumn, #ppm-content") || root;
       for (const h2 of Array.from(conteudo.querySelectorAll(".box h2, h2"))) {
         if (h2.closest?.("#ppm-sidemenu")) continue;
-        const txt = limparTexto2(h2);
+        const txt = limparTexto3(h2);
         const m101 = txt.match(/^(.+?)\s+101$/i);
         if (m101 && m101[1] && m101[1].length > 1 && m101[1].length < 60) {
           return m101[1].trim();
@@ -6083,13 +6083,13 @@
       const sidemenu = root.querySelector("#ppm-sidemenu");
       if (sidemenu) {
         for (const h2 of Array.from(sidemenu.querySelectorAll(".box > h2"))) {
-          const txt = limparTexto2(h2);
+          const txt = limparTexto3(h2);
           if (txt && txt.length > 1 && txt.length < 60 && !/^(?:selecione\s+a\s+cidade|select\s+(?:the\s+)?city|choose\s+(?:a\s+)?city|cidade|city|menu)$/i.test(txt)) {
             return txt;
           }
         }
         const linkSide = sidemenu.querySelector('a[href*="/World/Popmundo.aspx/City/"]');
-        const txtSide = limparTexto2(linkSide);
+        const txtSide = limparTexto3(linkSide);
         if (txtSide && txtSide.length > 1 && txtSide.length < 60 && !/selecione|select/i.test(txtSide)) {
           return txtSide;
         }
@@ -6101,14 +6101,14 @@
       ];
       for (const sel of seletoresCandidatos) {
         const el = root.querySelector(sel);
-        const txt = limparTexto2(el);
+        const txt = limparTexto3(el);
         if (txt && txt.length > 1 && txt.length < 60 && !/selecione|select/i.test(txt)) {
           return txt;
         }
       }
       const selectOrigem = root.querySelector('select[id*="DepartureCity"], select[id*="OriginCity"], select[id*="FromCity"]');
       if (selectOrigem && selectOrigem.selectedOptions && selectOrigem.selectedOptions[0]) {
-        const optTxt = limparTexto2(selectOrigem.selectedOptions[0]);
+        const optTxt = limparTexto3(selectOrigem.selectedOptions[0]);
         if (optTxt && !/selecione|select/i.test(optTxt)) return optTxt;
       }
       return "";
@@ -6182,7 +6182,7 @@
       );
       selectsCandidatos.forEach((sel) => {
         Array.from(sel.options).forEach((opt) => {
-          const texto = limparTexto2(opt);
+          const texto = limparTexto3(opt);
           const val = (opt.value || "").trim();
           if (!texto || !val || val === "-1" || val === "0") return;
           if (/^(selecione a cidade|selecione|select|choose|--)/i.test(texto)) return;
@@ -6208,14 +6208,14 @@
       if (!selectEl || !cidadeNome) return false;
       const alvo = cidadeNome.trim().toLowerCase();
       for (const opt of Array.from(selectEl.options)) {
-        if (limparTexto2(opt).toLowerCase() === alvo) {
+        if (limparTexto3(opt).toLowerCase() === alvo) {
           selectEl.value = opt.value;
           selectEl.dispatchEvent(new Event("change", { bubbles: true }));
           return true;
         }
       }
       for (const opt of Array.from(selectEl.options)) {
-        if (limparTexto2(opt).toLowerCase().includes(alvo)) {
+        if (limparTexto3(opt).toLowerCase().includes(alvo)) {
           selectEl.value = opt.value;
           selectEl.dispatchEvent(new Event("change", { bubbles: true }));
           return true;
@@ -6243,7 +6243,7 @@
       const root = doc || document;
       const links = Array.from(root.querySelectorAll("a[href]"));
       const encontrado = links.find((a) => {
-        const txt = limparTexto2(a).toLowerCase();
+        const txt = limparTexto3(a).toLowerCase();
         const href = (a.getAttribute("href") || "").toLowerCase();
         return txt.includes("marcar voo padrão") || txt.includes("marcar voo padrao") || txt.includes("book regular flight") || txt.includes("regular flight") || href.includes("flight");
       });
@@ -6253,7 +6253,7 @@
       const root = doc || document;
       const links = Array.from(root.querySelectorAll("a[href]"));
       const encontrado = links.find((a) => {
-        const txt = limparTexto2(a).toLowerCase();
+        const txt = limparTexto3(a).toLowerCase();
         const href = (a.getAttribute("href") || "").toLowerCase();
         return txt.includes("alugar jato vip") || txt.includes("jato vip") || txt.includes("jato privado") || txt.includes("fretar jato") || txt.includes("charter") || txt.includes("private jet") || href.includes("charter") || href.includes("privatejet") || href.includes("jet");
       });
@@ -6263,7 +6263,7 @@
       const root = doc || document;
       const links = Array.from(root.querySelectorAll("a[href]"));
       const encontrado = links.find((a) => {
-        const txt = limparTexto2(a).toLowerCase();
+        const txt = limparTexto3(a).toLowerCase();
         const href = (a.getAttribute("href") || "").toLowerCase();
         return txt.includes("outros veículos") || txt.includes("outros veiculos") || txt.includes("outros meios de transporte") || txt.includes("other vehicles") || href.includes("othervehicle") || href.includes("vehicle");
       });
@@ -6273,10 +6273,10 @@
       if (!chk) return "";
       if (chk.id) {
         const labelFor = doc.querySelector(`label[for="${CSS.escape(chk.id)}"]`);
-        if (labelFor) return limparTexto2(labelFor);
+        if (labelFor) return limparTexto3(labelFor);
       }
       const labelPai = chk.closest("label");
-      if (labelPai) return limparTexto2(labelPai);
+      if (labelPai) return limparTexto3(labelPai);
       const textoApos = [];
       let node = chk.nextSibling;
       while (node) {
@@ -6284,7 +6284,7 @@
           const tag = node.tagName.toLowerCase();
           if (tag === "input" || tag === "br") break;
         }
-        const txt = limparTexto2(node);
+        const txt = limparTexto3(node);
         if (txt) textoApos.push(txt);
         node = node.nextSibling;
       }
@@ -6295,7 +6295,7 @@
       if (linha && linha.querySelectorAll('input[type="checkbox"]').length === 1) {
         const clone = linha.cloneNode(true);
         clone.querySelectorAll("input, select, textarea, script, style").forEach((el) => el.remove());
-        const txtLinha = limparTexto2(clone);
+        const txtLinha = limparTexto3(clone);
         if (txtLinha) return txtLinha;
       }
       return "";
@@ -6411,7 +6411,7 @@
       if (!selectEl || !variacoes || !variacoes.length) return false;
       const opcoes = Array.from(selectEl.options);
       for (const v of variacoes) {
-        const exata = opcoes.find((opt) => limparTexto2(opt).toLowerCase() === v || (opt.value || "").trim().toLowerCase() === v);
+        const exata = opcoes.find((opt) => limparTexto3(opt).toLowerCase() === v || (opt.value || "").trim().toLowerCase() === v);
         if (exata) {
           selectEl.value = exata.value;
           selectEl.dispatchEvent(new Event("change", { bubbles: true }));
@@ -6419,7 +6419,7 @@
         }
       }
       for (const v of variacoes) {
-        const parcial = opcoes.find((opt) => limparTexto2(opt).toLowerCase().includes(v) || (opt.value || "").trim().toLowerCase().includes(v));
+        const parcial = opcoes.find((opt) => limparTexto3(opt).toLowerCase().includes(v) || (opt.value || "").trim().toLowerCase().includes(v));
         if (parcial) {
           selectEl.value = parcial.value;
           selectEl.dispatchEvent(new Event("change", { bubbles: true }));
@@ -6464,10 +6464,10 @@
       }
       if (!selectCidadePartida || !selectDataPartida || !selectHoraPartida) {
         const selectsHora = selects.filter(
-          (s) => Array.from(s.options).some((opt) => /\b\d{1,2}:\d{2}\b/.test(limparTexto2(opt)))
+          (s) => Array.from(s.options).some((opt) => /\b\d{1,2}:\d{2}\b/.test(limparTexto3(opt)))
         );
         const selectsData = selects.filter(
-          (s) => !selectsHora.includes(s) && Array.from(s.options).some((opt) => /\b\d{1,2}\/\d{1,2}(?:\/\d{2,4})?\b|\b\d{4}-\d{2}-\d{2}\b/.test(limparTexto2(opt)))
+          (s) => !selectsHora.includes(s) && Array.from(s.options).some((opt) => /\b\d{1,2}\/\d{1,2}(?:\/\d{2,4})?\b|\b\d{4}-\d{2}-\d{2}\b/.test(limparTexto3(opt)))
         );
         selectHoraPartida = selectHoraPartida || selectsHora[0] || null;
         selectDataPartida = selectDataPartida || selectsData[0] || null;
@@ -6485,7 +6485,7 @@
       }
       let cidadeAtual = cidadeAtualFallback;
       if ((!cidadeAtual || /cidade atual|current city|detectando|detecting/i.test(cidadeAtual)) && selectCidadePartida && selectCidadePartida.selectedOptions && selectCidadePartida.selectedOptions[0]) {
-        const txtOpt = limparTexto2(selectCidadePartida.selectedOptions[0]);
+        const txtOpt = limparTexto3(selectCidadePartida.selectedOptions[0]);
         if (txtOpt && !/selecione|select/i.test(txtOpt)) {
           cidadeAtual = txtOpt;
         }
@@ -6505,7 +6505,7 @@
       const lista = [];
       const vistos = /* @__PURE__ */ new Set();
       Array.from(selData.options).forEach((opt) => {
-        const txt = limparTexto2(opt);
+        const txt = limparTexto3(opt);
         const val = (opt.value || "").trim();
         if (!txt || !val || val === "-1" || val === "0") return;
         if (/^(selecione|select|--)/i.test(txt)) return;
@@ -6524,7 +6524,7 @@
       const lista = [];
       const vistos = /* @__PURE__ */ new Set();
       Array.from(selHora.options).forEach((opt) => {
-        const txt = limparTexto2(opt);
+        const txt = limparTexto3(opt);
         const val = (opt.value || "").trim();
         if (!txt || !val || val === "-1" || val === "0") return;
         if (/^(selecione|select|--)/i.test(txt)) return;
@@ -9803,7 +9803,7 @@
     function randomDelay(minMs, maxMs) {
       return Math.floor(Math.random() * (maxMs - minMs + 1)) + minMs;
     }
-    function limparTexto2(el) {
+    function limparTexto3(el) {
       if (!el) return "";
       if (typeof el === "string") return el.replace(/\s+/g, " ").trim();
       const raw = typeof el.textContent === "string" ? el.textContent : typeof el.innerText === "string" ? el.innerText : "";
@@ -10142,7 +10142,7 @@
         return false;
       }
       if (el.closest(SELETORES_EXCLUSAO_NOTIF_COLETOR)) return false;
-      const texto = limparTexto2(el);
+      const texto = limparTexto3(el);
       if (!texto || texto.length > 320) return false;
       return ehNotificacaoColetor(texto);
     }
@@ -10153,7 +10153,7 @@
       return Array.from(raiz.querySelectorAll(SELETORES_CANDIDATOS_NOTIF_COLETOR)).filter((el) => {
         if (!ehElementoNotificacaoColetorValido(el)) return false;
         const temFilhoMaisEspecifico = Array.from(el.querySelectorAll("div, p, li, span")).some(
-          (child) => child !== el && ehNotificacaoColetor(limparTexto2(child))
+          (child) => child !== el && ehNotificacaoColetor(limparTexto3(child))
         );
         return !temFilhoMaisEspecifico;
       });
@@ -10258,7 +10258,7 @@
       observer.observe(alvo, { childList: true, subtree: true });
     }
     function obterChaveConquistasChar() {
-      const idHolder = limparTexto2(document.querySelector(".idHolder"));
+      const idHolder = limparTexto3(document.querySelector(".idHolder"));
       const sufixo = /^\d+$/.test(idHolder) ? idHolder : "default";
       return `${KEY_CONQUISTAS_CELEBRADAS_PREFIX}${sufixo}`;
     }
@@ -10435,9 +10435,9 @@
       for (const tr of linhas) {
         const cols = Array.from(tr.querySelectorAll("td, th"));
         if (cols.length < 2) continue;
-        const rotulo = limparTexto2(cols[0]).toLowerCase();
+        const rotulo = limparTexto3(cols[0]).toLowerCase();
         if (rotulo === "autógrafos coletados" || rotulo === "autographs collected") {
-          const numeroLimpo = limparTexto2(cols[1]).replace(/[^\d]/g, "");
+          const numeroLimpo = limparTexto3(cols[1]).replace(/[^\d]/g, "");
           if (numeroLimpo) {
             const valor = parseInt(numeroLimpo, 10);
             if (!isNaN(valor)) return valor;
@@ -10450,7 +10450,7 @@
       const urls = [];
       const links = Array.from(document.querySelectorAll("a"));
       const linkVip = links.find((a) => {
-        const txt = limparTexto2(a).toLowerCase();
+        const txt = limparTexto3(a).toLowerCase();
         const href = String(a.getAttribute("href") || "").toLowerCase();
         return txt.includes("estatísticas vip") || txt.includes("vip statistics") || href.includes("vipstatistics") || href.includes("statistics");
       });
@@ -10494,11 +10494,11 @@
       if (!doc) return 0;
       const linksChecked = Array.from(doc.querySelectorAll("#checkedlist a"));
       for (const a of linksChecked) {
-        const txt = limparTexto2(a).toLowerCase();
+        const txt = limparTexto3(a).toLowerCase();
         if (txt.includes("livro de autógrafos") || txt.includes("autograph book")) {
           const td = a.closest("td");
           const em = td ? td.querySelector("em") : null;
-          const qtdTxt = limparTexto2(em);
+          const qtdTxt = limparTexto3(em);
           if (qtdTxt.startsWith("x")) {
             const n = parseInt(qtdTxt.substring(1), 10);
             if (!isNaN(n) && n > 0) return n;
@@ -10510,10 +10510,10 @@
       for (const td of tds) {
         const a = td.querySelector("a");
         if (!a) continue;
-        const txt = limparTexto2(a).toLowerCase();
+        const txt = limparTexto3(a).toLowerCase();
         if (txt === "livro de autógrafos" || txt === "autograph book") {
           const em = td.querySelector("em");
-          const qtdTxt = limparTexto2(em);
+          const qtdTxt = limparTexto3(em);
           if (qtdTxt.startsWith("x")) {
             const n = parseInt(qtdTxt.substring(1), 10);
             if (!isNaN(n) && n > 0) return n;
@@ -10536,7 +10536,7 @@
         if (linkItems && linkItems.href) {
           urlItems = linkItems.href;
         } else {
-          const idHolder = limparTexto2(document.querySelector(".idHolder"));
+          const idHolder = limparTexto3(document.querySelector(".idHolder"));
           if (/^\d+$/.test(idHolder)) {
             urlItems = `${window.location.origin}/World/Popmundo.aspx/Character/Items/${idHolder}`;
           } else {
@@ -10599,7 +10599,7 @@
       Array.from(peopleTable.querySelectorAll("tbody tr")).forEach((row) => {
         const characterLink = row.querySelector("a");
         const tds = row.querySelectorAll("td");
-        const statusText = tds[1] ? limparTexto2(tds[1]) : "";
+        const statusText = tds[1] ? limparTexto3(tds[1]) : "";
         const status = !statusText || /^(online|disponível|available)$/i.test(statusText) ? "Disponível" : "Ocupado";
         if (status === "Disponível" && characterLink) {
           const href = characterLink.getAttribute("href") || "";
@@ -10607,7 +10607,7 @@
           const id = matchCharId ? matchCharId[1] : (href.split("/").filter(Boolean).pop() || "").replace(/\D+/g, "");
           if (id) {
             people.push({
-              name: limparTexto2(characterLink),
+              name: limparTexto3(characterLink),
               id: String(id),
               status
             });
@@ -10620,13 +10620,13 @@
       if (!doc) return false;
       const baseNode = doc.body || doc.documentElement;
       if (!baseNode) return false;
-      const textoGeral = limparTexto2(baseNode);
+      const textoGeral = limparTexto3(baseNode);
       return /você precisa ter algum relacionamento com\s+.+?\s+para fazer isso\.?/i.test(textoGeral) || /you need to have some relationship with\s+.+?\s+to do this\.?/i.test(textoGeral) || /não permite que você use itens no relacionamento\.?/i.test(textoGeral) || /does(?:n't| not) allow you to use items in the relationship\.?/i.test(textoGeral);
     }
     function obterMotivoBloqueioRelacionamento(doc) {
       if (!doc) return tUtils("exige relacionamento para usar itens", "requires relationship to use items");
       const baseNode = doc.body || doc.documentElement;
-      const textoGeral = baseNode ? limparTexto2(baseNode) : "";
+      const textoGeral = baseNode ? limparTexto3(baseNode) : "";
       if (/não permite que você use itens no relacionamento|allow you to use items in the relationship/i.test(textoGeral)) {
         return tUtils("não permite que você use itens no relacionamento", "does not allow item use in relationship");
       }
@@ -10636,7 +10636,7 @@
       if (!doc) return false;
       const baseNode = doc.body || doc.documentElement;
       if (!baseNode) return false;
-      const textoGeral = limparTexto2(baseNode);
+      const textoGeral = limparTexto3(baseNode);
       return /você não tem permissão para entrar nesta casa sem um código de acesso\.?/i.test(textoGeral) || /you do not have permission to enter this house without an access code\.?/i.test(textoGeral);
     }
     async function goToLocation(charId, charName) {
@@ -10745,7 +10745,7 @@
         return [];
       }
       Array.from(select.options).forEach((opt) => {
-        const optionText = limparTexto2(opt);
+        const optionText = limparTexto3(opt);
         const optionValue = opt.value;
         if (optionText === "Livro de autógrafos" || optionText === "Autograph book") {
           bookIds.push(optionValue);
@@ -10783,7 +10783,7 @@
       if (!doc) return null;
       const baseNode = doc.body || doc.documentElement;
       if (!baseNode) return null;
-      return extrairMinutosMensagemCooldownDeTexto(limparTexto2(baseNode));
+      return extrairMinutosMensagemCooldownDeTexto(limparTexto3(baseNode));
     }
     function ehTextoPlaceholderNotificacao(txt) {
       return !txt || /^(?:carregando o status|loading status)\.*$/i.test(txt);
@@ -10803,7 +10803,7 @@
       const textos = [];
       doc.querySelectorAll(seletores.join(",")).forEach((el) => {
         if (el.closest("#char-coletor-autografos-painel")) return;
-        const txt = limparTexto2(el);
+        const txt = limparTexto3(el);
         if (txt && txt.length < 300 && !ehTextoPlaceholderNotificacao(txt) && !vistos.has(txt)) {
           vistos.add(txt);
           textos.push(txt);
@@ -10822,14 +10822,14 @@
         const outer = JSON.parse(jsonText);
         const rawList = typeof outer.d === "string" ? JSON.parse(outer.d) : outer.d;
         if (!Array.isArray(rawList)) return [];
-        return rawList.filter((m) => m && typeof m.Text === "string").map((m) => ({ status: Number(m.Status ?? 0), text: limparTexto2(m.Text) })).filter((m) => !ehTextoPlaceholderNotificacao(m.text));
+        return rawList.filter((m) => m && typeof m.Text === "string").map((m) => ({ status: Number(m.Status ?? 0), text: limparTexto3(m.Text) })).filter((m) => !ehTextoPlaceholderNotificacao(m.text));
       } catch (_) {
         return [];
       }
     }
     function verificarMensagemNoDiario(docDiario, personName) {
       if (!docDiario) return false;
-      const nomeCompleto = limparTexto2(personName);
+      const nomeCompleto = limparTexto3(personName);
       const primeiroNome = nomeCompleto.split(/\s+/)[0] || nomeCompleto;
       const variantes = Array.from(new Set([nomeCompleto, primeiroNome].filter(Boolean)));
       const grupoNomes = variantes.map(escaparRegex).join("|");
@@ -10843,12 +10843,12 @@
         baseNode.querySelectorAll("p, li, tr, div, dd, span")
       );
       for (const el of candidatos) {
-        const txt = limparTexto2(el);
+        const txt = limparTexto3(el);
         if (txt && txt.length < 400 && rxSucesso.test(txt)) {
           return true;
         }
       }
-      const textoGeral = limparTexto2(baseNode);
+      const textoGeral = limparTexto3(baseNode);
       return Boolean(textoGeral && rxSucesso.test(textoGeral));
     }
     async function confirmarAutografoNoDiario(docAposUso, person, avisosIniciais = []) {
@@ -10871,7 +10871,7 @@
       });
       const links = docHome && docHome.body ? Array.from(docHome.querySelectorAll("a")) : [];
       const linkDiario = links.find((a) => {
-        const t = limparTexto2(a).toLowerCase();
+        const t = limparTexto3(a).toLowerCase();
         const h = String(a.getAttribute("href") || "").toLowerCase();
         return t === "diário" || t === "diary" || h.includes("diary") || h.includes("journal");
       });
@@ -11693,7 +11693,7 @@
     function parseHTML2(html) {
       return new DOMParser().parseFromString(html, "text/html");
     }
-    function limparTexto2(el) {
+    function limparTexto3(el) {
       return el ? el.textContent.replace(/\s+/g, " ").trim() : "";
     }
     function coletarDadosFormulario(doc, form, valoresExtras = {}) {
@@ -11902,7 +11902,7 @@
         return String(mUrl[1]).trim();
       }
       const idHolder = root.querySelector(".idHolder");
-      const txtHolder = idHolder ? limparTexto2(idHolder) : "";
+      const txtHolder = idHolder ? limparTexto3(idHolder) : "";
       if (/^\d+$/.test(txtHolder)) {
         return txtHolder.trim();
       }
@@ -12746,7 +12746,7 @@
         return /\/World\/Popmundo\.aspx\/Character\/\d+\s*$/i.test(href) || /\/World\/Popmundo\.aspx\/Character$/i.test(href);
       });
       if (porHref && porHref.href) return porHref.href;
-      const porTexto = links.find((a) => /^personagem$/i.test(limparTexto2(a)));
+      const porTexto = links.find((a) => /^personagem$/i.test(limparTexto3(a)));
       if (porTexto && porTexto.href) return porTexto.href;
       return `${window.location.origin}/World/Popmundo.aspx/Character`;
     }
@@ -12755,7 +12755,7 @@
       const links = Array.from(root.querySelectorAll("a[href]"));
       const porHref = links.find((a) => /\/World\/Popmundo\.aspx\/Character\/Relations(?:\/\d+)?(?:$|[?#])/i.test(a.getAttribute("href") || ""));
       if (porHref && porHref.href) return porHref.href;
-      const porTexto = links.find((a) => /relacionamentos/i.test(limparTexto2(a)));
+      const porTexto = links.find((a) => /relacionamentos/i.test(limparTexto3(a)));
       if (porTexto && porTexto.href) return porTexto.href;
       const charId = extrairCharIdDeDocOuUrl(root, root === document ? window.location.href : "");
       if (charId) {
@@ -12773,10 +12773,10 @@
           return sel;
         }
         const textoAnterior = sel.previousSibling && sel.previousSibling.textContent || "";
-        const textoPai = sel.parentElement ? limparTexto2(sel.parentElement) : "";
+        const textoPai = sel.parentElement ? limparTexto3(sel.parentElement) : "";
         if (/p[aá]gina\s*\d*\s*de\s*\d+/i.test(textoPai) || /p[aá]gina/i.test(textoAnterior)) {
           const opts = Array.from(sel.options || []);
-          if (opts.length > 0 && opts.every((o) => /^\d+$/.test(limparTexto2(o)))) {
+          if (opts.length > 0 && opts.every((o) => /^\d+$/.test(limparTexto3(o)))) {
             return sel;
           }
         }
@@ -12789,14 +12789,14 @@
       if (selPag && selPag.options && selPag.options.length > 0) {
         return selPag.options.length;
       }
-      const textoPagina = limparTexto2(root.body || root);
+      const textoPagina = limparTexto3(root.body || root);
       const m = textoPagina.match(/p[aá]gina\s+\d+\s+de\s+(\d+)/i);
       if (m && m[1]) {
         return Math.max(1, parseInt(m[1], 10));
       }
       let maxNum = 1;
       root.querySelectorAll('a[href*="__doPostBack"], a[href*="Page"], .pager a, .pagination a').forEach((a) => {
-        const n = parseInt(limparTexto2(a), 10);
+        const n = parseInt(limparTexto3(a), 10);
         if (!isNaN(n) && n > maxNum && n < 200) {
           maxNum = n;
         }
@@ -12807,7 +12807,7 @@
       const root = docRoot || document;
       const candidatos = Array.from(root.querySelectorAll('a, input[type="submit"], input[type="button"], button'));
       for (const el of candidatos) {
-        const txt = limparTexto2(el) || String(el.value || "").trim();
+        const txt = limparTexto3(el) || String(el.value || "").trim();
         if (/^próxima\s*>?$/i.test(txt) || /^proxima\s*>?$/i.test(txt) || /^next\s*>?$/i.test(txt)) {
           return el;
         }
@@ -12821,7 +12821,7 @@
       const proxima = paginaAtual + 1;
       const links = Array.from(root.querySelectorAll("a[href]"));
       const porNumero = links.find((a) => {
-        const txt = limparTexto2(a);
+        const txt = limparTexto3(a);
         const href = a.getAttribute("href") || "";
         return Number(txt) === proxima && (/Page/i.test(href) || /__doPostBack/i.test(href) || a.closest(".pager, .pagination, table.data"));
       });
@@ -12832,7 +12832,7 @@
       const selPag = obterSelectPaginaRelacoes(docAtual);
       if (selPag) {
         const optAlvo = Array.from(selPag.options).find(
-          (o) => Number(o.value) === proximaPagina || Number(limparTexto2(o)) === proximaPagina
+          (o) => Number(o.value) === proximaPagina || Number(limparTexto3(o)) === proximaPagina
         );
         const form = selPag.closest("form") || docAtual.querySelector("form");
         if (optAlvo && form) {
@@ -12881,7 +12881,7 @@
         const tipoBtn = String(controleProx.getAttribute ? controleProx.getAttribute("type") || "" : "").toLowerCase();
         if ((tagName === "INPUT" || tagName === "BUTTON") && (tipoBtn === "submit" || tipoBtn === "image" || tipoBtn === "button") && form) {
           const nomeBtn = controleProx.getAttribute("name") || "";
-          const valBtn = controleProx.getAttribute("value") || limparTexto2(controleProx) || "";
+          const valBtn = controleProx.getAttribute("value") || limparTexto3(controleProx) || "";
           const actionAttr = form.getAttribute("action");
           const postUrl = actionAttr ? new URL(actionAttr, urlBaseRelacoes).href : urlBaseRelacoes;
           const extras = {};
@@ -13059,7 +13059,7 @@
         "#ppm-notifications .notification-success, #ppm-notifications .notification-info, .notification-success, .notificationBox, #ctl00_cphTopColumn_ctl00_pnlMessage"
       );
       for (const el of encontrados) {
-        if (limparTexto2(el).length > 0) return true;
+        if (limparTexto3(el).length > 0) return true;
       }
       return false;
     }
@@ -13154,7 +13154,7 @@
           const linkNome = Array.from(tr.querySelectorAll('a[href*="/Character/"]')).find(
             (l) => !/\/Character\/Relations\//i.test(l.getAttribute("href") || "") && !/\/Interact\//i.test(l.getAttribute("href") || "")
           );
-          if (linkNome) nome = limparTexto2(linkNome);
+          if (linkNome) nome = limparTexto3(linkNome);
         }
         contatos.push({ id, charUrl, nome });
       });
@@ -13183,7 +13183,7 @@
       const root = docRoot || document;
       let result = "";
       root.querySelectorAll('.characterPresentation a[href*="/World/Popmundo.aspx/Locale/"]').forEach((a) => {
-        result = limparTexto2(a);
+        result = limparTexto3(a);
       });
       return result;
     }
@@ -13212,11 +13212,11 @@
       if (selPag && selPag.options) {
         const optSel = Array.from(selPag.options).find((o) => o.selected || o.getAttribute("selected") !== null) || selPag.options[selPag.selectedIndex];
         if (optSel) {
-          const n = Number(optSel.value) || Number(limparTexto2(optSel));
+          const n = Number(optSel.value) || Number(limparTexto3(optSel));
           if (n > 0) return n;
         }
       }
-      const textoPagina = limparTexto2(root.body || root);
+      const textoPagina = limparTexto3(root.body || root);
       const m = textoPagina.match(/p[aá]gina\s+(\d+)\s+de\s+\d+/i);
       if (m && m[1]) {
         return Math.max(1, parseInt(m[1], 10));
@@ -13334,7 +13334,7 @@
         const docInteract = parseHTML2(respInteract.html);
         const isPhone = /\/Interact\/Phone\//i.test(respInteract.urlFinal);
         const hdrLinks = docInteract.querySelectorAll("#ctl00_cphTopColumn_ctl00_hdrPeopleInfo a");
-        const nomeExibido = (hdrLinks.length > 1 ? limparTexto2(hdrLinks[1]) : "") || charName;
+        const nomeExibido = (hdrLinks.length > 1 ? limparTexto3(hdrLinks[1]) : "") || charName;
         const itr = obterProximaInteracaoChar(id, docInteract);
         if (itr.id === -1) {
           registrarLogInteracao(fmtUtils("Personagem <b>{name}</b> não tem nenhuma interação disponível.", "Character <b>{name}</b> has no available interactions.", { name: nomeExibido }));
@@ -13356,11 +13356,11 @@
           registrarLogInteracao(fmtUtils("Não foi possível montar o envio da interação com <b>{name}</b>.", "Could not submit interaction with <b>{name}</b>.", { name: nomeExibido }));
           return urlReferrerAtual;
         }
-        const nomeAcaoTela = limparTexto2(ddl.querySelector(`option[value="${itr.id}"]`)) || itr.name;
+        const nomeAcaoTela = limparTexto3(ddl.querySelector(`option[value="${itr.id}"]`)) || itr.name;
         registrarLogInteracao(
           isPhone ? fmtUtils("<b>Ligando {acao} para o personagem {name}</b>", "<b>Calling ({acao}) character {name}</b>", { acao: nomeAcaoTela, name: nomeExibido }) : fmtUtils("<b>Interagindo {acao} com o personagem {name}</b>", "<b>Interacting ({acao}) with character {name}</b>", { acao: nomeAcaoTela, name: nomeExibido })
         );
-        const valorBtn = intrBtn.getAttribute("value") || limparTexto2(intrBtn) || "Interact";
+        const valorBtn = intrBtn.getAttribute("value") || limparTexto3(intrBtn) || "Interact";
         const extras = {
           [nomeDdl]: String(itr.id),
           [nomeBtn]: valorBtn
@@ -13702,14 +13702,14 @@
     function parseHTML2(html) {
       return new DOMParser().parseFromString(html, "text/html");
     }
-    function limparTexto2(el) {
+    function limparTexto3(el) {
       return el ? el.textContent.replace(/\s+/g, " ").trim() : "";
     }
     function encontrarElementoMaisEspecificoPorTexto(doc, regex) {
       const candidatos = Array.from(doc.querySelectorAll("*")).filter((el) => {
         const tag = el.tagName ? el.tagName.toLowerCase() : "";
         if (["script", "style", "html", "body", "form"].includes(tag)) return false;
-        return regex.test(limparTexto2(el));
+        return regex.test(limparTexto3(el));
       });
       candidatos.sort((a, b) => a.querySelectorAll("*").length - b.querySelectorAll("*").length);
       return candidatos[0] || null;
@@ -13912,11 +13912,11 @@
           return false;
         }
         if (el.dataset && el.dataset.pmTradeCompactado) return false;
-        const texto = limparTexto2(el);
+        const texto = limparTexto3(el);
         if (!texto || texto.length > 260) return false;
         if (!regex.test(texto)) return false;
         const temFilhoMaisEspecifico = Array.from(el.querySelectorAll("div, p, li, span, td")).some(
-          (child) => child !== el && regex.test(limparTexto2(child))
+          (child) => child !== el && regex.test(limparTexto3(child))
         );
         return !temFilhoMaisEspecifico;
       });
@@ -13928,13 +13928,13 @@
       if (!visiveis.length) return;
       const porDestino = /* @__PURE__ */ new Map();
       visiveis.forEach((el) => {
-        const destino = config.extrairDestino(limparTexto2(el));
+        const destino = config.extrairDestino(limparTexto3(el));
         if (!porDestino.has(destino)) porDestino.set(destino, []);
         porDestino.get(destino).push(el);
       });
       const raiz = doc.body || doc.documentElement;
       for (const [destino, grupo] of porDestino.entries()) {
-        const modoGrupo = typeof config.extrairModo === "function" ? config.extrairModo(limparTexto2(grupo[0])) : "";
+        const modoGrupo = typeof config.extrairModo === "function" ? config.extrairModo(limparTexto3(grupo[0])) : "";
         const jaExisteResumo = raiz ? Array.from(raiz.querySelectorAll(`[data-pm-trade-compactado="${config.tipo}"]`)).find(
           (el) => el.style.display !== "none" && (el.dataset.pmTradeDestino || "") === destino
         ) : null;
@@ -14067,7 +14067,7 @@
       const mChar = pathname.match(/\/World\/Popmundo\.aspx\/Character\/(\d+)(?:$|[?#])/i);
       if (mChar && mChar[1]) {
         const idAlvo = String(mChar[1]).trim();
-        const idHolder = limparTexto2(document.querySelector(".idHolder"));
+        const idHolder = limparTexto3(document.querySelector(".idHolder"));
         if (idHolder && idHolder === idAlvo) return null;
         return idAlvo;
       }
@@ -14087,7 +14087,7 @@
       });
       nome = nome.replace(/\s+/g, " ").trim();
       if (!nome) {
-        nome = limparTexto2(el);
+        nome = limparTexto3(el);
       }
       return nome;
     }
@@ -14097,15 +14097,15 @@
       if (targetCharId) {
         const linkAlvo = Array.from(root.querySelectorAll(`a[href*="/Character/${targetCharId}"]`)).find((a) => {
           const href = a.getAttribute("href") || "";
-          const txt = limparTexto2(a);
+          const txt = limparTexto3(a);
           return new RegExp(`/Character/${targetCharId}(?:$|[?#])`, "i").test(href) && txt && !ehTituloGenerico(txt);
         });
         if (linkAlvo) {
-          return limparTexto2(linkAlvo);
+          return limparTexto3(linkAlvo);
         }
         const presBox = root.querySelector(".charPresBox");
         if (presBox) {
-          const idPres = limparTexto2(presBox.querySelector(".idHolder"));
+          const idPres = limparTexto3(presBox.querySelector(".idHolder"));
           if (!idPres || idPres === String(targetCharId)) {
             const nomePres = extrairNomeLimpoElemento(presBox.querySelector("h2"));
             if (!ehTituloGenerico(nomePres)) return nomePres;
@@ -14143,7 +14143,7 @@
     function isPlaceholderOptionOffer(opt) {
       if (!opt) return true;
       const v = String(opt.value || "").trim();
-      const t = limparTexto2(opt).toLowerCase();
+      const t = limparTexto3(opt).toLowerCase();
       return !v || v === "0" || !t || t === "-" || t.startsWith("select") || t.startsWith("choose") || t.startsWith("selecione");
     }
     function encontrarSelectOfertarItem(doc) {
@@ -14207,7 +14207,7 @@
         if (!isPlaceholderOptionOffer(opt)) {
           lista.push({
             value: String(opt.value),
-            text: limparTexto2(opt)
+            text: limparTexto3(opt)
           });
         }
       });
@@ -14218,13 +14218,13 @@
       const links = Array.from(container.querySelectorAll("a[href]"));
       return links.find((a) => {
         const href = a.getAttribute("href") || "";
-        const texto = limparTexto2(a);
+        const texto = limparTexto3(a);
         if (!texto) return false;
         if (/\/Character\/\d+|\/City\/\d+/i.test(href)) return false;
         return /\/Item\/|\/ItemType\/|Item|Details|Object/i.test(href) || Boolean(a.closest("b, strong, h3, h4")) || Boolean(a.querySelector("b, strong"));
       }) || links.find((a) => {
         const href = a.getAttribute("href") || "";
-        return Boolean(limparTexto2(a)) && !/\/Character\/\d+|\/City\/\d+/i.test(href);
+        return Boolean(limparTexto3(a)) && !/\/Character\/\d+|\/City\/\d+/i.test(href);
       }) || null;
     }
     function extrairRemetenteOferta(container, offerBox) {
@@ -14234,7 +14234,7 @@
         return links.find((a) => {
           if (a.closest(".charPresBox")) return false;
           const href = a.getAttribute("href") || "";
-          const txt = limparTexto2(a);
+          const txt = limparTexto3(a);
           if (!txt) return false;
           if (/\/Character\/(?:OfferItem|ItemsOffered|ItemDetails|Item)\b/i.test(href)) return false;
           return /\/Character\/\d+(?:$|[?#])/i.test(href);
@@ -14242,9 +14242,9 @@
       };
       const linkDireto = buscarLinkChar(container);
       if (linkDireto) {
-        return limparTexto2(linkDireto);
+        return limparTexto3(linkDireto);
       }
-      const texto = limparTexto2(container);
+      const texto = limparTexto3(container);
       const matchTexto = texto.match(/(?:ofertado por|enviado por|presente de|offered by|from)\s+([^.,:\n]+?)(?=\s*(?:custo|cost|rejeitar|comprar|aceitar|reject|buy|accept|\||$))/i);
       if (matchTexto && matchTexto[1]) {
         return matchTexto[1].trim();
@@ -14254,11 +14254,11 @@
         let anterior = container.previousElementSibling;
         while (anterior) {
           const linkAnt = buscarLinkChar(anterior);
-          if (linkAnt) return limparTexto2(linkAnt);
+          if (linkAnt) return limparTexto3(linkAnt);
           anterior = anterior.previousElementSibling;
         }
         const linkBox = buscarLinkChar(secao);
-        if (linkBox) return limparTexto2(linkBox);
+        if (linkBox) return limparTexto3(linkBox);
       }
       return "";
     }
@@ -14269,19 +14269,19 @@
         const href = linkItem.getAttribute("href") || "";
         const matchId = href.match(/\/(?:Item|ItemDetails|Object)\/(\d+)/i) || href.match(/[?&]ItemID=(\d+)/i);
         return {
-          nome: limparTexto2(linkItem),
+          nome: limparTexto3(linkItem),
           itemId: matchId && matchId[1] ? String(matchId[1]) : null
         };
       }
       const bold = container.querySelector("b, strong");
-      if (bold && limparTexto2(bold)) {
-        return { nome: limparTexto2(bold), itemId: null };
+      if (bold && limparTexto3(bold)) {
+        return { nome: limparTexto3(bold), itemId: null };
       }
       return { nome: "", itemId: null };
     }
     function extrairCustoOferta(container) {
       if (!container) return "";
-      const textoLimpo = limparTexto2(container);
+      const textoLimpo = limparTexto3(container);
       if (!textoLimpo) return "";
       const match = textoLimpo.match(
         /(?:custo|cost)\s*:\s*(.+?)(?=\s+(?:Rejeitar|Comprar|Aceitar presente|Retirar|Reject|Buy|Accept gift|Withdraw|Retract|Cancel)\b|$)/i
@@ -14294,7 +14294,7 @@
     function coletarErrosTextoDocumento(doc) {
       const blocosErro = Array.from(
         doc.querySelectorAll('.error, .notification-error, .notificationError, .validation-summary-errors, #ctl00_cphLeftColumn_ctl00_lblError, span[style*="color:Red"], span[style*="color: red"], font[color="red"]')
-      ).map((el) => limparTexto2(el)).filter(Boolean);
+      ).map((el) => limparTexto3(el)).filter(Boolean);
       return blocosErro.join(" ");
     }
     function classificarBotoesOferta(container) {
@@ -14325,7 +14325,7 @@
     }
     function encontrarBoxPorTitulo(doc, regexTitulo, regexExcluir = null) {
       const boxes = Array.from(doc.querySelectorAll(".box")).filter((b) => {
-        const txt = limparTexto2(b);
+        const txt = limparTexto3(b);
         if (!regexTitulo.test(txt)) return false;
         if (regexExcluir && regexExcluir.test(txt)) return false;
         return true;
@@ -14432,7 +14432,7 @@
         const nomeItem = nomeExtraido || `Item #${ofertas.length + 1}`;
         let destinatario = extrairRemetenteOferta(container, offerBox);
         if (!destinatario) {
-          const mDest = limparTexto2(container).match(/(?:oferecido a|offered to)\s+([^.\n]+?)(?=\s+em\b|\s+on\b|\.|,|$)/i);
+          const mDest = limparTexto3(container).match(/(?:oferecido a|offered to)\s+([^.\n]+?)(?=\s+em\b|\s+on\b|\.|,|$)/i);
           if (mDest && mDest[1]) destinatario = mDest[1].trim();
         }
         const custoRotulo = extrairCustoOferta(container);
@@ -15141,7 +15141,7 @@
               valoresOfferSelecionados.delete(valItem);
               continue;
             }
-            const nomeItem = limparTexto2(opcaoAlvo);
+            const nomeItem = limparTexto3(opcaoAlvo);
             ddl.value = String(opcaoAlvo.value);
             const pbDdl = await dispararPostbackSelectSeNecessario(urlOfferItem, docAtual, form, ddl);
             if (pbDdl.html) {
@@ -15198,7 +15198,7 @@
             const ddlResposta = encontrarSelectOfertarItem(docResposta);
             const opcaoResposta = ddlResposta ? Array.from(ddlResposta.options).find((o) => String(o.value) === String(valItem)) : null;
             const textoErroExplicito = coletarErrosTextoDocumento(docResposta);
-            const corpoRespostaTexto = limparTexto2(docResposta.body || docResposta);
+            const corpoRespostaTexto = limparTexto3(docResposta.body || docResposta);
             const precoTextoNormalizado = String(precoValor || "").trim().replace(",", ".");
             const precoNum = Math.max(0, Number(precoTextoNormalizado) || 0);
             const recebeuTransferencia = REGEX_NOTIF_TRANSFERENCIA.test(corpoRespostaTexto);
@@ -15206,7 +15206,7 @@
             const teveErroExplicito = !recebeuTransferencia && !recebeuOfertaPendente && (Boolean(textoErroExplicito) || /não é possível ofertar|cannot offer|não tem dinheiro suficiente|not enough money|invalid price|preço inválido|já foi ofertado|already offered|não aceita|does not accept/i.test(
               corpoRespostaTexto
             ));
-            const textoMudou = Boolean(opcaoResposta && limparTexto2(opcaoResposta) !== nomeItem);
+            const textoMudou = Boolean(opcaoResposta && limparTexto3(opcaoResposta) !== nomeItem);
             const itemSaiuDaLista = Boolean(ddlResposta) && (!opcaoResposta || textoMudou);
             const ofertaPendenteSemTextoNaResposta = Boolean(ddlResposta) && !teveErroExplicito;
             const confirmouEnvio = !teveErroExplicito && (recebeuTransferencia || recebeuOfertaPendente || itemSaiuDaLista || ofertaPendenteSemTextoNaResposta);
@@ -15318,7 +15318,7 @@
             const docResposta = parseHTML2(htmlResposta);
             const ofertasDepois = extrairOfertasRecebidasDoDocumento(docResposta);
             const erroExplicit = coletarErrosTextoDocumento(docResposta);
-            const textoResp = limparTexto2(docResposta.body || docResposta);
+            const textoResp = limparTexto3(docResposta.body || docResposta);
             const teveErroResp = Boolean(erroExplicit) || /não tem dinheiro suficiente|not enough money|não é possível|cannot|inventário cheio|inventory full/i.test(textoResp);
             let ofertaSumiu = false;
             if (ofertaAlvo.itemId) {
@@ -15427,7 +15427,7 @@
             const docResposta = parseHTML2(htmlResposta);
             const ofertasDepois = extrairOfertasEnviadasDoDocumento(docResposta);
             const erroExplicit = coletarErrosTextoDocumento(docResposta);
-            const textoResp = limparTexto2(docResposta.body || docResposta);
+            const textoResp = limparTexto3(docResposta.body || docResposta);
             const teveErroResp = !REGEX_NOTIF_RETIRADA_BARRA.test(textoResp) && (Boolean(erroExplicit) || /não é possível|cannot|não tem dinheiro suficiente|not enough money/i.test(textoResp));
             let ofertaSumiu = false;
             if (ofertaAlvo.itemId) {
@@ -45360,11 +45360,11 @@ ${locMode}`;
     function lerModoPreferido() {
       return lerModoVisualJogo();
     }
-    function limparTexto2(str) {
+    function limparTexto3(str) {
       return String(str || "").replace(/\s+/g, " ").trim();
     }
     function normalizarChaveDedup(texto) {
-      return limparTexto2(texto).replace(/^\d{1,2}\/\d{1,2}\/\d{2,4}[,\s]+\d{1,2}:\d{2}:?\s*/i, "").replace(/^\d{4}-\d{2}-\d{2}[,\s]+\d{1,2}:\d{2}:?\s*/i, "").replace(/^\d{1,2}:\d{2}:?\s*/i, "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+      return limparTexto3(texto).replace(/^\d{1,2}\/\d{1,2}\/\d{2,4}[,\s]+\d{1,2}:\d{2}:?\s*/i, "").replace(/^\d{4}-\d{2}-\d{2}[,\s]+\d{1,2}:\d{2}:?\s*/i, "").replace(/^\d{1,2}:\d{2}:?\s*/i, "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
     }
     function extrairChavesPersonagens(el) {
       if (!el || !el.querySelectorAll) return [];
@@ -45382,7 +45382,7 @@ ${locMode}`;
       return Array.from(chaves);
     }
     function extrairCategoriaAcao(texto) {
-      const t = limparTexto2(texto);
+      const t = limparTexto3(texto);
       if (!t) return "";
       if (/\bsms\b|torpedo|text message/i.test(t)) return "sms";
       if (/feliz anivers[áa]rio|happy birthday/i.test(t)) return "aniversario";
@@ -45399,7 +45399,7 @@ ${locMode}`;
       return "";
     }
     function ehTextoInteracao(texto) {
-      const limpo = limparTexto2(texto);
+      const limpo = limparTexto3(texto);
       if (!limpo) return false;
       if (/^(?:\d{1,2}\/\d{1,2}\/\d{2,4}[,\s]+|\d{4}-\d{2}-\d{2}[,\s]+)?(?:\d{1,2}:\d{2}\s*:?\s*)?(?:atualiza[çc][ãa]o\s+de\s+declara[çc][ãa]o\s+p[úu]blica|public\s+statement\s+update)\s*:/i.test(limpo)) {
         return false;
@@ -45422,7 +45422,7 @@ ${locMode}`;
       let boxAtencao = null;
       for (const box of boxes) {
         const h2 = box.querySelector(":scope > h2, h2");
-        const titulo = limparTexto2(h2 ? h2.textContent : "");
+        const titulo = limparTexto3(h2 ? h2.textContent : "");
         if (!boxDiario && (REGEX_TITULO_DIARIO.test(titulo) || box.querySelector('[id$="_divRecentEvents"]'))) {
           boxDiario = box;
         } else if (!boxAtencao && (REGEX_TITULO_ATENCAO.test(titulo) || box.querySelector('[id$="_divRecentAttention"]'))) {
@@ -45444,7 +45444,7 @@ ${locMode}`;
       const candidatos = lis.length > 0 ? lis : ps;
       const itens = [];
       for (const el of candidatos) {
-        const texto = limparTexto2(el.textContent);
+        const texto = limparTexto3(el.textContent);
         if (!texto || /^nenhuma entrada|^no recent/i.test(texto)) continue;
         const clone = sanitizarFragmentoElemento(el);
         const html = clone.innerHTML.trim();
@@ -45495,7 +45495,7 @@ ${locMode}`;
       let qtdInteracoes = 0;
       const atingiuLimites = () => qtdOutros >= LIMITE_REGISTROS && qtdInteracoes >= LIMITE_INTERACOES || resultados.length >= 250;
       const adicionarCandidato = (htmlBruto, textoBruto, elRef = null) => {
-        const texto = limparTexto2(textoBruto);
+        const texto = limparTexto3(textoBruto);
         if (!texto || texto.length < 10 || texto.length > 550) return;
         if (/^(?:«|»|<|>|\d+|anterior|pr[óo]xima|previous|next|\s)+$/i.test(texto)) return;
         if (/^(?:p[áa]gina \d+|page \d+|nenhuma entrada|no diary entries)/i.test(texto)) return;
@@ -45520,7 +45520,7 @@ ${locMode}`;
           continue;
         }
         const h2 = box.querySelector(":scope > h2, h2");
-        const tituloBox = limparTexto2(h2 ? h2.textContent : "");
+        const tituloBox = limparTexto3(h2 ? h2.textContent : "");
         if (tituloBox && REGEX_IGNORAR_BOX_DIARIO.test(tituloBox)) continue;
         const lis = Array.from(box.querySelectorAll("ul > li, ol > li")).filter((li) => {
           if (li.closest('.pager, .pagination, [id*="Pager"]')) return false;
@@ -45548,10 +45548,10 @@ ${locMode}`;
             const tds = Array.from(tr.children).filter((c) => c.tagName === "TD");
             if (tds.length === 0) continue;
             if (tds.length >= 2) {
-              const dataTxt = limparTexto2(tds[0].textContent);
+              const dataTxt = limparTexto3(tds[0].textContent);
               const cloneMsg = sanitizarFragmentoElemento(tds[1]);
               const msgHtml = cloneMsg.innerHTML.trim();
-              const msgTxt = limparTexto2(cloneMsg.textContent);
+              const msgTxt = limparTexto3(cloneMsg.textContent);
               if (!msgHtml) continue;
               const prefixo = dataTxt ? `<span style="color:#485663;">${dataTxt}:</span> ` : "";
               adicionarCandidato(`${prefixo}${msgHtml}`, `${dataTxt ? `${dataTxt}: ` : ""}${msgTxt}`, cloneMsg);
@@ -45642,7 +45642,7 @@ ${locMode}`;
             continue;
           }
           if (["SPAN", "B", "STRONG", "SMALL", "EM", "TIME"].includes(node.tagName)) {
-            const txtNode = limparTexto2(node.textContent);
+            const txtNode = limparTexto3(node.textContent);
             if (/^(?:\d{1,2}\/\d{1,2}\/\d{2,4}(?:[,\s]+\d{1,2}:\d{2})?|\d{4}-\d{2}-\d{2}(?:[,\s]+\d{1,2}:\d{2})?|\d{1,2}:\d{2}):?$/i.test(txtNode)) {
               node.remove();
               continue;
@@ -45869,7 +45869,7 @@ ${locMode}`;
       document.head.appendChild(style);
     }
     function identificarIconeEntradaDiario(texto) {
-      const t = limparTexto2(texto);
+      const t = limparTexto3(texto);
       if (!t) return "";
       if (/\bsaco\.\.\.\s*focar\s+no\s+mesmo\s+objetivo\s+de\s+carreira\b|\bfocar\s+no\s+mesmo\s+objetivo\s+de\s+carreira\s+todo\s+o\s+tempo\s+[ée]\s+realmente\s+chato\b|same\s+career\s+focus\s+all\s+the\s+time\s+is\s+really\s+boring/i.test(t)) {
         return "aviso_foco";
@@ -45920,7 +45920,7 @@ ${locMode}`;
       const boxes = Array.from(ppmContent.querySelectorAll(".box")).filter((b) => !b.classList.contains("pm-ba-ignore"));
       boxes.forEach((box) => {
         const h2 = box.querySelector(":scope > h2, h2");
-        const tituloBox = limparTexto2(h2 ? h2.textContent : "");
+        const tituloBox = limparTexto3(h2 ? h2.textContent : "");
         if (tituloBox && /navegar|filtrar|navigate|filter|op[çc][õo]es/i.test(tituloBox)) return;
         const lis = Array.from(box.querySelectorAll("ul > li, ol > li")).filter(
           (li) => !li.closest('.pager, .pagination, [id*="Pager"]') && !li.querySelector("ul, ol")
@@ -45928,7 +45928,7 @@ ${locMode}`;
         const candidatos = lis.length > 0 ? lis : Array.from(box.querySelectorAll("p, div")).filter((el) => {
           if (el === box || el.closest("h2, .pager, .pagination")) return false;
           if (el.querySelector("p, ul, ol, table, select, input, button")) return false;
-          return /^\d{1,2}:\d{2}\s*:/.test(limparTexto2(el.textContent));
+          return /^\d{1,2}:\d{2}\s*:/.test(limparTexto3(el.textContent));
         });
         if (candidatos.length === 0) return;
         const boxRect = box.getBoundingClientRect();
@@ -46058,7 +46058,7 @@ ${locMode}`;
     function estaNaPaginaVisaoGeralPersonagem() {
       return /^\/World\/Popmundo\.aspx\/Character(?:\/\d+)?(?:\/)?$/i.test(window.location.pathname || "");
     }
-    function limparTexto2(str) {
+    function limparTexto3(str) {
       return String(str || "").replace(/\s+/g, " ").trim();
     }
     function lerModoPreferido() {
@@ -46970,11 +46970,11 @@ ${locMode}`;
         const bar = tr.querySelector('div[class*="rogressBar"]');
         if (!bar) return;
         let pct = null;
-        const mPct = limparTexto2(bar.textContent).match(/(\d+(?:[.,]\d+)?)\s*%/);
+        const mPct = limparTexto3(bar.textContent).match(/(\d+(?:[.,]\d+)?)\s*%/);
         if (mPct) pct = Math.max(0, Math.min(100, parseFloat(mPct[1].replace(",", "."))));
         if (pct === null) {
           const sortEl = tr.querySelector(".sortkey");
-          const sv = sortEl ? parseInt(limparTexto2(sortEl.textContent), 10) : NaN;
+          const sv = sortEl ? parseInt(limparTexto3(sortEl.textContent), 10) : NaN;
           if (!Number.isNaN(sv)) pct = Math.max(0, Math.min(100, sv));
         }
         barras.push({
@@ -47002,7 +47002,7 @@ ${locMode}`;
             dinheiro = {
               icon: clonarSemIds(cashImg),
               node: linkCash ? clonarSemIds(linkCash) : null,
-              texto: limparTexto2(cloneTd ? cloneTd.textContent : tdValor.textContent)
+              texto: limparTexto3(cloneTd ? cloneTd.textContent : tdValor.textContent)
             };
           }
         }
@@ -47010,7 +47010,7 @@ ${locMode}`;
       let vipLink = null;
       const escopoVip = blocoBarras.parentElement || blocoBarras;
       const linkVip = Array.from(escopoVip.querySelectorAll("a")).find(
-        (a) => /usu[áa]rio\s+vip|vip\s+user|\bvip\b/i.test(limparTexto2(a.textContent))
+        (a) => /usu[áa]rio\s+vip|vip\s+user|\bvip\b/i.test(limparTexto3(a.textContent))
       );
       if (linkVip) {
         vipLink = clonarSemIds(linkVip);
@@ -47019,10 +47019,10 @@ ${locMode}`;
       let autoridade = null;
       const linhasDireita = Array.from(blocoDireita.querySelectorAll("tr")).filter((tr) => {
         if (tr.querySelector("table")) return false;
-        return Boolean(limparTexto2(tr.textContent));
+        return Boolean(limparTexto3(tr.textContent));
       });
       linhasDireita.forEach((tr) => {
-        const txtCompleto = limparTexto2(tr.textContent);
+        const txtCompleto = limparTexto3(tr.textContent);
         const matchAuth = txtCompleto.match(/^(Autoridades|Authorities|Authority)\s*:\s*(.+)$/i);
         if (matchAuth) {
           const tds2 = Array.from(tr.children).filter((c) => c.tagName === "TD");
@@ -47069,7 +47069,7 @@ ${locMode}`;
           const cloneTr = clonarSemIds(tr);
           container.innerHTML = cloneTr.innerHTML;
         }
-        if (limparTexto2(container.textContent)) {
+        if (limparTexto3(container.textContent)) {
           infosDireita.push(container);
         }
       });
@@ -47093,7 +47093,7 @@ ${locMode}`;
           const tdTexto = tds.find((td) => td !== img.closest("td")) || tds[tds.length - 1];
           if (!tdTexto) return;
           const link = tdTexto.querySelector("a");
-          const texto = limparTexto2(link ? link.textContent : tdTexto.textContent);
+          const texto = limparTexto3(link ? link.textContent : tdTexto.textContent);
           if (!texto) return;
           const href = link ? link.getAttribute("href") || "" : "";
           const idLink = link ? link.getAttribute("id") || "" : "";
@@ -47189,7 +47189,7 @@ ${locMode}`;
             return false;
           }
           const cls = String(el.className || "");
-          const txtLimpo = limparTexto2(el.textContent);
+          const txtLimpo = limparTexto3(el.textContent);
           if (/bubble|speech|quote|talk|balloon|statement/i.test(cls)) return true;
           if (/^\d+$/.test(txtLimpo)) return false;
           if (presBox && !presBox.contains(el)) return false;
@@ -47225,12 +47225,12 @@ ${locMode}`;
       const listaPs = paragrafos.length > 0 ? paragrafos : Array.from(presBox.querySelectorAll("p")).filter((p) => !p.closest(`#${PRES_WRAPPER_ID}`));
       const pIntro = listaPs.find(
         (p) => p.id !== INTRO_WRAPPER_ID && (!declaracao.balao || !declaracao.balao.contains(p)) && /tem\s+\d+\s+anos|is\s+\d+\s+years\s+old|\best[áa]\s+em\b|\bis\s+in\b|usa\s+tamb[ée]m\s+o\s+nome|also\s+goes\s+by/i.test(
-          limparTexto2(p.textContent)
+          limparTexto3(p.textContent)
         )
       ) || listaPs.find((p) => p.id !== INTRO_WRAPPER_ID && (!declaracao.balao || !declaracao.balao.contains(p))) || null;
       const pFocus = listaPs.find(
         (p) => p !== pIntro && p.id !== INTRO_WRAPPER_ID && (!declaracao.balao || !declaracao.balao.contains(p)) && !p.closest('[class*="bubble"], [class*="quote"]') && !p.querySelector("img") && (/horas vagas|sucesso profissional|durante suas horas|esfor[çc]a para|free time|spare time|career|professional success/i.test(
-          limparTexto2(p.textContent)
+          limparTexto3(p.textContent)
         ) || p.querySelectorAll("strong, b").length >= 2)
       ) || null;
       if (!pIntro && !pFocus && !declaracao.balao && !declaracao.urlTextos) return null;
@@ -47249,7 +47249,7 @@ ${locMode}`;
       let atualWrap = document.createElement("div");
       let emAspas = false;
       const finalizarSentenca = () => {
-        const texto = limparTexto2(atualWrap.textContent);
+        const texto = limparTexto3(atualWrap.textContent);
         const html = atualWrap.innerHTML.trim();
         if (texto && html) {
           sentencas.push({ html, text: texto });
@@ -47304,7 +47304,7 @@ ${locMode}`;
       if (!pIntro) return null;
       const sentencas = dividirSentencasPreservandoLinks(pIntro);
       if (sentencas.length === 0) return null;
-      const textoGeral = limparTexto2(pIntro.textContent);
+      const textoGeral = limparTexto3(pIntro.textContent);
       let pronome = null;
       if (/\bEla\b/i.test(textoGeral)) pronome = "Ela";
       else if (/\bEle\b/i.test(textoGeral)) pronome = "Ele";
@@ -47399,7 +47399,7 @@ ${locMode}`;
       const wrap = document.createElement("div");
       wrap.id = PRES_WRAPPER_ID;
       wrap.className = "pm-ba-ignore";
-      const strongs = Array.from(pres.pFocus.querySelectorAll("strong, b")).map((el) => limparTexto2(el.textContent)).filter(Boolean);
+      const strongs = Array.from(pres.pFocus.querySelectorAll("strong, b")).map((el) => limparTexto3(el.textContent)).filter(Boolean);
       if (strongs.length >= 2) {
         wrap.appendChild(criarCardFoco(SVG_FOCO_LIVRE, tUtils("Tempo livre:", "Free time:"), strongs[0]));
         wrap.appendChild(criarCardFoco(SVG_FOCO_CARREIRA, tUtils("Carreira:", "Career:"), strongs[1]));
@@ -47417,7 +47417,7 @@ ${locMode}`;
       return wrap;
     }
     function minusculaInicialFoco(texto) {
-      const str = limparTexto2(texto);
+      const str = limparTexto3(texto);
       if (!str) return "";
       return str.charAt(0).toLowerCase() + str.slice(1);
     }
@@ -47492,7 +47492,7 @@ ${locMode}`;
       const btnCareer = boxCareer && boxCareer.querySelector('input[type="submit"], button[type="submit"]') || submitsForm[1] || submitsForm[0] || null;
       const erros = Array.from(
         doc.querySelectorAll(".error, .notification-error, .notificationError, .validation-summary-errors")
-      ).map((el) => limparTexto2(el.textContent)).filter(Boolean);
+      ).map((el) => limparTexto3(el.textContent)).filter(Boolean);
       return {
         doc,
         form,
@@ -47516,7 +47516,7 @@ ${locMode}`;
       Array.from(selectOrigem.options).forEach((optOrig) => {
         const opt = document.createElement("option");
         opt.value = optOrig.value;
-        opt.textContent = limparTexto2(optOrig.textContent);
+        opt.textContent = limparTexto3(optOrig.textContent);
         opt.selected = optOrig.selected;
         selectDestino.appendChild(opt);
       });
@@ -47747,7 +47747,7 @@ ${locMode}`;
       if (/ddlDefaultTravelPrimary|ddlDefaultTravelSecondary/i.test(nomes)) return tUtils("Transporte padrão", "Default travel");
       if (/ddlArrivalOptions/i.test(nomes)) return tUtils("Chegada", "Arrival");
       const h2 = box.querySelector(":scope > h2, h2");
-      const titulo = limparTexto2(h2 ? h2.textContent : "");
+      const titulo = limparTexto3(h2 ? h2.textContent : "");
       return titulo || tUtils("Preferência", "Preference");
     }
     function extrairSecoesAtitude(doc, urlBase) {
@@ -47770,7 +47770,7 @@ ${locMode}`;
       });
       const erros = Array.from(
         doc.querySelectorAll(".error, .notification-error, .notificationError, .validation-summary-errors")
-      ).map((el) => limparTexto2(el.textContent)).filter(Boolean);
+      ).map((el) => limparTexto3(el.textContent)).filter(Boolean);
       return {
         form,
         actionUrl: resolverActionFormularioFoco(form, urlBase),
@@ -47958,8 +47958,8 @@ ${locMode}`;
     function obterRotuloCurtoSecaoAprimorar(box, selects, btnSubmit) {
       const nomes = selects.map((s) => `${s.getAttribute("name") || ""} ${s.id || ""}`).join(" ");
       const h2 = box.querySelector(":scope > h2, h2");
-      const titulo = limparTexto2(h2 ? h2.textContent : "");
-      const btnTexto = limparTexto2(btnSubmit ? btnSubmit.value || btnSubmit.textContent : "");
+      const titulo = limparTexto3(h2 ? h2.textContent : "");
+      const btnTexto = limparTexto3(btnSubmit ? btnSubmit.value || btnSubmit.textContent : "");
       if (/ddlSkills/i.test(nomes) || /habilidades|skills/i.test(titulo)) return tUtils("Habilidades", "Skills");
       if (/song/i.test(nomes) || /m[úu]sicas|songs/i.test(titulo)) return tUtils("Músicas", "Songs");
       if (/recipe/i.test(nomes) || /receita|recipe/i.test(titulo) || /receita|recipe/i.test(btnTexto)) return tUtils("Receita", "Recipe");
@@ -47975,9 +47975,9 @@ ${locMode}`;
       if (tableAttr && tableAttr.previousElementSibling) {
         const prev = tableAttr.previousElementSibling;
         const strong = prev.querySelector("strong");
-        const mXp = limparTexto2(prev.textContent).match(/(\d+)\s*(?:xp|pontos?\s+de\s+experi[êe]ncia|experience\s+points)/i);
-        if (strong && /^\d+$/.test(limparTexto2(strong.textContent))) {
-          xpTexto = limparTexto2(strong.textContent);
+        const mXp = limparTexto3(prev.textContent).match(/(\d+)\s*(?:xp|pontos?\s+de\s+experi[êe]ncia|experience\s+points)/i);
+        if (strong && /^\d+$/.test(limparTexto3(strong.textContent))) {
+          xpTexto = limparTexto3(strong.textContent);
         } else if (mXp && mXp[1]) {
           xpTexto = mXp[1];
         }
@@ -47992,7 +47992,7 @@ ${locMode}`;
           atributos.push({
             nomeNode: clonarSemIds(tds[0]),
             nivelNode: formatarNivelAtributoClonado(tds[1]),
-            custoTexto: tds[2] ? limparTexto2(tds[2].textContent) : "",
+            custoTexto: tds[2] ? limparTexto3(tds[2].textContent) : "",
             btnBoost
           });
         });
@@ -48005,7 +48005,7 @@ ${locMode}`;
         const btnSubmit = box.querySelector('input[type="submit"], button[type="submit"]');
         if (!btnSubmit) return;
         const rotulo = obterRotuloCurtoSecaoAprimorar(box, selects, btnSubmit);
-        const btnLabelRaw = limparTexto2(btnSubmit.getAttribute("value") || btnSubmit.textContent || "Aprimorar");
+        const btnLabelRaw = limparTexto3(btnSubmit.getAttribute("value") || btnSubmit.textContent || "Aprimorar");
         const textoBotao = /receita|recipe/i.test(btnLabelRaw) ? btnLabelRaw : tUtils("Aprimorar", "Improve");
         secoesSelects.push({
           rotulo,
@@ -48016,7 +48016,7 @@ ${locMode}`;
       });
       const erros = Array.from(
         doc.querySelectorAll(".error, .notification-error, .notificationError, .validation-summary-errors")
-      ).map((el) => limparTexto2(el.textContent)).filter(Boolean);
+      ).map((el) => limparTexto3(el.textContent)).filter(Boolean);
       return {
         form,
         actionUrl: resolverActionFormularioFoco(form, urlBase),
@@ -48090,7 +48090,7 @@ ${locMode}`;
             const btnAttr = document.createElement("button");
             btnAttr.type = "button";
             btnAttr.className = "pm-cr-foco-btn";
-            btnAttr.textContent = limparTexto2(attr.btnBoost.getAttribute("value") || tUtils("Aprimorar", "Improve"));
+            btnAttr.textContent = limparTexto3(attr.btnBoost.getAttribute("value") || tUtils("Aprimorar", "Improve"));
             btnAttr.addEventListener("click", async () => {
               if (!aprimorarDocCache || aprimorarEmRequisicao) return;
               const body = coletarDadosFormularioFoco(aprimorarDocCache, info.form);
@@ -48353,7 +48353,7 @@ ${locMode}`;
           }
           return { open: t, close: "" };
         }
-        const rotuloLimpo = limparTexto2(rotulo);
+        const rotuloLimpo = limparTexto3(rotulo);
         for (const [rx, open, close] of FALLBACK_BBCODE_POR_ROTULO) {
           if (rx.test(rotuloLimpo)) {
             return { open, close };
@@ -48371,7 +48371,7 @@ ${locMode}`;
         return { open: ` ${smileysHandler[0].trim()} `, close: "" };
       }
       const img = el.tagName === "IMG" ? el : el.querySelector("img");
-      const altTitle = limparTexto2(
+      const altTitle = limparTexto3(
         el.getAttribute("title") || el.getAttribute("alt") || (img ? img.getAttribute("alt") || img.getAttribute("title") || "" : "")
       );
       if (altTitle && altTitle.length <= 8 && /[:;8x=|>\(\)\*\-\/]/i.test(altTitle)) {
@@ -48400,7 +48400,7 @@ ${locMode}`;
       const temEstrela = Boolean(
         h2 && (/\bstar\b|★|☆/i.test(tituloBruto || "") || h2.querySelector('img[alt*="star" i], img[src*="star" i], [class*="star" i]'))
       );
-      const tituloLimpo = limparTexto2(
+      const tituloLimpo = limparTexto3(
         String(tituloBruto || "").replace(/\s*(?:★|☆|\bstar\b)\s*$/i, "")
       );
       const titulo = tituloLimpo || (tipoPadrao === "declaracao" ? tUtils("Declaração pública", "Public statement") : tUtils("Trivialidades", "Trivia"));
@@ -48409,12 +48409,12 @@ ${locMode}`;
       const nameTextarea = textarea.getAttribute("name") || textarea.id || "";
       const valorAtual = textarea.value || "";
       const paragrafosIntro = Array.from(box.querySelectorAll("p")).filter(
-        (p) => !p.querySelector("textarea, input, button") && !/caracteres\s+restantes|remaining|characters\s+left/i.test(limparTexto2(p.textContent))
+        (p) => !p.querySelector("textarea, input, button") && !/caracteres\s+restantes|remaining|characters\s+left/i.test(limparTexto3(p.textContent))
       );
-      const descricao = paragrafosIntro.length > 0 ? limparTexto2(paragrafosIntro[0].textContent) : "";
+      const descricao = paragrafosIntro.length > 0 ? limparTexto3(paragrafosIntro[0].textContent) : "";
       let maxChars = parseInt(textarea.getAttribute("maxlength") || "", 10);
       if (!Number.isFinite(maxChars) || maxChars <= 0) {
-        const textoBox = limparTexto2(box.textContent);
+        const textoBox = limparTexto3(box.textContent);
         const matchRest = textoBox.match(/(?:caracteres\s+restantes|characters\s+remaining|remaining\s+characters)\s*:\s*(-?\d+)/i);
         if (matchRest) {
           const restante = parseInt(matchRest[1], 10);
@@ -48431,7 +48431,7 @@ ${locMode}`;
       }
       const botoesSubmit = Array.from(box.querySelectorAll('input[type="submit"], button[type="submit"], a[onclick*="__doPostBack"], a[href*="__doPostBack"]'));
       const btnPreview = botoesSubmit.find((b) => {
-        const meta = `${b.id || ""} ${b.getAttribute("name") || ""} ${b.getAttribute("value") || ""} ${limparTexto2(b.textContent)}`;
+        const meta = `${b.id || ""} ${b.getAttribute("name") || ""} ${b.getAttribute("value") || ""} ${limparTexto3(b.textContent)}`;
         return /preview|visualiz/i.test(meta);
       }) || null;
       const submitsSalvar = botoesSubmit.filter((b) => b !== btnPreview);
@@ -48457,7 +48457,7 @@ ${locMode}`;
           }
           return;
         }
-        if (img && (!limparTexto2(el.textContent) || el.tagName === "A")) {
+        if (img && (!limparTexto3(el.textContent) || el.tagName === "A")) {
           const src = img.getAttribute("src") || "";
           if (/preview|visualiz|glasses|eye/i.test(`${src} ${el.id || ""}`)) return;
           const acao2 = resolverInsercaoToolbar(el, true, "");
@@ -48472,7 +48472,7 @@ ${locMode}`;
           }
           return;
         }
-        const rotulo = limparTexto2(el.tagName === "INPUT" ? el.getAttribute("value") || "" : el.textContent);
+        const rotulo = limparTexto3(el.tagName === "INPUT" ? el.getAttribute("value") || "" : el.textContent);
         if (!rotulo) return;
         const acao = resolverInsercaoToolbar(el, false, rotulo);
         if (acao && !vistos.has(el)) {
@@ -48486,7 +48486,7 @@ ${locMode}`;
         if (el.contains(textarea)) return false;
         const meta = `${el.id || ""} ${el.className || ""}`;
         if (/preview|visualiz/i.test(meta) && !el.querySelector('textarea, input[type="submit"], button[type="submit"]')) {
-          return Boolean(limparTexto2(el.textContent) || el.querySelector("img, hr"));
+          return Boolean(limparTexto3(el.textContent) || el.querySelector("img, hr"));
         }
         return false;
       }) || null;
@@ -48514,14 +48514,14 @@ ${locMode}`;
       const escopo = doc.getElementById("ppm-content") || doc.body;
       const boxesComTextarea = Array.from(escopo.querySelectorAll(".box")).filter((b) => b.querySelector("textarea"));
       let boxDecl = boxesComTextarea.find((b) => {
-        const h2 = limparTexto2((b.querySelector("h2") || {}).textContent || "");
+        const h2 = limparTexto3((b.querySelector("h2") || {}).textContent || "");
         const ta = b.querySelector("textarea");
         const meta = `${h2} ${ta && (ta.id || ta.getAttribute("name")) || ""}`;
         return /declara|statement|public|speech|status/i.test(meta);
       }) || boxesComTextarea[0] || null;
       let boxTriv = boxesComTextarea.find((b) => {
         if (b === boxDecl) return false;
-        const h2 = limparTexto2((b.querySelector("h2") || {}).textContent || "");
+        const h2 = limparTexto3((b.querySelector("h2") || {}).textContent || "");
         const ta = b.querySelector("textarea");
         const meta = `${h2} ${ta && (ta.id || ta.getAttribute("name")) || ""}`;
         return /trivial|trivia|misc|bio/i.test(meta);
@@ -48531,7 +48531,7 @@ ${locMode}`;
       const form = boxDecl && boxDecl.closest("form") || boxTriv && boxTriv.closest("form") || doc.querySelector("form");
       const erros = Array.from(
         doc.querySelectorAll(".error, .notification-error, .notificationError, .validation-summary-errors")
-      ).map((el) => limparTexto2(el.textContent)).filter(Boolean);
+      ).map((el) => limparTexto3(el.textContent)).filter(Boolean);
       return {
         doc,
         form,
@@ -48604,7 +48604,7 @@ ${locMode}`;
       const filhos = Array.from(balao.childNodes);
       let atualizou = false;
       filhos.forEach((node) => {
-        if (node.nodeType === 3 && limparTexto2(node.nodeValue)) {
+        if (node.nodeType === 3 && limparTexto3(node.nodeValue)) {
           if (!atualizou) {
             node.nodeValue = textoLimpo ? `${textoLimpo} ` : "";
             atualizou = true;
@@ -48687,7 +48687,7 @@ ${locMode}`;
       const path = (window.location.pathname || "").toLowerCase();
       const sidemenu = document.getElementById("ppm-sidemenu");
       const content = document.getElementById("ppm-content");
-      const titulosSidemenu = sidemenu ? Array.from(sidemenu.querySelectorAll(".box > h2")).map((h) => limparTexto2(h.textContent)).join("\n") : "";
+      const titulosSidemenu = sidemenu ? Array.from(sidemenu.querySelectorAll(".box > h2")).map((h) => limparTexto3(h.textContent)).join("\n") : "";
       const emEscolhaPersonagem = /\/choosecharacter(?:\/|$)/i.test(path) || /^(?:escolha\s+o\s+personagem|choose\s+(?:a\s+)?character|controlando\s+mais\s+de\s+um\s+personagem|controlling\s+more\s+than\s+one\s+character)$/im.test(titulosSidemenu);
       const emArtista = /\/artist(?:\/|$)/i.test(path);
       const emPersonagem = /\/character(?:\/|$)/i.test(path);
@@ -48714,7 +48714,7 @@ ${locMode}`;
       };
     }
     function identificarIconeSocialOuLoja(texto) {
-      const t = limparTexto2(texto);
+      const t = limparTexto3(texto);
       if (!t) return "";
       if (/^(?:importante|important|aviso|aten[çc][ãa]o|warning|notice)$/i.test(t) || /importante|aviso|aten[çc][ãa]o|warning/i.test(t)) return "alerta";
       if (/^(?:obrigado!?|thanks!?|thank\s+you!?|agradecimento)$/i.test(t) || /\bobrigado\b|thank\s*you/i.test(t)) return "coracao";
@@ -48739,7 +48739,7 @@ ${locMode}`;
       return "";
     }
     function identificarIconeBemVindo(texto) {
-      const t = limparTexto2(texto);
+      const t = limparTexto3(texto);
       if (!t) return "";
       if (/bem[\s-]?vindo|welcome|in[íi]cio|start|home/i.test(t)) return "casa";
       if (/personagens|characters|seu\s+personagem|your\s+character/i.test(t)) return "personagem";
@@ -48753,7 +48753,7 @@ ${locMode}`;
       return identificarIconeSocialOuLoja(t);
     }
     function identificarIconeCompanhia(texto) {
-      const t = limparTexto2(texto);
+      const t = limparTexto3(texto);
       if (!t) return "";
       if (/finan[çc]as|economia|saldo|contas?|receitas?|despesas?|dinheiro|or[çc]amento|finance|money|budget|economy/i.test(t)) return "moedas";
       if (/locais|local|estabelecimentos?|im[óo]veis|locales?|venues?/i.test(t)) return "local";
@@ -48767,7 +48767,7 @@ ${locMode}`;
       return "";
     }
     function identificarTipoIconeJanela(tituloTexto, boxEl, ctx) {
-      const t = limparTexto2(tituloTexto);
+      const t = limparTexto3(tituloTexto);
       if (!t) return "";
       const noSidemenu = Boolean(boxEl && boxEl.closest("#ppm-sidemenu"));
       if (/^(?:escolha\s+o\s+personagem|choose\s+(?:a\s+)?character)$/i.test(t)) return "interacoes";
@@ -48827,14 +48827,14 @@ ${locMode}`;
     }
     function determinarContextoMenuLateral(tipoJanela, h2Texto, ctx) {
       if (tipoJanela === "personagem") return "personagem";
-      if (/^(?:paradas|charts)$/i.test(limparTexto2(h2Texto))) return "paradas";
+      if (/^(?:paradas|charts)$/i.test(limparTexto3(h2Texto))) return "paradas";
       if (ctx.emCidade && tipoJanela === "cidade") return "cidade";
       if (tipoJanela === "local") return "local";
       if (tipoJanela === "guia" || tipoJanela === "ajuda") return "guia";
       if (ctx.emCompanhia) return "companhia";
-      if (ctx.emLoja || /^(?:loja|menu\s+da\s+loja|shop|store|produtos\s+de\s+cr[ée]ditos)$/i.test(limparTexto2(h2Texto))) return "loja";
-      if (ctx.emSocial || /^(?:social|comunidade|community|menu\s+social|p[áa]ginas\s+sociais|f[óo]rum|the\s+insider)$/i.test(limparTexto2(h2Texto))) {
-        if (/^(?:filtro\s+de\s+artigos|article\s+filter|filter\s+articles|sua\s+assinatura|your\s+subscription)$/i.test(limparTexto2(h2Texto))) {
+      if (ctx.emLoja || /^(?:loja|menu\s+da\s+loja|shop|store|produtos\s+de\s+cr[ée]ditos)$/i.test(limparTexto3(h2Texto))) return "loja";
+      if (ctx.emSocial || /^(?:social|comunidade|community|menu\s+social|p[áa]ginas\s+sociais|f[óo]rum|the\s+insider)$/i.test(limparTexto3(h2Texto))) {
+        if (/^(?:filtro\s+de\s+artigos|article\s+filter|filter\s+articles|sua\s+assinatura|your\s+subscription)$/i.test(limparTexto3(h2Texto))) {
           return "";
         }
         return "social";
@@ -48843,7 +48843,7 @@ ${locMode}`;
       return "";
     }
     function identificarSubtituloMenuLateral(texto, contexto, ehElementoHeading = false) {
-      const t = limparTexto2(texto);
+      const t = limparTexto3(texto);
       if (!t) return "";
       if (contexto === "personagem") {
         if (/^(?:carreira\s*&\s*atividade|career\s*&\s*activity)$/i.test(t)) return "carreira";
@@ -48982,7 +48982,7 @@ ${locMode}`;
     }
     const REGEX_RELOGIO_TOPO = /^(?:Domingo|Segunda(?:-Feira)?|Ter[çc]a(?:-Feira)?|Quarta(?:-Feira)?|Quinta(?:-Feira)?|Sexta(?:-Feira)?|S[áa]bado|Sunday|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday)\s+\d{1,2}:\d{2}$/i;
     function extrairIndiceDiaSemana(texto) {
-      const t = limparTexto2(texto);
+      const t = limparTexto3(texto);
       if (/^(?:domingo|sunday)\b/i.test(t)) return 0;
       if (/^(?:segunda(?:-feira)?|monday)\b/i.test(t)) return 1;
       if (/^(?:ter[çc]a(?:-feira)?|tuesday)\b/i.test(t)) return 2;
@@ -49036,7 +49036,7 @@ ${locMode}`;
       }
     }
     function extrairDataIsoDeTextoCalendario(texto) {
-      const t = limparTexto2(texto);
+      const t = limparTexto3(texto);
       let m = t.match(/(\d{2})\/(\d{2})\/(\d{4})/);
       if (m) return `${m[3]}-${m[2]}-${m[1]}`;
       m = t.match(/(\d{4})-(\d{2})-(\d{2})/);
@@ -49053,7 +49053,7 @@ ${locMode}`;
         if (linhas.length !== 3) continue;
         const valores = linhas.map((tr) => {
           const tds = Array.from(tr.children).filter((c) => c.tagName === "TD");
-          return tds.length >= 2 ? limparTexto2(tds[1].textContent) : "";
+          return tds.length >= 2 ? limparTexto3(tds[1].textContent) : "";
         });
         const dateKey = extrairDataIsoDeTextoCalendario(valores[0]);
         const gameYear = parseInt(valores[1].replace(/[^\d]/g, ""), 10);
@@ -49069,7 +49069,7 @@ ${locMode}`;
     const DIAS_SEMANA_PT = ["Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"];
     const DIAS_SEMANA_EN = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
     function formatarTextoRelogioAdaptado(textoOriginal, calendario) {
-      let limpo = limparTexto2(textoOriginal).replace(/-feira\b/gi, "");
+      let limpo = limparTexto3(textoOriginal).replace(/-feira\b/gi, "");
       const idxDia = extrairIndiceDiaSemana(limpo);
       if (idxDia >= 0) {
         const mHora = limpo.match(/\b(\d{1,2}:\d{2})\b/);
@@ -49095,7 +49095,7 @@ ${locMode}`;
       const candidatos = Array.from(raiz.querySelectorAll("div, span, a, p, td, strong")).filter((el) => {
         if (el.closest("#ppm-content, #ppm-sidemenu, #ppm-footer, .box, .pm-ba-ignore, select")) return false;
         if (el.children.length > 0) return false;
-        const txt = limparTexto2(el.textContent);
+        const txt = limparTexto3(el.textContent);
         if (!txt || !REGEX_RELOGIO_TOPO.test(txt)) return false;
         try {
           const rect = el.getBoundingClientRect();
@@ -49113,7 +49113,7 @@ ${locMode}`;
       while (textNode = walker.nextNode()) {
         const parent = textNode.parentElement;
         if (!parent || parent.closest("#ppm-content, #ppm-sidemenu, #ppm-footer, .box, .pm-ba-ignore, select, script, style")) continue;
-        const txt = limparTexto2(textNode.nodeValue);
+        const txt = limparTexto3(textNode.nodeValue);
         if (!txt || !REGEX_RELOGIO_TOPO.test(txt)) continue;
         try {
           if (parent.getBoundingClientRect().top > 130) continue;
@@ -49137,7 +49137,7 @@ ${locMode}`;
       if (el.querySelector(".pm-cr-clock-l1, .pm-cr-clock-l2")) {
         return el.dataset.pmCrOriginalClock || "";
       }
-      const atual = limparTexto2(el.textContent);
+      const atual = limparTexto3(el.textContent);
       if (atual && !/^Dia\s+\d+\s+Ano\s+\d+\s+/i.test(atual) && REGEX_RELOGIO_TOPO.test(atual)) {
         el.dataset.pmCrOriginalClock = atual;
       }
@@ -49471,7 +49471,7 @@ ${locMode}`;
       observerRelogioTopo = new MutationObserver(() => {
         if (!document.body.classList.contains(BODY_CLASS_ADAPTADO)) return;
         if (el.querySelector(".pm-cr-clock-l1, .pm-cr-clock-l2")) return;
-        const atual = limparTexto2(el.textContent);
+        const atual = limparTexto3(el.textContent);
         if (!atual || /^(?:Dia|Day)\s+\d+\s+(?:Ano|Year)\s+\d+\s*/i.test(atual)) return;
         if (!REGEX_RELOGIO_TOPO.test(atual)) return;
         el.dataset.pmCrOriginalClock = atual;
@@ -49629,7 +49629,7 @@ ${locMode}`;
         const btnSalvarDecl = document.createElement("button");
         btnSalvarDecl.type = "button";
         btnSalvarDecl.className = "pm-cr-foco-btn";
-        btnSalvarDecl.textContent = limparTexto2(decl.btnSalvar && (decl.btnSalvar.getAttribute("value") || decl.btnSalvar.textContent) || tUtils("Atualizar declaração pública", "Update public statement"));
+        btnSalvarDecl.textContent = limparTexto3(decl.btnSalvar && (decl.btnSalvar.getAttribute("value") || decl.btnSalvar.textContent) || tUtils("Atualizar declaração pública", "Update public statement"));
         btnSalvarDecl.addEventListener("click", async () => {
           if (!textosDocCache || textosEmRequisicao || !info.form) return;
           const restante = decl.maxChars - taDeclUI.value.length;
@@ -49649,7 +49649,7 @@ ${locMode}`;
             const novoDoc = await enviarRequisicaoTextos(body);
             const errosNovo = Array.from(
               novoDoc.querySelectorAll(".error, .notification-error, .notificationError, .validation-summary-errors")
-            ).map((el) => limparTexto2(el.textContent)).filter(Boolean).join(" ");
+            ).map((el) => limparTexto3(el.textContent)).filter(Boolean).join(" ");
             if (errosNovo) {
               renderizarDrawerTextos(drawer, novoDoc, textosUrlAtual, rascunhoAtual);
               definirEstadoDrawerTextos(drawer, false, errosNovo, "#b91c1c");
@@ -49735,7 +49735,7 @@ ${locMode}`;
           }
         }
         const spanPrevTxt = document.createElement("span");
-        spanPrevTxt.textContent = limparTexto2(triv.btnPreview && (triv.btnPreview.getAttribute("value") || triv.btnPreview.textContent) || tUtils("Visualização", "Preview"));
+        spanPrevTxt.textContent = limparTexto3(triv.btnPreview && (triv.btnPreview.getAttribute("value") || triv.btnPreview.textContent) || tUtils("Visualização", "Preview"));
         btnPreviewUI.appendChild(spanPrevTxt);
         previewRow.appendChild(btnPreviewUI);
         subPanelTriv.appendChild(previewRow);
@@ -49798,7 +49798,7 @@ ${locMode}`;
         const btnSalvarTriv = document.createElement("button");
         btnSalvarTriv.type = "button";
         btnSalvarTriv.className = "pm-cr-foco-btn";
-        btnSalvarTriv.textContent = limparTexto2(triv.btnSalvar && (triv.btnSalvar.getAttribute("value") || triv.btnSalvar.textContent) || tUtils("Atualizar trivialidades", "Update trivia"));
+        btnSalvarTriv.textContent = limparTexto3(triv.btnSalvar && (triv.btnSalvar.getAttribute("value") || triv.btnSalvar.textContent) || tUtils("Atualizar trivialidades", "Update trivia"));
         btnSalvarTriv.addEventListener("click", async () => {
           if (!textosDocCache || textosEmRequisicao || !info.form) return;
           const restante = triv.maxChars - taTrivUI.value.length;
@@ -49818,7 +49818,7 @@ ${locMode}`;
             const novoDoc = await enviarRequisicaoTextos(body);
             const errosNovo = Array.from(
               novoDoc.querySelectorAll(".error, .notification-error, .notificationError, .validation-summary-errors")
-            ).map((el) => limparTexto2(el.textContent)).filter(Boolean).join(" ");
+            ).map((el) => limparTexto3(el.textContent)).filter(Boolean).join(" ");
             if (errosNovo) {
               renderizarDrawerTextos(drawer, novoDoc, textosUrlAtual, rascunhoAtual);
               definirEstadoDrawerTextos(drawer, false, errosNovo, "#b91c1c");
@@ -50015,7 +50015,7 @@ ${locMode}`;
     };
     function obterSvgAcaoResumo(acao) {
       const href = String(acao.href || "").toLowerCase();
-      const txt = limparTexto2(acao.texto).toLowerCase();
+      const txt = limparTexto3(acao.texto).toLowerCase();
       const src = acao.icon ? String(acao.icon.getAttribute("src") || "").toLowerCase() : "";
       if (acao.ehAtitude || /attitude|personalities/.test(href)) {
         return '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/></svg>';
@@ -50565,7 +50565,7 @@ ${locMode}`;
       } catch (_) {
       }
     }
-    function limparTexto2(str) {
+    function limparTexto3(str) {
       return String(str || "").replace(/\s+/g, " ").trim();
     }
     function aguardar(ms) {
@@ -50598,7 +50598,7 @@ ${locMode}`;
     function extrairNomeOriginalMusica(linkEl) {
       if (!linkEl) return "";
       if (linkEl.dataset.pmBrBaseName) return linkEl.dataset.pmBrBaseName;
-      const texto = limparTexto2(linkEl.textContent);
+      const texto = limparTexto3(linkEl.textContent);
       const semNotas = texto.replace(/\s*\(\d+\s*\/\s*\d+\)\s*$/, "").trim();
       linkEl.dataset.pmBrBaseName = semNotas || texto;
       return linkEl.dataset.pmBrBaseName;
@@ -50901,7 +50901,7 @@ ${locMode}`;
     function encontrarTituloRepertorio(table) {
       const escopo = document.getElementById("ppm-content") || document.body;
       const headers = Array.from(escopo.querySelectorAll("h1, h2")).filter((h) => !h.closest(`#${PANEL_ID}, #tablesongs`));
-      const porTexto = headers.find((h) => /repert[oó]rio\s+do\s+artista|artist\s+repertoire|repertoire/i.test(limparTexto2(h.textContent)));
+      const porTexto = headers.find((h) => /repert[oó]rio\s+do\s+artista|artist\s+repertoire|repertoire/i.test(limparTexto3(h.textContent)));
       if (porTexto) return porTexto;
       const primeiroH1 = escopo.querySelector("h1");
       if (primeiroH1) return primeiroH1;
@@ -51054,7 +51054,7 @@ ${locMode}`;
       const infoColIdx = (() => {
         if (thead) {
           const ths = Array.from(thead.querySelectorAll("tr th"));
-          const idx = ths.findIndex((th) => /^info\b/i.test(limparTexto2(th.textContent)));
+          const idx = ths.findIndex((th) => /^info\b/i.test(limparTexto3(th.textContent)));
           if (idx !== -1) return idx;
         }
         return 3;
@@ -51330,7 +51330,7 @@ ${locMode}`;
             return { inp };
           },
           onConfirmar({ inp }, fechar, mostrarErro) {
-            const nomeLimpo = limparTexto2(inp.value);
+            const nomeLimpo = limparTexto3(inp.value);
             if (!nomeLimpo) {
               mostrarErro(tUtils("Informe um nome válido para o grupo.", "Enter a valid group name."));
               return;
@@ -51388,7 +51388,7 @@ ${locMode}`;
           onConfirmar({ sel, inpNovo }, fechar, mostrarErro) {
             const grupoAntigo = sel.value;
             const nomeAntigo = nomeExibicaoGrupo(grupoAntigo, bandId);
-            const novoNome = limparTexto2(inpNovo.value);
+            const novoNome = limparTexto3(inpNovo.value);
             if (!novoNome) {
               mostrarErro(tUtils("Informe um novo nome válido para o grupo.", "Enter a valid new group name."));
               return;
@@ -54889,7 +54889,7 @@ ${locMode}`;
     const SVG_USER_FALLBACK = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>';
     let boxFamiliaCache = null;
     let dadosCache = null;
-    function limparTexto2(str) {
+    function limparTexto3(str) {
       return String(str || "").replace(/\s+/g, " ").trim();
     }
     function estaNaPaginaFamilia() {
@@ -55342,7 +55342,7 @@ ${locMode}`;
         if (box.id === WRAPPER_ID || box.classList.contains("pm-ba-ignore")) continue;
         const h2 = box.querySelector(":scope > h2, h2");
         if (!h2) continue;
-        if (REGEX_TITULO_FAMILIARES.test(limparTexto2(h2.textContent))) {
+        if (REGEX_TITULO_FAMILIARES.test(limparTexto3(h2.textContent))) {
           return box;
         }
       }
@@ -55360,7 +55360,7 @@ ${locMode}`;
       h2.appendChild(span);
     }
     function identificarChaveSecao(texto) {
-      const t = limparTexto2(texto).replace(/:$/, "");
+      const t = limparTexto3(texto).replace(/:$/, "");
       if (/^(?:pais|parents)$/i.test(t)) return "pais";
       if (/^(?:irm[ãa]os|siblings|brothers\s+and\s+sisters)$/i.test(t)) return "irmaos";
       if (/^(?:c[ôo]njuges?|spouses?|partners?)$/i.test(t)) return "conjuges";
@@ -55401,15 +55401,15 @@ ${locMode}`;
       const partesBrutas = html.split(/<br\s*\/?>|<\/p>|<\/div>/i).map((parte) => {
         const tmp = document.createElement("div");
         tmp.innerHTML = parte;
-        return limparTexto2(tmp.textContent);
+        return limparTexto3(tmp.textContent);
       }).filter(Boolean);
-      const nomeChar = limparTexto2(charLink.textContent);
+      const nomeChar = limparTexto3(charLink.textContent);
       const linhas = [];
       for (let i = 0; i < partesBrutas.length; i++) {
         let linha = partesBrutas[i];
         if (!linha || linha === nomeChar || /^\d{5,}$/.test(linha)) continue;
         if (linha.startsWith(nomeChar) && linha.length > nomeChar.length) {
-          linha = limparTexto2(linha.slice(nomeChar.length));
+          linha = limparTexto3(linha.slice(nomeChar.length));
           if (!linha) continue;
         }
         if (/:$/.test(linha) && i + 1 < partesBrutas.length) {
@@ -55432,7 +55432,7 @@ ${locMode}`;
         }
         const mCasados = linha.match(/^(?:casados?\s+desde|married\s+since)\s*:?\s*(.+)$/i);
         if (mCasados && mCasados[1]) {
-          casadosDesde = limparTexto2(mCasados[1]);
+          casadosDesde = limparTexto3(mCasados[1]);
           continue;
         }
         extras.push(linha);
@@ -55454,7 +55454,7 @@ ${locMode}`;
         const chave = identificarChaveSecao(el.textContent);
         if (!chave) return;
         if (headers.some((h) => h.el.contains(el) || el.contains(h.el))) return;
-        headers.push({ chave, el, tituloOriginal: limparTexto2(el.textContent).replace(/:$/, "") });
+        headers.push({ chave, el, tituloOriginal: limparTexto3(el.textContent).replace(/:$/, "") });
       });
       headers.forEach((h) => {
         if (secoes[h.chave] && h.tituloOriginal) {
@@ -55475,7 +55475,7 @@ ${locMode}`;
         if (el === h2 || el.closest("h2")) return;
         if (el.querySelector("a, img, table, h3, h4, h5")) return;
         if (headers.some((h) => h.el === el || h.el.contains(el) || el.contains(h.el))) return;
-        const txt = limparTexto2(el.textContent);
+        const txt = limparTexto3(el.textContent);
         if (!txt || txt.length < 10) return;
         const chave = secaoNoPontoDom(el);
         if (chave && secoes[chave] && !secoes[chave].textoVazio) {
@@ -55506,8 +55506,8 @@ ${locMode}`;
         cardsVistos.add(cardEl);
         const chave = secaoNoPontoDom(cardEl);
         if (!chave || !secoes[chave]) return;
-        const linkTexto = Array.from(cardEl.querySelectorAll('a[href*="/Character/"]')).find((a) => limparTexto2(a.textContent)) || link;
-        const nome = limparTexto2(linkTexto.textContent);
+        const linkTexto = Array.from(cardEl.querySelectorAll('a[href*="/Character/"]')).find((a) => limparTexto3(a.textContent)) || link;
+        const nome = limparTexto3(linkTexto.textContent);
         if (!nome) return;
         const href = linkTexto.getAttribute("href") || "#";
         const fotoUrl = extrairUrlRetrato(cardEl);
@@ -55938,11 +55938,11 @@ ${locMode}`;
       espada: '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="14.5 17.5 3 6 3 3 6 3 17.5 14.5"/><line x1="13" y1="19" x2="19" y2="13"/><line x1="16" y1="16" x2="20" y2="20"/><line x1="19" y1="21" x2="21" y2="19"/></svg>'
     };
     let caixasCache = null;
-    function limparTexto2(str) {
+    function limparTexto3(str) {
       return String(str || "").replace(/\s+/g, " ").trim();
     }
     function identificarTipoCaixa(h2Texto) {
-      const t = limparTexto2(h2Texto);
+      const t = limparTexto3(h2Texto);
       if (/^(?:trivialidades|trivia|tidbits)$/i.test(t)) return "trivialidades";
       if (/^(?:dados\s+pessoais|personal\s+(?:data|details|info(?:rmation)?))$/i.test(t)) return "dados";
       if (/^(?:um\s+mundo\s+perfeito|a\s+perfect\s+world)$/i.test(t)) return "mundo";
@@ -56421,8 +56421,8 @@ ${locMode}`;
       const conteudoNodes = [];
       for (const el of filhosOrig) {
         const linkEdit = el.matches('a[href*="EditTexts"]') ? el : el.querySelector('a[href*="EditTexts"], a[href*="Trivia"]');
-        const txtEl = limparTexto2(el.textContent);
-        if (linkEdit && txtEl === limparTexto2(linkEdit.textContent)) {
+        const txtEl = limparTexto3(el.textContent);
+        if (linkEdit && txtEl === limparTexto3(linkEdit.textContent)) {
           editLinkClone = linkEdit.cloneNode(true);
           continue;
         }
@@ -56443,7 +56443,7 @@ ${locMode}`;
         const footer = document.createElement("div");
         footer.className = "pm-hd-trivia-footer";
         editLinkClone.className = "pm-hd-btn";
-        const textoLink = limparTexto2(editLinkClone.textContent) || tUtils("Editar trivialidades", "Edit trivia");
+        const textoLink = limparTexto3(editLinkClone.textContent) || tUtils("Editar trivialidades", "Edit trivia");
         editLinkClone.textContent = "";
         const ic = document.createElement("span");
         ic.innerHTML = SVG_MAP.lapis;
@@ -56460,7 +56460,7 @@ ${locMode}`;
       const html = clone.innerHTML || "";
       const div = document.createElement("div");
       div.innerHTML = html;
-      const firstTextNode = Array.from(div.childNodes).find((n) => n.nodeType === 3 && limparTexto2(n.nodeValue));
+      const firstTextNode = Array.from(div.childNodes).find((n) => n.nodeType === 3 && limparTexto3(n.nodeValue));
       if (firstTextNode) {
         firstTextNode.nodeValue = firstTextNode.nodeValue.replace(regexPrefixo, "");
       }
@@ -56493,14 +56493,14 @@ ${locMode}`;
         } else {
           const subPs = Array.from(ch.querySelectorAll("p"));
           if (subPs.length > 0) ps.push(...subPs);
-          else if (limparTexto2(ch.textContent)) ps.push(ch);
+          else if (limparTexto3(ch.textContent)) ps.push(ch);
         }
       });
       let bioNode = null;
       const facts = [];
       const extrasHtml = [];
       for (const p of ps) {
-        const txt = limparTexto2(p.textContent);
+        const txt = limparTexto3(p.textContent);
         if (!txt) continue;
         if (/nasceu\s+em|was\s+born\s+in|paix[ãa]o\s+por|odeia|homem\s+de\s+neg[óo]cios|mulher\s+de\s+neg[óo]cios|loves\s+|hates\s+/i.test(txt)) {
           bioNode = p.cloneNode(true);
@@ -56618,8 +56618,8 @@ ${locMode}`;
       const wrap = criarWrap(box);
       wrap.textContent = "";
       const filhosOrig = Array.from(box.children).filter((ch) => ch !== h2 && ch !== wrap);
-      const textoTotal = limparTexto2(filhosOrig.map((ch) => ch.textContent).join(" "));
-      const frases = textoTotal.split(/(?<=\.)\s+/).map((s) => limparTexto2(s)).filter(Boolean);
+      const textoTotal = limparTexto3(filhosOrig.map((ch) => ch.textContent).join(" "));
+      const frases = textoTotal.split(/(?<=\.)\s+/).map((s) => limparTexto3(s)).filter(Boolean);
       const frasePvp = frases.find((s) => /crime\s*pvp|pvp\s*crime/i.test(s)) || "";
       const fraseMerc = frases.find((s) => /mercadorias\s+roubadas|stolen\s+goods|stolen\s+items/i.test(s)) || "";
       if (!frasePvp && !fraseMerc) {
@@ -56693,10 +56693,10 @@ ${locMode}`;
       const filhosOrig = Array.from(box.children).filter((ch) => ch !== h2 && ch !== wrap);
       const tableOrig = box.querySelector("table");
       const introP = filhosOrig.find((ch) => ch.tagName === "P" && !ch.querySelector("table"));
-      if (introP && limparTexto2(introP.textContent)) {
+      if (introP && limparTexto3(introP.textContent)) {
         const note = document.createElement("div");
         note.className = "pm-hd-note";
-        note.textContent = limparTexto2(introP.textContent);
+        note.textContent = limparTexto3(introP.textContent);
         wrap.appendChild(note);
       }
       if (!tableOrig) {
@@ -56708,13 +56708,13 @@ ${locMode}`;
         if (incluirBotaoOriginal) wrap.appendChild(criarBotaoAlternarOriginal());
         return;
       }
-      const headerCells = Array.from(tableOrig.querySelectorAll("thead th, tr:first-child th")).map((th) => limparTexto2(th.textContent));
+      const headerCells = Array.from(tableOrig.querySelectorAll("thead th, tr:first-child th")).map((th) => limparTexto3(th.textContent));
       const rowsOrig = Array.from(tableOrig.querySelectorAll("tbody tr, tr")).filter((tr) => !tr.querySelector("th") && tr.querySelectorAll("td").length > 0);
       let totalFugas = 0;
       const cidadesSet = /* @__PURE__ */ new Set();
       const registros = rowsOrig.map((tr) => {
         const tds = Array.from(tr.querySelectorAll("td"));
-        const textos = tds.map((td) => limparTexto2(td.textContent));
+        const textos = tds.map((td) => limparTexto3(td.textContent));
         const prisaoTxt = textos[2] || "";
         const ehFuga = /escapou|escaped/i.test(prisaoTxt);
         if (ehFuga) totalFugas++;
@@ -56796,7 +56796,7 @@ ${locMode}`;
       wrap.appendChild(tableWrap);
       if (searchInput) {
         searchInput.oninput = () => {
-          const q = limparTexto2(searchInput.value).toLowerCase();
+          const q = limparTexto3(searchInput.value).toLowerCase();
           trRenderizados.forEach((item) => {
             item.tr.style.display = !q || item.busca.includes(q) ? "" : "none";
           });
@@ -56969,7 +56969,7 @@ ${locMode}`;
     ];
     let boxCache = null;
     let resizeObs = null;
-    function limparTexto2(str) {
+    function limparTexto3(str) {
       return String(str || "").replace(/\s+/g, " ").trim();
     }
     function estaNaPaginaPersonagem() {
@@ -57295,21 +57295,21 @@ ${locMode}`;
       for (const box of boxes) {
         const h2 = box.querySelector(":scope > h2, h2");
         if (!h2) continue;
-        if (REGEX_TITULO_BOX.test(limparTexto2(h2.textContent))) {
+        if (REGEX_TITULO_BOX.test(limparTexto3(h2.textContent))) {
           return box;
         }
       }
       return null;
     }
     function identificarRegiaoTatuagem(texto) {
-      const t = limparTexto2(texto);
+      const t = limparTexto3(texto);
       for (const regra of REGRAS_REGIOES) {
         const m = t.match(regra.re);
         if (m) {
           return {
             key: regra.key,
             regex: regra.re,
-            matchedLabel: limparTexto2(m[0])
+            matchedLabel: limparTexto3(m[0])
           };
         }
       }
@@ -57327,7 +57327,7 @@ ${locMode}`;
           const resto = trimmedLeft.slice(m[0].length).replace(/^\s*[:\-–]?\s*/, "");
           const parentEl = node.parentElement;
           node.nodeValue = resto;
-          if (!resto && parentEl && parentEl !== clone && !limparTexto2(parentEl.textContent) && !parentEl.querySelector("img, svg")) {
+          if (!resto && parentEl && parentEl !== clone && !limparTexto3(parentEl.textContent) && !parentEl.querySelector("img, svg")) {
             parentEl.remove();
           }
         }
@@ -57346,7 +57346,7 @@ ${locMode}`;
         String(html || "").split(/<br\s*\/?>/i).map((h) => h.trim()).filter(Boolean).forEach((parte) => {
           const div = document.createElement("div");
           div.innerHTML = parte;
-          if (limparTexto2(div.textContent)) {
+          if (limparTexto3(div.textContent)) {
             segmentos.push(div);
           }
         });
@@ -57373,14 +57373,14 @@ ${locMode}`;
           if (tag === "UL" || tag === "OL") {
             descarregarInline();
             Array.from(node.querySelectorAll("li")).forEach((li) => {
-              if (limparTexto2(li.textContent)) segmentos.push(li);
+              if (limparTexto3(li.textContent)) segmentos.push(li);
             });
             return;
           }
           if (tag === "TABLE") {
             descarregarInline();
             Array.from(node.querySelectorAll("tr")).forEach((tr) => {
-              if (!tr.querySelector("th") && limparTexto2(tr.textContent)) {
+              if (!tr.querySelector("th") && limparTexto3(tr.textContent)) {
                 segmentos.push(tr);
               }
             });
@@ -57420,7 +57420,7 @@ ${locMode}`;
       const roupas = [];
       const tattoosMap = /* @__PURE__ */ new Map();
       segmentos.forEach((seg) => {
-        const txt = limparTexto2(seg.textContent);
+        const txt = limparTexto3(seg.textContent);
         if (!txt) return;
         if (/n[ãa]o\s+est[áa]\s+usando\s+nenhuma\s+pe[çc]a\s+de\s+roupa|not\s+wearing\s+anything/i.test(txt)) {
           avisoSemRoupa = txt;
@@ -57449,9 +57449,9 @@ ${locMode}`;
         }
         const link = seg.querySelector("a");
         if (link) {
-          const nome = limparTexto2(link.textContent);
+          const nome = limparTexto3(link.textContent);
           const href = link.getAttribute("href") || "#";
-          const resto = limparTexto2(txt.replace(nome, ""));
+          const resto = limparTexto3(txt.replace(nome, ""));
           roupas.push({ nome, href, material: resto });
         } else {
           roupas.push({ nome: txt, href: "", material: "" });
@@ -57881,11 +57881,11 @@ ${locMode}`;
       alerta: '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>'
     };
     let caixasCache = null;
-    function limparTexto2(str) {
+    function limparTexto3(str) {
       return String(str || "").replace(/\s+/g, " ").trim();
     }
     function identificarTipoCaixa(h2Texto) {
-      const t = limparTexto2(h2Texto);
+      const t = limparTexto3(h2Texto);
       if (/^(?:atributos|attributes)$/i.test(t)) return "atributos";
       if (/^(?:humor|mood)$/i.test(t)) return "humor";
       if (/^(?:sa[úu]de|health)$/i.test(t)) return "saude";
@@ -58403,7 +58403,7 @@ ${locMode}`;
       const filhos = Array.from(box.children).filter((ch) => ch !== h2 && ch !== wrap);
       const table = box.querySelector("table");
       const introP = filhos.find((ch) => ch.tagName === "P" && !ch.querySelector("table"));
-      const textoExplicativo = introP ? limparTexto2(introP.textContent) : "";
+      const textoExplicativo = introP ? limparTexto3(introP.textContent) : "";
       if (!table) {
         if (textoExplicativo) {
           const d = document.createElement("div");
@@ -58416,7 +58416,7 @@ ${locMode}`;
       const linhas = Array.from(table.querySelectorAll("tr")).filter((tr) => !tr.querySelector("th") && tr.querySelectorAll("td").length >= 2);
       const itens = linhas.map((tr) => {
         const tds = Array.from(tr.querySelectorAll("td"));
-        const lvlTxt = limparTexto2(tds[1].textContent);
+        const lvlTxt = limparTexto3(tds[1].textContent);
         const mNum = lvlTxt.match(/\((\d+)\)/);
         const nivel = mNum ? parseInt(mNum[1], 10) : null;
         return {
@@ -58486,18 +58486,18 @@ ${locMode}`;
       const progressEl = box.querySelector('div[class*="rogressBar"]');
       let pct = null;
       if (progressEl) {
-        const m = limparTexto2(progressEl.textContent).match(/(\d{1,3})\s*%/);
+        const m = limparTexto3(progressEl.textContent).match(/(\d{1,3})\s*%/);
         if (m) pct = parseInt(m[1], 10);
       }
       if (pct === null) {
-        const mTxt = limparTexto2(box.textContent).match(/(\d{1,3})\s*%/);
+        const mTxt = limparTexto3(box.textContent).match(/(\d{1,3})\s*%/);
         if (mTxt) pct = parseInt(mTxt[1], 10);
       }
       pct = pct !== null ? Math.max(0, Math.min(100, pct)) : 0;
       const textos = [];
       filhos.forEach((ch) => {
         if (progressEl && (ch === progressEl || ch.contains(progressEl))) return;
-        const txt = limparTexto2(ch.textContent);
+        const txt = limparTexto3(ch.textContent);
         if (!txt || /^(?:n[íi]vel\s+atual|current\s+level)\s*:?$/i.test(txt)) return;
         textos.push(txt);
       });
@@ -58536,7 +58536,7 @@ ${locMode}`;
       const explicacoes = [];
       let temTabelaOuLista = Boolean(box.querySelector("table, ul, ol"));
       filhos.forEach((ch) => {
-        const txt = limparTexto2(ch.textContent);
+        const txt = limparTexto3(ch.textContent);
         if (!txt && !ch.querySelector("table, ul, ol")) return;
         if (!ch.querySelector("table, ul, ol") && regexExplicacao.test(txt)) {
           explicacoes.push(txt);
@@ -58547,7 +58547,7 @@ ${locMode}`;
           statusNodes.push(clone);
         }
       });
-      const textoStatus = limparTexto2(statusNodes.map((n) => n.textContent).join(" "));
+      const textoStatus = limparTexto3(statusNodes.map((n) => n.textContent).join(" "));
       const ehLimpo = !temTabelaOuLista && (!textoStatus || regexVazio.test(textoStatus));
       const card = document.createElement("div");
       card.className = `pm-cs-status-card ${ehLimpo ? "is-ok" : "is-alert"}`;
@@ -58589,8 +58589,8 @@ ${locMode}`;
       const table = box.querySelector("table");
       const regexExpl = /^tatuagens\s+s[ãa]o\s+um\s+jeito|^tattoos\s+are\s+a\s+way/i;
       const ps = filhos.filter((ch) => ch.tagName === "P" && !ch.querySelector("table"));
-      const explTexto = ps.filter((p) => regexExpl.test(limparTexto2(p.textContent))).map((p) => limparTexto2(p.textContent)).join(" ");
-      const msgOutro = ps.filter((p) => !regexExpl.test(limparTexto2(p.textContent))).map((p) => limparTexto2(p.textContent)).filter(Boolean);
+      const explTexto = ps.filter((p) => regexExpl.test(limparTexto3(p.textContent))).map((p) => limparTexto3(p.textContent)).join(" ");
+      const msgOutro = ps.filter((p) => !regexExpl.test(limparTexto3(p.textContent))).map((p) => limparTexto3(p.textContent)).filter(Boolean);
       if (!table) {
         const card = document.createElement("div");
         card.className = "pm-cs-status-card";
@@ -58615,7 +58615,7 @@ ${locMode}`;
       const tattoosMap = /* @__PURE__ */ new Map();
       linhas.forEach((tr) => {
         const tds = Array.from(tr.querySelectorAll("td"));
-        const localTxt = limparTexto2(tds[0].textContent);
+        const localTxt = limparTexto3(tds[0].textContent);
         const regiao = ModuloRoupasTatuagens.identificarRegiaoTatuagem(localTxt);
         const key = regiao ? regiao.key : `outro_${localTxt.toLowerCase()}`;
         const info = regiao ? ModuloRoupasTatuagens.obterInfoRegiao(regiao.key, localTxt || regiao.matchedLabel) : { key: "cintura", label: localTxt || tUtils("Outro", "Other"), side: "right", back: false };
@@ -58646,7 +58646,7 @@ ${locMode}`;
       const itens = [];
       const adicionarPartes = (textoBruto) => {
         const normalizado = String(textoBruto || "").replace(/\r/g, "\n");
-        normalizado.split(/\n+|(?<=\))\s+(?=[^\s(])/g).map((s) => limparTexto2(s)).filter(Boolean).forEach((item) => itens.push(item));
+        normalizado.split(/\n+|(?<=\))\s+(?=[^\s(])/g).map((s) => limparTexto3(s)).filter(Boolean).forEach((item) => itens.push(item));
       };
       const lis = Array.from(box.querySelectorAll("li")).filter((li) => li.closest(`.${WRAP_CLASS}`) === null);
       if (lis.length > 0) {
@@ -58696,8 +58696,8 @@ ${locMode}`;
         const m = txt.match(/^(.+?)\s*\(([^)]+)\)\s*$/);
         return {
           txt,
-          nome: m ? limparTexto2(m[1]) : txt,
-          lote: m ? limparTexto2(m[2]) : ""
+          nome: m ? limparTexto3(m[1]) : txt,
+          lote: m ? limparTexto3(m[2]) : ""
         };
       };
       const parsedItens = itensTexto.map(parseItem);
@@ -58765,7 +58765,7 @@ ${locMode}`;
       });
       wrap.appendChild(grid);
       const aplicarFiltrosImunidades = () => {
-        const q = searchInput ? limparTexto2(searchInput.value).toLowerCase() : "";
+        const q = searchInput ? limparTexto3(searchInput.value).toLowerCase() : "";
         chipsUi.forEach((item) => {
           const okDoenca = !filtroDoencaAtivo || item.nome === filtroDoencaAtivo;
           const okTexto = !q || item.busca.includes(q);
@@ -58890,7 +58890,7 @@ ${locMode}`;
     };
     let feedObserver = null;
     let rafAgendado = false;
-    function limparTexto2(str) {
+    function limparTexto3(str) {
       return String(str || "").replace(/\s+/g, " ").trim();
     }
     function injetarEstilos() {
@@ -59530,7 +59530,7 @@ ${locMode}`;
       let assinatura = null;
       boxes.forEach((box) => {
         const h2 = box.querySelector(":scope > h2, h2");
-        const titulo = limparTexto2(h2 ? h2.textContent : "");
+        const titulo = limparTexto3(h2 ? h2.textContent : "");
         if (/filtro\s+de\s+artigos|article\s+filter|filter\s+articles/i.test(titulo) || !filtro && box.querySelectorAll("select").length >= 2 && /cidade|idioma|city|language/i.test(box.textContent || "")) {
           filtro = box;
         } else if (/sua\s+assinatura|your\s+subscription/i.test(titulo) || !assinatura && /configure\s+a\s+sua\s+assinatura|configure\s+your\s+subscription/i.test(box.textContent || "")) {
@@ -59541,7 +59541,7 @@ ${locMode}`;
     }
     function ehLinkMaisAntigos(el) {
       if (!el) return false;
-      const txt = limparTexto2(el.textContent || el.value || "");
+      const txt = limparTexto3(el.textContent || el.value || "");
       return /mostrar\s+(?:artigos|quadrinhos|eventos|not[íi]cias)\s+mais\s+antigos|show\s+older\s+(?:articles|comics|events|news)|older\s+(?:articles|comics|events)/i.test(txt);
     }
     function encontrarMenuSuperiorInsider() {
@@ -59555,12 +59555,12 @@ ${locMode}`;
         } catch (_) {
           return false;
         }
-        const t = limparTexto2(a.textContent);
+        const t = limparTexto3(a.textContent);
         return /^(?:the\s+insider|quadrinhos|comics|eventos|events|arquivo\s+de\s+artigos|article\s+archive|suas\s+submiss[õo]es|your\s+submissions|sobre|about)$/i.test(t);
       });
       if (linksCandidatos.length < 3) return null;
       const temExclusivoInsider = linksCandidatos.some(
-        (a) => /^(?:quadrinhos|comics|arquivo\s+de\s+artigos|article\s+archive|suas\s+submiss[õo]es|your\s+submissions)$/i.test(limparTexto2(a.textContent))
+        (a) => /^(?:quadrinhos|comics|arquivo\s+de\s+artigos|article\s+archive|suas\s+submiss[õo]es|your\s+submissions)$/i.test(limparTexto3(a.textContent))
       );
       if (!temExclusivoInsider) return null;
       let container = linksCandidatos[0].parentElement;
@@ -59577,7 +59577,7 @@ ${locMode}`;
       const menu = encontrarMenuSuperiorInsider();
       if (!menu) return "";
       const ativa = menu.links.find((a) => a.classList.contains("is-active"));
-      if (ativa) return limparTexto2(ativa.textContent);
+      if (ativa) return limparTexto3(ativa.textContent);
       const curPath = (window.location.pathname || "").replace(/\/+$/, "").toLowerCase();
       const porPath = menu.links.find((a) => {
         try {
@@ -59587,7 +59587,7 @@ ${locMode}`;
           return false;
         }
       });
-      return porPath ? limparTexto2(porPath.textContent) : "";
+      return porPath ? limparTexto3(porPath.textContent) : "";
     }
     function ehAbaQuadrinhos() {
       const path = window.location.pathname || "";
@@ -59609,7 +59609,7 @@ ${locMode}`;
       if (!a || a.tagName !== "A") return false;
       if (a.closest(`#${FEED_WRAP_ID}, #ppm-notifications, .notifications, .pm-ti-ignore, .pm-ba-ignore, ul.tab, .tabs`)) return false;
       if (ehLinkMaisAntigos(a)) return false;
-      const txt = limparTexto2(a.textContent);
+      const txt = limparTexto3(a.textContent);
       if (txt.length < 2) return false;
       const href = (a.getAttribute("href") || "").trim();
       const onclick = (a.getAttribute("onclick") || "").trim();
@@ -59685,7 +59685,7 @@ ${locMode}`;
       return Boolean(filtro && assinatura);
     }
     function extrairDadosDeUnidadeArtigo(nodes, titleLink) {
-      const titleText = limparTexto2(titleLink.textContent);
+      const titleText = limparTexto3(titleLink.textContent);
       const href = titleLink.getAttribute("href") || "#";
       const onclickAttr = titleLink.getAttribute("onclick") || "";
       const targetAttr = titleLink.getAttribute("target") || "";
@@ -59709,7 +59709,7 @@ ${locMode}`;
           return;
         }
         if (node.nodeType === 3) {
-          const t = limparTexto2(node.nodeValue);
+          const t = limparTexto3(node.nodeValue);
           if (!t || !passouTitulo) return;
           if (!authorText && !passouImagem) {
             authorText = t;
@@ -59726,7 +59726,7 @@ ${locMode}`;
         if (node.tagName === "IMG") {
           if (!imgSrc) {
             imgSrc = node.getAttribute("src") || "";
-            imgAlt = limparTexto2(node.getAttribute("alt") || node.getAttribute("title") || "");
+            imgAlt = limparTexto3(node.getAttribute("alt") || node.getAttribute("title") || "");
           }
           passouImagem = true;
           return;
@@ -59735,7 +59735,7 @@ ${locMode}`;
           return;
         }
         if (passouTitulo && !authorText && !passouImagem && !node.querySelector("img")) {
-          const tEl = limparTexto2(node.textContent);
+          const tEl = limparTexto3(node.textContent);
           if (tEl && tEl !== titleText) {
             const tag = node.tagName;
             const ehItalico = tag === "EM" || tag === "I" || (() => {
@@ -59756,7 +59756,7 @@ ${locMode}`;
         Array.from(node.childNodes).forEach(visitar);
       };
       nodes.forEach((n) => visitar(n));
-      const prefaceText = limparTexto2(prefaceParts.join(" "));
+      const prefaceText = limparTexto3(prefaceParts.join(" "));
       const isEditorial = /\beditorial\b/i.test(titleText) || /\beditorial\b|\beditores?\s+d[aeo]\s+the\s+insider/i.test(authorText);
       return {
         titleText,
@@ -59847,7 +59847,7 @@ ${locMode}`;
         sliceNodes.forEach((n) => {
           if (n.nodeType === 1) {
             hideTargets.push(n);
-          } else if (n.nodeType === 3 && limparTexto2(n.nodeValue)) {
+          } else if (n.nodeType === 3 && limparTexto3(n.nodeValue)) {
             const span = document.createElement("span");
             span.className = "pm-ti-wrapped-txt";
             span.textContent = n.nodeValue;
@@ -60147,7 +60147,7 @@ ${locMode}`;
           a.classList.add("is-active");
         }
         if (!a.querySelector(".pm-ti-nav-ico")) {
-          const t = limparTexto2(a.textContent);
+          const t = limparTexto3(a.textContent);
           let svg = "";
           if (/the\s+insider/i.test(t)) svg = SVG_MAP.jornal;
           else if (/quadrinhos|comics/i.test(t)) svg = SVG_MAP.quadrinhos;
@@ -60195,7 +60195,7 @@ ${locMode}`;
         const rotulos = Array.from(filtro.querySelectorAll("strong, b, label"));
         rotulos.forEach((lbl) => {
           if (lbl.querySelector(".pm-ti-field-ico")) return;
-          const txt = limparTexto2(lbl.textContent);
+          const txt = limparTexto3(lbl.textContent);
           let iconeSvg = "";
           if (/cidade|city/i.test(txt)) iconeSvg = SVG_MAP.cidade;
           else if (/idioma|language/i.test(txt)) iconeSvg = SVG_MAP.idioma;
@@ -60216,13 +60216,13 @@ ${locMode}`;
         assinatura.classList.add("pm-ti-side-box", "pm-ti-side-sub");
         const ps = Array.from(assinatura.querySelectorAll("p"));
         ps.forEach((p) => {
-          const txt = limparTexto2(p.textContent);
+          const txt = limparTexto3(p.textContent);
           if (/personalize|fluxo\s+de\s+not[íi]cias|personalize\s+your\s+news/i.test(txt) && !p.querySelector("a")) {
             p.classList.add("pm-ti-sub-desc");
           }
         });
         const linkSub = Array.from(assinatura.querySelectorAll("a")).find(
-          (a) => /configure\s+a\s+sua\s+assinatura|configure\s+your\s+subscription/i.test(limparTexto2(a.textContent))
+          (a) => /configure\s+a\s+sua\s+assinatura|configure\s+your\s+subscription/i.test(limparTexto3(a.textContent))
         );
         if (linkSub) {
           const pRow = linkSub.closest("p, div");
@@ -60338,7 +60338,7 @@ ${locMode}`;
       musica: '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>',
       info: '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>'
     };
-    function limparTexto2(str) {
+    function limparTexto3(str) {
       return String(str || "").replace(/\s+/g, " ").trim();
     }
     function lerVerOriginalLocal() {
@@ -60543,7 +60543,7 @@ ${locMode}`;
     }
     function ehCaixaInfoBasicaLocal(box, h2) {
       if (!box || !h2) return false;
-      const titulo = limparTexto2(h2.textContent);
+      const titulo = limparTexto3(h2.textContent);
       if (!/^informa[çc][õo]es\s+b[áa]sicas$|^basic\s+info(?:rmation)?$/i.test(titulo)) {
         return false;
       }
@@ -60565,7 +60565,7 @@ ${locMode}`;
       return null;
     }
     function identificarCampo(labelTexto, valorTexto) {
-      const rot = limparTexto2(labelTexto).replace(/:$/, "");
+      const rot = limparTexto3(labelTexto).replace(/:$/, "");
       if (/tipo\s+de\s+local|locale\s+type|type/i.test(rot)) {
         return { key: "tipo", svg: SVG_MAP.tipo, tone: "" };
       }
@@ -60614,24 +60614,24 @@ ${locMode}`;
         trs.forEach((tr) => {
           const cells = Array.from(tr.children).filter((c) => c.tagName === "TD" || c.tagName === "TH");
           if (cells.length < 2) return;
-          const label = limparTexto2(cells[0].textContent).replace(/:\s*$/, "");
+          const label = limparTexto3(cells[0].textContent).replace(/:\s*$/, "");
           if (!label) return;
           itens.push({
             label,
             valNode: cells[1].cloneNode(true),
-            valText: limparTexto2(cells[1].textContent)
+            valText: limparTexto3(cells[1].textContent)
           });
         });
         return itens;
       }
       Array.from(box.children).forEach((ch) => {
         if (ch === h2 || ch.classList.contains(WRAP_CLASS) || ch.classList.contains(ORIG_BTN_CLASS)) return;
-        const txt = limparTexto2(ch.textContent);
+        const txt = limparTexto3(ch.textContent);
         const idx = txt.indexOf(":");
         if (idx > 0 && idx < 40) {
-          const label = limparTexto2(txt.slice(0, idx));
+          const label = limparTexto3(txt.slice(0, idx));
           const div = document.createElement("div");
-          div.textContent = limparTexto2(txt.slice(idx + 1));
+          div.textContent = limparTexto3(txt.slice(idx + 1));
           itens.push({ label, valNode: div, valText: div.textContent });
         }
       });
@@ -60643,7 +60643,7 @@ ${locMode}`;
         if (node.nodeType === 1) {
           if (node.classList.contains(WRAP_CLASS) || node.classList.contains(ORIG_BTN_CLASS)) return;
           node.classList.add("pm-li-orig-hidden");
-        } else if (node.nodeType === 3 && limparTexto2(node.nodeValue)) {
+        } else if (node.nodeType === 3 && limparTexto3(node.nodeValue)) {
           const sp = document.createElement("span");
           sp.className = "pm-li-wrapped-txt pm-li-orig-hidden";
           sp.textContent = node.nodeValue;
@@ -60788,7 +60788,7 @@ ${locMode}`;
       lapis: '<svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>',
       grafico: '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>'
     };
-    function limparTexto2(str) {
+    function limparTexto3(str) {
       return String(str || "").replace(/\s+/g, " ").trim();
     }
     function lerVerOriginalLocal(chave = STORAGE_KEY_LOCAL_ORIG) {
@@ -61333,13 +61333,13 @@ ${locMode}`;
           (a) => /\/Company\/\d+(?:[/?#]|$)/i.test(a.getAttribute("href") || "")
         );
         if (linksCia.length === 0) continue;
-        const headers = Array.from(table.querySelectorAll("th")).map((th) => limparTexto2(th.textContent));
+        const headers = Array.from(table.querySelectorAll("th")).map((th) => limparTexto3(th.textContent));
         const temHeaderCia = headers.some((h) => /companhia|company/i.test(h)) && headers.some((h) => /registrada|registered|reuni[ãa]o|meeting|cidade|city/i.test(h));
         const boxPai = table.closest(".box");
         const escopoBusca = boxPai && ppmContent.contains(boxPai) ? boxPai : table.parentElement || ppmContent;
         const headings = Array.from(escopoBusca.querySelectorAll("h1, h2, h3")).filter((h) => !h.closest(`#${WRAP_ID}, .pm-ba-ignore`));
         const headingMatch = headings.find(
-          (h) => /^selecione\s+a\s+companhia$|^select\s+(?:a\s+)?company$|^choose\s+(?:a\s+)?company$|^suas?\s+companhias?$|^your\s+companies$/i.test(limparTexto2(h.textContent))
+          (h) => /^selecione\s+a\s+companhia$|^select\s+(?:a\s+)?company$|^choose\s+(?:a\s+)?company$|^suas?\s+companhias?$|^your\s+companies$/i.test(limparTexto3(h.textContent))
         ) || null;
         const path = window.location.pathname || "";
         const rotaCompanhia = /\/(?:ChooseCompany|Company(?:\/Companies)?)\/?$/i.test(path);
@@ -61350,7 +61350,7 @@ ${locMode}`;
           try {
             const antesTabela = Boolean(p.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING);
             const depoisHeading = !headingMatch || Boolean(headingMatch.compareDocumentPosition(p) & Node.DOCUMENT_POSITION_FOLLOWING);
-            if (antesTabela && depoisHeading && limparTexto2(p.textContent)) {
+            if (antesTabela && depoisHeading && limparTexto3(p.textContent)) {
               introP = p;
               break;
             }
@@ -61377,13 +61377,13 @@ ${locMode}`;
         if (idxCia < 0) idxCia = 0;
         const cellCia = tds[idxCia] || tds[0];
         const linkCia = cellCia ? cellCia.querySelector('a[href*="/Company/"]') || cellCia.querySelector("a") : null;
-        const nome = limparTexto2(cellCia ? cellCia.textContent : "");
+        const nome = limparTexto3(cellCia ? cellCia.textContent : "");
         if (!nome) return;
         const extras = [];
         tds.forEach((td, idx) => {
           if (idx === idxCia) return;
           const rotuloCol = headers[idx] || "";
-          const valTxt = limparTexto2(td.textContent);
+          const valTxt = limparTexto3(td.textContent);
           if (!valTxt) return;
           let tipo = "outro";
           let rotuloCurto = rotuloCol;
@@ -61412,7 +61412,7 @@ ${locMode}`;
       return empresas;
     }
     function identificarCampoDetalheCompanhia(rotulo) {
-      const t = limparTexto2(rotulo).replace(/:$/, "");
+      const t = limparTexto3(rotulo).replace(/:$/, "");
       if (/tipo\s+de\s+companhia|company\s+type|type/i.test(t)) {
         return { key: "tipo", svg: SVG_MAP.escudo, tone: "" };
       }
@@ -61441,7 +61441,7 @@ ${locMode}`;
       if (!ppmContent) return null;
       const regexTituloInfo = /^informa[çc](?:[ãa]o|[õo]es)\s+sobre\s+a\s+companhia$|^company\s+info(?:rmation)?$/i;
       let hInfo = Array.from(ppmContent.querySelectorAll("h2, h3, h4")).find(
-        (h) => !h.closest(`#${WRAP_ID}, #${HERO_ID}, #${INFO_WRAP_ID}, table, .pm-ba-ignore`) && regexTituloInfo.test(limparTexto2(h.textContent))
+        (h) => !h.closest(`#${WRAP_ID}, #${HERO_ID}, #${INFO_WRAP_ID}, table, .pm-ba-ignore`) && regexTituloInfo.test(limparTexto3(h.textContent))
       ) || null;
       let boxInfo = hInfo ? hInfo.closest(".box") : null;
       let tableInfo = null;
@@ -61474,7 +61474,7 @@ ${locMode}`;
         );
         for (const tbl of tabelas) {
           const thOuCap = Array.from(tbl.querySelectorAll("caption, th")).find(
-            (el) => regexTituloInfo.test(limparTexto2(el.textContent))
+            (el) => regexTituloInfo.test(limparTexto3(el.textContent))
           );
           if (thOuCap) {
             tableInfo = tbl;
@@ -61484,7 +61484,7 @@ ${locMode}`;
           }
           const rotulos = Array.from(tbl.querySelectorAll("tr")).map((tr) => {
             const c0 = tr.children[0];
-            return c0 ? limparTexto2(c0.textContent).replace(/:$/, "") : "";
+            return c0 ? limparTexto3(c0.textContent).replace(/:$/, "") : "";
           });
           const pontos = rotulos.filter(
             (r) => /^(?:tipo\s+de\s+companhia|company\s+type|presidente|ceo|registrada\s+em|registered\s+in|dinheiro|cash|criada|founded|pr[óo]xima\s+reuni[ãa]o|next\s+meeting)$/i.test(r)
@@ -61501,14 +61501,14 @@ ${locMode}`;
       const boxes = Array.from(ppmContent.querySelectorAll(".box")).filter((b) => !b.classList.contains("pm-ba-ignore"));
       const boxNotas = boxes.find((b) => {
         const h2 = b.querySelector(":scope > h2, h2, :scope > h3, h3");
-        return h2 && /^notas\s+dos\s+administradores$|^(?:management|directors?)\s+notes$/i.test(limparTexto2(h2.textContent));
+        return h2 && /^notas\s+dos\s+administradores$|^(?:management|directors?)\s+notes$/i.test(limparTexto3(h2.textContent));
       }) || null;
       const primeiroBloco = boxNotas || boxInfo || hInfo || tableInfo;
       const headingsTopo = Array.from(ppmContent.querySelectorAll("h1, h2, h3")).filter(
         (h) => h !== hInfo && !h.closest(`.box, table, #ppm-notifications, #${HERO_ID}, #${INFO_WRAP_ID}, .pm-ba-ignore`)
       );
       const headingNome = headingsTopo.find((h) => {
-        if (!limparTexto2(h.textContent)) return false;
+        if (!limparTexto3(h.textContent)) return false;
         try {
           return Boolean(h.compareDocumentPosition(primeiroBloco) & Node.DOCUMENT_POSITION_FOLLOWING);
         } catch (_) {
@@ -61528,7 +61528,7 @@ ${locMode}`;
           (p) => !p.closest(`.box, table, #ppm-notifications, #${HERO_ID}, #${INFO_WRAP_ID}, .pm-ba-ignore`)
         );
         descP = ps.find((p) => {
-          if (!limparTexto2(p.textContent)) return false;
+          if (!limparTexto3(p.textContent)) return false;
           try {
             return Boolean(headingNome.compareDocumentPosition(p) & Node.DOCUMENT_POSITION_FOLLOWING) && Boolean(p.compareDocumentPosition(primeiroBloco) & Node.DOCUMENT_POSITION_FOLLOWING);
           } catch (_) {
@@ -61606,9 +61606,9 @@ ${locMode}`;
       Array.from(tableInfo.querySelectorAll("tr")).forEach((tr) => {
         const cells = Array.from(tr.children).filter((c) => c.tagName === "TD" || c.tagName === "TH");
         if (cells.length < 2) return;
-        const rotulo = limparTexto2(cells[0].textContent).replace(/:\s*$/, "");
+        const rotulo = limparTexto3(cells[0].textContent).replace(/:\s*$/, "");
         if (!rotulo) return;
-        const valText = limparTexto2(cells[1].textContent);
+        const valText = limparTexto3(cells[1].textContent);
         const meta = identificarCampoDetalheCompanhia(rotulo);
         if (meta.key === "tipo" && valText) tipoCompanhia = valText;
         rows.push({
@@ -61622,8 +61622,8 @@ ${locMode}`;
         let nomeTexto = "";
         const cloneH = headingNome.cloneNode(true);
         cloneH.querySelectorAll("a, img").forEach((n) => n.remove());
-        nomeTexto = limparTexto2(cloneH.textContent);
-        const descTexto = descP ? limparTexto2(descP.textContent) : "";
+        nomeTexto = limparTexto3(cloneH.textContent);
+        const descTexto = descP ? limparTexto3(descP.textContent) : "";
         headingNome.classList.add("pm-cl-detail-orig-hidden");
         if (editLink && editLink !== headingNome && !headingNome.contains(editLink)) {
           editLink.classList.add("pm-cl-detail-orig-hidden");
@@ -61654,7 +61654,7 @@ ${locMode}`;
         titleWrap.className = "pm-cl-hero-title-wrap";
         const nameSpan = document.createElement("span");
         nameSpan.className = "pm-cl-hero-name";
-        nameSpan.textContent = nomeTexto || limparTexto2(headingNome.textContent);
+        nameSpan.textContent = nomeTexto || limparTexto3(headingNome.textContent);
         titleWrap.appendChild(nameSpan);
         if (tipoCompanhia) {
           const badge = document.createElement("span");
@@ -61799,8 +61799,8 @@ ${locMode}`;
       host.querySelectorAll(`.${ORIG_BTN_CLASS}.is-outside`).forEach((el) => el.remove());
       const empresas = extrairDadosTabela(table, headers);
       if (empresas.length === 0) return;
-      const tituloTexto = heading ? limparTexto2(heading.textContent) : tUtils("Selecione a companhia", "Select a company");
-      const subtituloTexto = introP ? limparTexto2(introP.textContent) : "";
+      const tituloTexto = heading ? limparTexto3(heading.textContent) : tUtils("Selecione a companhia", "Select a company");
+      const subtituloTexto = introP ? limparTexto3(introP.textContent) : "";
       if (heading) heading.classList.add("pm-cl-orig-hidden");
       if (introP) introP.classList.add("pm-cl-orig-hidden");
       table.classList.add("pm-cl-orig-hidden");
@@ -61847,7 +61847,7 @@ ${locMode}`;
         input.className = "pm-cl-search";
         input.placeholder = tUtils("Filtrar companhia...", "Filter company...");
         input.addEventListener("input", () => {
-          termoBusca = limparTexto2(input.value).toLowerCase();
+          termoBusca = limparTexto3(input.value).toLowerCase();
           desenharCards();
         });
         headRight.appendChild(input);
@@ -61971,8 +61971,2026 @@ ${locMode}`;
     return { init, setModo };
   })();
 
+  // src/modules/monitor.js
+  var MONITOR_WINDOW_ID = "popmundo-modulo-monitor";
+  var STORAGE_KEY_MONITOR_ABERTO = "pm_utils_monitor_aberto_v1";
+  var STORAGE_KEY_MONITOR_SNAPSHOT = "pm_utils_monitor_snapshot_v1";
+  var STORAGE_KEY_MONITOR_SONGS_CACHE = "pm_utils_monitor_songs_cache_v1";
+  var MONITOR_STYLES_ID = "pm-utils-monitor-styles";
+  var HEALTH_MOOD_THRESHOLD = 80;
+  var BH_COOLDOWN_DAYS = 60;
+  var MAX_DIARY_PAGES = 2;
+  var MAX_SONGS_UNCACHED_PER_CHAR = 15;
+  var SAFE_REQ_MIN_MS = 650;
+  var SAFE_REQ_MAX_MS = 950;
+  var RE_DIARY_BORED = /saco\s*\.{0,3}\s*focar\s+no\s+mesmo\s+objetivo\s+de\s+carreira\s+todo\s+o\s+tempo\s+[eé]\s+realmente\s+chato|sigh\s*\.{0,3}\s*focusing\s+on\s+the\s+same\s+career\s+goal\s+all\s+the\s+time\s+is\s+really\s+boring/i;
+  var RE_DIARY_COMPOSITION_PT = /acho\s+que\s+n[ãa]o\s+tenho\s+mais\s+o\s+que\s+acrescentar\s+a\s+(.+?)\.?$/i;
+  var RE_DIARY_COMPOSITION_EN = /i\s+don['’]?t\s+think\s+(?:there\s+is\s+anything\s+left\s+(?:for\s+me\s+)?to\s+add|i\s+can\s+add\s+anything\s+(?:more|else))\s+to\s+(.+?)\.?$/i;
+  var RE_DIARY_EXPERT_PT = /agora\s+sou\s+expert\s+em\s+(.+?)\s+e\s+n[ãa]o\s+preciso\s+mais\s+estudar\s+isto/i;
+  var RE_DIARY_EXPERT_EN = /i\s+am\s+now\s+(?:an\s+)?expert\s+in\s+(.+?)\s+and\s+(?:don['’]?t|do\s+not)\s+need\s+to\s+study\s+(?:this|it)\s+anymore/i;
+  var RE_DIARY_FOCUS_CHANGE_PT = /acho\s+que\s+a\s+melhor\s+coisa\s+para\s+a?\s*minha\s+carreira\s+agora\s+[eé]\s+focar\s+(?:em|no|na)\s+(.+?)(?:\s+por\s+um\s+tempo)?\.?$/i;
+  var RE_DIARY_FOCUS_CHANGE_EN = /i\s+think\s+the\s+best\s+thing\s+for\s+my\s+career\s+right\s+now\s+is\s+to\s+focus\s+on\s+(.+?)(?:\s+for\s+a\s+while)?\.?$/i;
+  var RE_DIARY_SKILL_STUDY_PT = /decidi\s+estudar\s+para\s+aprimorar\s+minhas?\s+habilidades?\s+em\s+(.+?)\.?$/i;
+  var RE_DIARY_SKILL_STUDY_EN = /(?:i\s+)?decided\s+to\s+study\s+to\s+improve\s+my\s+skills?\s+in\s+(.+?)\.?$/i;
+  function limparTexto2(str) {
+    return String(str || "").replace(/\s+/g, " ").trim();
+  }
+  function escaparHtml(str) {
+    return String(str || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+  }
+  function limparNomeChar(nome) {
+    return String(nome || "").replace(/\s*\(\d+\s+(?:new|unread|nova|novas)\s+(?:message|messages|mensagem|mensagens)\)\s*$/i, "").replace(/\s+/g, " ").trim();
+  }
+  function normalizarComparacao(nome) {
+    let txt = limparNomeChar(nome).toLowerCase();
+    try {
+      txt = txt.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    } catch (_) {
+    }
+    return txt.replace(/[^a-z0-9]+/g, " ").trim();
+  }
+  function ehOpcaoSelecaoPersonagem(nome) {
+    const limpo = limparNomeChar(nome);
+    return /^(?:ir\s+para\s+a?\s*p[áa]gina\s+de\s+sele[çc][ãa]o\s+de\s+personagem|go\s+to\s+(?:the\s+)?character\s+selection\s+page|sele[çc][ãa]o\s+de\s+personagem|escolher\s+personagem|choose\s+(?:a\s+)?character|select\s+character)/i.test(limpo);
+  }
+  function parseDiaryEntryTimestampMs(dateStr, timeStr) {
+    const tMatch = /^(\d{1,2}):(\d{2})$/.exec(String(timeStr || "").trim());
+    if (!tMatch) return { tsMs: 0, hasDate: false };
+    const hh = parseInt(tMatch[1], 10);
+    const mm = parseInt(tMatch[2], 10);
+    if (hh < 0 || hh > 23 || mm < 0 || mm > 59) return { tsMs: 0, hasDate: false };
+    let y = 0;
+    let m = 0;
+    let d = 0;
+    const ds = String(dateStr || "").trim();
+    const dmy = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(ds);
+    const ymd = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(ds);
+    if (dmy) {
+      d = parseInt(dmy[1], 10);
+      m = parseInt(dmy[2], 10);
+      y = parseInt(dmy[3], 10);
+    } else if (ymd) {
+      y = parseInt(ymd[1], 10);
+      m = parseInt(ymd[2], 10);
+      d = parseInt(ymd[3], 10);
+    }
+    if (!y || !m || !d) {
+      return { tsMs: (hh * 60 + mm) * 60 * 1e3, hasDate: false };
+    }
+    return {
+      tsMs: Date.UTC(y, m - 1, d, hh, mm, 0),
+      hasDate: true
+    };
+  }
+  function extrairNumeroProgressoLinha(tr) {
+    if (!tr) return null;
+    const bar = tr.querySelector?.(
+      '.progressBar div div, .progressBar .Positive, .progressBar .Negative, div[class*="rogressBar"], .progressBar, .progressbar'
+    );
+    const sortEl = tr.querySelector?.(".sortkey");
+    const sources = [
+      bar?.textContent,
+      bar?.getAttribute?.("title"),
+      bar?.style?.width,
+      sortEl?.textContent,
+      tr.textContent
+    ];
+    for (const src of sources) {
+      if (!src) continue;
+      const pctMatch = String(src).match(/(\d{1,3}(?:[.,]\d+)?)\s*%/);
+      if (pctMatch?.[1]) {
+        const n = Math.round(parseFloat(pctMatch[1].replace(",", ".")));
+        if (n >= 0 && n <= 100) return n;
+      }
+      const numMatch = String(src).match(/\b(\d{1,3})\b/);
+      if (numMatch?.[1]) {
+        const n = parseInt(numMatch[1], 10);
+        if (n >= 0 && n <= 100) return n;
+      }
+    }
+    return null;
+  }
+  function extrairDadosOverviewMonitor(doc) {
+    if (!doc) {
+      return { id: "", name: "", mood: null, health: null, focusFree: "", focusCareer: "" };
+    }
+    let id = "";
+    const sidemenu = doc.getElementById?.("ppm-sidemenu") || doc.querySelector?.("#ppm-sidemenu");
+    if (sidemenu) {
+      const links = Array.from(sidemenu.querySelectorAll('a[href*="/Character/"]'));
+      for (const a of links) {
+        const m = (a.getAttribute?.("href") || "").match(/\/Character\/(?:Items|Diary|Blog|Relations)?\/?(\d+)(?:[/?#]|$)/i);
+        if (m && m[1]) {
+          id = String(m[1]);
+          break;
+        }
+      }
+      if (!id) {
+        const idHolder = sidemenu.querySelector(".idHolder");
+        const txtId = limparTexto2(idHolder?.textContent);
+        if (/^\d+$/.test(txtId)) id = txtId;
+      }
+    }
+    if (!id) {
+      const presId = doc.querySelector?.("#ppm-content .charPresBox .idHolder, #ppm-content .idHolder");
+      const txtPresId = limparTexto2(presId?.textContent);
+      if (/^\d+$/.test(txtPresId)) id = txtPresId;
+    }
+    let name = "";
+    const h1 = doc.querySelector?.("#ppm-content h1, #ctl00_cphLeftColumn h1, .charPresBox h2");
+    if (h1) {
+      const clone = h1.cloneNode ? h1.cloneNode(true) : h1;
+      clone.querySelectorAll?.(".idHolder, img, script, style").forEach?.((n) => n.remove());
+      const cand = limparNomeChar(clone.textContent);
+      if (cand && !/^(?:personagem|character|bem-vindo|welcome)$/i.test(cand)) {
+        name = cand;
+      }
+    }
+    const scope = doc.getElementById?.("ppm-content") || doc.body || doc;
+    const moodImg = scope.querySelector?.('img[src*="TinyIcon_Mood"], img[id*="imgMood"]');
+    const healthImg = scope.querySelector?.('img[src*="TinyIcon_Health"], img[id*="imgHealth"]');
+    let mood = extrairNumeroProgressoLinha(moodImg?.closest?.("tr") || null);
+    let health = extrairNumeroProgressoLinha(healthImg?.closest?.("tr") || null);
+    if (mood === null || health === null) {
+      for (const tr of scope.querySelectorAll?.("tr") || []) {
+        const txt = normalizarComparacao(tr.textContent || "");
+        const hasBar = Boolean(tr.querySelector?.('div[class*="rogressBar"], .progressBar, .progressbar'));
+        if (!hasBar) continue;
+        if (mood === null && /\b(?:humor|mood)\b/.test(txt)) {
+          mood = extrairNumeroProgressoLinha(tr);
+        }
+        if (health === null && /\b(?:saude|health)\b/.test(txt)) {
+          health = extrairNumeroProgressoLinha(tr);
+        }
+      }
+    }
+    let focusFree = "";
+    let focusCareer = "";
+    let age = null;
+    const ps = Array.from(scope.querySelectorAll?.(".charPresBox p, .characterPresentation p, p") || []);
+    for (const pEl of ps) {
+      const txtP = limparTexto2(pEl.textContent);
+      const mAge = /\btem\s+(\d{1,3})\s+anos\b|\bis\s+(\d{1,3})\s+years\s+old\b/i.exec(txtP);
+      if (mAge) {
+        const valAge = parseInt(mAge[1] || mAge[2], 10);
+        if (Number.isFinite(valAge) && valAge >= 0 && valAge < 200) {
+          age = valAge;
+          break;
+        }
+      }
+    }
+    const pFocus = ps.find((p) => {
+      const t = normalizarComparacao(p.textContent || "");
+      return t.includes("tempo livre") && t.includes("carreira") || t.includes("free time") && t.includes("career") || /foco(?:\s+de)?\s+carreira|career\s+focus/.test(t);
+    });
+    if (pFocus) {
+      const strongs = Array.from(pFocus.querySelectorAll?.("strong, b") || []).map((el) => limparTexto2(el.textContent)).filter(Boolean);
+      if (strongs.length >= 2) {
+        focusFree = strongs[0];
+        focusCareer = strongs[1];
+      } else if (strongs.length === 1) {
+        focusCareer = strongs[0];
+      }
+    }
+    return { id, name, age, mood, health, focusFree, focusCareer };
+  }
+  function extrairEntradasDiarioMonitor(doc, initialDate = "", pageIndex = 0) {
+    if (!doc) return { entries: [], lastDate: initialDate || "" };
+    const scope = doc.querySelector?.("#ppm-content, #ctl00_cphLeftColumn") || doc.body || doc;
+    if (!scope || !scope.querySelectorAll) return { entries: [], lastDate: initialDate || "" };
+    const entries = [];
+    let currentDate = initialDate || "";
+    const dateOnlyRe = /^(\d{1,2}\/\d{1,2}\/\d{4}|\d{4}-\d{1,2}-\d{1,2})$/;
+    const datePrefixRe = /^(\d{1,2}\/\d{1,2}\/\d{4}|\d{4}-\d{1,2}-\d{1,2})\b/;
+    const inlineDateTimeRe = /^(\d{1,2}\/\d{1,2}\/\d{4}|\d{4}-\d{1,2}-\d{1,2})[,\s]+(\d{1,2}:\d{2})\s*:\s*(.+)$/;
+    const timeEntryRe = /^(\d{1,2}:\d{2})\s*:\s*(.+)$/;
+    function registrarEntrada(dateStr, timeStr, msgText) {
+      const cleanMsg = limparTexto2(msgText);
+      if (!cleanMsg) return;
+      const parsed = parseDiaryEntryTimestampMs(dateStr, timeStr);
+      entries.push({
+        date: dateStr || "",
+        time: timeStr || "",
+        text: cleanMsg,
+        tsMs: parsed.tsMs,
+        hasDate: parsed.hasDate,
+        pageIndex,
+        orderIndex: entries.length
+      });
+    }
+    function walkNode(node) {
+      if (!node) return;
+      const cls = String(node.className || "");
+      const idStr = String(node.id || "");
+      if (/\b(?:pager|pagination|charPresBox|characterPresentation|idHolder)\b/i.test(cls) || /^(?:ppm-sidemenu|ctl00_cphRightColumn)$/i.test(idStr) || /Pager/i.test(idStr)) {
+        return;
+      }
+      const tag = String(node.tagName || "").toUpperCase();
+      if (tag === "FORM" && !node.querySelector?.("ul, ol, li, table, p")) return;
+      if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA" || tag === "BUTTON" || tag === "SCRIPT" || tag === "STYLE") return;
+      if (tag === "TR") {
+        if (node.querySelector?.("th")) return;
+        const tds = Array.from(node.children || []).filter((c) => String(c.tagName || "").toUpperCase() === "TD");
+        if (tds.length >= 2) {
+          const c0 = limparTexto2(tds[0].textContent);
+          const c1 = limparTexto2(tds[1].textContent);
+          if (dateOnlyRe.test(c0)) currentDate = c0;
+          const dmTime = inlineDateTimeRe.exec(`${c0} ${c1}`);
+          if (dmTime) {
+            currentDate = dmTime[1];
+            registrarEntrada(dmTime[1], dmTime[2], dmTime[3]);
+            return;
+          }
+          const tm0 = /^(\d{1,2}:\d{2}):?$/.exec(c0);
+          if (tm0 && c1) {
+            registrarEntrada(currentDate, tm0[1], c1);
+            return;
+          }
+          const tm1 = timeEntryRe.exec(c1);
+          if (tm1) {
+            registrarEntrada(currentDate, tm1[1], tm1[2]);
+            return;
+          }
+        }
+      }
+      const children = Array.from(node.children || []);
+      const BLOCK_TAGS = /* @__PURE__ */ new Set(["DIV", "P", "SECTION", "ARTICLE", "UL", "OL", "LI", "TABLE", "THEAD", "TBODY", "TR", "TD", "TH", "H1", "H2", "H3", "H4", "H5", "BLOCKQUOTE"]);
+      const hasBlockChildren = children.some((ch) => BLOCK_TAGS.has(String(ch.tagName || "").toUpperCase()));
+      if (!hasBlockChildren || tag === "H2" || tag === "H3" || tag === "STRONG" || tag === "B" || tag === "P") {
+        const clean = limparTexto2(node.textContent);
+        if (clean) {
+          const dm = dateOnlyRe.exec(clean);
+          if (dm) {
+            currentDate = dm[1];
+            return;
+          }
+          if (!hasBlockChildren) {
+            const idt = inlineDateTimeRe.exec(clean);
+            if (idt) {
+              currentDate = idt[1];
+              registrarEntrada(idt[1], idt[2], idt[3]);
+              return;
+            }
+            const em = timeEntryRe.exec(clean);
+            if (em) {
+              registrarEntrada(currentDate, em[1], em[2]);
+              return;
+            }
+          }
+        }
+      }
+      if (tag === "LI" && hasBlockChildren) {
+        const rawWhole = limparTexto2(node.textContent);
+        const pm = datePrefixRe.exec(rawWhole);
+        if (pm) currentDate = pm[1];
+      }
+      const rawChildNodes = Array.from(node.childNodes || []);
+      if (rawChildNodes.length) {
+        for (const ch of rawChildNodes) {
+          if (ch.nodeType === 3) {
+            const txtNode = limparTexto2(ch.nodeValue);
+            if (txtNode && dateOnlyRe.test(txtNode)) {
+              currentDate = txtNode;
+            }
+          } else if (ch.nodeType === 1) {
+            walkNode(ch);
+          }
+        }
+      } else {
+        children.forEach(walkNode);
+      }
+    }
+    walkNode(scope);
+    if (!entries.length) {
+      for (const el of scope.querySelectorAll("li, p, tr, b, strong, h3") || []) {
+        if (el.closest?.('.pager, .pagination, [id*="Pager"]')) continue;
+        const clean = limparTexto2(el.textContent);
+        if (!clean) continue;
+        const dm = dateOnlyRe.exec(clean);
+        if (dm) {
+          currentDate = dm[1];
+          continue;
+        }
+        const idt = inlineDateTimeRe.exec(clean);
+        if (idt) {
+          currentDate = idt[1];
+          registrarEntrada(idt[1], idt[2], idt[3]);
+          continue;
+        }
+        const em = timeEntryRe.exec(clean);
+        if (em) {
+          registrarEntrada(currentDate, em[1], em[2]);
+        }
+      }
+    }
+    return { entries, lastDate: currentDate };
+  }
+  function compararEntradasMaisRecentePrimeiro(a, b) {
+    if (a.hasDate && b.hasDate && a.tsMs !== b.tsMs) {
+      return b.tsMs - a.tsMs;
+    }
+    if (a.pageIndex !== b.pageIndex) {
+      return a.pageIndex - b.pageIndex;
+    }
+    return a.orderIndex - b.orderIndex;
+  }
+  function analisarDiarioMonitor(entries) {
+    const lista = Array.isArray(entries) ? [...entries].sort(compararEntradasMaisRecentePrimeiro) : [];
+    const alerts = [];
+    const vistos = /* @__PURE__ */ new Set();
+    let lastFocusChange = null;
+    let lastSkillStudyChange = null;
+    for (const entry of lista) {
+      const text = limparTexto2(entry?.text);
+      if (!text) continue;
+      const mFocus = RE_DIARY_FOCUS_CHANGE_PT.exec(text) || RE_DIARY_FOCUS_CHANGE_EN.exec(text);
+      if (mFocus) {
+        lastFocusChange = {
+          target: limparTexto2(mFocus[1]),
+          date: entry.date || "",
+          time: entry.time || "",
+          tsMs: entry.tsMs || 0
+        };
+        break;
+      }
+      const mStudy = RE_DIARY_SKILL_STUDY_PT.exec(text) || RE_DIARY_SKILL_STUDY_EN.exec(text);
+      if (mStudy && mStudy[1]) {
+        if (!lastSkillStudyChange) {
+          lastSkillStudyChange = {
+            target: limparTexto2(mStudy[1]),
+            date: entry.date || "",
+            time: entry.time || "",
+            tsMs: entry.tsMs || 0
+          };
+        }
+        continue;
+      }
+      if (RE_DIARY_BORED.test(text)) {
+        const key = "focus_bored";
+        if (!vistos.has(key)) {
+          vistos.add(key);
+          alerts.push({
+            type: "focus_bored",
+            target: "",
+            date: entry.date || "",
+            time: entry.time || "",
+            tsMs: entry.tsMs || 0
+          });
+        }
+        continue;
+      }
+      const mComp = RE_DIARY_COMPOSITION_PT.exec(text) || RE_DIARY_COMPOSITION_EN.exec(text);
+      if (mComp && mComp[1]) {
+        const song = limparTexto2(mComp[1]);
+        const key = `composition_done:${normalizarComparacao(song)}`;
+        if (!vistos.has(key)) {
+          vistos.add(key);
+          alerts.push({
+            type: "composition_done",
+            target: song,
+            date: entry.date || "",
+            time: entry.time || "",
+            tsMs: entry.tsMs || 0
+          });
+        }
+        continue;
+      }
+      const mExpert = RE_DIARY_EXPERT_PT.exec(text) || RE_DIARY_EXPERT_EN.exec(text);
+      if (mExpert && mExpert[1]) {
+        if (lastSkillStudyChange) continue;
+        const skill = limparTexto2(mExpert[1]);
+        const key = `skill_expert:${normalizarComparacao(skill)}`;
+        if (!vistos.has(key)) {
+          vistos.add(key);
+          alerts.push({
+            type: "skill_expert",
+            target: skill,
+            date: entry.date || "",
+            time: entry.time || "",
+            tsMs: entry.tsMs || 0
+          });
+        }
+      }
+    }
+    return {
+      alerts,
+      lastFocusChange,
+      lastSkillStudyChange,
+      foundFocusChange: Boolean(lastFocusChange)
+    };
+  }
+  function parseDataCalendarioUtc(dateStr) {
+    const ds = String(dateStr || "").trim();
+    const dmy = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(ds);
+    if (dmy) {
+      return Date.UTC(parseInt(dmy[3], 10), parseInt(dmy[2], 10) - 1, parseInt(dmy[1], 10));
+    }
+    const ymd = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(ds);
+    if (ymd) {
+      return Date.UTC(parseInt(ymd[1], 10), parseInt(ymd[2], 10) - 1, parseInt(ymd[3], 10));
+    }
+    return NaN;
+  }
+  function obterHojeUtcMeiaNoiteStockholm(nowOpt = null) {
+    if (typeof nowOpt === "number" && Number.isFinite(nowOpt)) {
+      const d = new Date(nowOpt);
+      return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
+    }
+    if (typeof nowOpt === "string") {
+      const parsed = parseDataCalendarioUtc(nowOpt);
+      if (Number.isFinite(parsed)) return parsed;
+    }
+    try {
+      const fmt = new Intl.DateTimeFormat("en-CA", {
+        timeZone: "Europe/Stockholm",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit"
+      });
+      const parts = {};
+      fmt.formatToParts(/* @__PURE__ */ new Date()).forEach((p) => {
+        if (p.type !== "literal") parts[p.type] = p.value;
+      });
+      return Date.UTC(parseInt(parts.year, 10), parseInt(parts.month, 10) - 1, parseInt(parts.day, 10));
+    } catch (_) {
+      const d = /* @__PURE__ */ new Date();
+      return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate());
+    }
+  }
+  function calcularDiasCalendarioDesde(dateStr, nowOpt = null) {
+    const startUtc = parseDataCalendarioUtc(dateStr);
+    if (!Number.isFinite(startUtc)) return null;
+    const endUtc = obterHojeUtcMeiaNoiteStockholm(nowOpt);
+    if (!Number.isFinite(endUtc)) return null;
+    return Math.floor((endUtc - startUtc) / 864e5);
+  }
+  function extrairListaMusicasPersonagem(docSongs, baseUrl = "https://www.popmundo.com") {
+    if (!docSongs) return [];
+    const scope = docSongs.querySelector?.("#ppm-content, #ctl00_cphLeftColumn") || docSongs.body || docSongs;
+    if (!scope || !scope.querySelectorAll) return [];
+    const songHrefRe = /(?:^|\/)(?:(?:Character|Artist|User|Music)\/)?(?:SongDetails|ViewSong|MusicDetails|SongView|OriginalSong|Track|Song)\/(?:[a-z]+\/)?(\d+)(?:[/?#]|$)|[?&](?:SongID|songId|id)=(\d+)/i;
+    const ignorarRotaExataRe = /\/(?:Character|Artist|Album|City|Locale|Company|User)\/\d+(?:[/?#]|$)|\/(?:Character|Artist)\/Songs(?:\/\d+)?(?:[/?#]|$)|\/(?:WriteSong|NewSong|CreateSong|ComposeSong|BuySong|SongMarket|Help|Forum|Messages|Diary)\b/i;
+    const out = [];
+    const vistos = /* @__PURE__ */ new Set();
+    const links = Array.from(scope.querySelectorAll("a[href]") || []);
+    for (const a of links) {
+      if (a.closest?.('h2, thead, th, .pager, .pagination, [id*="Pager"], #ppm-sidemenu, #ctl00_cphRightColumn')) continue;
+      const parentBox = a.closest?.(".box");
+      if (parentBox) {
+        const h2Box = parentBox.querySelector?.("h2");
+        const tituloBox = limparTexto2(h2Box?.textContent);
+        if (tituloBox && /compondo\s+m[úu]sicas|composing\s+songs|menu|filtrar|filter|op[çc][õo]es|options/i.test(tituloBox)) {
+          continue;
+        }
+      }
+      const href = String(a.getAttribute?.("href") || "");
+      if (!href || href.startsWith("#") || /^javascript:/i.test(href)) continue;
+      const name = limparTexto2(a.textContent);
+      if (!name || /come[çc]ar\s+a\s+trabalhar|start\s+working\s+on\s+a\s+new/i.test(name)) continue;
+      let songId = "";
+      const m = songHrefRe.exec(href);
+      if (m) {
+        songId = String(m[1] || m[2] || "");
+      } else if (!ignorarRotaExataRe.test(href)) {
+        const emTabelaOuBoxMusicas = Boolean(a.closest?.("table") || parentBox && /m[úu]sicas\s+novas|new\s+songs|repert[óo]rio|repertoire|m[úu]sicas\s+lan[çc]adas|released\s+songs|can[çc][õo]es|songs/i.test(
+          limparTexto2(parentBox.querySelector?.("h2")?.textContent)
+        ));
+        if (emTabelaOuBoxMusicas) {
+          const mNum = /[\/=](\d+)(?:[/?#&]|$)/.exec(href);
+          if (mNum && mNum[1]) {
+            songId = String(mNum[1]);
+          } else if (/song|music|musica|m[úu]sica/i.test(href)) {
+            songId = href;
+          }
+        }
+      }
+      if (!songId || vistos.has(songId)) continue;
+      vistos.add(songId);
+      let url = href;
+      try {
+        url = new URL(href, baseUrl).href;
+      } catch (_) {
+      }
+      out.push({ songId, name, url });
+    }
+    return out;
+  }
+  function extrairDetalhesMusicaMonitor(docSong, fallbackName = "") {
+    if (!docSong) return null;
+    const scope = docSong.querySelector?.("#ppm-content, #ctl00_cphLeftColumn") || docSong.body || docSong;
+    if (!scope) return null;
+    let name = limparTexto2(fallbackName);
+    const h1 = scope.querySelector?.("h1");
+    if (h1) {
+      const txtH1 = limparTexto2(h1.textContent);
+      if (txtH1 && !/^detalhes/i.test(txtH1)) name = txtH1;
+    }
+    let mel = null;
+    let letN = null;
+    const linksNotas = Array.from(scope.querySelectorAll?.("p a[title], p span[title]") || []).filter((a) => /\d+\s*\/\s*\d+/.test(a.getAttribute?.("title") || ""));
+    if (linksNotas.length >= 2) {
+      const m0 = /(\d+)\s*\/\s*\d+/.exec(linksNotas[0].getAttribute("title") || "");
+      const m1 = /(\d+)\s*\/\s*\d+/.exec(linksNotas[1].getAttribute("title") || "");
+      if (m0) mel = parseInt(m0[1], 10);
+      if (m1) letN = parseInt(m1[1], 10);
+    }
+    const textoScope = limparTexto2(scope.textContent);
+    if (mel === null) {
+      const mMel = /a\s+melodia\s+[eé]\s+[^\d.\n]*?(\d{1,2})\b|the\s+melody\s+is\s+[^\d.\n]*?(\d{1,2})\b/i.exec(textoScope);
+      if (mMel) mel = parseInt(mMel[1] || mMel[2], 10);
+    }
+    if (letN === null) {
+      const mLet = /e\s+a\s+letra\s+[eé]\s+[^\d.\n]*?(\d{1,2})\b|and\s+(?:the\s+)?lyrics\s+(?:is|are)\s+[^\d.\n]*?(\d{1,2})\b/i.exec(textoScope);
+      if (mLet) letN = parseInt(mLet[1] || mLet[2], 10);
+    }
+    let writtenDate = "";
+    let authorName = "";
+    let authorId = "";
+    const ps = Array.from(scope.querySelectorAll?.("p") || []);
+    const pEscrita = ps.find((p) => /esta\s+m[úu]sica\s+foi\s+escrita|this\s+song\s+was\s+written/i.test(p.textContent || ""));
+    const textoEscrita = pEscrita ? limparTexto2(pEscrita.textContent) : textoScope;
+    const mData = /esta\s+m[úu]sica\s+foi\s+escrita\s+(?:em\s+)?(\d{1,2}\/\d{1,2}\/\d{4}|\d{4}-\d{1,2}-\d{1,2})(?:\s+por\s+([^.\n]+))?|this\s+song\s+was\s+written\s+(?:on\s+)?(\d{1,2}\/\d{1,2}\/\d{4}|\d{4}-\d{1,2}-\d{1,2})(?:\s+by\s+([^.\n]+))?/i.exec(textoEscrita);
+    if (mData) {
+      writtenDate = mData[1] || mData[3] || "";
+      authorName = limparNomeChar((mData[2] || mData[4] || "").trim());
+    }
+    if (pEscrita) {
+      const linkAutor = Array.from(pEscrita.querySelectorAll?.('a[href*="/Character/"]') || []).find((a) => /\/Character\/\d+/i.test(a.getAttribute?.("href") || ""));
+      if (linkAutor) {
+        const ma = /\/Character\/(\d+)/i.exec(linkAutor.getAttribute("href") || "");
+        if (ma && ma[1]) authorId = String(ma[1]);
+        if (!authorName) authorName = limparNomeChar(linkAutor.textContent);
+      }
+    }
+    const isBh = mel === 26 && letN === 26;
+    return {
+      name,
+      mel,
+      letN,
+      isBh,
+      writtenDate,
+      authorName,
+      authorId
+    };
+  }
+  function avaliarBhPersonagem(bhSong, nowOpt = null, age = null) {
+    if (typeof age === "number" && age < 16) {
+      return {
+        status: "underage",
+        age,
+        songId: "",
+        songName: "",
+        writtenDate: "",
+        daysSince: null,
+        daysRemaining: null,
+        ready: false
+      };
+    }
+    if (!bhSong || !bhSong.isBh || !bhSong.writtenDate) return null;
+    const daysSince = calcularDiasCalendarioDesde(bhSong.writtenDate, nowOpt);
+    if (typeof daysSince !== "number" || Number.isNaN(daysSince)) return null;
+    const ready = daysSince >= BH_COOLDOWN_DAYS;
+    return {
+      status: ready ? "ready" : "cooldown",
+      age: typeof age === "number" ? age : null,
+      songId: bhSong.songId || "",
+      songName: bhSong.name || "BH",
+      writtenDate: bhSong.writtenDate,
+      daysSince,
+      daysRemaining: Math.max(0, BH_COOLDOWN_DAYS - daysSince),
+      ready
+    };
+  }
+  function montarAlertasCompletosPersonagem(charInfo, diaryAnalysis, bhStatus = null) {
+    const lista = [];
+    if (typeof charInfo?.health === "number" && charInfo.health < HEALTH_MOOD_THRESHOLD) {
+      lista.push({
+        type: "health_low",
+        value: charInfo.health,
+        target: `${charInfo.health}%`,
+        date: "",
+        time: ""
+      });
+    }
+    if (typeof charInfo?.mood === "number" && charInfo.mood < HEALTH_MOOD_THRESHOLD) {
+      lista.push({
+        type: "mood_low",
+        value: charInfo.mood,
+        target: `${charInfo.mood}%`,
+        date: "",
+        time: ""
+      });
+    }
+    if (diaryAnalysis && Array.isArray(diaryAnalysis.alerts)) {
+      diaryAnalysis.alerts.forEach((a) => lista.push(a));
+    }
+    const temIdade = typeof charInfo?.age !== "number" || charInfo.age >= 16;
+    if (temIdade && bhStatus && bhStatus.ready) {
+      lista.push({
+        type: "bh_ready",
+        target: bhStatus.songName || "",
+        date: bhStatus.writtenDate || "",
+        time: "",
+        daysSince: bhStatus.daysSince
+      });
+    }
+    return lista;
+  }
+  var ModuloMonitor = /* @__PURE__ */ (() => {
+    let temaAtual = null;
+    let emVarredura = false;
+    let emTrocaChar = false;
+    let cancelarSolicitado = false;
+    let progressoTexto = "";
+    let erroTexto = "";
+    let filtroAtivo = "all";
+    let snapshotAtual = null;
+    let dragPos = null;
+    let estaMinimizado = false;
+    let ultimaRequisicaoMs = 0;
+    let songsCache = null;
+    function carregarCacheMusicas() {
+      if (songsCache) return songsCache;
+      const salvo = lerStorage(STORAGE_KEY_MONITOR_SONGS_CACHE, null);
+      songsCache = salvo && typeof salvo === "object" && !Array.isArray(salvo) ? salvo : {};
+      return songsCache;
+    }
+    function salvarCacheMusicas(mapa) {
+      songsCache = mapa;
+      salvarStorage(STORAGE_KEY_MONITOR_SONGS_CACHE, mapa);
+    }
+    async function pausaSegura() {
+      if (ultimaRequisicaoMs > 0) {
+        const elapsed = Date.now() - ultimaRequisicaoMs;
+        const alvo = SAFE_REQ_MIN_MS + Math.floor(Math.random() * (SAFE_REQ_MAX_MS - SAFE_REQ_MIN_MS + 1));
+        if (elapsed < alvo) {
+          await esperar(alvo - elapsed);
+        }
+      }
+      ultimaRequisicaoMs = Date.now();
+    }
+    function validarRespostaFetch(res, html) {
+      if (res.status === 429 || res.status === 503) {
+        throw new Error(fmtUtils(
+          "Servidor limitou requisições (HTTP {status}). Varredura pausada com segurança.",
+          "Server rate-limited requests (HTTP {status}). Scan safely paused.",
+          { status: res.status }
+        ));
+      }
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      if (/\/Login\.aspx/i.test(res.url || "")) {
+        throw new Error(tUtils("Sessão expirada no Popmundo. Faça login novamente.", "Popmundo session expired. Please log in again."));
+      }
+      const doc = parseHTML2(html);
+      if (doc.querySelector?.('#ctl00_cphLeftColumn input[type="password"]')) {
+        throw new Error(tUtils("Sessão expirada no Popmundo. Faça login novamente.", "Popmundo session expired. Please log in again."));
+      }
+      return doc;
+    }
+    function obterTema() {
+      return temaAtual || lerTemaUtils();
+    }
+    function carregarSnapshot() {
+      if (!emVarredura) {
+        const salvo = lerStorage(STORAGE_KEY_MONITOR_SNAPSHOT, null);
+        if (salvo && typeof salvo === "object" && Array.isArray(salvo.chars)) {
+          snapshotAtual = salvo;
+        }
+      }
+      return snapshotAtual;
+    }
+    function salvarSnapshot(snap) {
+      snapshotAtual = snap;
+      salvarStorage(STORAGE_KEY_MONITOR_SNAPSHOT, snap);
+    }
+    function injetarEstilosMonitor() {
+      if (document.getElementById(MONITOR_STYLES_ID)) return;
+      const st = document.createElement("style");
+      st.id = MONITOR_STYLES_ID;
+      st.textContent = `
+            #${MONITOR_WINDOW_ID} * { box-sizing: border-box; }
+            #${MONITOR_WINDOW_ID} .pmm-scroll::-webkit-scrollbar { width: 6px; }
+            #${MONITOR_WINDOW_ID} .pmm-scroll::-webkit-scrollbar-thumb { background: rgba(148,163,184,0.35); border-radius: 999px; }
+        `;
+      (document.head || document.documentElement).appendChild(st);
+    }
+    function parseHTML2(html) {
+      return new DOMParser().parseFromString(String(html || ""), "text/html");
+    }
+    async function buscarDocFetch(url) {
+      await pausaSegura();
+      const res = await fetch(url, { credentials: "include" });
+      const html = await res.text();
+      ultimaRequisicaoMs = Date.now();
+      return {
+        url: res.url || url,
+        doc: validarRespostaFetch(res, html)
+      };
+    }
+    function encontrarBotaoTroca(doc, ddl) {
+      if (!doc || !ddl) return null;
+      const porId = doc.querySelector("input[id$='_ucCharacterBar_btnChangeCharacter'], input[id*='btnChangeCharacter'], button[id*='btnChangeCharacter']");
+      if (porId) return porId;
+      const escopo = ddl.parentElement;
+      if (escopo) {
+        return escopo.querySelector('input[type="image"], input[type="submit"], button, a[href*="__doPostBack"]');
+      }
+      return null;
+    }
+    async function enviarPostForm(pageUrl, doc, form, overrides = [], triggerEl = null) {
+      const body = new URLSearchParams();
+      const formEl = form || doc.querySelector("form") || doc.forms?.[0];
+      if (!formEl) throw new Error(tUtils("Formulário não encontrado.", "Form not found."));
+      Array.from(formEl.querySelectorAll("input, select, textarea")).forEach((el) => {
+        const nome = el.getAttribute("name") || el.name;
+        if (!nome) return;
+        const tipo = String(el.getAttribute("type") || "").toLowerCase();
+        if ((tipo === "checkbox" || tipo === "radio") && !el.checked) return;
+        if (["submit", "button", "image", "reset"].includes(tipo)) return;
+        body.set(nome, el.value || "");
+      });
+      ["__VIEWSTATE", "__VIEWSTATEGENERATOR", "__EVENTVALIDATION", "__PREVIOUSPAGE"].forEach((hiddenName) => {
+        const hEl = doc.querySelector(`input[name="${hiddenName}"]`);
+        if (hEl) body.set(hiddenName, hEl.value || "");
+      });
+      overrides.forEach(([k, v]) => {
+        if (k) body.set(k, v);
+      });
+      if (triggerEl) {
+        const tipo = String(triggerEl.getAttribute?.("type") || "").toLowerCase();
+        const nomeBtn = triggerEl.getAttribute?.("name") || triggerEl.name || "";
+        if (tipo === "image" && nomeBtn) {
+          body.set(`${nomeBtn}.x`, "5");
+          body.set(`${nomeBtn}.y`, "5");
+        } else if (nomeBtn) {
+          body.set(nomeBtn, triggerEl.getAttribute?.("value") || triggerEl.value || triggerEl.textContent || "Go");
+        } else {
+          const href = triggerEl.getAttribute?.("href") || "";
+          const mPb = href.match(/__doPostBack\(['"]([^'"]+)['"]\s*,\s*['"]([^'"]*)['"]\)/i);
+          if (mPb) {
+            body.set("__EVENTTARGET", mPb[1]);
+            body.set("__EVENTARGUMENT", mPb[2]);
+          }
+        }
+      }
+      const actionAttr = formEl.getAttribute?.("action") || "";
+      const actionUrl = new URL(actionAttr || pageUrl, pageUrl).href;
+      await pausaSegura();
+      const res = await fetch(actionUrl, {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: body.toString()
+      });
+      const html = await res.text();
+      ultimaRequisicaoMs = Date.now();
+      return {
+        url: res.url || actionUrl,
+        doc: validarRespostaFetch(res, html)
+      };
+    }
+    async function acionarTrocaDropdownFetch(pageUrl, docAtual, guidAlvo) {
+      const ddl = docAtual?.querySelector?.("select[id$='_ucCharacterBar_ddlCurrentCharacter'], select[id*='ddlCurrentCharacter']");
+      if (!ddl) return null;
+      const ddlName = ddl.getAttribute("name") || ddl.name;
+      if (!ddlName) return null;
+      const btn = encontrarBotaoTroca(docAtual, ddl);
+      const form = ddl.form || ddl.closest?.("form") || docAtual.querySelector("form") || docAtual.forms?.[0];
+      if (!form) return null;
+      if (!btn) {
+        return await enviarPostForm(pageUrl, docAtual, form, [
+          [ddlName, guidAlvo],
+          ["__EVENTTARGET", ddlName],
+          ["__EVENTARGUMENT", ""]
+        ], null);
+      }
+      return await enviarPostForm(pageUrl, docAtual, form, [[ddlName, guidAlvo]], btn);
+    }
+    function extrairCardsEscolhaPersonagem(doc) {
+      const cards = [];
+      const vistosBox = /* @__PURE__ */ new Set();
+      if (!doc) return cards;
+      const conteudo = doc.querySelector?.("#ppm-content, #ctl00_cphLeftColumn") || doc.body || doc;
+      const boxes = Array.from(conteudo.querySelectorAll?.(".box") || []);
+      boxes.forEach((box) => {
+        if (box.closest?.("#ppm-sidemenu, #ctl00_cphRightColumn") || vistosBox.has(box)) return;
+        vistosBox.add(box);
+        const h2 = box.querySelector("h2");
+        const nomeH2 = limparNomeChar(h2?.textContent || "");
+        if (!nomeH2 || /^(?:escolha\s+o\s+personagem|choose\s+(?:a\s+)?character|controlando\s+mais\s+de\s+um\s+personagem|controlling\s+more\s+than\s+one\s+character|menu)$/i.test(nomeH2)) {
+          return;
+        }
+        const btnEscolher = Array.from(box.querySelectorAll('input[type="submit"], button, input[type="button"]')).find((el) => {
+          const txt = limparNomeChar(el.value || el.textContent || "");
+          return /^(?:escolher|choose|select|play)\b/i.test(txt);
+        }) || null;
+        const idHolder = box.querySelector(".idHolder");
+        const txtIdHolder = limparTexto2(idHolder?.textContent);
+        let id = /^\d+$/.test(txtIdHolder) ? txtIdHolder : "";
+        if (!id) {
+          const linkChar = box.querySelector('a[href*="/Character/"]');
+          const mLink = (linkChar?.getAttribute("href") || "").match(/\/Character\/(?:[^/]+\/)?(\d+)(?:[/?#]|$)/i);
+          if (mLink && mLink[1]) id = String(mLink[1]);
+        }
+        if (!btnEscolher && !id) return;
+        cards.push({ id, nome: nomeH2, box, btnEscolher });
+      });
+      return cards;
+    }
+    function descobrirUrlDiarioProprio(docOverview) {
+      const links = Array.from(docOverview?.querySelectorAll?.('a[href*="/World/Popmundo.aspx/Character/Diary"]') || []);
+      const linkProprio = links.find((a) => /\/Character\/Diary\/?$/i.test((a.getAttribute("href") || "").split(/[?#]/)[0]));
+      const escolhido = linkProprio || links[0];
+      if (escolhido) {
+        try {
+          return new URL(escolhido.getAttribute("href"), location.origin).href;
+        } catch (_) {
+        }
+      }
+      return new URL("/World/Popmundo.aspx/Character/Diary", location.origin).href;
+    }
+    async function buscarProximaPaginaDiarioFetch(curDoc, curUrl, nextPageNum) {
+      const pagerLinks = Array.from(curDoc.querySelectorAll('.pager a, .pagination a, [id*="Pager"] a') || []);
+      const nextNum = String(nextPageNum);
+      const nextLink = pagerLinks.find((a) => {
+        const txt = limparTexto2(a.textContent);
+        return txt === nextNum || /^(?:»|›|pr[óo]xim[ao]?|next)$/i.test(txt);
+      });
+      if (!nextLink) return null;
+      const href = String(nextLink.getAttribute("href") || "");
+      const onclick = String(nextLink.getAttribute("onclick") || "");
+      const pb = (href + " " + onclick).match(/__doPostBack\(['"]([^'"]+)['"]\s*,\s*['"]([^'"]*)['"]\)/i);
+      if (pb) {
+        const form = curDoc.querySelector("form") || curDoc.forms?.[0];
+        if (!form) return null;
+        return await enviarPostForm(curUrl, curDoc, form, [
+          ["__EVENTTARGET", pb[1]],
+          ["__EVENTARGUMENT", pb[2]]
+        ], null);
+      }
+      if (href && !href.startsWith("#") && !/^javascript:/i.test(href)) {
+        return await buscarDocFetch(new URL(href, curUrl).href);
+      }
+      return null;
+    }
+    async function coletarDiarioEAnalisar(docOverview) {
+      const diaryUrl = descobrirUrlDiarioProprio(docOverview);
+      const pag1 = await buscarDocFetch(diaryUrl);
+      let { entries, lastDate } = extrairEntradasDiarioMonitor(pag1.doc, "", 0);
+      let analysis = analisarDiarioMonitor(entries);
+      if (!analysis.foundFocusChange && analysis.alerts.length === 0 && MAX_DIARY_PAGES > 1) {
+        try {
+          const pag2 = await buscarProximaPaginaDiarioFetch(pag1.doc, pag1.url, 2);
+          if (pag2?.doc) {
+            const extra = extrairEntradasDiarioMonitor(pag2.doc, lastDate, 1);
+            if (extra.entries.length > 0) {
+              entries = entries.concat(extra.entries);
+              analysis = analisarDiarioMonitor(entries);
+            }
+          }
+        } catch (_) {
+        }
+      }
+      return analysis;
+    }
+    function criarIframeOcultoMonitor() {
+      const antigo = document.getElementById("pm-monitor-hidden-frame");
+      if (antigo) antigo.remove();
+      const iframe = document.createElement("iframe");
+      iframe.id = "pm-monitor-hidden-frame";
+      iframe.style.cssText = "position:fixed;left:-10000px;top:-10000px;width:1024px;height:768px;border:0;opacity:0;pointer-events:none;";
+      document.body.appendChild(iframe);
+      return iframe;
+    }
+    function aguardarLoadIframe(iframe, triggerFn = null, timeoutMs = 25e3) {
+      return new Promise((resolve, reject) => {
+        let finalizado = false;
+        let pollTimer = null;
+        try {
+          if (iframe.contentDocument) iframe.contentDocument.__pmMonOldDoc = true;
+        } catch (_) {
+        }
+        const limpar = () => {
+          clearTimeout(timer);
+          if (pollTimer) {
+            clearInterval(pollTimer);
+            pollTimer = null;
+          }
+          iframe.removeEventListener("load", onLoad);
+        };
+        const concluir = (err = null) => {
+          if (finalizado) return;
+          finalizado = true;
+          limpar();
+          if (err) {
+            reject(err);
+            return;
+          }
+          setTimeout(() => resolve(iframe.contentDocument), 90);
+        };
+        const timer = setTimeout(() => {
+          concluir(new Error(tUtils("Tempo esgotado ao carregar personagem em segundo plano.", "Timed out loading character in background.")));
+        }, timeoutMs);
+        function onLoad() {
+          if (finalizado) return;
+          try {
+            const doc = iframe.contentDocument;
+            if (!doc || doc.location?.href === "about:blank") return;
+          } catch (_) {
+          }
+          concluir();
+        }
+        pollTimer = setInterval(() => {
+          if (finalizado) return;
+          try {
+            const doc = iframe.contentDocument;
+            if (doc && !doc.__pmMonOldDoc && doc.location?.href !== "about:blank" && doc.readyState === "complete" && doc.body?.children?.length > 0) {
+              concluir();
+            }
+          } catch (_) {
+          }
+        }, 200);
+        iframe.addEventListener("load", onLoad);
+        if (typeof triggerFn === "function") {
+          try {
+            triggerFn();
+          } catch (err) {
+            concluir(err);
+          }
+        }
+      });
+    }
+    async function acionarTrocaDropdownIframe(iframe, docAtual, guidAlvo) {
+      const ddl = docAtual?.querySelector?.("select[id$='_ucCharacterBar_ddlCurrentCharacter'], select[id*='ddlCurrentCharacter']");
+      if (!ddl) throw new Error(tUtils("Caixa de personagem não encontrada.", "Character dropdown not found."));
+      ddl.value = guidAlvo;
+      const btn = encontrarBotaoTroca(docAtual, ddl);
+      const controlName = btn?.name || (ddl.name ? ddl.name.replace(/ddlCurrentCharacter$/, "btnChangeCharacter") : "");
+      return await aguardarLoadIframe(iframe, () => {
+        const form = ddl.form || docAtual.forms?.[0];
+        if (form && controlName) {
+          const evTarget = form.querySelector('input[name="__EVENTTARGET"]');
+          const evArg = form.querySelector('input[name="__EVENTARGUMENT"]');
+          if (evTarget) evTarget.value = controlName;
+          if (evArg) evArg.value = "";
+        }
+        if (btn && typeof btn.click === "function") {
+          btn.click();
+        } else if (controlName && typeof iframe.contentWindow?.__doPostBack === "function") {
+          iframe.contentWindow.__doPostBack(controlName, "");
+        } else if (form) {
+          form.submit();
+        } else {
+          throw new Error(tUtils("Botão de troca não encontrado.", "Switch button not found."));
+        }
+      });
+    }
+    function esperar(ms) {
+      return new Promise((resolve) => setTimeout(resolve, ms));
+    }
+    function atualizarProgresso(texto) {
+      progressoTexto = texto || "";
+      renderizarMonitor();
+    }
+    function lerContextoDropdown(doc) {
+      const ddl = doc?.querySelector?.("select[id$='_ucCharacterBar_ddlCurrentCharacter'], select[id*='ddlCurrentCharacter']");
+      if (!ddl || !ddl.options || !ddl.options.length) return null;
+      const guidAnterior = String(ddl.value || "").trim();
+      const optAtiva = ddl.selectedIndex >= 0 ? ddl.options[ddl.selectedIndex] : null;
+      const nomeAtivoBarra = limparNomeChar(optAtiva?.text || optAtiva?.textContent || "");
+      let optSelecao = null;
+      const opcoesDropdownChars = [];
+      Array.from(ddl.options).forEach((opt) => {
+        const nome = limparNomeChar(opt.text || opt.textContent || "");
+        const val = String(opt.value || "").trim();
+        if (!nome || /^-{2,}$/.test(nome) || !val) return;
+        if (ehOpcaoSelecaoPersonagem(nome)) {
+          if (!optSelecao) optSelecao = { nome, value: val };
+          return;
+        }
+        if (val === "-1" || val === "0") return;
+        opcoesDropdownChars.push({ nome, guid: val });
+      });
+      return { guidAnterior, nomeAtivoBarra, optSelecao, opcoesDropdownChars };
+    }
+    function descobrirUrlMusicasProprio(docOverview) {
+      const escopos = [
+        docOverview?.getElementById?.("ppm-sidemenu"),
+        docOverview?.querySelector?.("#ctl00_cphRightColumn"),
+        docOverview
+      ].filter(Boolean);
+      for (let i = 0; i < escopos.length; i++) {
+        const esc = escopos[i];
+        const noSidebar = i < 2;
+        const links = Array.from(esc.querySelectorAll?.("a[href]") || []);
+        const porHref = links.find((a) => /\/Character\/(?:Songs|Music|Compositions)(?:\/\d+)?(?:[/?#]|$)/i.test(a.getAttribute?.("href") || ""));
+        if (porHref) {
+          try {
+            return new URL(porHref.getAttribute("href"), location.origin).href;
+          } catch (_) {
+          }
+        }
+        const porTexto = links.find(
+          (a) => /^(?:m[úu]sicas|songs)$/i.test(limparTexto2(a.textContent)) && (noSidebar || !/\/Artist\//i.test(a.getAttribute?.("href") || ""))
+        );
+        if (porTexto) {
+          try {
+            return new URL(porTexto.getAttribute("href"), location.origin).href;
+          } catch (_) {
+          }
+        }
+      }
+      return new URL("/World/Popmundo.aspx/Character/Songs", location.origin).href;
+    }
+    async function coletarStatusBhPersonagem(docOverview, overviewInfo) {
+      const age = typeof overviewInfo?.age === "number" ? overviewInfo.age : null;
+      if (age !== null && age < 16) {
+        return avaliarBhPersonagem(null, null, age);
+      }
+      const urlMusicas = descobrirUrlMusicasProprio(docOverview);
+      const pagMusicas = await buscarDocFetch(urlMusicas);
+      const lista = extrairListaMusicasPersonagem(pagMusicas.doc, pagMusicas.url);
+      if (!lista.length) {
+        try {
+          const dbgContent = pagMusicas.doc.querySelector?.("#ppm-content, #ctl00_cphLeftColumn") || pagMusicas.doc.body;
+          const dbgBoxes = Array.from(dbgContent?.querySelectorAll?.(".box h2") || []).map((h) => limparTexto2(h.textContent));
+          const dbgLinks = Array.from(dbgContent?.querySelectorAll?.("a[href]") || []).slice(0, 12).map((a) => ({
+            txt: limparTexto2(a.textContent),
+            href: a.getAttribute("href")
+          }));
+          console.info("[Popmundo Utils - Monitor BH] 0 músicas extraídas", {
+            char: overviewInfo?.name,
+            urlMusicas,
+            finalUrl: pagMusicas.url,
+            boxes: dbgBoxes,
+            sampleLinks: dbgLinks
+          });
+        } catch (_) {
+        }
+        return { status: "none", age, songName: "", writtenDate: "", daysSince: null, daysRemaining: null, ready: false, totalSongs: 0 };
+      }
+      const cache = carregarCacheMusicas();
+      let cacheAlterado = false;
+      let fetchesSemCache = 0;
+      const normChar = normalizarComparacao(overviewInfo?.name || "");
+      const charId = String(overviewInfo?.id || "").trim();
+      for (const item of lista) {
+        if (cancelarSolicitado) break;
+        let info = cache[item.songId] || null;
+        const cacheValido = info && typeof info.mel === "number" && typeof info.letN === "number";
+        if (!cacheValido) {
+          if (fetchesSemCache >= MAX_SONGS_UNCACHED_PER_CHAR) break;
+          fetchesSemCache += 1;
+          const pagSong = await buscarDocFetch(item.url);
+          const parsed = extrairDetalhesMusicaMonitor(pagSong.doc, item.name);
+          if (parsed) {
+            info = {
+              songId: item.songId,
+              name: parsed.name || item.name,
+              mel: parsed.mel,
+              letN: parsed.letN,
+              isBh: parsed.isBh,
+              writtenDate: parsed.writtenDate || "",
+              authorName: parsed.authorName || "",
+              authorId: parsed.authorId || ""
+            };
+            cache[item.songId] = info;
+            cacheAlterado = true;
+          }
+        }
+        if (!info || !info.isBh) continue;
+        const autorConfere = !info.authorId && !info.authorName || charId && info.authorId && charId === String(info.authorId) || normChar && info.authorName && normalizarComparacao(info.authorName) === normChar;
+        if (!autorConfere) continue;
+        if (cacheAlterado) salvarCacheMusicas(cache);
+        return avaliarBhPersonagem(info, null, age);
+      }
+      if (cacheAlterado) salvarCacheMusicas(cache);
+      return { status: "none", age, songName: "", writtenDate: "", daysSince: null, daysRemaining: null, ready: false, totalSongs: lista.length };
+    }
+    function montarRegistroPersonagem(overview, nomeFallback, diaryAnalysis, isCurrent, bhStatus = null) {
+      const info = {
+        id: overview?.id || "",
+        name: overview?.name || nomeFallback || "Personagem",
+        age: typeof overview?.age === "number" ? overview.age : null,
+        mood: typeof overview?.mood === "number" ? overview.mood : null,
+        health: typeof overview?.health === "number" ? overview.health : null,
+        focusFree: overview?.focusFree || "",
+        focusCareer: overview?.focusCareer || "",
+        lastDiaryFocusChange: diaryAnalysis?.lastFocusChange || null,
+        bhStatus: bhStatus || null,
+        isCurrent: Boolean(isCurrent)
+      };
+      info.alerts = montarAlertasCompletosPersonagem(info, diaryAnalysis, bhStatus);
+      return info;
+    }
+    async function coletarRegistroCompleto(docOverview, overview, nomeFallback, isCurrent) {
+      const diario = await coletarDiarioEAnalisar(docOverview);
+      const ovComNome = { ...overview, name: overview?.name || nomeFallback };
+      let bhStatus = null;
+      try {
+        bhStatus = await coletarStatusBhPersonagem(docOverview, ovComNome);
+      } catch (err) {
+        console.warn("[Popmundo Utils - Monitor] Falha ao ler BH de", ovComNome.name, err);
+      }
+      return montarRegistroPersonagem(ovComNome, nomeFallback, diario, isCurrent, bhStatus);
+    }
+    function encontrarGuidNoDropdownDoc(doc, nomeAlvo) {
+      const ctxDoc = lerContextoDropdown(doc);
+      if (!ctxDoc) return "";
+      const normAlvo = normalizarComparacao(nomeAlvo);
+      if (!normAlvo) return "";
+      const exato = ctxDoc.opcoesDropdownChars.find((o) => normalizarComparacao(o.nome) === normAlvo);
+      return exato ? exato.guid : "";
+    }
+    function marcarCharAtivoNoSnapshot(alvoInfo) {
+      const snap = carregarSnapshot();
+      if (!snap || !Array.isArray(snap.chars)) return;
+      const normAlvo = normalizarComparacao(alvoInfo?.name || "");
+      const updated = snap.chars.map((c) => {
+        const bateId = alvoInfo?.id && c.id && String(c.id) === String(alvoInfo.id);
+        const bateNome = normAlvo && normalizarComparacao(c.name) === normAlvo;
+        return { ...c, isCurrent: Boolean(bateId || bateNome) };
+      });
+      salvarSnapshot({ ...snap, chars: updated });
+    }
+    async function irParaPersonagem(charInfo, btnEl = null) {
+      if (emVarredura || emTrocaChar || !charInfo) return;
+      emTrocaChar = true;
+      erroTexto = "";
+      if (btnEl) {
+        btnEl.disabled = true;
+        btnEl.textContent = tUtils("Indo...", "Going...");
+      }
+      const urlCharBase = new URL("/World/Popmundo.aspx/Character", location.origin).href;
+      try {
+        const ctxLocal = lerContextoDropdown(document);
+        const normAlvo = normalizarComparacao(charInfo.name);
+        const jaAtivo = Boolean(charInfo.isCurrent) || ctxLocal?.nomeAtivoBarra && normalizarComparacao(ctxLocal.nomeAtivoBarra) === normAlvo;
+        if (jaAtivo) {
+          marcarCharAtivoNoSnapshot(charInfo);
+          window.location.assign(urlCharBase);
+          return;
+        }
+        let guidDireto = encontrarGuidNoDropdownDoc(document, charInfo.name);
+        let docBase = document;
+        let urlBase = location.href;
+        if (!guidDireto) {
+          const pagChar = await buscarDocFetch(urlCharBase);
+          docBase = pagChar.doc;
+          urlBase = pagChar.url;
+          guidDireto = encontrarGuidNoDropdownDoc(docBase, charInfo.name);
+        }
+        if (guidDireto) {
+          const resTroca = await acionarTrocaDropdownFetch(urlBase, docBase, guidDireto);
+          if (resTroca) {
+            marcarCharAtivoNoSnapshot(charInfo);
+            window.location.assign(urlCharBase);
+            return;
+          }
+        }
+        const ctxBase = lerContextoDropdown(docBase);
+        if (!ctxBase?.optSelecao) {
+          throw new Error(tUtils("Personagem não encontrado na conta.", "Character not found in account."));
+        }
+        const pagChoose = await acionarTrocaDropdownFetch(urlBase, docBase, ctxBase.optSelecao.value);
+        const cards = pagChoose ? extrairCardsEscolhaPersonagem(pagChoose.doc) : [];
+        const cardAlvo = cards.find((c) => charInfo.id && c.id === charInfo.id || normalizarComparacao(c.nome) === normAlvo);
+        if (cardAlvo?.btnEscolher) {
+          const formCard = cardAlvo.btnEscolher.closest?.("form") || pagChoose.doc.querySelector("form") || pagChoose.doc.forms?.[0];
+          await enviarPostForm(pagChoose.url, pagChoose.doc, formCard, [], cardAlvo.btnEscolher);
+          marcarCharAtivoNoSnapshot(charInfo);
+          window.location.assign(urlCharBase);
+          return;
+        }
+        const iframe = criarIframeOcultoMonitor();
+        try {
+          let docIfr = await aguardarLoadIframe(iframe, () => {
+            iframe.src = urlCharBase;
+          });
+          docIfr = await acionarTrocaDropdownIframe(iframe, docIfr, ctxBase.optSelecao.value);
+          const cardsI = extrairCardsEscolhaPersonagem(docIfr);
+          const cardI = cardsI.find((c) => charInfo.id && c.id === charInfo.id || normalizarComparacao(c.nome) === normAlvo);
+          if (!cardI?.btnEscolher) {
+            throw new Error(tUtils("Personagem não encontrado na seleção.", "Character not found in selection."));
+          }
+          await aguardarLoadIframe(iframe, () => cardI.btnEscolher.click());
+          marcarCharAtivoNoSnapshot(charInfo);
+          window.location.assign(urlCharBase);
+        } finally {
+          if (iframe && iframe.parentNode) iframe.parentNode.removeChild(iframe);
+        }
+      } catch (err) {
+        erroTexto = err?.message || tUtils("Erro ao ir para o personagem.", "Failed to switch character.");
+        emTrocaChar = false;
+        renderizarMonitor();
+      }
+    }
+    async function verificarOverviewCompleto(pag, urlCharBase) {
+      const dados = extrairDadosOverviewMonitor(pag?.doc);
+      if (dados.mood === null && dados.health === null) {
+        const pagChar = await buscarDocFetch(urlCharBase);
+        return {
+          pag: pagChar,
+          overview: extrairDadosOverviewMonitor(pagChar.doc)
+        };
+      }
+      return { pag, overview: dados };
+    }
+    async function executarVarreduraConta() {
+      if (emVarredura) return;
+      if (/\/Login\.aspx/i.test(location.pathname || "") || document.querySelector('#ctl00_cphLeftColumn input[type="password"]')) {
+        erroTexto = tUtils("Faça login no Popmundo para usar o Monitor.", "Log in to Popmundo to use the Monitor.");
+        renderizarMonitor();
+        return;
+      }
+      emVarredura = true;
+      cancelarSolicitado = false;
+      erroTexto = "";
+      atualizarProgresso(tUtils("Identificando personagens da conta...", "Detecting account characters..."));
+      const urlCharBase = new URL("/World/Popmundo.aspx/Character", location.origin).href;
+      let resultados = [];
+      let pagAtual = null;
+      let guidAnterior = "";
+      let nomeAtivoBarra = "";
+      let idAtivoInicial = "";
+      let restaurado = false;
+      async function restaurarPorFetch(pag) {
+        if (restaurado || !guidAnterior || !pag?.doc) return;
+        try {
+          const ddlI = pag.doc.querySelector("select[id$='_ucCharacterBar_ddlCurrentCharacter'], select[id*='ddlCurrentCharacter']");
+          if (ddlI && Array.from(ddlI.options || []).some((o) => String(o.value || "").trim() === guidAnterior)) {
+            await acionarTrocaDropdownFetch(pag.url, pag.doc, guidAnterior);
+            restaurado = true;
+            return;
+          }
+          const cards = extrairCardsEscolhaPersonagem(pag.doc);
+          const normAtivo = normalizarComparacao(nomeAtivoBarra);
+          const cardAlvo = cards.find((c) => idAtivoInicial && c.id === idAtivoInicial) || cards.find((c) => normAtivo && normalizarComparacao(c.nome) === normAtivo);
+          if (cardAlvo?.btnEscolher) {
+            const formCard = cardAlvo.btnEscolher.closest?.("form") || pag.doc.querySelector("form") || pag.doc.forms?.[0];
+            await enviarPostForm(pag.url, pag.doc, formCard, [], cardAlvo.btnEscolher);
+            restaurado = true;
+          }
+        } catch (_) {
+        }
+      }
+      try {
+        pagAtual = await buscarDocFetch(urlCharBase);
+        const ctx = lerContextoDropdown(pagAtual.doc) || lerContextoDropdown(document);
+        if (!ctx || !ctx.optSelecao && ctx.opcoesDropdownChars.length <= 1) {
+          const ovUnico = extrairDadosOverviewMonitor(pagAtual.doc);
+          if (!ovUnico.name && ctx?.nomeAtivoBarra) ovUnico.name = ctx.nomeAtivoBarra;
+          resultados.push(await coletarRegistroCompleto(pagAtual.doc, ovUnico, ctx?.nomeAtivoBarra || ovUnico.name, true));
+          salvarSnapshot({
+            scannedAtMs: Date.now(),
+            totalChars: resultados.length,
+            chars: resultados
+          });
+          return;
+        }
+        guidAnterior = ctx.guidAnterior;
+        nomeAtivoBarra = ctx.nomeAtivoBarra;
+        const normAtivo = normalizarComparacao(nomeAtivoBarra);
+        let registroInicial = null;
+        if (nomeAtivoBarra && !ehOpcaoSelecaoPersonagem(nomeAtivoBarra)) {
+          atualizarProgresso(fmtUtils("Verificando 1: {name}...", "Checking 1: {name}...", { name: nomeAtivoBarra }));
+          const ovIni = extrairDadosOverviewMonitor(pagAtual.doc);
+          if (!ovIni.name) ovIni.name = nomeAtivoBarra;
+          idAtivoInicial = ovIni.id;
+          registroInicial = await coletarRegistroCompleto(pagAtual.doc, ovIni, nomeAtivoBarra, true);
+          resultados.push(registroInicial);
+        }
+        if (ctx.optSelecao) {
+          let pagChoose = await acionarTrocaDropdownFetch(pagAtual.url, pagAtual.doc, ctx.optSelecao.value);
+          let cards = pagChoose ? extrairCardsEscolhaPersonagem(pagChoose.doc) : [];
+          if (!cards.length) {
+            const iframe = criarIframeOcultoMonitor();
+            let docIfr = null;
+            let ifrRestaurado = false;
+            async function restaurarIframe(docCur) {
+              if (ifrRestaurado || !guidAnterior || !docCur) return;
+              try {
+                const ddlI = docCur.querySelector("select[id$='_ucCharacterBar_ddlCurrentCharacter'], select[id*='ddlCurrentCharacter']");
+                if (ddlI && Array.from(ddlI.options || []).some((o) => String(o.value || "").trim() === guidAnterior)) {
+                  await acionarTrocaDropdownIframe(iframe, docCur, guidAnterior);
+                  ifrRestaurado = true;
+                  return;
+                }
+                const cardsI = extrairCardsEscolhaPersonagem(docCur);
+                const alvoI = cardsI.find((c) => idAtivoInicial && c.id === idAtivoInicial) || cardsI.find((c) => normAtivo && normalizarComparacao(c.nome) === normAtivo);
+                if (alvoI?.btnEscolher) {
+                  await aguardarLoadIframe(iframe, () => alvoI.btnEscolher.click());
+                  ifrRestaurado = true;
+                }
+              } catch (_) {
+              }
+            }
+            try {
+              docIfr = await aguardarLoadIframe(iframe, () => {
+                iframe.src = urlCharBase;
+              });
+              docIfr = await acionarTrocaDropdownIframe(iframe, docIfr, ctx.optSelecao.value);
+              cards = extrairCardsEscolhaPersonagem(docIfr);
+              const total = Math.max(cards.length, resultados.length);
+              for (let i = 0; i < cards.length; i++) {
+                if (cancelarSolicitado) break;
+                const cardInfo = cards[i];
+                const mesmoInicial = registroInicial && (registroInicial.id && cardInfo.id && registroInicial.id === cardInfo.id || normalizarComparacao(cardInfo.nome) === normAtivo);
+                if (mesmoInicial) continue;
+                const cardAtual = extrairCardsEscolhaPersonagem(docIfr).find(
+                  (c) => normalizarComparacao(c.nome) === normalizarComparacao(cardInfo.nome)
+                );
+                if (!cardAtual?.btnEscolher) continue;
+                atualizarProgresso(fmtUtils("Verificando {n}/{total}: {name}...", "Checking {n}/{total}: {name}...", {
+                  n: resultados.length + 1,
+                  total,
+                  name: cardInfo.nome
+                }));
+                docIfr = await aguardarLoadIframe(iframe, () => cardAtual.btnEscolher.click());
+                let ov = extrairDadosOverviewMonitor(docIfr);
+                let docRef = docIfr;
+                if (ov.mood === null && ov.health === null) {
+                  const pagOv = await buscarDocFetch(urlCharBase);
+                  ov = extrairDadosOverviewMonitor(pagOv.doc);
+                  docRef = pagOv.doc;
+                }
+                resultados.push(await coletarRegistroCompleto(docRef, ov, cardInfo.nome, false));
+                const ddlVolta = docIfr.querySelector("select[id$='_ucCharacterBar_ddlCurrentCharacter'], select[id*='ddlCurrentCharacter']");
+                const optSelVolta = Array.from(ddlVolta?.options || []).find((o) => ehOpcaoSelecaoPersonagem(o.text || o.textContent || ""));
+                if (optSelVolta) {
+                  docIfr = await acionarTrocaDropdownIframe(iframe, docIfr, optSelVolta.value);
+                }
+                await esperar(120);
+              }
+              await restaurarIframe(docIfr);
+              restaurado = ifrRestaurado;
+            } finally {
+              if (!ifrRestaurado && docIfr) await restaurarIframe(docIfr);
+              if (iframe && iframe.parentNode) iframe.parentNode.removeChild(iframe);
+            }
+          } else {
+            pagAtual = pagChoose;
+            const total = Math.max(cards.length, resultados.length);
+            const pendentes = cards.filter((c) => {
+              if (!registroInicial) return true;
+              if (registroInicial.id && c.id && registroInicial.id === c.id) return false;
+              return normalizarComparacao(c.nome) !== normAtivo;
+            });
+            for (const alvo of pendentes) {
+              if (cancelarSolicitado) break;
+              const normAlvo = normalizarComparacao(alvo.nome);
+              const guidDireto = encontrarGuidNoDropdownDoc(pagAtual.doc, alvo.nome);
+              if (guidDireto) {
+                atualizarProgresso(fmtUtils("Verificando {n}/{total}: {name}...", "Checking {n}/{total}: {name}...", {
+                  n: resultados.length + 1,
+                  total,
+                  name: alvo.nome
+                }));
+                const prox = await acionarTrocaDropdownFetch(pagAtual.url, pagAtual.doc, guidDireto);
+                if (prox) {
+                  pagAtual = prox;
+                  const verif2 = await verificarOverviewCompleto(pagAtual, urlCharBase);
+                  resultados.push(await coletarRegistroCompleto(verif2.pag.doc, verif2.overview, alvo.nome, false));
+                  continue;
+                }
+              }
+              let cardAtual = extrairCardsEscolhaPersonagem(pagAtual.doc).find((c) => normalizarComparacao(c.nome) === normAlvo);
+              if (!cardAtual?.btnEscolher) {
+                const ddlVolta = pagAtual.doc.querySelector("select[id$='_ucCharacterBar_ddlCurrentCharacter'], select[id*='ddlCurrentCharacter']");
+                const optSelVolta = Array.from(ddlVolta?.options || []).find((o) => ehOpcaoSelecaoPersonagem(o.text || o.textContent || ""));
+                if (optSelVolta) {
+                  const voltar = await acionarTrocaDropdownFetch(pagAtual.url, pagAtual.doc, optSelVolta.value);
+                  if (voltar) pagAtual = voltar;
+                }
+                cardAtual = extrairCardsEscolhaPersonagem(pagAtual.doc).find((c) => normalizarComparacao(c.nome) === normAlvo);
+              }
+              if (!cardAtual?.btnEscolher) continue;
+              atualizarProgresso(fmtUtils("Verificando {n}/{total}: {name}...", "Checking {n}/{total}: {name}...", {
+                n: resultados.length + 1,
+                total,
+                name: alvo.nome
+              }));
+              const formCard = cardAtual.btnEscolher.closest?.("form") || pagAtual.doc.querySelector("form") || pagAtual.doc.forms?.[0];
+              pagAtual = await enviarPostForm(pagAtual.url, pagAtual.doc, formCard, [], cardAtual.btnEscolher);
+              const verif = await verificarOverviewCompleto(pagAtual, urlCharBase);
+              resultados.push(await coletarRegistroCompleto(verif.pag.doc, verif.overview, alvo.nome, false));
+            }
+            await restaurarPorFetch(pagAtual);
+          }
+        } else {
+          const total = ctx.opcoesDropdownChars.length;
+          const pendentes = ctx.opcoesDropdownChars.filter((o) => {
+            if (guidAnterior && o.guid === guidAnterior) return false;
+            return !registroInicial || normalizarComparacao(o.nome) !== normAtivo;
+          });
+          for (const pend of pendentes) {
+            if (cancelarSolicitado) break;
+            atualizarProgresso(fmtUtils("Verificando {n}/{total}: {name}...", "Checking {n}/{total}: {name}...", {
+              n: resultados.length + 1,
+              total,
+              name: pend.nome
+            }));
+            const prox = await acionarTrocaDropdownFetch(pagAtual.url, pagAtual.doc, pend.guid);
+            if (!prox) break;
+            pagAtual = prox;
+            const verif = await verificarOverviewCompleto(pagAtual, urlCharBase);
+            resultados.push(await coletarRegistroCompleto(verif.pag.doc, verif.overview, pend.nome, false));
+          }
+          await restaurarPorFetch(pagAtual);
+        }
+        if (resultados.length > 0) {
+          salvarSnapshot({
+            scannedAtMs: Date.now(),
+            totalChars: resultados.length,
+            chars: resultados
+          });
+        }
+      } catch (err) {
+        console.error("[Popmundo Utils - Monitor] Erro na varredura:", err);
+        erroTexto = err?.message || tUtils("Erro ao verificar personagens.", "Error checking characters.");
+      } finally {
+        if (!restaurado && pagAtual) {
+          await restaurarPorFetch(pagAtual);
+        }
+        emVarredura = false;
+        cancelarSolicitado = false;
+        progressoTexto = "";
+        renderizarMonitor();
+      }
+    }
+    function formatarHoraLocal(ms) {
+      if (!ms) return "—";
+      try {
+        const d = new Date(ms);
+        const hh = String(d.getHours()).padStart(2, "0");
+        const mm = String(d.getMinutes()).padStart(2, "0");
+        const ss = String(d.getSeconds()).padStart(2, "0");
+        return `${hh}:${mm}:${ss}`;
+      } catch (_) {
+        return "—";
+      }
+    }
+    function descreverAlerta(alerta) {
+      const quando = alerta.date || alerta.time ? ` (${[alerta.date, alerta.time].filter(Boolean).join(" ")})` : "";
+      switch (alerta.type) {
+        case "health_low":
+          return {
+            icon: "❤️",
+            severity: "danger",
+            text: fmtUtils("Saúde abaixo de 80% ({val}%)", "Health below 80% ({val}%)", { val: alerta.value })
+          };
+        case "mood_low":
+          return {
+            icon: "😊",
+            severity: "warn",
+            text: fmtUtils("Humor abaixo de 80% ({val}%)", "Mood below 80% ({val}%)", { val: alerta.value })
+          };
+        case "focus_bored":
+          return {
+            icon: "⚠️",
+            severity: "warn",
+            text: fmtUtils(
+              'Objetivo de carreira repetitivo ("Saco...") — troque o foco.{quando}',
+              'Repetitive career focus ("Boring...") — change focus.{quando}',
+              { quando }
+            )
+          };
+        case "composition_done":
+          return {
+            icon: "🎵",
+            severity: "warn",
+            text: fmtUtils(
+              "Composição concluída ({alvo}) — troque o foco de carreira.{quando}",
+              "Composition finished ({alvo}) — change career focus.{quando}",
+              { alvo: alerta.target || "—", quando }
+            )
+          };
+        case "skill_expert":
+          return {
+            icon: "🎓",
+            severity: "warn",
+            text: fmtUtils(
+              "Habilidade completa / Expert ({alvo}) — troque o foco ou para outra habilidade.{quando}",
+              "Skill completed / Expert ({alvo}) — change focus or study another skill.{quando}",
+              { alvo: alerta.target || "—", quando }
+            )
+          };
+        case "bh_ready":
+          return {
+            icon: "🎼",
+            severity: "info",
+            text: fmtUtils(
+              "Já pode compor música BH! (Última BH: {alvo} em {data} — há {dias} dias)",
+              "Ready to compose a BH song! (Last BH: {alvo} on {data} — {dias} days ago)",
+              { alvo: alerta.target || "BH", data: alerta.date || "—", dias: alerta.daysSince ?? 60 }
+            )
+          };
+        default:
+          return {
+            icon: "⚠️",
+            severity: "warn",
+            text: escaparHtml(alerta.type || "")
+          };
+      }
+    }
+    function corBadgeVital(val, isLight) {
+      if (typeof val !== "number") {
+        return isLight ? { bg: "#f1f5f9", border: "#cbd5e1", color: "#475569" } : { bg: "rgba(148,163,184,0.12)", border: "rgba(148,163,184,0.32)", color: "#cbd5e1" };
+      }
+      if (val < HEALTH_MOOD_THRESHOLD) {
+        return isLight ? { bg: "#fee2e2", border: "#f87171", color: "#b91c1c" } : { bg: "rgba(239,68,68,0.18)", border: "rgba(248,113,113,0.55)", color: "#fca5a5" };
+      }
+      return isLight ? { bg: "#dcfce7", border: "#4ade80", color: "#15803d" } : { bg: "rgba(34,197,94,0.16)", border: "rgba(74,222,128,0.45)", color: "#86efac" };
+    }
+    function corAlerta(severity, isLight) {
+      if (severity === "danger") {
+        return isLight ? { bg: "#fee2e2", border: "#f87171", color: "#991b1b" } : { bg: "rgba(239,68,68,0.16)", border: "rgba(248,113,113,0.45)", color: "#fecaca" };
+      }
+      if (severity === "info") {
+        return isLight ? { bg: "#e0f2fe", border: "#38bdf8", color: "#0369a1" } : { bg: "rgba(56,189,248,0.16)", border: "rgba(56,189,248,0.48)", color: "#bae6fd" };
+      }
+      return isLight ? { bg: "#fef3c7", border: "#f59e0b", color: "#92400e" } : { bg: "rgba(245,158,11,0.15)", border: "rgba(251,191,36,0.42)", color: "#fde68a" };
+    }
+    function atualizarEstadoVisualJanela() {
+      const win = document.getElementById(MONITOR_WINDOW_ID);
+      if (!win) return;
+      const tema = obterTema();
+      win.style.background = tema.bg;
+      win.style.color = tema.text;
+      win.style.borderColor = tema.border;
+      const hdr = win.querySelector("#pm-monitor-hdr");
+      if (hdr) {
+        hdr.style.background = tema.headerBg || tema.surface;
+        hdr.style.borderBottomColor = tema.cardBorder;
+      }
+      const titleEl = win.querySelector(".pmw-shell-title");
+      if (titleEl) {
+        titleEl.style.color = tema.headerText || tema.text;
+      }
+      const iconBadge = win.querySelector(".pmw-shell-icon");
+      if (iconBadge) {
+        if (tema.headerIsDark) {
+          iconBadge.style.background = "rgba(255,255,255,0.18)";
+          iconBadge.style.borderColor = "rgba(255,255,255,0.45)";
+          iconBadge.style.color = "#ffffff";
+        } else {
+          iconBadge.style.background = tema.accentSoft;
+          iconBadge.style.borderColor = tema.accent;
+          iconBadge.style.color = tema.accent;
+        }
+      }
+    }
+    function renderizarMonitor() {
+      const win = document.getElementById(MONITOR_WINDOW_ID);
+      if (!win) return;
+      const tema = obterTema();
+      atualizarEstadoVisualJanela();
+      const body = win.querySelector("#pm-monitor-body");
+      const footer = win.querySelector("#pm-monitor-footer");
+      const countHdr = win.querySelector("#pm-monitor-hdr-count");
+      const btnMin = win.querySelector("#pm-monitor-btn-min");
+      const btnClose = win.querySelector("#pm-monitor-btn-close");
+      const btnHdrStyle = tema.isPadrao ? "background:#2b303d;color:#ffffff;border:1px solid #3c4354;" : tema.headerIsDark ? "background:rgba(15,23,42,0.28);color:#ffffff;border:1px solid rgba(255,255,255,0.32);" : `background:${tema.card};color:${tema.text};border:1px solid ${tema.border};`;
+      if (btnMin) {
+        btnMin.style.cssText = `width:26px;height:24px;display:inline-flex;align-items:center;justify-content:center;${btnHdrStyle}border-radius:6px;font-size:12px;font-weight:700;cursor:pointer;`;
+        btnMin.textContent = estaMinimizado ? "+" : "−";
+      }
+      if (btnClose) {
+        btnClose.style.cssText = tema.isLight && !tema.headerIsDark ? "width:26px;height:24px;display:inline-flex;align-items:center;justify-content:center;background:#fee2e2;color:#b91c1c;border:1px solid #fca5a5;border-radius:6px;font-size:13px;font-weight:700;cursor:pointer;" : "width:26px;height:24px;display:inline-flex;align-items:center;justify-content:center;background:#3a1f24;color:#fecdd3;border:1px solid #7c3541;border-radius:6px;font-size:13px;font-weight:700;cursor:pointer;";
+      }
+      const snap = carregarSnapshot();
+      const chars = Array.isArray(snap?.chars) ? snap.chars : [];
+      const comAlertas = chars.filter((c) => Array.isArray(c.alerts) && c.alerts.length > 0);
+      const totalAlertas = comAlertas.reduce((s, c) => s + c.alerts.length, 0);
+      if (countHdr) {
+        countHdr.textContent = chars.length ? `${chars.length}` : "0";
+        countHdr.style.cssText = tema.headerIsDark ? "padding:1px 7px;border-radius:999px;font-size:10px;font-weight:700;background:rgba(15,23,42,0.34);color:#ffffff;border:1px solid rgba(255,255,255,0.38);" : `padding:1px 7px;border-radius:999px;font-size:10px;font-weight:700;background:rgba(255,255,255,0.75);color:${tema.accent};border:1px solid ${tema.accent};`;
+      }
+      if (footer) {
+        footer.textContent = tUtils("Criado por Arcilio", "Created by Arcilio");
+        footer.style.background = tema.isPadrao ? "#14171f" : tema.surface;
+        footer.style.borderTopColor = tema.cardBorder;
+        footer.style.color = tema.muted;
+      }
+      if (!body) return;
+      body.style.display = estaMinimizado ? "none" : "flex";
+      if (footer) footer.style.display = estaMinimizado ? "none" : "block";
+      if (estaMinimizado) return;
+      const btnPrimaryCss = tema.isPadrao ? "background:#3b82f6;color:#ffffff;border:1px solid #2563eb;" : `background:${tema.primaryBtn || tema.accent};color:${tema.primaryBtnText || "#ffffff"};border:1px solid ${tema.primaryBtn || tema.accent};`;
+      const btnSecCss = tema.isPadrao ? "background:#2b303d;color:#e5e7eb;border:1px solid #3c4354;" : `background:${tema.surface};color:${tema.text};border:1px solid ${tema.border};`;
+      const listaExibirRaw = filtroAtivo === "alerts" ? comAlertas : chars;
+      const ehSub16 = (c) => typeof c.age === "number" && c.age < 16 || c.bhStatus?.status === "underage";
+      const prioridadeBh = (c) => {
+        if (ehSub16(c)) return { tier: 3, rem: 99999 };
+        if (c.bhStatus?.ready) return { tier: 0, rem: 0 };
+        if (c.bhStatus?.status === "cooldown" && typeof c.bhStatus.daysRemaining === "number") {
+          return { tier: 1, rem: c.bhStatus.daysRemaining };
+        }
+        return { tier: 2, rem: 9999 };
+      };
+      const listaExibir = [...listaExibirRaw].sort((a, b) => {
+        if (filtroAtivo === "bh") {
+          const pa = prioridadeBh(a);
+          const pb = prioridadeBh(b);
+          if (pa.tier !== pb.tier) return pa.tier - pb.tier;
+          return pa.rem - pb.rem;
+        }
+        const ha = a.alerts?.length ? 1 : 0;
+        const hb = b.alerts?.length ? 1 : 0;
+        return hb - ha;
+      });
+      const resumoAlertaBadge = chars.length === 0 ? "" : totalAlertas > 0 ? `<span style="padding:2px 7px;border-radius:999px;font-size:10.5px;font-weight:700;background:${tema.isLight ? "#fee2e2" : "rgba(239,68,68,0.18)"};color:${tema.isLight ? "#b91c1c" : "#fca5a5"};border:1px solid ${tema.isLight ? "#f87171" : "rgba(248,113,113,0.45)"};">⚠️ ${fmtUtils("{n} alerta(s)", "{n} alert(s)", { n: totalAlertas })}</span>` : `<span style="padding:2px 7px;border-radius:999px;font-size:10.5px;font-weight:700;background:${tema.isLight ? "#dcfce7" : "rgba(34,197,94,0.16)"};color:${tema.isLight ? "#15803d" : "#86efac"};border:1px solid ${tema.isLight ? "#4ade80" : "rgba(74,222,128,0.4)"};">✓ ${tUtils("Tudo OK", "All OK")}</span>`;
+      const cardsHtml = listaExibir.map((c, idxExibir) => {
+        const alertas = Array.isArray(c.alerts) ? c.alerts : [];
+        const temAlerta = alertas.length > 0;
+        const corHumor = corBadgeVital(c.mood, tema.isLight);
+        const corSaude = corBadgeVital(c.health, tema.isLight);
+        const sub16 = ehSub16(c);
+        const bhPronto = !sub16 && Boolean(c.bhStatus?.ready);
+        if (filtroAtivo === "bh") {
+          const podeIrBh = bhPronto || temAlerta;
+          const btnIrBh = podeIrBh ? `<button type="button" class="pm-monitor-go-char" data-exibir-idx="${idxExibir}" title="${escaparHtml(tUtils("Ir para este personagem", "Go to this character"))}" style="padding:2px 7px;border-radius:5px;font-size:10px;font-weight:700;cursor:pointer;flex-shrink:0;${btnPrimaryCss}">${tUtils("Ir para o char", "Go to char")}</button>` : "";
+          let bhBadgeHtml = "";
+          let cardBorderBh = tema.cardBorder;
+          if (sub16) {
+            const idadeNum = typeof c.age === "number" ? c.age : c.bhStatus?.age;
+            const estSub = tema.isLight ? { bg: "#f1f5f9", border: "#cbd5e1", color: "#475569" } : { bg: "rgba(148,163,184,0.12)", border: "rgba(148,163,184,0.32)", color: "#cbd5e1" };
+            bhBadgeHtml = `<div style="margin-top:4px;padding:4px 7px;border-radius:6px;background:${estSub.bg};border:1px solid ${estSub.border};color:${estSub.color};font-size:11px;line-height:1.35;">
+                        🔞 ${escaparHtml(fmtUtils(
+              "Abaixo de 16 anos ({idade} anos) — ainda não pode compor músicas.",
+              "Under 16 years old ({idade} yrs) — cannot compose songs yet.",
+              { idade: idadeNum ?? "<16" }
+            ))}
+                    </div>`;
+          } else if (bhPronto) {
+            cardBorderBh = tema.isLight ? "#38bdf8" : "rgba(56,189,248,0.55)";
+            const estInfo = corAlerta("info", tema.isLight);
+            bhBadgeHtml = `<div style="margin-top:4px;padding:4px 7px;border-radius:6px;background:${estInfo.bg};border:1px solid ${estInfo.border};color:${estInfo.color};font-size:11px;line-height:1.35;font-weight:700;">
+                        ✅ ${escaparHtml(fmtUtils(
+              "Já pode compor BH! (Última BH: {nome} em {data} — há {dias} dias)",
+              "Ready to compose BH! (Last BH: {nome} on {data} — {dias} days ago)",
+              { nome: c.bhStatus.songName || "BH", data: c.bhStatus.writtenDate || "—", dias: c.bhStatus.daysSince ?? 60 }
+            ))}
+                    </div>`;
+          } else if (c.bhStatus?.status === "cooldown") {
+            const faltam = c.bhStatus.daysRemaining;
+            const faltamTxt = faltam === 1 ? tUtils("Falta 1 dia para compor a próxima BH", "1 day left until next BH") : fmtUtils("Faltam {n} dias para compor a próxima BH", "{n} days left until next BH", { n: faltam });
+            bhBadgeHtml = `<div style="margin-top:4px;padding:4px 7px;border-radius:6px;background:${tema.surface};border:1px solid ${tema.cardBorder};color:${tema.text};font-size:11px;line-height:1.35;">
+                        ⏳ <strong>${escaparHtml(faltamTxt)}</strong>
+                        <div style="margin-top:2px;font-size:10px;color:${tema.muted};">
+                            ${escaparHtml(fmtUtils(
+              "Última BH: {nome} ({data} — há {dias}d)",
+              "Last BH: {nome} ({data} — {dias}d ago)",
+              { nome: c.bhStatus.songName || "BH", data: c.bhStatus.writtenDate || "—", dias: c.bhStatus.daysSince ?? 0 }
+            ))}
+                        </div>
+                    </div>`;
+          } else if (c.bhStatus?.status === "none") {
+            bhBadgeHtml = `<div style="margin-top:4px;font-size:10.5px;color:${tema.muted};">
+                        🎵 ${escaparHtml(c.bhStatus.totalSongs === 0 ? tUtils("Nenhuma música composta ainda.", "No composed songs yet.") : tUtils("Nenhuma BH (26/26) encontrada nas músicas recentes.", "No BH (26/26) found in recent songs."))}
+                    </div>`;
+          } else {
+            bhBadgeHtml = `<div style="margin-top:4px;font-size:10.5px;color:${tema.muted};">
+                        ⌛ ${tUtils("Clique em Atualizar para verificar as músicas.", "Click Refresh to check songs.")}
+                    </div>`;
+          }
+          return `<div style="padding:8px 9px;border-radius:8px;background:${tema.card};border:1px solid ${cardBorderBh};">
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">
+                        <div style="display:flex;align-items:center;gap:5px;min-width:0;flex:1;flex-wrap:wrap;">
+                            <strong style="font-size:12px;color:${tema.text};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="${escaparHtml(c.name)}">${escaparHtml(c.name)}</strong>
+                            ${btnIrBh}
+                            ${c.isCurrent ? `<span style="padding:1px 5px;border-radius:999px;font-size:9.5px;font-weight:700;background:${tema.accentSoft};color:${tema.accent};border:1px solid ${tema.accent};flex-shrink:0;">${tUtils("Ativo", "Active")}</span>` : ""}
+                        </div>
+                        ${typeof c.age === "number" ? `<span style="padding:2px 6px;border-radius:6px;font-size:10px;font-weight:700;background:${tema.surface};border:1px solid ${tema.cardBorder};color:${tema.muted};flex-shrink:0;">${fmtUtils("{n} anos", "{n} yrs", { n: c.age })}</span>` : ""}
+                    </div>
+                    ${bhBadgeHtml}
+                </div>`;
+        }
+        const cardBorder = temAlerta ? tema.isLight ? "#f59e0b" : "rgba(251,191,36,0.55)" : tema.cardBorder;
+        const btnIrChar = temAlerta ? `<button type="button" class="pm-monitor-go-char" data-exibir-idx="${idxExibir}" title="${escaparHtml(tUtils("Ir para este personagem", "Go to this character"))}" style="padding:2px 7px;border-radius:5px;font-size:10px;font-weight:700;cursor:pointer;flex-shrink:0;${btnPrimaryCss}">${tUtils("Ir para o char", "Go to char")}</button>` : "";
+        const alertasHtml = temAlerta ? alertas.map((al) => {
+          const desc = descreverAlerta(al);
+          const est = corAlerta(desc.severity, tema.isLight);
+          return `<div style="margin-top:4px;padding:4px 7px;border-radius:6px;background:${est.bg};border:1px solid ${est.border};color:${est.color};font-size:11px;line-height:1.35;display:flex;align-items:flex-start;gap:5px;">
+                        <span style="flex-shrink:0;">${desc.icon}</span>
+                        <span>${escaparHtml(desc.text)}</span>
+                    </div>`;
+        }).join("") : `<div style="margin-top:4px;font-size:10.5px;color:${tema.isLight ? "#15803d" : "#86efac"};font-weight:600;">✓ ${tUtils("Nenhum alerta ativo", "No active alerts")}</div>`;
+        const bhInfoSubtle = !sub16 && c.bhStatus && c.bhStatus.status === "cooldown" ? `<div style="margin-top:3px;font-size:10px;color:${tema.muted};">🎼 ${escaparHtml(fmtUtils(
+          "Última BH: {nome} ({data} — há {dias}d, faltam {faltam}d)",
+          "Last BH: {nome} ({data} — {dias}d ago, {faltam}d left)",
+          { nome: c.bhStatus.songName, data: c.bhStatus.writtenDate, dias: c.bhStatus.daysSince, faltam: c.bhStatus.daysRemaining }
+        ))}</div>` : "";
+        const focoLinha = c.focusCareer ? `<div style="margin-top:3px;font-size:10.5px;color:${tema.muted};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="${escaparHtml(c.focusCareer)}">🎯 ${escaparHtml(tUtils("Foco:", "Focus:"))} <span style="color:${tema.text};font-weight:600;">${escaparHtml(c.focusCareer)}</span></div>` : "";
+        return `<div style="padding:8px 9px;border-radius:8px;background:${tema.card};border:1px solid ${cardBorder};">
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">
+                    <div style="display:flex;align-items:center;gap:5px;min-width:0;flex:1;flex-wrap:wrap;">
+                        <strong style="font-size:12px;color:${tema.text};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="${escaparHtml(c.name)}">${escaparHtml(c.name)}</strong>
+                        ${btnIrChar}
+                        ${c.isCurrent ? `<span style="padding:1px 5px;border-radius:999px;font-size:9.5px;font-weight:700;background:${tema.accentSoft};color:${tema.accent};border:1px solid ${tema.accent};flex-shrink:0;">${tUtils("Ativo", "Active")}</span>` : ""}
+                    </div>
+                    <div style="display:flex;align-items:center;gap:4px;flex-shrink:0;">
+                        <span style="padding:2px 6px;border-radius:6px;font-size:10.5px;font-weight:700;background:${corHumor.bg};border:1px solid ${corHumor.border};color:${corHumor.color};" title="${tUtils("Humor", "Mood")}">😊 ${typeof c.mood === "number" ? `${c.mood}%` : "—"}</span>
+                        <span style="padding:2px 6px;border-radius:6px;font-size:10.5px;font-weight:700;background:${corSaude.bg};border:1px solid ${corSaude.border};color:${corSaude.color};" title="${tUtils("Saúde", "Health")}">❤️ ${typeof c.health === "number" ? `${c.health}%` : "—"}</span>
+                    </div>
+                </div>
+                ${focoLinha}
+                ${alertasHtml}
+                ${bhInfoSubtle}
+            </div>`;
+      }).join("");
+      const corpoVazio = !chars.length && !emVarredura ? `<div style="padding:14px 10px;text-align:center;border-radius:8px;background:${tema.card};border:1px dashed ${tema.cardBorder};color:${tema.muted};font-size:11.5px;line-height:1.45;">
+                ${tUtils(
+        "Clique em <b>Atualizar</b> para verificar todos os personagens da conta.",
+        "Click <b>Refresh</b> to check all characters in the account."
+      )}
+            </div>` : !listaExibir.length && filtroAtivo === "alerts" ? `<div style="padding:12px 10px;text-align:center;border-radius:8px;background:${tema.card};border:1px solid ${tema.cardBorder};color:${tema.muted};font-size:11.5px;">
+                    ${tUtils("Nenhum personagem com alertas no momento.", "No characters with alerts right now.")}
+                </div>` : "";
+      body.innerHTML = `
+            <div style="padding:8px 10px;border-radius:8px;background:${tema.card};border:1px solid ${tema.cardBorder};display:flex;flex-direction:column;gap:6px;">
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+                    <div style="font-size:11.5px;font-weight:700;color:${tema.text};">
+                        ${tUtils("Personagens na conta:", "Characters in account:")} <span style="color:${tema.accent};">${chars.length || "—"}</span>
+                    </div>
+                    ${resumoAlertaBadge}
+                </div>
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+                    <span style="font-size:10.5px;color:${tema.muted};">
+                        ${snap?.scannedAtMs ? fmtUtils("Última verificação: {hora}", "Last checked: {hora}", { hora: formatarHoraLocal(snap.scannedAtMs) }) : tUtils("Ainda não verificado", "Not checked yet")}
+                    </span>
+                    <button id="pm-monitor-btn-refresh" type="button" style="padding:5px 10px;border-radius:6px;font-size:11px;font-weight:700;cursor:pointer;${emVarredura ? "background:#7f1d1d;color:#fecaca;border:1px solid #ef4444;" : btnPrimaryCss}">
+                        ${emVarredura ? `⏹ ${tUtils("Parar", "Stop")}` : `🔄 ${tUtils("Atualizar", "Refresh")}`}
+                    </button>
+                </div>
+                ${emVarredura && progressoTexto ? `<div style="font-size:10.5px;font-weight:600;color:${tema.accent};">${escaparHtml(progressoTexto)}</div>` : ""}
+                ${erroTexto ? `<div style="padding:5px 7px;border-radius:6px;background:${tema.isLight ? "#fee2e2" : "rgba(239,68,68,0.16)"};border:1px solid ${tema.isLight ? "#f87171" : "rgba(248,113,113,0.45)"};color:${tema.isLight ? "#b91c1c" : "#fca5a5"};font-size:11px;">${escaparHtml(erroTexto)}</div>` : ""}
+                ${chars.length ? `<div style="display:flex;gap:5px;">
+                    <button id="pm-monitor-flt-all" type="button" style="flex:1;padding:4px 7px;border-radius:6px;font-size:10.5px;font-weight:700;cursor:pointer;${filtroAtivo === "all" ? btnPrimaryCss : btnSecCss}">
+                        ${tUtils("Todos", "All")} (${chars.length})
+                    </button>
+                    <button id="pm-monitor-flt-alerts" type="button" style="flex:1;padding:4px 7px;border-radius:6px;font-size:10.5px;font-weight:700;cursor:pointer;${filtroAtivo === "alerts" ? btnPrimaryCss : btnSecCss}">
+                        ${tUtils("Com alertas", "With alerts")} (${comAlertas.length})
+                    </button>
+                    <button id="pm-monitor-flt-bh" type="button" style="padding:4px 10px;border-radius:6px;font-size:10.5px;font-weight:700;cursor:pointer;flex-shrink:0;${filtroAtivo === "bh" ? btnPrimaryCss : btnSecCss}">
+                        BH
+                    </button>
+                </div>` : ""}
+            </div>
+            <div class="pmm-scroll" style="display:flex;flex-direction:column;gap:6px;overflow-y:auto;max-height:55vh;padding-right:2px;">
+                ${cardsHtml || corpoVazio}
+            </div>
+        `;
+      const btnRefresh = body.querySelector("#pm-monitor-btn-refresh");
+      if (btnRefresh) {
+        btnRefresh.onclick = () => {
+          if (emVarredura) {
+            cancelarSolicitado = true;
+            atualizarProgresso(tUtils("Cancelando e restaurando personagem...", "Cancelling and restoring character..."));
+          } else {
+            executarVarreduraConta();
+          }
+        };
+      }
+      const btnAll = body.querySelector("#pm-monitor-flt-all");
+      if (btnAll) {
+        btnAll.onclick = () => {
+          filtroAtivo = "all";
+          renderizarMonitor();
+        };
+      }
+      const btnAlerts = body.querySelector("#pm-monitor-flt-alerts");
+      if (btnAlerts) {
+        btnAlerts.onclick = () => {
+          filtroAtivo = "alerts";
+          renderizarMonitor();
+        };
+      }
+      const btnBh = body.querySelector("#pm-monitor-flt-bh");
+      if (btnBh) {
+        btnBh.onclick = () => {
+          filtroAtivo = "bh";
+          renderizarMonitor();
+        };
+      }
+      Array.from(body.querySelectorAll?.(".pm-monitor-go-char") || []).forEach((btnGo) => {
+        btnGo.onclick = (e) => {
+          e?.stopPropagation?.();
+          const idx = parseInt(btnGo.getAttribute("data-exibir-idx") || "-1", 10);
+          const charTarget = idx >= 0 ? listaExibir[idx] : null;
+          if (charTarget) irParaPersonagem(charTarget, btnGo);
+        };
+      });
+    }
+    function criarJanelaMonitor(onFecharCallback = null) {
+      const anterior = document.getElementById(MONITOR_WINDOW_ID);
+      if (anterior && anterior.parentNode) return anterior;
+      const alvo = document.body || document.documentElement;
+      if (!alvo) return null;
+      injetarEstilosMonitor();
+      const tema = obterTema();
+      const win = document.createElement("div");
+      win.id = MONITOR_WINDOW_ID;
+      const topPx = dragPos ? `${dragPos.top}px` : "16px";
+      const leftPx = dragPos ? `${dragPos.left}px` : "16px";
+      win.style.cssText = [
+        "position:fixed",
+        `top:${topPx}`,
+        `left:${leftPx}`,
+        "z-index:2147483645",
+        "width:400px",
+        "max-width:calc(100vw - 32px)",
+        "max-height:calc(100vh - 32px)",
+        `background:${tema.bg}`,
+        `color:${tema.text}`,
+        `border:1px solid ${tema.border}`,
+        "border-radius:12px",
+        'font-family:"Segoe UI",system-ui,-apple-system,Arial,sans-serif',
+        "font-size:12px",
+        "box-shadow:0 12px 28px rgba(0,0,0,0.55)",
+        "overflow:hidden",
+        "display:flex",
+        "flex-direction:column",
+        "box-sizing:border-box"
+      ].join(";");
+      const hdr = document.createElement("div");
+      hdr.id = "pm-monitor-hdr";
+      hdr.className = "pmw-shell-hdr";
+      hdr.style.cssText = [
+        "display:flex",
+        "align-items:center",
+        "justify-content:space-between",
+        "gap:8px",
+        "padding:9px 11px",
+        `background:${tema.headerBg || tema.surface}`,
+        `border-bottom:1px solid ${tema.cardBorder}`,
+        "cursor:move",
+        "user-select:none",
+        "flex-shrink:0"
+      ].join(";");
+      const esq = document.createElement("div");
+      esq.style.cssText = "display:flex;align-items:center;gap:7px;min-width:0;";
+      const icone = criarBadgeIconeModulo("📊", tema.accent || "#38bdf8");
+      const titleEl = document.createElement("span");
+      titleEl.className = "pmw-shell-title";
+      titleEl.textContent = "Monitor";
+      titleEl.style.cssText = "font-size:13px;font-weight:700;white-space:nowrap;";
+      const countHdr = document.createElement("span");
+      countHdr.id = "pm-monitor-hdr-count";
+      const dir = document.createElement("div");
+      dir.style.cssText = "display:flex;align-items:center;gap:5px;flex-shrink:0;";
+      const btnMin = document.createElement("button");
+      btnMin.id = "pm-monitor-btn-min";
+      btnMin.type = "button";
+      btnMin.title = tUtils("Minimizar ou expandir", "Minimize or expand");
+      btnMin.onclick = (e) => {
+        e.stopPropagation();
+        estaMinimizado = !estaMinimizado;
+        renderizarMonitor();
+      };
+      const btnClose = document.createElement("button");
+      btnClose.id = "pm-monitor-btn-close";
+      btnClose.type = "button";
+      btnClose.textContent = "×";
+      btnClose.title = tUtils("Fechar Monitor", "Close Monitor");
+      btnClose.onclick = (e) => {
+        e.stopPropagation();
+        fechar();
+        if (typeof onFecharCallback === "function") onFecharCallback();
+      };
+      hdr.onmousedown = (ev) => {
+        if (ev.target && ev.target.closest && ev.target.closest("button")) return;
+        const rect = win.getBoundingClientRect();
+        const startX = ev.clientX;
+        const startY = ev.clientY;
+        const origLeft = rect.left;
+        const origTop = rect.top;
+        function onMove(mv) {
+          const nl = Math.max(4, Math.min(window.innerWidth - rect.width - 4, origLeft + mv.clientX - startX));
+          const nt = Math.max(4, Math.min(window.innerHeight - 40, origTop + mv.clientY - startY));
+          dragPos = { left: Math.round(nl), top: Math.round(nt) };
+          win.style.left = `${dragPos.left}px`;
+          win.style.top = `${dragPos.top}px`;
+        }
+        function onUp() {
+          document.removeEventListener("mousemove", onMove);
+          document.removeEventListener("mouseup", onUp);
+        }
+        document.addEventListener("mousemove", onMove);
+        document.addEventListener("mouseup", onUp);
+      };
+      esq.appendChild(icone);
+      esq.appendChild(titleEl);
+      esq.appendChild(countHdr);
+      dir.appendChild(btnMin);
+      dir.appendChild(btnClose);
+      hdr.appendChild(esq);
+      hdr.appendChild(dir);
+      const body = document.createElement("div");
+      body.id = "pm-monitor-body";
+      body.style.cssText = "padding:10px 11px;display:flex;flex-direction:column;gap:8px;min-height:0;";
+      const footer = document.createElement("div");
+      footer.id = "pm-monitor-footer";
+      footer.style.cssText = "padding:6px 12px;border-top:1px solid #262c3a;font-size:10.5px;text-align:center;flex-shrink:0;";
+      win.appendChild(hdr);
+      win.appendChild(body);
+      win.appendChild(footer);
+      alvo.appendChild(win);
+      renderizarMonitor();
+      return win;
+    }
+    function estaAberto() {
+      return Boolean(document.getElementById(MONITOR_WINDOW_ID));
+    }
+    function abrir(opts = {}) {
+      if (opts && opts.tema) temaAtual = opts.tema;
+      salvarStorage(STORAGE_KEY_MONITOR_ABERTO, true);
+      const jaExistia = estaAberto();
+      criarJanelaMonitor(opts.onFechar || null);
+      if (!jaExistia) {
+        const snap = carregarSnapshot();
+        if (!snap || !Array.isArray(snap.chars) || snap.chars.length === 0) {
+          executarVarreduraConta();
+        } else {
+          if (/^\/World\/Popmundo\.aspx\/Character(?:\/\d+)?(?:\/)?$/i.test(location.pathname || "")) {
+            const ov = extrairDadosOverviewMonitor(document);
+            const ctx = lerContextoDropdown(document);
+            const nome = ov.name || ctx?.nomeAtivoBarra || "";
+            if (nome && (ov.mood !== null || ov.health !== null)) {
+              const norm = normalizarComparacao(nome);
+              const idx = snap.chars.findIndex((c) => ov.id && c.id === ov.id || normalizarComparacao(c.name) === norm);
+              if (idx >= 0) {
+                const updated = snap.chars.map((c, i) => {
+                  if (i !== idx) return { ...c, isCurrent: false };
+                  const base = {
+                    ...c,
+                    id: ov.id || c.id,
+                    name: nome,
+                    mood: ov.mood !== null ? ov.mood : c.mood,
+                    health: ov.health !== null ? ov.health : c.health,
+                    focusFree: ov.focusFree || c.focusFree,
+                    focusCareer: ov.focusCareer || c.focusCareer,
+                    isCurrent: true
+                  };
+                  const diaryStub = { alerts: (c.alerts || []).filter((a) => a.type !== "health_low" && a.type !== "mood_low" && a.type !== "bh_ready") };
+                  base.alerts = montarAlertasCompletosPersonagem(base, diaryStub, c.bhStatus || null);
+                  return base;
+                });
+                salvarSnapshot({ ...snap, chars: updated });
+                renderizarMonitor();
+              }
+            }
+          }
+        }
+      }
+    }
+    function fechar() {
+      salvarStorage(STORAGE_KEY_MONITOR_ABERTO, false);
+      const win = document.getElementById(MONITOR_WINDOW_ID);
+      if (win && win.parentNode) {
+        win.parentNode.removeChild(win);
+      }
+    }
+    function alternar(opts = {}) {
+      if (estaAberto()) {
+        fechar();
+        return false;
+      }
+      abrir(opts);
+      return true;
+    }
+    function restaurarSeAberto(opts = {}) {
+      if (opts && opts.tema) temaAtual = opts.tema;
+      if (Boolean(lerStorage(STORAGE_KEY_MONITOR_ABERTO, false))) {
+        abrir(opts);
+      }
+    }
+    function setTema(tema) {
+      if (tema) temaAtual = tema;
+      if (estaAberto()) renderizarMonitor();
+    }
+    function setIdioma() {
+      if (estaAberto()) renderizarMonitor();
+    }
+    function init() {
+      restaurarSeAberto({ tema: obterTema() });
+    }
+    return {
+      id: MONITOR_WINDOW_ID,
+      init,
+      abrir,
+      fechar,
+      alternar,
+      estaAberto,
+      restaurarSeAberto,
+      escanear: executarVarreduraConta,
+      setTema,
+      setIdioma
+    };
+  })();
+
   // src/main.js
-  var VERSAO_SCRIPT = "1.7.52";
+  var VERSAO_SCRIPT = "1.7.60";
   var STORAGE_KEY_MODULO_ATIVO = "popmundo_utils_modulo_ativo_v1";
   var STORAGE_KEY_PAINEL_MIN = "popmundo_utils_painel_min_v1";
   var STORAGE_KEY_PAINEL_POS = "popmundo_utils_painel_pos_v1";
@@ -62168,6 +64186,7 @@ ${locMode}`;
     ModuloTheInsider.init();
     ModuloLocalInfo.init();
     ModuloCompanhiaLista.init();
+    ModuloMonitor.init();
     const janela = document.createElement("div");
     janela.id = "popmundo-utils-janela-principal";
     janela.style.cssText = [
@@ -62343,6 +64362,32 @@ ${locMode}`;
       btnConfig.title = tUtils("Abrir configurações visuais, idioma e cores", "Open visual, language and color settings");
     }
     atualizarTextoBtnConfig();
+    const btnMonitor = document.createElement("button");
+    btnMonitor.id = "pm-utils-btn-monitor";
+    btnMonitor.type = "button";
+    btnMonitor.style.cssText = [
+      "margin-top:6px",
+      "width:100%",
+      "padding:7px 10px",
+      "background:#1e2330",
+      "border:1px solid #2f364a",
+      "border-radius:7px",
+      "color:#f8fafc",
+      "font-size:11.5px",
+      "font-weight:700",
+      "cursor:pointer",
+      "display:flex",
+      "align-items:center",
+      "justify-content:center",
+      "gap:6px",
+      "box-sizing:border-box",
+      "transition:border-color 0.15s ease,background 0.15s ease"
+    ].join(";");
+    function atualizarTextoBtnMonitor() {
+      btnMonitor.innerHTML = `📊 <span>${tUtils("Monitor", "Monitor")}</span>`;
+      btnMonitor.title = tUtils("Abrir ou fechar o Monitor da conta", "Open or close the account Monitor");
+    }
+    atualizarTextoBtnMonitor();
     function fecharModalConfig() {
       const prev = document.getElementById(MODAL_CONFIG_ID);
       if (prev && prev.parentNode) prev.parentNode.removeChild(prev);
@@ -62369,6 +64414,9 @@ ${locMode}`;
       btnConfig.style.background = tema.card;
       btnConfig.style.borderColor = tema.cardBorder;
       btnConfig.style.color = tema.text;
+      btnMonitor.style.background = tema.card;
+      btnMonitor.style.borderColor = tema.cardBorder;
+      btnMonitor.style.color = tema.text;
       rodape.style.borderTopColor = tema.cardBorder;
       rodape.style.background = tema.isPadrao ? "" : tema.surface;
       rodape.style.color = tema.muted;
@@ -62443,6 +64491,10 @@ ${locMode}`;
         }
       }
       try {
+        ModuloMonitor.setTema(tema);
+      } catch (_) {
+      }
+      try {
         window.dispatchEvent(new CustomEvent("popmundo-utils:theme-change", { detail: tema }));
         if (host && host !== window && typeof host.dispatchEvent === "function") {
           host.dispatchEvent(new CustomEvent("popmundo-utils:theme-change", { detail: tema }));
@@ -62469,6 +64521,8 @@ ${locMode}`;
       labelModulo.textContent = tUtils("Selecione o módulo:", "Select module:");
       rodape.textContent = tUtils("Criado por Arcilio", "Created by Arcilio");
       atualizarTextoBtnConfig();
+      atualizarTextoBtnMonitor();
+      ModuloMonitor.setIdioma(idioma);
       aplicarPosicaoJanela();
       atualizarBotaoMenuTopo();
       const moduloAtualId = idModuloMontadoAtual || selectModulo.value || "";
@@ -62758,6 +64812,10 @@ ${locMode}`;
     btnConfig.onclick = (e) => {
       e.stopPropagation();
       abrirOuAlternarModalConfig();
+    };
+    btnMonitor.onclick = (e) => {
+      e.stopPropagation();
+      ModuloMonitor.alternar({ tema: temaAtualUtils || lerTemaUtils() });
     };
     const rodape = document.createElement("div");
     rodape.textContent = tUtils("Criado por Arcilio", "Created by Arcilio");
@@ -64306,6 +66364,7 @@ ${locMode}`;
     corpo.appendChild(selectModulo);
     corpo.appendChild(caixaDescricao);
     corpo.appendChild(btnConfig);
+    corpo.appendChild(btnMonitor);
     corpo.appendChild(rodape);
     aplicarTemaNoLauncher(temaAtualUtils);
     janela.appendChild(cabecalho);

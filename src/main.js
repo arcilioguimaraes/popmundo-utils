@@ -28,8 +28,9 @@ import { ModuloRoupasTatuagens } from './background/roupas-tatuagens.js';
 import { ModuloTheInsider } from './background/the-insider.js';
 import { ModuloLocalInfo } from './background/local-info.js';
 import { ModuloCompanhiaLista } from './background/companhia-lista.js';
+import { ModuloMonitor } from './modules/monitor.js';
 
-const VERSAO_SCRIPT = '1.7.52';
+const VERSAO_SCRIPT = '1.7.60';
 const STORAGE_KEY_MODULO_ATIVO = 'popmundo_utils_modulo_ativo_v1';
 const STORAGE_KEY_PAINEL_MIN = 'popmundo_utils_painel_min_v1';
 const STORAGE_KEY_PAINEL_POS = 'popmundo_utils_painel_pos_v1';
@@ -249,6 +250,7 @@ function montarJanelaPrincipal() {
     ModuloTheInsider.init();
     ModuloLocalInfo.init();
     ModuloCompanhiaLista.init();
+    ModuloMonitor.init();
 
     const janela = document.createElement('div');
     janela.id = 'popmundo-utils-janela-principal';
@@ -445,6 +447,34 @@ function montarJanelaPrincipal() {
     }
     atualizarTextoBtnConfig();
 
+    const btnMonitor = document.createElement('button');
+    btnMonitor.id = 'pm-utils-btn-monitor';
+    btnMonitor.type = 'button';
+    btnMonitor.style.cssText = [
+        'margin-top:6px',
+        'width:100%',
+        'padding:7px 10px',
+        'background:#1e2330',
+        'border:1px solid #2f364a',
+        'border-radius:7px',
+        'color:#f8fafc',
+        'font-size:11.5px',
+        'font-weight:700',
+        'cursor:pointer',
+        'display:flex',
+        'align-items:center',
+        'justify-content:center',
+        'gap:6px',
+        'box-sizing:border-box',
+        'transition:border-color 0.15s ease,background 0.15s ease'
+    ].join(';');
+
+    function atualizarTextoBtnMonitor() {
+        btnMonitor.innerHTML = `📊 <span>${tUtils('Monitor', 'Monitor')}</span>`;
+        btnMonitor.title = tUtils('Abrir ou fechar o Monitor da conta', 'Open or close the account Monitor');
+    }
+    atualizarTextoBtnMonitor();
+
     function fecharModalConfig() {
         const prev = document.getElementById(MODAL_CONFIG_ID);
         if (prev && prev.parentNode) prev.parentNode.removeChild(prev);
@@ -472,6 +502,9 @@ function montarJanelaPrincipal() {
         btnConfig.style.background = tema.card;
         btnConfig.style.borderColor = tema.cardBorder;
         btnConfig.style.color = tema.text;
+        btnMonitor.style.background = tema.card;
+        btnMonitor.style.borderColor = tema.cardBorder;
+        btnMonitor.style.color = tema.text;
         rodape.style.borderTopColor = tema.cardBorder;
         rodape.style.background = tema.isPadrao ? '' : tema.surface;
         rodape.style.color = tema.muted;
@@ -547,6 +580,9 @@ function montarJanelaPrincipal() {
             } catch (_) {}
         }
         try {
+            ModuloMonitor.setTema(tema);
+        } catch (_) {}
+        try {
             window.dispatchEvent(new CustomEvent('popmundo-utils:theme-change', { detail: tema }));
             if (host && host !== window && typeof host.dispatchEvent === 'function') {
                 host.dispatchEvent(new CustomEvent('popmundo-utils:theme-change', { detail: tema }));
@@ -575,6 +611,8 @@ function montarJanelaPrincipal() {
         labelModulo.textContent = tUtils('Selecione o módulo:', 'Select module:');
         rodape.textContent = tUtils('Criado por Arcilio', 'Created by Arcilio');
         atualizarTextoBtnConfig();
+        atualizarTextoBtnMonitor();
+        ModuloMonitor.setIdioma(idioma);
         aplicarPosicaoJanela();
         atualizarBotaoMenuTopo();
 
@@ -883,6 +921,11 @@ function montarJanelaPrincipal() {
     btnConfig.onclick = (e) => {
         e.stopPropagation();
         abrirOuAlternarModalConfig();
+    };
+
+    btnMonitor.onclick = (e) => {
+        e.stopPropagation();
+        ModuloMonitor.alternar({ tema: temaAtualUtils || lerTemaUtils() });
     };
 
     const rodape = document.createElement('div');
@@ -2601,6 +2644,7 @@ function montarJanelaPrincipal() {
     corpo.appendChild(selectModulo);
     corpo.appendChild(caixaDescricao);
     corpo.appendChild(btnConfig);
+    corpo.appendChild(btnMonitor);
     corpo.appendChild(rodape);
 
     aplicarTemaNoLauncher(temaAtualUtils);
