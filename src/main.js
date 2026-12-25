@@ -29,7 +29,7 @@ import { ModuloTheInsider } from './background/the-insider.js';
 import { ModuloLocalInfo } from './background/local-info.js';
 import { ModuloCompanhiaLista } from './background/companhia-lista.js';
 
-const VERSAO_SCRIPT = '1.7.50';
+const VERSAO_SCRIPT = '1.7.52';
 const STORAGE_KEY_MODULO_ATIVO = 'popmundo_utils_modulo_ativo_v1';
 const STORAGE_KEY_PAINEL_MIN = 'popmundo_utils_painel_min_v1';
 const STORAGE_KEY_PAINEL_POS = 'popmundo_utils_painel_pos_v1';
@@ -392,7 +392,7 @@ function montarJanelaPrincipal() {
         obterModulosOrdenados().forEach(mod => {
             const opt = document.createElement('option');
             opt.value = mod.id;
-            opt.textContent = mod.nome;
+            opt.textContent = mod.nomeSelecao || mod.nome;
             opt.style.backgroundColor = '#232733';
             opt.style.color = '#ffffff';
             opt.style.fontSize = '11px';

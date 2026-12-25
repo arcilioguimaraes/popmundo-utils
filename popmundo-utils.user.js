@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Popmundo Utils
 // @namespace    http://tampermonkey.net/
-// @version      1.7.50
+// @version      1.7.52
 // @description  Janela principal do Popmundo Utils com módulos isolados (PT/EN), visual adaptado, botão Guias, uso automático de itens, pichador automático, joystick de mapas, convidador de casamentos e convites para bandas.
 // @author       Arcilio Guimarães
 // @match        https://*.popmundo.com/*
@@ -21879,7 +21879,11 @@ ${locMode}`;
     const K_STATE = "ppm_char_item_auto_state_v5";
     const K_MODES = "ppm_char_item_auto_modes_v5";
     const K_CHARACTERS = "ppm_char_item_auto_characters_v5";
+    const K_CUSTOM_ITEMS = "ppm_char_item_auto_custom_items_v1";
+    const K_LAST_RUN_AT = "ppm_char_item_auto_last_run_at_v1";
+    const COOLDOWN_24H_MS = 24 * 60 * 60 * 1e3;
     const SS_CLICKED = "ppm_char_item_auto_clicked_v5";
+    const ID_MODAL_CONFIRMAR = "ppm-item-confirm-modal";
     const STYLE = {
       cardBg: "#1e2330",
       border: "1px solid #2f364a",
@@ -21942,10 +21946,12 @@ ${locMode}`;
         lineError: "Line {line}: invalid entry",
         extra1Only: "Extra 1 only",
         extra2Only: "Extra 2 only",
-        directoryDefault: "Both unchecked = Directory mode.",
+        directoryDefault: "Both unchecked = Directory and Custom mode.",
         optionalExplanation: "Extra 1 and Extra 2 contain optional items. Enable one only when you want every item from that list to be used.",
-        warning: "Every item in the selected list will be used. Check the three lists carefully before starting.",
+        warning: "Every item in the selected list will be used. Check the four lists carefully before starting.",
         directory: "Directory",
+        custom: "Custom",
+        emptyCustom: "No custom items added yet.",
         extra1: "Extra 1",
         extra2: "Extra 2",
         listHint: "Open a list below to inspect its items.",
@@ -21981,7 +21987,20 @@ ${locMode}`;
         resumingStep: "Resuming: {step}",
         resumingQueue: "Resuming: {name} ({count} left)",
         resumingFor: "Resuming: {step} for {name}",
-        modeChanged: "Mode changed. Rebuilding queue..."
+        modeChanged: "Mode changed. Rebuilding queue...",
+        lastUsedTitle: "Last run",
+        neverUsed: "Never used",
+        elapsedLabel: "Elapsed:",
+        ready24h: "✓ Ready to use (+24h)",
+        readyNeverUsed: "✓ Ready to use",
+        wait24h: "⏳ Wait — {remaining} left for 24h",
+        itemIncluded: "Included",
+        itemNotIncluded: "Not included",
+        confirmIncludeTitle: "Add to Custom list",
+        confirmIncludeMsg: 'Do you want to include "{item}" in the Custom list so it runs automatically?',
+        confirmYes: "Yes, include",
+        confirmCancel: "Cancel",
+        removeCustomTitle: 'Remove "{item}" from Custom list'
       },
       ptBR: {
         panelTitle: "Char - Uso de Itens",
@@ -21999,10 +22018,12 @@ ${locMode}`;
         lineError: "Linha {line}: formato inválido",
         extra1Only: "Somente Extra 1",
         extra2Only: "Somente Extra 2",
-        directoryDefault: "Ambas desmarcadas = modo Diretório.",
+        directoryDefault: "Ambas desmarcadas = modo Diretório e Personalizado.",
         optionalExplanation: "Extra 1 e Extra 2 contêm itens opcionais. Ative somente uma delas quando quiser usar todos os itens daquela lista.",
-        warning: "Todos os itens da lista selecionada serão usados. Confira as três listas com atenção antes de iniciar.",
+        warning: "Todos os itens da lista selecionada serão usados. Confira as quatro listas com atenção antes de iniciar.",
         directory: "Diretório",
+        custom: "Personalizado",
+        emptyCustom: "Nenhum item personalizado adicionado.",
         extra1: "Extra 1",
         extra2: "Extra 2",
         listHint: "Abra uma lista abaixo para conferir os itens.",
@@ -22038,7 +22059,20 @@ ${locMode}`;
         resumingStep: "Retomando: {step}",
         resumingQueue: "Retomando: {name} ({count} restante(s))",
         resumingFor: "Retomando: {step} para {name}",
-        modeChanged: "Modo alterado. Recriando a fila..."
+        modeChanged: "Modo alterado. Recriando a fila...",
+        lastUsedTitle: "Último uso do script",
+        neverUsed: "Nunca usado",
+        elapsedLabel: "Tempo decorrido:",
+        ready24h: "✓ Já pode ser usado (+24h)",
+        readyNeverUsed: "✓ Pronto para usar",
+        wait24h: "⏳ Aguarde — faltam {remaining} para 24h",
+        itemIncluded: "Incluído",
+        itemNotIncluded: "Não incluso",
+        confirmIncludeTitle: "Incluir no Personalizado",
+        confirmIncludeMsg: 'Deseja incluir "{item}" na lista Personalizado para ser usado automaticamente?',
+        confirmYes: "Sim, incluir",
+        confirmCancel: "Cancelar",
+        removeCustomTitle: 'Remover "{item}" da lista Personalizado'
       }
     };
     const DIRECTORY = [
@@ -22306,6 +22340,7 @@ ${locMode}`;
       longPauseMaxMs: 0
     });
     let activeTimerId = null;
+    let lastRunTimerId = null;
     let bootStarted = false;
     let visibilityBound = false;
     let instanciaAtiva = null;
@@ -22314,9 +22349,300 @@ ${locMode}`;
     let lastStatusTime = "";
     let containerBody = null;
     let statusElement = null;
+    let lastRunElement = null;
     let charactersTextarea = null;
     let charactersCountElement = null;
     let charactersMessageElement = null;
+    function getLastRunAt() {
+      const bruto = Number(store.get(K_LAST_RUN_AT, 0));
+      return Number.isFinite(bruto) && bruto > 0 ? bruto : null;
+    }
+    function saveLastRunAt(ts = Date.now()) {
+      const valor = Math.round(Number(ts) || Date.now());
+      store.set(K_LAST_RUN_AT, valor);
+      updateLastRunDisplay();
+      return valor;
+    }
+    function formatDurationShort(ms) {
+      const totalMin = Math.max(0, Math.floor(ms / 6e4));
+      const horas = Math.floor(totalMin / 60);
+      const mins = totalMin % 60;
+      if (horas <= 0) {
+        return `${mins}min`;
+      }
+      return `${horas}h ${String(mins).padStart(2, "0")}min`;
+    }
+    function updateLastRunDisplay() {
+      if (!lastRunElement) return;
+      const ts = getLastRunAt();
+      if (!ts) {
+        lastRunElement.innerHTML = `
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">
+                    <span style="color:${STYLE.subtext};">${escapeHtml2(t("lastUsedTitle"))}: <b style="color:${STYLE.text};">${escapeHtml2(t("neverUsed"))}</b></span>
+                    <span style="padding:2px 7px;border-radius:999px;font-size:10px;font-weight:700;background:rgba(16,185,129,0.16);border:1px solid rgba(52,211,153,0.45);color:#86efac;">
+                        ${escapeHtml2(t("readyNeverUsed"))}
+                    </span>
+                </div>
+            `;
+        return;
+      }
+      const agora = Date.now();
+      const decorridoMs = Math.max(0, agora - ts);
+      const restanteMs = Math.max(0, COOLDOWN_24H_MS - decorridoMs);
+      const podeUsar = decorridoMs >= COOLDOWN_24H_MS;
+      const dataFormatada = new Date(ts).toLocaleString(currentLocale(), {
+        day: "2-digit",
+        month: "2-digit",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit"
+      });
+      const badgeCss = podeUsar ? "background:rgba(16,185,129,0.16);border:1px solid rgba(52,211,153,0.5);color:#86efac;" : "background:rgba(245,158,11,0.16);border:1px solid rgba(251,191,36,0.5);color:#fde68a;";
+      const badgeTexto = podeUsar ? t("ready24h") : t("wait24h", { remaining: formatDurationShort(restanteMs) });
+      lastRunElement.innerHTML = `
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:4px;flex-wrap:wrap;">
+                <span style="color:${STYLE.subtext};font-size:10.5px;">${escapeHtml2(t("lastUsedTitle"))}:</span>
+                <strong style="color:${STYLE.text};font-size:10.5px;">${escapeHtml2(dataFormatada)}</strong>
+            </div>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">
+                <span style="color:${STYLE.subtext};font-size:10.5px;">${escapeHtml2(t("elapsedLabel"))} <b style="color:${STYLE.text};">${escapeHtml2(formatDurationShort(decorridoMs))}</b></span>
+                <span style="padding:2px 7px;border-radius:999px;font-size:10px;font-weight:700;${badgeCss}">
+                    ${escapeHtml2(badgeTexto)}
+                </span>
+            </div>
+        `;
+    }
+    function closeConfirmIncludeModal() {
+      const prev = document.getElementById(ID_MODAL_CONFIRMAR);
+      if (prev && prev.parentNode) {
+        prev.parentNode.removeChild(prev);
+      }
+    }
+    function openConfirmIncludeModal(itemName, onConfirm) {
+      closeConfirmIncludeModal();
+      const alvo = document.body || document.documentElement;
+      if (!alvo) return;
+      const modal = document.createElement("div");
+      modal.id = ID_MODAL_CONFIRMAR;
+      modal.setAttribute("data-pm-utils-window", "1");
+      modal.style.cssText = [
+        "position:fixed",
+        "top:50%",
+        "left:50%",
+        "transform:translate(-50%,-50%)",
+        "width:330px",
+        "max-width:calc(100vw - 24px)",
+        "z-index:2147483647",
+        "background:#181b22",
+        "color:#ffffff",
+        "border:1px solid #3c4459",
+        "border-radius:12px",
+        "box-shadow:0 16px 40px rgba(0,0,0,0.65)",
+        "overflow:hidden",
+        'font-family:"Segoe UI",system-ui,-apple-system,Arial,sans-serif',
+        "font-size:12px",
+        "box-sizing:border-box"
+      ].join(";");
+      const hdr = document.createElement("div");
+      hdr.className = "pmw-shell-hdr";
+      hdr.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 11px;background:#232732;border-bottom:1px solid #2e3442;";
+      const titleEl = document.createElement("span");
+      titleEl.className = "pmw-shell-title";
+      titleEl.textContent = t("confirmIncludeTitle");
+      titleEl.style.cssText = "font-size:12.5px;font-weight:700;color:#ffffff;";
+      const closeBtn = document.createElement("button");
+      closeBtn.type = "button";
+      closeBtn.className = "pmw-shell-btn pmw-shell-close";
+      closeBtn.textContent = "×";
+      closeBtn.style.cssText = "width:24px;height:22px;display:inline-flex;align-items:center;justify-content:center;background:#3a1f24;color:#fecdd3;border:1px solid #7c3541;border-radius:6px;font-size:13px;font-weight:700;cursor:pointer;";
+      closeBtn.onclick = closeConfirmIncludeModal;
+      hdr.appendChild(titleEl);
+      hdr.appendChild(closeBtn);
+      const body = document.createElement("div");
+      body.style.cssText = "padding:11px 12px;display:flex;flex-direction:column;gap:10px;";
+      const msgEl = document.createElement("div");
+      msgEl.textContent = t("confirmIncludeMsg", { item: itemName });
+      msgEl.style.cssText = "font-size:11.5px;line-height:1.4;color:#f1f5f9;";
+      const actions = document.createElement("div");
+      actions.style.cssText = "display:flex;align-items:center;justify-content:flex-end;gap:6px;";
+      const btnCancel = document.createElement("button");
+      btnCancel.id = "ppm-item-confirm-cancel";
+      btnCancel.type = "button";
+      btnCancel.className = "pmw-btn-sec";
+      btnCancel.textContent = t("confirmCancel");
+      btnCancel.style.cssText = "padding:6px 10px;border-radius:6px;border:1px solid #3c4354;background:#2b303d;color:#cbd5e1;font-size:11px;font-weight:600;cursor:pointer;";
+      btnCancel.onclick = closeConfirmIncludeModal;
+      const btnYes = document.createElement("button");
+      btnYes.id = "ppm-item-confirm-yes";
+      btnYes.type = "button";
+      btnYes.className = "pmu-primary-action-btn";
+      btnYes.textContent = t("confirmYes");
+      btnYes.style.cssText = `padding:6px 12px;border-radius:6px;border:1px solid #34d399;background:${STYLE.btnStart};color:#ffffff;font-size:11px;font-weight:700;cursor:pointer;`;
+      btnYes.onclick = () => {
+        closeConfirmIncludeModal();
+        if (typeof onConfirm === "function") onConfirm();
+      };
+      actions.appendChild(btnCancel);
+      actions.appendChild(btnYes);
+      body.appendChild(msgEl);
+      body.appendChild(actions);
+      modal.appendChild(hdr);
+      modal.appendChild(body);
+      alvo.appendChild(modal);
+    }
+    function removeItemInclusionBadges() {
+      if (typeof document.querySelectorAll !== "function") return;
+      document.querySelectorAll(".ppm-item-inclusion-wrap, .ppm-item-inclusion-badge").forEach((el) => {
+        if (el.parentNode) el.parentNode.removeChild(el);
+      });
+    }
+    function buildAliasSetFromList(list) {
+      const set = /* @__PURE__ */ new Set();
+      for (const canonical of uniq(list)) {
+        for (const alias of getItemAliases(canonical)) {
+          const norm = normaliseItemName(alias);
+          if (norm) set.add(norm);
+        }
+      }
+      return set;
+    }
+    function addCustomItem(itemName) {
+      const limpo = String(itemName || "").replace(/\s+/g, " ").trim();
+      if (!limpo) return;
+      const atual = getCustomItems();
+      setCustomItems([...atual, limpo]);
+      refreshCustomListUi();
+      syncItemInclusionBadges();
+      rebuildIfRunning();
+    }
+    function removeCustomItemByName(itemName) {
+      const target = normaliseItemName(itemName);
+      if (!target) return;
+      const filtrado = getCustomItems().filter((x) => normaliseItemName(x) !== target);
+      setCustomItems(filtrado);
+      refreshCustomListUi();
+      syncItemInclusionBadges();
+      rebuildIfRunning();
+    }
+    function refreshCustomListUi() {
+      if (!containerBody) return;
+      const details = containerBody.querySelector("#ppm-item-custom-details");
+      if (!details) return;
+      const customList = getCustomItems();
+      const summary = details.querySelector("summary");
+      if (summary) {
+        summary.textContent = `${t("custom")} (${customList.length})`;
+      }
+      const contentDiv = details.querySelector("#ppm-item-custom-body");
+      if (!contentDiv) return;
+      contentDiv.innerHTML = "";
+      if (customList.length === 0) {
+        const emptyEl = document.createElement("span");
+        emptyEl.textContent = t("emptyCustom");
+        emptyEl.style.fontStyle = "italic";
+        contentDiv.appendChild(emptyEl);
+        return;
+      }
+      customList.forEach((item) => {
+        const row = document.createElement("div");
+        row.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:6px;padding:2px 0;";
+        const nameSpan = document.createElement("span");
+        nameSpan.textContent = `• ${item}`;
+        nameSpan.style.cssText = "min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;";
+        const delBtn = document.createElement("button");
+        delBtn.type = "button";
+        delBtn.className = "ppm-custom-panel-del";
+        delBtn.setAttribute("data-custom-item", item);
+        delBtn.textContent = "×";
+        delBtn.title = t("removeCustomTitle", { item });
+        delBtn.style.cssText = "width:16px;height:16px;padding:0;border-radius:4px;border:1px solid #ef4444;background:#7f1d1d;color:#fecaca;font-size:11px;font-weight:700;line-height:1;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;";
+        delBtn.onclick = (ev) => {
+          ev.preventDefault();
+          ev.stopPropagation();
+          removeCustomItemByName(item);
+        };
+        row.appendChild(nameSpan);
+        row.appendChild(delBtn);
+        contentDiv.appendChild(row);
+      });
+    }
+    function syncItemInclusionBadges() {
+      if (!document.getElementById(ID_JANELA_MODULO)) {
+        removeItemInclusionBadges();
+        closeConfirmIncludeModal();
+        return;
+      }
+      const path = String(window.location.pathname || "");
+      if (!/^\/World\/Popmundo\.aspx\/Character\/Items/i.test(path)) {
+        return;
+      }
+      const sidemenu = document.getElementById("ppm-sidemenu");
+      if (sidemenu) {
+        const hasOwnLinks = Boolean(sidemenu.querySelector('a[href*="/Character/Diary"], a[href*="/Character/Focus"], a[href*="/Character/Improve"], a[href*="/Character/Items"]'));
+        if (!hasOwnLinks && document.querySelector('a[href*="/Character/Interact"], a[href*="/Character/OfferGift"]')) {
+          removeItemInclusionBadges();
+          return;
+        }
+      }
+      const activeAliases = buildAliasSetFromList(getActiveList());
+      const customAliases = buildAliasSetFromList(getCustomItems());
+      const rows = getItemRows();
+      rows.forEach((row) => {
+        const link = row.querySelector('a[href*="/ItemDetails/"]');
+        if (!link || !link.parentNode) return;
+        const itemName = getRowItemName(row);
+        if (!itemName) return;
+        const norm = normaliseItemName(itemName);
+        const included = activeAliases.has(norm);
+        const isInCustom = included && customAliases.has(norm);
+        let wrap = link.parentNode.querySelector(".ppm-item-inclusion-wrap");
+        if (!wrap) {
+          wrap = document.createElement("span");
+          wrap.className = "ppm-item-inclusion-wrap";
+          wrap.style.cssText = "display:inline-flex;align-items:center;gap:4px;margin-left:6px;vertical-align:middle;";
+          link.parentNode.appendChild(wrap);
+        }
+        wrap.innerHTML = "";
+        if (included) {
+          const badge = document.createElement("span");
+          badge.className = "ppm-item-inclusion-badge";
+          badge.setAttribute("data-included", "1");
+          badge.textContent = t("itemIncluded");
+          badge.style.cssText = "display:inline-flex;align-items:center;padding:1px 6px;border-radius:999px;font-size:10px;font-weight:700;line-height:1.35;background:#dcfce7;color:#166534;border:1px solid #86efac;";
+          wrap.appendChild(badge);
+          if (isInCustom) {
+            const btnRem = document.createElement("button");
+            btnRem.type = "button";
+            btnRem.className = "ppm-item-custom-remove";
+            btnRem.setAttribute("data-item-name", itemName);
+            btnRem.textContent = "×";
+            btnRem.title = t("removeCustomTitle", { item: itemName });
+            btnRem.style.cssText = "width:16px;height:16px;padding:0;border-radius:999px;border:1px solid #fca5a5;background:#fee2e2;color:#b91c1c;font-size:11px;font-weight:700;line-height:1;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;";
+            btnRem.addEventListener("click", (ev) => {
+              ev.preventDefault();
+              ev.stopPropagation();
+              removeCustomItemByName(itemName);
+            });
+            wrap.appendChild(btnRem);
+          }
+        } else {
+          const btnAdd = document.createElement("button");
+          btnAdd.type = "button";
+          btnAdd.className = "ppm-item-inclusion-badge ppm-item-inclusion-add";
+          btnAdd.setAttribute("data-included", "0");
+          btnAdd.setAttribute("data-item-name", itemName);
+          btnAdd.textContent = t("itemNotIncluded");
+          btnAdd.title = t("confirmIncludeMsg", { item: itemName });
+          btnAdd.style.cssText = "display:inline-flex;align-items:center;padding:1px 6px;border-radius:999px;font-size:10px;font-weight:700;line-height:1.35;background:#f1f5f9;color:#475569;border:1px solid #cbd5e1;cursor:pointer;";
+          btnAdd.addEventListener("click", (ev) => {
+            ev.preventDefault();
+            ev.stopPropagation();
+            openConfirmIncludeModal(itemName, () => addCustomItem(itemName));
+          });
+          wrap.appendChild(btnAdd);
+        }
+      });
+    }
     function cancelarTimerAtivo() {
       if (activeTimerId !== null) {
         clearTimeout(activeTimerId);
@@ -22510,11 +22836,21 @@ ${locMode}`;
       });
       return { characters, errors };
     }
+    function getCustomItems() {
+      const saved = store.get(K_CUSTOM_ITEMS, []);
+      if (!Array.isArray(saved)) return [];
+      return uniq(saved.map((x) => String(x || "").replace(/\s+/g, " ").trim()).filter(Boolean));
+    }
+    function setCustomItems(list) {
+      const clean = uniq((Array.isArray(list) ? list : []).map((x) => String(x || "").replace(/\s+/g, " ").trim()).filter(Boolean));
+      store.set(K_CUSTOM_ITEMS, clean);
+      return clean;
+    }
     function getActiveList() {
       const modes = getModes();
       if (modes.extra1) return EXTRA_1.slice();
       if (modes.extra2) return EXTRA_2.slice();
-      return DIRECTORY.slice();
+      return uniq([...DIRECTORY, ...getCustomItems()]);
     }
     function normaliseItemName(value) {
       return String(value || "").normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/\u00a0/g, " ").replace(/[’‘]/g, "'").replace(/[“”]/g, '"').replace(/[‐‑‒–—]/g, "-").replace(/\s+/g, " ").trim().toLowerCase();
@@ -23092,6 +23428,7 @@ ${locMode}`;
         if (motivoErro) {
           log(t("useRejectedContinuing", { item: itemLabel, reason: motivoErro }));
         } else {
+          saveLastRunAt();
           log(t("usedContinuing", { item: itemLabel }));
         }
       }
@@ -23120,6 +23457,7 @@ ${locMode}`;
       state.pageQueue = [];
       state.retries = 0;
       setState(state);
+      saveLastRunAt();
       log(t("finishedAll"));
       updateStartButton();
     }
@@ -23267,6 +23605,8 @@ ${locMode}`;
                 </div>
 
                 <div id="ppm-item-character-message" style="min-height:14px;margin-top:5px;color:${STYLE.subtext};font-size:10px;line-height:1.3;"></div>
+
+                <div id="ppm-item-last-run-box" style="margin-top:6px;padding:6px 8px;border:${STYLE.border};border-radius:7px;background:#12151e;font-size:10.5px;line-height:1.35;"></div>
             </div>
 
             <div id="ppm-item-status" style="background:#12151e;border:${STYLE.border};border-radius:8px;padding:7px 8px;min-height:32px;line-height:1.4;font-size:11px;margin-bottom:8px;word-break:break-word;color:${STYLE.text};"></div>
@@ -23299,6 +23639,7 @@ ${locMode}`;
                 </div>
 
                 ${itemListMarkup(t("directory"), DIRECTORY)}
+                ${customListMarkup()}
                 ${itemListMarkup(t("extra1"), EXTRA_1)}
                 ${itemListMarkup(t("extra2"), EXTRA_2)}
             </div>
@@ -23310,6 +23651,17 @@ ${locMode}`;
             <div style="margin-top:8px;padding-top:6px;border-top:1px solid #2b3142;text-align:center;font-size:10px;color:#9ca3af;">
                 ${tUtils("Atualizado por Arcilio (Criado por Amarita)", "Updated by Arcilio (Created by Amarita)")}
             </div>
+        `;
+    }
+    function customListMarkup() {
+      const customList = getCustomItems();
+      return `
+            <details id="ppm-item-custom-details" style="margin-top:6px;border:${STYLE.border};border-radius:7px;background:#181b22;overflow:hidden;">
+                <summary style="padding:6px 8px;cursor:pointer;font-weight:700;font-size:11px;color:${STYLE.text};user-select:none;">
+                    ${escapeHtml2(t("custom"))} (${customList.length})
+                </summary>
+                <div id="ppm-item-custom-body" style="max-height:145px;overflow-y:auto;padding:6px 8px;border-top:${STYLE.border};color:${STYLE.subtext};font-size:10px;line-height:1.45;"></div>
+            </details>
         `;
     }
     function itemListMarkup(title, list) {
@@ -23395,11 +23747,13 @@ ${locMode}`;
         extraOne.addEventListener("change", () => {
           if (extraOne.checked) extraTwo.checked = false;
           setModes({ extra1: extraOne.checked, extra2: extraTwo.checked });
+          syncItemInclusionBadges();
           rebuildIfRunning();
         });
         extraTwo.addEventListener("change", () => {
           if (extraTwo.checked) extraOne.checked = false;
           setModes({ extra1: extraOne.checked, extra2: extraTwo.checked });
+          syncItemInclusionBadges();
           rebuildIfRunning();
         });
       }
@@ -23440,13 +23794,17 @@ ${locMode}`;
       if (!containerBody) return;
       containerBody.innerHTML = buildBodyMarkup();
       statusElement = containerBody.querySelector("#ppm-item-status");
+      lastRunElement = containerBody.querySelector("#ppm-item-last-run-box");
       charactersTextarea = containerBody.querySelector("#ppm-item-characters");
       charactersCountElement = containerBody.querySelector("#ppm-item-character-count");
       charactersMessageElement = containerBody.querySelector("#ppm-item-character-message");
       refreshCharacterEditor(editorDraft);
+      refreshCustomListUi();
       bindBodyEvents();
+      updateLastRunDisplay();
       updateStartButton();
       updateStatusFromState();
+      syncItemInclusionBadges();
     }
     function iniciarSegundoPlano() {
       if (!visibilityBound) {
@@ -23493,12 +23851,25 @@ ${locMode}`;
       activeShell = janelaShell;
       containerBody = janelaShell.corpo;
       renderBody();
+      if (lastRunTimerId !== null) {
+        clearInterval(lastRunTimerId);
+      }
+      lastRunTimerId = setInterval(() => {
+        updateLastRunDisplay();
+      }, 3e4);
       const controlador = {
         elemento: janelaShell.janela,
         desmontar() {
+          if (lastRunTimerId !== null) {
+            clearInterval(lastRunTimerId);
+            lastRunTimerId = null;
+          }
+          removeItemInclusionBadges();
+          closeConfirmIncludeModal();
           containerBody = null;
           activeShell = null;
           statusElement = null;
+          lastRunElement = null;
           charactersTextarea = null;
           charactersCountElement = null;
           charactersMessageElement = null;
@@ -23524,6 +23895,9 @@ ${locMode}`;
       id: "char-uso-itens",
       get nome() {
         return tUtils("Char - Uso de Itens", "Char - Item Auto-Use");
+      },
+      get nomeSelecao() {
+        return tUtils("Char - Uso de Itens (Diário)", "Char - Item Auto-Use (Daily)");
       },
       get descricao() {
         return tUtils(
@@ -61598,7 +61972,7 @@ ${locMode}`;
   })();
 
   // src/main.js
-  var VERSAO_SCRIPT = "1.7.50";
+  var VERSAO_SCRIPT = "1.7.52";
   var STORAGE_KEY_MODULO_ATIVO = "popmundo_utils_modulo_ativo_v1";
   var STORAGE_KEY_PAINEL_MIN = "popmundo_utils_painel_min_v1";
   var STORAGE_KEY_PAINEL_POS = "popmundo_utils_painel_pos_v1";
@@ -61922,7 +62296,7 @@ ${locMode}`;
       obterModulosOrdenados().forEach((mod) => {
         const opt = document.createElement("option");
         opt.value = mod.id;
-        opt.textContent = mod.nome;
+        opt.textContent = mod.nomeSelecao || mod.nome;
         opt.style.backgroundColor = "#232733";
         opt.style.color = "#ffffff";
         opt.style.fontSize = "11px";
