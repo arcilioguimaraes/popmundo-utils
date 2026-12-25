@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Popmundo Utils
 // @namespace    http://tampermonkey.net/
-// @version      1.7.41
+// @version      1.7.50
 // @description  Janela principal do Popmundo Utils com módulos isolados (PT/EN), visual adaptado, botão Guias, uso automático de itens, pichador automático, joystick de mapas, convidador de casamentos e convites para bandas.
 // @author       Arcilio Guimarães
 // @match        https://*.popmundo.com/*
@@ -2540,10 +2540,12 @@
   function criarModuloManutencaoBanda() {
     const COOLDOWN_MS = 1500;
     const ID_JANELA_MODULO = "popmundo-modulo-manutencao-banda";
+    const ID_MODAL_FUNDOS = "popmundo-banda-fundos-modal";
     let manutencaoRodando = false;
     let instanciaAtiva = null;
     let infoBandaSalva = null;
     let infoBandaColetando = false;
+    let modalEscBound = false;
     const ACOES_MANUTENCAO = [
       {
         get label() {
@@ -2847,7 +2849,220 @@
       if (!res.ok) {
         throw new Error(fmtUtils("Falha ao enviar ação (HTTP {status})", "Failed to submit action (HTTP {status})", { status: res.status }));
       }
-      return await res.text();
+      const html = await res.text();
+      return { html, urlFinal: res.url || url };
+    }
+    function resolverActionFormulario(form, urlBase) {
+      const action = form && typeof form.getAttribute === "function" ? form.getAttribute("action") : "";
+      if (action && action.trim()) {
+        try {
+          return new URL(action.trim(), urlBase || window.location.origin).href;
+        } catch (_) {
+        }
+      }
+      return urlBase;
+    }
+    function encontrarUrlFundos(doc, artistId = "") {
+      if (doc && typeof doc.querySelectorAll === "function") {
+        const linksConteudo = Array.from(doc.querySelectorAll("#ppm-content a[href], #ctl00_cphLeftColumn a[href], #ppm-sidemenu a[href], a[href]"));
+        const linkPorSaldo = linksConteudo.find((a) => {
+          const href = String(a.getAttribute("href") || a.href || "");
+          if (!/\/Artist\//i.test(href)) return false;
+          if (/\/Artist\/\d+\/?(?:$|[?#])/i.test(href)) return false;
+          const txt = limparTextoLocal(a);
+          return /[0-9.,]+\s*(?:M\$|\$|€|£)/i.test(txt);
+        });
+        if (linkPorSaldo) {
+          try {
+            return new URL(linkPorSaldo.getAttribute("href") || linkPorSaldo.href, window.location.origin).href;
+          } catch (_) {
+          }
+        }
+        const linkPorRota = linksConteudo.find((a) => {
+          const href = String(a.getAttribute("href") || a.href || "");
+          return /\/Artist\/(?:Economy|Economics|ArtistEconomics|ManageFunds|Funds|Cash|Money|Finance|DistributeMoney)(?:\/|$|\?)/i.test(href) || /\/(?:Economy|Economics|ManageFunds)\//i.test(href);
+        });
+        if (linkPorRota) {
+          try {
+            return new URL(linkPorRota.getAttribute("href") || linkPorRota.href, window.location.origin).href;
+          } catch (_) {
+          }
+        }
+        const linkPorTexto = linksConteudo.find((a) => {
+          const href = String(a.getAttribute("href") || a.href || "");
+          if (!/\/Artist\//i.test(href)) return false;
+          const txt = limparTextoLocal(a);
+          return /^(?:gerenciar fundos|manage funds|finan[çc]as|finances|economia|economy|fundos|funds)$/i.test(txt);
+        });
+        if (linkPorTexto) {
+          try {
+            return new URL(linkPorTexto.getAttribute("href") || linkPorTexto.href, window.location.origin).href;
+          } catch (_) {
+          }
+        }
+      }
+      return "";
+    }
+    function listarCandidatosUrlFundos(artistId, urlDescoberta = "") {
+      const candidatos = [];
+      const adicionar = (u) => {
+        if (!u) return;
+        try {
+          const abs = new URL(u, window.location.origin).href;
+          if (!candidatos.includes(abs)) candidatos.push(abs);
+        } catch (_) {
+        }
+      };
+      adicionar(urlDescoberta);
+      if (artistId) {
+        [
+          `/World/Popmundo.aspx/Artist/Economy/${artistId}`,
+          `/World/Popmundo.aspx/Artist/ManageFunds/${artistId}`,
+          `/World/Popmundo.aspx/Artist/Economics/${artistId}`,
+          `/World/Popmundo.aspx/Artist/ArtistEconomics/${artistId}`,
+          `/World/Popmundo.aspx/Artist/Funds/${artistId}`,
+          `/World/Popmundo.aspx/Artist/Money/${artistId}`
+        ].forEach(adicionar);
+      }
+      return candidatos;
+    }
+    function extrairDinheiroPersonagemDoDocumento(doc) {
+      if (!doc || typeof doc.querySelector !== "function") return "";
+      const cardAdaptado = doc.querySelector(".pm-cr-cash-card");
+      if (cardAdaptado) {
+        const val = extrairMoedaDoTexto(limparTextoLocal(cardAdaptado));
+        if (val) return val;
+      }
+      const imgCash = doc.querySelector('img[src*="TinyIcon_Cash"]');
+      if (imgCash) {
+        const trCash = typeof imgCash.closest === "function" ? imgCash.closest("tr") : null;
+        if (trCash) {
+          const val = extrairMoedaDoTexto(limparTextoLocal(trCash));
+          if (val) return val;
+        }
+      }
+      const linkEcon = doc.querySelector('#ppm-content a[href*="/Character/Economy"], #ppm-content a[href*="/Character/Economics"], a[href*="/Character/Economy/"]');
+      if (linkEcon) {
+        const val = extrairMoedaDoTexto(limparTextoLocal(linkEcon));
+        if (val) return val;
+      }
+      return "";
+    }
+    async function resolverDinheiroPersonagemAtual() {
+      const naTela = extrairDinheiroPersonagemDoDocumento(document);
+      if (naTela) return naTela;
+      const charId = extrairIdPersonagemAtual();
+      const urlChar = charId ? new URL(`/World/Popmundo.aspx/Character/${charId}`, window.location.origin).href : new URL("/World/Popmundo.aspx/Character", window.location.origin).href;
+      try {
+        const { html } = await buscarPaginaBackground(urlChar);
+        return extrairDinheiroPersonagemDoDocumento(parseHTML(html));
+      } catch (_) {
+        return "";
+      }
+    }
+    function extrairMoedaDoTexto(texto, padroesPreferenciais = []) {
+      const txt = String(texto || "");
+      for (const rx of padroesPreferenciais) {
+        const m = txt.match(rx);
+        if (m && m[1]) return m[1].trim();
+      }
+      const fallback = txt.match(/([0-9]{1,3}(?:[.,][0-9]{3})*(?:,[0-9]{2}|\.[0-9]{2})?\s*(?:M\$|\$|€|£))/i);
+      return fallback && fallback[1] ? fallback[1].trim() : "";
+    }
+    function encontrarInputTextoNaCaixa(box) {
+      if (!box || typeof box.querySelectorAll !== "function") return null;
+      const inputs = Array.from(box.querySelectorAll("input"));
+      return inputs.find((el) => {
+        const tipo = String(el.getAttribute("type") || "text").toLowerCase();
+        return tipo === "text" || tipo === "number";
+      }) || null;
+    }
+    function encontrarBotaoSubmitNaCaixa(box, padraoTexto = null) {
+      if (!box || typeof box.querySelectorAll !== "function") return null;
+      const botoes = Array.from(box.querySelectorAll('input[type="submit"], input[type="button"], button'));
+      if (padraoTexto) {
+        const porTexto = botoes.find((el) => padraoTexto.test(`${el.value || ""} ${el.textContent || ""}`.trim()));
+        if (porTexto) return porTexto;
+      }
+      return botoes.find((el) => String(el.getAttribute("type") || "").toLowerCase() !== "button") || botoes[0] || null;
+    }
+    function analisarPaginaFundos(doc, urlBase = "", saldoFallbackBanda = "", saldoFallbackChar = "") {
+      const caixas = Array.from(doc.querySelectorAll("#ppm-content .box, .box"));
+      const formGeral = doc.querySelector("form");
+      let boxDist = null;
+      let boxInv = null;
+      for (const box of caixas) {
+        const h2Txt = limparTextoLocal(box.querySelector("h2"));
+        const btnsTxt = Array.from(box.querySelectorAll('input[type="submit"], button')).map((b) => `${b.value || ""} ${b.textContent || ""}`).join(" ");
+        if (!boxDist && (/insira a quantia a distribuir|enter (?:the )?amount to distribute/i.test(h2Txt) || /distribuir dinheiro|distribute money/i.test(btnsTxt))) {
+          boxDist = box;
+          continue;
+        }
+        if (!boxInv && (/quanto voc[êe] quer investir|how much do you want to invest/i.test(h2Txt) || /transferir dinheiro|transfer money/i.test(btnsTxt))) {
+          boxInv = box;
+        }
+      }
+      if (!boxDist) {
+        const botoesTodos = Array.from(doc.querySelectorAll('input[type="submit"], button'));
+        const btnDistFallback = botoesTodos.find((el) => /distribuir\s+dinheiro|distribute\s+money/i.test(`${el.value || ""} ${el.textContent || ""}`));
+        if (btnDistFallback && typeof btnDistFallback.closest === "function") {
+          boxDist = btnDistFallback.closest(".box, fieldset, div");
+        }
+      }
+      if (!boxInv) {
+        const botoesTodos = Array.from(doc.querySelectorAll('input[type="submit"], button'));
+        const btnInvFallback = botoesTodos.find((el) => /transferir\s+dinheiro|transfer\s+money/i.test(`${el.value || ""} ${el.textContent || ""}`));
+        if (btnInvFallback && typeof btnInvFallback.closest === "function") {
+          boxInv = btnInvFallback.closest(".box, fieldset, div");
+        }
+      }
+      const txtDist = limparTextoLocal(boxDist);
+      const saldoBanda = extrairMoedaDoTexto(txtDist, [
+        /(?:artista tem|artist has)\s+([0-9.,]+\s*(?:M\$|\$|€|£))/i,
+        /([0-9.,]+\s*(?:M\$|\$|€|£))\s+(?:dispon[íi]ve|available)/i
+      ]) || saldoFallbackBanda || "";
+      const inputDist = encontrarInputTextoNaCaixa(boxDist);
+      const btnDist = encontrarBotaoSubmitNaCaixa(boxDist, /distribuir|distribute/i);
+      const inputNameDist = inputDist ? inputDist.getAttribute("name") || inputDist.getAttribute("id") || "" : "";
+      const btnNameDist = btnDist ? btnDist.getAttribute("name") || btnDist.getAttribute("id") || "" : "";
+      const btnValDist = btnDist ? btnDist.getAttribute("value") || limparTextoLocal(btnDist) || "Distribuir dinheiro" : "";
+      const podeDistribuir = Boolean(
+        boxDist && inputDist && !inputDist.disabled && !inputDist.readOnly && btnDist && !botaoEstaDesabilitado(btnDist) && inputNameDist && btnNameDist
+      );
+      const txtInv = limparTextoLocal(boxInv);
+      const saldoPersonagem = extrairMoedaDoTexto(txtInv, [
+        /(?:voc[êe] tem|you have)\s+([0-9.,]+\s*(?:M\$|\$|€|£))/i
+      ]) || saldoFallbackChar || "";
+      const inputInv = encontrarInputTextoNaCaixa(boxInv);
+      const btnInv = encontrarBotaoSubmitNaCaixa(boxInv, /transferir|transfer|invest/i);
+      const inputNameInv = inputInv ? inputInv.getAttribute("name") || inputInv.getAttribute("id") || "" : "";
+      const btnNameInv = btnInv ? btnInv.getAttribute("name") || btnInv.getAttribute("id") || "" : "";
+      const btnValInv = btnInv ? btnInv.getAttribute("value") || limparTextoLocal(btnInv) || "Transferir dinheiro" : "";
+      const podeInvestir = Boolean(
+        boxInv && inputInv && !inputInv.disabled && !inputInv.readOnly && btnInv && !botaoEstaDesabilitado(btnInv) && inputNameInv && btnNameInv
+      );
+      return {
+        doc,
+        urlBase,
+        encontrouCaixasFundos: Boolean(boxDist || boxInv),
+        form: btnDist && btnDist.closest && btnDist.closest("form") || btnInv && btnInv.closest && btnInv.closest("form") || formGeral,
+        saldoBanda,
+        saldoPersonagem,
+        podeDistribuir,
+        podeInvestir,
+        distribuir: {
+          form: btnDist && btnDist.closest && btnDist.closest("form") || inputDist && inputDist.closest && inputDist.closest("form") || formGeral,
+          inputName: inputNameDist,
+          btnName: btnNameDist,
+          btnVal: btnValDist
+        },
+        investir: {
+          form: btnInv && btnInv.closest && btnInv.closest("form") || inputInv && inputInv.closest && inputInv.closest("form") || formGeral,
+          inputName: inputNameInv,
+          btnName: btnNameInv,
+          btnVal: btnValInv
+        }
+      };
     }
     function verificarErroNaRespostaHtml(htmlResposta) {
       const docResp = parseHTML(htmlResposta);
@@ -2944,16 +3159,25 @@
         "color:#ffffff"
       ].join(";");
       const balaoDinheiro = document.createElement("div");
+      balaoDinheiro.id = "pm-banda-saldo-btn";
+      balaoDinheiro.setAttribute("role", "button");
+      balaoDinheiro.setAttribute("tabindex", "0");
+      balaoDinheiro.title = tUtils(
+        "Clique para gerenciar fundos (distribuir ou investir dinheiro)",
+        "Click to manage funds (distribute or invest money)"
+      );
       balaoDinheiro.style.cssText = [
         "background:rgba(16, 185, 129, 0.14)",
         "border:1px solid rgba(52, 211, 153, 0.5)",
         "border-radius:8px",
         "padding:7px 9px",
         "margin-bottom:6px",
-        "text-align:center"
+        "text-align:center",
+        "cursor:pointer",
+        "transition:transform 0.12s ease, filter 0.12s ease"
       ].join(";");
       const rotuloDinheiro = document.createElement("span");
-      rotuloDinheiro.textContent = tUtils("Saldo atual da banda", "Current band balance");
+      rotuloDinheiro.textContent = tUtils("Saldo atual da banda ▾", "Current band balance ▾");
       rotuloDinheiro.style.cssText = [
         "display:block",
         "font-size:10px",
@@ -2970,8 +3194,24 @@
         "color:#34d399",
         "line-height:1.2"
       ].join(";");
+      const dicaDinheiroEl = document.createElement("span");
+      dicaDinheiroEl.textContent = tUtils("Clique para gerenciar fundos", "Click to manage funds");
+      dicaDinheiroEl.style.cssText = [
+        "display:block",
+        "font-size:9.5px",
+        "font-weight:500",
+        "color:#94a3b8",
+        "margin-top:2px"
+      ].join(";");
       balaoDinheiro.appendChild(rotuloDinheiro);
       balaoDinheiro.appendChild(valorDinheiroEl);
+      balaoDinheiro.appendChild(dicaDinheiroEl);
+      balaoDinheiro.addEventListener("mouseenter", () => {
+        balaoDinheiro.style.filter = "brightness(1.08)";
+      });
+      balaoDinheiro.addEventListener("mouseleave", () => {
+        balaoDinheiro.style.filter = "";
+      });
       const linhaInfoInferior = document.createElement("div");
       linhaInfoInferior.style.cssText = [
         "display:grid",
@@ -3055,27 +3295,574 @@
           const artistIdAtual = await resolverIdArtistaPersonagemAtual();
           if (naPaginaArtista) {
             const dados2 = extrairInfoBandaDoDocumento(document);
-            infoBandaSalva = { ...dados2, artistId: artistIdAtual || null, contexto: contextoAtual };
+            const urlFundos2 = encontrarUrlFundos(document, artistIdAtual);
+            infoBandaSalva = { ...dados2, artistId: artistIdAtual || null, urlFundos: urlFundos2, contexto: contextoAtual };
             aplicarInfoBanda(infoBandaSalva);
             return;
           }
           if (!artistIdAtual) {
-            infoBandaSalva = { dinheiro: null, genero: null, ranking: null, artistId: null, contexto: contextoAtual };
+            infoBandaSalva = { dinheiro: null, genero: null, ranking: null, artistId: null, urlFundos: "", contexto: contextoAtual };
             aplicarInfoBanda(infoBandaSalva);
             return;
           }
           const urlArtista = new URL(`/World/Popmundo.aspx/Artist/${artistIdAtual}`, window.location.origin).href;
           const { html } = await buscarPaginaBackground(urlArtista);
-          const dados = extrairInfoBandaDoDocumento(parseHTML(html));
-          infoBandaSalva = { ...dados, artistId: artistIdAtual, contexto: contextoAtual };
+          const docArtista = parseHTML(html);
+          const dados = extrairInfoBandaDoDocumento(docArtista);
+          const urlFundos = encontrarUrlFundos(docArtista, artistIdAtual);
+          infoBandaSalva = { ...dados, artistId: artistIdAtual, urlFundos, contexto: contextoAtual };
           aplicarInfoBanda(infoBandaSalva);
         } catch (_) {
-          infoBandaSalva = { dinheiro: null, genero: null, ranking: null, artistId: null, contexto: contextoAtual };
+          infoBandaSalva = { dinheiro: null, genero: null, ranking: null, artistId: null, urlFundos: "", contexto: contextoAtual };
           aplicarInfoBanda(infoBandaSalva);
         } finally {
           infoBandaColetando = false;
         }
       }
+      function fecharModalFundos() {
+        const modalAntigo = document.getElementById(ID_MODAL_FUNDOS);
+        if (modalAntigo && modalAntigo.parentNode) {
+          modalAntigo.parentNode.removeChild(modalAntigo);
+        }
+      }
+      async function abrirModalFundos() {
+        fecharModalFundos();
+        const alvo = document.body || document.documentElement;
+        if (!alvo) return;
+        const modal = document.createElement("div");
+        modal.id = ID_MODAL_FUNDOS;
+        modal.setAttribute("data-pm-utils-window", "1");
+        modal.style.cssText = [
+          "position:fixed",
+          "top:50%",
+          "left:50%",
+          "transform:translate(-50%,-50%)",
+          "width:390px",
+          "max-width:calc(100vw - 24px)",
+          "max-height:85vh",
+          "z-index:2147483647",
+          "background:#181b22",
+          "color:#ffffff",
+          "border:1px solid #3c4459",
+          "border-radius:12px",
+          "box-shadow:0 16px 40px rgba(0,0,0,0.65)",
+          "display:flex",
+          "flex-direction:column",
+          "overflow:hidden",
+          'font-family:"Segoe UI",system-ui,-apple-system,Arial,sans-serif',
+          "font-size:12px",
+          "box-sizing:border-box"
+        ].join(";");
+        const hdr = document.createElement("div");
+        hdr.className = "pmw-shell-hdr";
+        hdr.style.cssText = [
+          "display:flex",
+          "align-items:center",
+          "justify-content:space-between",
+          "gap:8px",
+          "padding:10px 12px",
+          "background:#232732",
+          "border-bottom:1px solid #2e3442",
+          "cursor:move",
+          "user-select:none"
+        ].join(";");
+        const hdrLeft = document.createElement("div");
+        hdrLeft.style.cssText = "display:flex;align-items:center;gap:7px;min-width:0;";
+        const hdrIcon = document.createElement("span");
+        hdrIcon.className = "pmw-shell-icon";
+        hdrIcon.textContent = "💰";
+        hdrIcon.style.cssText = [
+          "width:22px",
+          "height:22px",
+          "border-radius:6px",
+          "background:rgba(52, 211, 153, 0.16)",
+          "border:1px solid rgba(52, 211, 153, 0.45)",
+          "color:#34d399",
+          "display:inline-flex",
+          "align-items:center",
+          "justify-content:center",
+          "font-size:12px",
+          "flex-shrink:0"
+        ].join(";");
+        const hdrTitle = document.createElement("span");
+        hdrTitle.className = "pmw-shell-title";
+        hdrTitle.textContent = tUtils("Gerenciar fundos da banda", "Manage band funds");
+        hdrTitle.style.cssText = "font-size:13px;font-weight:700;color:#ffffff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;";
+        const btnFecharModal = document.createElement("button");
+        btnFecharModal.id = "pm-banda-fundos-close";
+        btnFecharModal.className = "pmw-shell-btn pmw-shell-close";
+        btnFecharModal.type = "button";
+        btnFecharModal.textContent = "×";
+        btnFecharModal.title = tUtils("Fechar", "Close");
+        btnFecharModal.style.cssText = [
+          "width:26px",
+          "height:24px",
+          "display:inline-flex",
+          "align-items:center",
+          "justify-content:center",
+          "background:#3a1f24",
+          "color:#fecdd3",
+          "border:1px solid #7c3541",
+          "border-radius:6px",
+          "font-size:13px",
+          "font-weight:700",
+          "cursor:pointer",
+          "flex-shrink:0"
+        ].join(";");
+        hdrLeft.appendChild(hdrIcon);
+        hdrLeft.appendChild(hdrTitle);
+        hdr.appendChild(hdrLeft);
+        hdr.appendChild(btnFecharModal);
+        const bodyModal = document.createElement("div");
+        bodyModal.style.cssText = "padding:11px 12px;overflow-y:auto;display:flex;flex-direction:column;gap:9px;";
+        const statusModal = document.createElement("div");
+        statusModal.id = "pm-banda-fundos-status";
+        statusModal.style.cssText = [
+          "background:#232836",
+          "border:1px solid #394157",
+          "border-left:3px solid #34d399",
+          "border-radius:7px",
+          "padding:6px 9px",
+          "font-size:11px",
+          "font-weight:600",
+          "color:#ffffff"
+        ].join(";");
+        statusModal.textContent = tUtils("Carregando informações financeiras...", "Loading financial details...");
+        function definirStatusModal(texto, tipo = "info") {
+          statusModal.textContent = texto;
+          if (tipo === "erro") {
+            statusModal.style.borderLeftColor = "#f87171";
+          } else if (tipo === "ok") {
+            statusModal.style.borderLeftColor = "#34d399";
+          } else {
+            statusModal.style.borderLeftColor = "#38bdf8";
+          }
+        }
+        function criarBalaoAcaoFundos(opts) {
+          const card = document.createElement("div");
+          card.id = opts.id;
+          card.className = "pmw-card";
+          card.style.cssText = [
+            `background:${opts.bg}`,
+            `border:1px solid ${opts.border}`,
+            "border-radius:9px",
+            "padding:9px 10px",
+            "display:flex",
+            "flex-direction:column",
+            "gap:7px"
+          ].join(";");
+          const topo = document.createElement("div");
+          topo.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:8px;";
+          const tituloCard = document.createElement("strong");
+          tituloCard.textContent = opts.titulo;
+          tituloCard.style.cssText = "font-size:12px;font-weight:700;color:#ffffff;";
+          const badgeStatus = document.createElement("span");
+          badgeStatus.className = "pmw-muted";
+          badgeStatus.style.cssText = "font-size:10px;font-weight:600;color:#cbd5e1;";
+          topo.appendChild(tituloCard);
+          topo.appendChild(badgeStatus);
+          const saldoLinha = document.createElement("div");
+          saldoLinha.style.cssText = "display:flex;align-items:baseline;justify-content:space-between;gap:8px;";
+          const lblSaldo = document.createElement("span");
+          lblSaldo.className = "pmw-stat-lbl";
+          lblSaldo.textContent = opts.rotuloSaldo;
+          lblSaldo.style.cssText = "font-size:11px;color:#cbd5e1;";
+          const valSaldo = document.createElement("strong");
+          valSaldo.className = "pmw-stat-val";
+          valSaldo.textContent = "…";
+          valSaldo.style.cssText = `font-size:13px;font-weight:700;color:${opts.corSaldo};`;
+          saldoLinha.appendChild(lblSaldo);
+          saldoLinha.appendChild(valSaldo);
+          const descEl = document.createElement("div");
+          descEl.className = "pmw-muted";
+          descEl.textContent = opts.descricao;
+          descEl.style.cssText = "font-size:10px;line-height:1.35;color:#cbd5e1;";
+          const rowInput = document.createElement("div");
+          rowInput.style.cssText = "display:flex;align-items:center;gap:6px;";
+          const inputWrap = document.createElement("div");
+          inputWrap.style.cssText = "flex:1;display:flex;align-items:center;gap:5px;min-width:0;";
+          const input = document.createElement("input");
+          input.id = opts.inputId;
+          input.type = "text";
+          input.inputMode = "numeric";
+          input.placeholder = tUtils("Ex: 1000", "e.g. 1000");
+          input.disabled = true;
+          input.style.cssText = [
+            "flex:1",
+            "min-width:0",
+            "padding:6px 8px",
+            "background:#12151d",
+            "color:#ffffff",
+            "border:1px solid #3c4459",
+            "border-radius:6px",
+            "font-size:12px",
+            "box-sizing:border-box"
+          ].join(";");
+          const sufixo = document.createElement("span");
+          sufixo.className = "pmw-muted";
+          sufixo.textContent = "M$";
+          sufixo.style.cssText = "font-size:11px;font-weight:700;color:#cbd5e1;flex-shrink:0;";
+          inputWrap.appendChild(input);
+          inputWrap.appendChild(sufixo);
+          const btn = document.createElement("button");
+          btn.id = opts.btnId;
+          btn.className = "pmu-primary-action-btn";
+          btn.type = "button";
+          btn.textContent = opts.textoBotao;
+          btn.disabled = true;
+          btn.style.cssText = [
+            "padding:6px 10px",
+            "background:#047857",
+            "color:#ecfdf5",
+            "border:1px solid #10b981",
+            "border-radius:6px",
+            "font-size:11px",
+            "font-weight:700",
+            "cursor:pointer",
+            "white-space:nowrap",
+            "flex-shrink:0"
+          ].join(";");
+          rowInput.appendChild(inputWrap);
+          rowInput.appendChild(btn);
+          const avisoBloqueio = document.createElement("div");
+          avisoBloqueio.style.cssText = [
+            "display:none",
+            "font-size:10.5px",
+            "font-weight:600",
+            "color:#fca5a5",
+            "background:rgba(127, 29, 29, 0.25)",
+            "border:1px solid rgba(248, 113, 113, 0.45)",
+            "border-radius:6px",
+            "padding:5px 7px"
+          ].join(";");
+          card.appendChild(topo);
+          card.appendChild(saldoLinha);
+          card.appendChild(descEl);
+          card.appendChild(rowInput);
+          card.appendChild(avisoBloqueio);
+          return {
+            card,
+            valSaldo,
+            badgeStatus,
+            input,
+            btn,
+            avisoBloqueio
+          };
+        }
+        const balaoDist = criarBalaoAcaoFundos({
+          id: "pm-banda-fundos-distribuir",
+          titulo: tUtils("Distribuir dinheiro aos membros", "Distribute money to members"),
+          rotuloSaldo: tUtils("Saldo da banda:", "Band balance:"),
+          corSaldo: "#34d399",
+          bg: "rgba(16, 185, 129, 0.10)",
+          border: "rgba(52, 211, 153, 0.45)",
+          descricao: tUtils(
+            "Divide igualmente entre os integrantes. Mínimo: 100 M$ (somente número inteiro).",
+            "Splits equally among band members. Minimum: 100 M$ (whole integer only)."
+          ),
+          inputId: "pm-banda-dist-input",
+          btnId: "pm-banda-dist-btn",
+          textoBotao: tUtils("Distribuir dinheiro", "Distribute money")
+        });
+        const balaoInv = criarBalaoAcaoFundos({
+          id: "pm-banda-fundos-investir",
+          titulo: tUtils("Investir dinheiro na banda", "Invest money in the band"),
+          rotuloSaldo: tUtils("Seu dinheiro em mãos:", "Your cash on hand:"),
+          corSaldo: "#7dd3fc",
+          bg: "rgba(12, 74, 110, 0.22)",
+          border: "rgba(56, 189, 248, 0.45)",
+          descricao: tUtils(
+            "Transfere do seu personagem para a banda. Mínimo: 100 M$ (somente número inteiro).",
+            "Transfers from your character to the band. Minimum: 100 M$ (whole integer only)."
+          ),
+          inputId: "pm-banda-inv-input",
+          btnId: "pm-banda-inv-btn",
+          textoBotao: tUtils("Transferir dinheiro", "Transfer money")
+        });
+        bodyModal.appendChild(statusModal);
+        bodyModal.appendChild(balaoDist.card);
+        bodyModal.appendChild(balaoInv.card);
+        modal.appendChild(hdr);
+        modal.appendChild(bodyModal);
+        alvo.appendChild(modal);
+        btnFecharModal.onclick = fecharModalFundos;
+        hdr.addEventListener("mousedown", (e) => {
+          if (e.target && e.target.closest && e.target.closest("button")) return;
+          const startX = e.clientX;
+          const startY = e.clientY;
+          const rect = modal.getBoundingClientRect();
+          modal.style.transform = "none";
+          modal.style.left = `${rect.left}px`;
+          modal.style.top = `${rect.top}px`;
+          const origLeft = rect.left;
+          const origTop = rect.top;
+          const onMove = (ev) => {
+            modal.style.left = `${Math.max(4, Math.min(window.innerWidth - rect.width - 4, origLeft + ev.clientX - startX))}px`;
+            modal.style.top = `${Math.max(4, Math.min(window.innerHeight - 40, origTop + ev.clientY - startY))}px`;
+          };
+          const onUp = () => {
+            document.removeEventListener("mousemove", onMove);
+            document.removeEventListener("mouseup", onUp);
+          };
+          document.addEventListener("mousemove", onMove);
+          document.addEventListener("mouseup", onUp);
+        });
+        if (!modalEscBound) {
+          modalEscBound = true;
+          document.addEventListener("keydown", (ev) => {
+            if (ev.key === "Escape" && document.getElementById(ID_MODAL_FUNDOS)) {
+              fecharModalFundos();
+            }
+          });
+        }
+        let estadoFundosAtual = null;
+        let acaoEmAndamento = false;
+        let urlFundosAtiva = "";
+        function aplicarEstadoFundosNoModal(estado) {
+          estadoFundosAtual = estado;
+          const saldoBandaExibir = estado.saldoBanda || infoBandaSalva && infoBandaSalva.dinheiro || tUtils("Sem informação", "No info");
+          balaoDist.valSaldo.textContent = saldoBandaExibir;
+          if (estado.saldoBanda) {
+            if (!infoBandaSalva) {
+              infoBandaSalva = { dinheiro: estado.saldoBanda, genero: null, ranking: null, artistId: null, urlFundos: urlFundosAtiva, contexto: obterChaveContextoAtual() };
+            } else {
+              infoBandaSalva.dinheiro = estado.saldoBanda;
+            }
+            aplicarInfoBanda(infoBandaSalva);
+          }
+          if (estado.podeDistribuir) {
+            balaoDist.badgeStatus.textContent = tUtils("Líder ativo", "Leader active");
+            balaoDist.input.disabled = false;
+            balaoDist.btn.disabled = false;
+            balaoDist.btn.style.opacity = "";
+            balaoDist.btn.style.cursor = "pointer";
+            balaoDist.avisoBloqueio.style.display = "none";
+          } else {
+            balaoDist.badgeStatus.textContent = tUtils("Bloqueado", "Locked");
+            balaoDist.input.disabled = true;
+            balaoDist.input.value = "";
+            balaoDist.btn.disabled = true;
+            balaoDist.btn.style.opacity = "0.5";
+            balaoDist.btn.style.cursor = "not-allowed";
+            balaoDist.avisoBloqueio.textContent = tUtils(
+              "🔒 Bloqueado: somente o(a) líder da banda pode distribuir dinheiro.",
+              "🔒 Locked: only a band leader can distribute money."
+            );
+            balaoDist.avisoBloqueio.style.display = "block";
+          }
+          balaoInv.valSaldo.textContent = estado.saldoPersonagem || tUtils("Sem informação", "No info");
+          if (estado.podeInvestir) {
+            balaoInv.badgeStatus.textContent = tUtils("Disponível", "Available");
+            balaoInv.input.disabled = false;
+            balaoInv.btn.disabled = false;
+            balaoInv.btn.style.opacity = "";
+            balaoInv.btn.style.cursor = "pointer";
+            balaoInv.avisoBloqueio.style.display = "none";
+          } else {
+            balaoInv.badgeStatus.textContent = tUtils("Indisponível", "Unavailable");
+            balaoInv.input.disabled = true;
+            balaoInv.btn.disabled = true;
+            balaoInv.btn.style.opacity = "0.5";
+            balaoInv.btn.style.cursor = "not-allowed";
+            balaoInv.avisoBloqueio.textContent = tUtils(
+              "Opção de investimento indisponível para este personagem no momento.",
+              "Investment option is currently unavailable for this character."
+            );
+            balaoInv.avisoBloqueio.style.display = "block";
+          }
+        }
+        async function carregarPaginaFundos(silentStatus = false) {
+          const artistIdAtual = infoBandaSalva && infoBandaSalva.artistId || await resolverIdArtistaPersonagemAtual();
+          if (!artistIdAtual) {
+            definirStatusModal(
+              tUtils("Não foi possível identificar a banda do personagem atual.", "Could not identify the current character band."),
+              "erro"
+            );
+            return null;
+          }
+          const saldoCharInicial = await resolverDinheiroPersonagemAtual();
+          if (saldoCharInicial) {
+            balaoInv.valSaldo.textContent = saldoCharInicial;
+          }
+          let urlDescoberta = infoBandaSalva && infoBandaSalva.urlFundos || encontrarUrlFundos(document, artistIdAtual);
+          if (!urlDescoberta && !/^\/World\/Popmundo\.aspx\/Artist\/\d+(?:$|[?#])/i.test(window.location.pathname)) {
+            try {
+              const urlArtista = new URL(`/World/Popmundo.aspx/Artist/${artistIdAtual}`, window.location.origin).href;
+              const { html: htmlArtista } = await buscarPaginaBackground(urlArtista);
+              const docArtista = parseHTML(htmlArtista);
+              urlDescoberta = encontrarUrlFundos(docArtista, artistIdAtual);
+            } catch (_) {
+            }
+          }
+          const candidatos = listarCandidatosUrlFundos(artistIdAtual, urlDescoberta);
+          let estadoValido = null;
+          let ultimoEstado = null;
+          for (const urlCand of candidatos) {
+            try {
+              const { html, urlFinal } = await buscarPaginaBackground(urlCand);
+              const docFundos = parseHTML(html);
+              const estado = analisarPaginaFundos(
+                docFundos,
+                urlFinal || urlCand,
+                infoBandaSalva ? infoBandaSalva.dinheiro : "",
+                saldoCharInicial
+              );
+              ultimoEstado = estado;
+              if (estado.encontrouCaixasFundos) {
+                urlFundosAtiva = urlFinal || urlCand;
+                if (infoBandaSalva) {
+                  infoBandaSalva.urlFundos = urlFundosAtiva;
+                }
+                estadoValido = estado;
+                break;
+              }
+            } catch (_) {
+            }
+          }
+          const estadoFinal = estadoValido || ultimoEstado || {
+            doc: document,
+            urlBase: urlFundosAtiva,
+            encontrouCaixasFundos: false,
+            form: null,
+            saldoBanda: infoBandaSalva ? infoBandaSalva.dinheiro : "",
+            saldoPersonagem: saldoCharInicial || "",
+            podeDistribuir: false,
+            podeInvestir: false,
+            distribuir: {},
+            investir: {}
+          };
+          aplicarEstadoFundosNoModal(estadoFinal);
+          if (!estadoFinal.encontrouCaixasFundos) {
+            definirStatusModal(
+              tUtils('Página "Gerenciar fundos" não encontrada ou inacessível para esta banda.', '"Manage funds" page not found or inaccessible for this band.'),
+              "erro"
+            );
+            return estadoFinal;
+          }
+          if (!silentStatus) {
+            definirStatusModal(
+              tUtils("Pronto. Escolha distribuir ou investir um valor inteiro (mín. 100 M$).", "Ready. Enter a whole integer amount to distribute or invest (min. 100 M$)."),
+              "info"
+            );
+          }
+          return estadoFinal;
+        }
+        async function executarTransacaoFundos(tipo) {
+          if (acaoEmAndamento || !estadoFundosAtual) return;
+          const ehDist = tipo === "distribuir";
+          if (ehDist && !estadoFundosAtual.podeDistribuir) {
+            definirStatusModal(
+              tUtils("Somente o(a) líder da banda pode distribuir dinheiro.", "Only a band leader can distribute money."),
+              "erro"
+            );
+            return;
+          }
+          if (!ehDist && !estadoFundosAtual.podeInvestir) {
+            definirStatusModal(
+              tUtils("Investimento indisponível no momento.", "Investment is currently unavailable."),
+              "erro"
+            );
+            return;
+          }
+          const inputEl = ehDist ? balaoDist.input : balaoInv.input;
+          const valorRaw = String(inputEl.value || "").trim();
+          if (!/^\d+$/.test(valorRaw)) {
+            definirStatusModal(
+              tUtils("Digite apenas números inteiros, sem pontos ou vírgulas.", "Enter whole numbers only, without dots or commas."),
+              "erro"
+            );
+            return;
+          }
+          const valorNum = parseInt(valorRaw, 10);
+          if (!Number.isFinite(valorNum) || valorNum < 100) {
+            definirStatusModal(
+              tUtils("O valor mínimo para transferência é de 100 M$.", "Minimum transfer amount is 100 M$."),
+              "erro"
+            );
+            return;
+          }
+          const cfg = ehDist ? estadoFundosAtual.distribuir : estadoFundosAtual.investir;
+          const outroCfg = ehDist ? estadoFundosAtual.investir : estadoFundosAtual.distribuir;
+          const formAlvo = cfg && cfg.form || estadoFundosAtual.form;
+          if (!formAlvo || !cfg.inputName || !cfg.btnName) {
+            definirStatusModal(
+              tUtils("Formulário de fundos não encontrado na página.", "Funds form not found on the page."),
+              "erro"
+            );
+            return;
+          }
+          acaoEmAndamento = true;
+          balaoDist.btn.disabled = true;
+          balaoInv.btn.disabled = true;
+          definirStatusModal(
+            ehDist ? tUtils("Enviando distribuição em segundo plano...", "Submitting distribution in the background...") : tUtils("Enviando investimento em segundo plano...", "Submitting investment in the background..."),
+            "info"
+          );
+          try {
+            const extras = {
+              [cfg.inputName]: String(valorNum),
+              [cfg.btnName]: cfg.btnVal
+            };
+            if (outroCfg && outroCfg.inputName && outroCfg.inputName !== cfg.inputName) {
+              extras[outroCfg.inputName] = "";
+            }
+            const body = coletarDadosFormulario(estadoFundosAtual.doc, formAlvo, extras);
+            const urlPost = resolverActionFormulario(formAlvo, estadoFundosAtual.urlBase || urlFundosAtiva);
+            const { html: htmlResp, urlFinal: urlResp } = await enviarFormularioBackground(urlPost, body);
+            const erroResp = verificarErroNaRespostaHtml(htmlResp);
+            if (erroResp) {
+              await carregarPaginaFundos(true);
+              definirStatusModal(erroResp, "erro");
+              registrarLog(`${ehDist ? "Distribuir" : "Investir"} erro: ${erroResp}`);
+              return;
+            }
+            inputEl.value = "";
+            const docResp = parseHTML(htmlResp);
+            const novoEstado = analisarPaginaFundos(docResp, urlResp || urlFundosAtiva, "");
+            if (novoEstado.form && (novoEstado.saldoBanda || novoEstado.saldoPersonagem)) {
+              aplicarEstadoFundosNoModal(novoEstado);
+            } else {
+              await carregarPaginaFundos(true);
+            }
+            const msgOk = ehDist ? fmtUtils("Distribuídos {val} M$ entre os membros!", "Distributed {val} M$ among members!", { val: valorNum }) : fmtUtils("Investidos {val} M$ na banda!", "Invested {val} M$ in the band!", { val: valorNum });
+            definirStatusModal(msgOk, "ok");
+            statusBox.textContent = msgOk;
+            registrarLog(msgOk);
+          } catch (err) {
+            const msgErro = err && err.message ? err.message : tUtils("Falha ao processar transferência.", "Failed to process transfer.");
+            definirStatusModal(msgErro, "erro");
+            registrarLog(msgErro);
+            try {
+              await carregarPaginaFundos(true);
+            } catch (_) {
+            }
+          } finally {
+            acaoEmAndamento = false;
+            if (estadoFundosAtual) {
+              aplicarEstadoFundosNoModal(estadoFundosAtual);
+            }
+          }
+        }
+        balaoDist.btn.onclick = () => executarTransacaoFundos("distribuir");
+        balaoInv.btn.onclick = () => executarTransacaoFundos("investir");
+        try {
+          await carregarPaginaFundos(false);
+        } catch (err) {
+          definirStatusModal(
+            err && err.message ? err.message : tUtils("Erro ao carregar Gerenciar fundos.", "Error loading Manage funds."),
+            "erro"
+          );
+        }
+      }
+      balaoDinheiro.addEventListener("click", () => {
+        abrirModalFundos();
+      });
+      balaoDinheiro.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          abrirModalFundos();
+        }
+      });
       const btnExecutar = document.createElement("button");
       btnExecutar.className = "pmu-primary-action-btn";
       btnExecutar.type = "button";
@@ -3194,7 +3981,7 @@
         extras[nomeBotao] = valorBotao;
         const body = coletarDadosFormulario(doc, form, extras);
         await sleep(COOLDOWN_MS);
-        const htmlResposta = await enviarFormularioBackground(urlFinal, body);
+        const { html: htmlResposta } = await enviarFormularioBackground(urlFinal, body);
         const erroResposta = verificarErroNaRespostaHtml(htmlResposta);
         if (erroResposta) {
           throw new Error(erroResposta);
@@ -3252,6 +4039,10 @@
         desmontar() {
           manutencaoRodando = false;
           limparLog();
+          const modalFundos = document.getElementById(ID_MODAL_FUNDOS);
+          if (modalFundos && modalFundos.parentNode) {
+            modalFundos.parentNode.removeChild(modalFundos);
+          }
           janelaShell.destruir();
           if (instanciaAtiva === controlador) {
             instanciaAtiva = null;
@@ -10768,10 +11559,13 @@
     const DELAY_POST_INTERACAO_MAX_MS = 2450;
     const DELAY_LEITURA_PAGINAS_MIN_MS = 1300;
     const DELAY_LEITURA_PAGINAS_MAX_MS = 2100;
+    const COOLDOWN_PADRAO_MS = 2e3;
+    const COOLDOWN_MIN_MS = 300;
     const MAX_INTERACOES_POR_CHAR = 4;
     const KEY_AUTO_RELACOES = "popmundo_interacao_auto_relacoes_v1";
     const KEY_FORCAR_SHOW_100 = "popmundo_interacao_forcar_100_v1";
     const KEY_RESUMO_RELACOES = "popmundo_interacao_resumo_relacoes_v1";
+    const KEY_COOLDOWN_INTERACAO = "popmundo_interacao_cooldown_ms_v1";
     const INTERACOES_POPMUNDO = {
       friendly: [
         { id: 158, name: "Dançar o fish slapping" },
@@ -10866,11 +11660,30 @@
       } catch (e) {
       }
     }
+    function lerCooldownInteracaoMs() {
+      const bruto = Number(lerValor(KEY_COOLDOWN_INTERACAO, COOLDOWN_PADRAO_MS));
+      if (!Number.isFinite(bruto) || bruto < COOLDOWN_MIN_MS) {
+        return COOLDOWN_PADRAO_MS;
+      }
+      return Math.round(bruto);
+    }
+    function gravarCooldownInteracaoMs(ms) {
+      const val = Math.max(COOLDOWN_MIN_MS, Math.round(Number(ms) || COOLDOWN_PADRAO_MS));
+      gravarValor(KEY_COOLDOWN_INTERACAO, String(val));
+      return val;
+    }
+    function obterFaixaCooldownEscalado(minBase, maxBase, pisoMin = 250) {
+      const atualMs = lerCooldownInteracaoMs();
+      const fator = atualMs / COOLDOWN_PADRAO_MS;
+      const min = Math.max(pisoMin, Math.round(minBase * fator));
+      const max = Math.max(min + 100, Math.round(maxBase * fator));
+      return [min, max];
+    }
     function sleep3(ms) {
       return new Promise((resolve) => setTimeout(resolve, ms));
     }
     function tempoHumanoAleatorio(minMs, maxMs) {
-      const min = Math.max(300, Number(minMs) || DELAY_NAVEGACAO_MIN_MS);
+      const min = Math.max(200, Number(minMs) || DELAY_NAVEGACAO_MIN_MS);
       const max = Math.max(min + 100, Number(maxMs) || DELAY_NAVEGACAO_MAX_MS);
       return Math.floor(min + Math.random() * (max - min + 1));
     }
@@ -11618,32 +12431,201 @@
         if (leituraPreviaEmAndamento || execucaoInteracoesEmAndamento) return;
         sincronizarContagemRelacoesNaPaginaAtual();
       };
-      const espacoAvisoPagina = document.createElement("div");
-      espacoAvisoPagina.style.cssText = "height:12px;";
-      const avisoPaginaBox = document.createElement("div");
-      avisoPaginaBox.id = "char-interacao-aviso-pagina";
-      avisoPaginaBox.style.cssText = [
+      const espacoCooldown = document.createElement("div");
+      espacoCooldown.style.cssText = "height:10px;";
+      const cooldownBox = document.createElement("div");
+      cooldownBox.id = "char-interacao-cooldown-box";
+      cooldownBox.className = "pmw-card";
+      cooldownBox.style.cssText = [
+        "background:#1e2330",
+        "border:1px solid #2f364a",
+        "border-radius:8px",
+        "overflow:hidden",
+        "font-size:11px",
+        "color:#f3f4f6"
+      ].join(";");
+      const cooldownHdr = document.createElement("div");
+      cooldownHdr.id = "char-interacao-cooldown-toggle";
+      cooldownHdr.setAttribute("role", "button");
+      cooldownHdr.setAttribute("tabindex", "0");
+      cooldownHdr.style.cssText = [
+        "display:flex",
+        "align-items:center",
+        "justify-content:space-between",
+        "gap:6px",
+        "padding:7px 10px",
+        "cursor:pointer",
+        "user-select:none"
+      ].join(";");
+      const cooldownHdrLeft = document.createElement("div");
+      cooldownHdrLeft.style.cssText = "display:flex;align-items:center;gap:6px;min-width:0;flex-wrap:wrap;";
+      const cooldownTitulo = document.createElement("strong");
+      cooldownTitulo.textContent = tUtils("Cooldown:", "Cooldown:");
+      cooldownTitulo.style.cssText = "font-size:11.5px;font-weight:700;color:#e5e7eb;";
+      const cooldownAtualLbl = document.createElement("span");
+      cooldownAtualLbl.id = "char-interacao-cooldown-atual";
+      cooldownAtualLbl.style.cssText = "font-size:10.5px;font-weight:700;color:#7dd3fc;";
+      const cooldownChevron = document.createElement("span");
+      cooldownChevron.id = "char-interacao-cooldown-chevron";
+      cooldownChevron.textContent = "▸";
+      cooldownChevron.style.cssText = "font-size:11px;font-weight:700;color:#7dd3fc;flex-shrink:0;";
+      cooldownHdrLeft.appendChild(cooldownTitulo);
+      cooldownHdrLeft.appendChild(cooldownAtualLbl);
+      cooldownHdr.appendChild(cooldownHdrLeft);
+      cooldownHdr.appendChild(cooldownChevron);
+      const cooldownBody = document.createElement("div");
+      cooldownBody.id = "char-interacao-cooldown-body";
+      cooldownBody.style.cssText = "display:none;padding:0 10px 8px 10px;border-top:1px solid #2f364a;flex-direction:column;gap:6px;";
+      const cooldownRow = document.createElement("div");
+      cooldownRow.style.cssText = "display:flex;align-items:center;gap:5px;margin-top:8px;";
+      const cooldownInput = document.createElement("input");
+      cooldownInput.id = "char-interacao-cooldown-input";
+      cooldownInput.type = "number";
+      cooldownInput.min = String(COOLDOWN_MIN_MS);
+      cooldownInput.step = "100";
+      cooldownInput.value = String(lerCooldownInteracaoMs());
+      cooldownInput.style.cssText = [
+        "flex:1",
+        "min-width:0",
+        "padding:4px 6px",
+        "background:#12151d",
+        "color:#ffffff",
+        "border:1px solid #3c4459",
+        "border-radius:5px",
+        "font-size:11px",
+        "box-sizing:border-box"
+      ].join(";");
+      const cooldownUnit = document.createElement("span");
+      cooldownUnit.textContent = "ms";
+      cooldownUnit.style.cssText = "font-size:10.5px;font-weight:600;color:#94a3b8;flex-shrink:0;";
+      const btnSalvarCooldown = document.createElement("button");
+      btnSalvarCooldown.id = "char-interacao-cooldown-save";
+      btnSalvarCooldown.type = "button";
+      btnSalvarCooldown.textContent = tUtils("Salvar", "Save");
+      btnSalvarCooldown.style.cssText = "padding:4px 8px;border-radius:5px;font-size:10.5px;font-weight:700;cursor:pointer;background:#1e3a5f;color:#e0f2fe;border:1px solid #38bdf8;flex-shrink:0;";
+      const btnPadraoCooldown = document.createElement("button");
+      btnPadraoCooldown.id = "char-interacao-cooldown-reset";
+      btnPadraoCooldown.type = "button";
+      btnPadraoCooldown.textContent = tUtils("Padrão", "Default");
+      btnPadraoCooldown.title = tUtils("Restaurar para 2000 ms", "Reset to 2000 ms");
+      btnPadraoCooldown.style.cssText = "padding:4px 7px;border-radius:5px;font-size:10.5px;font-weight:600;cursor:pointer;background:#2b303d;color:#cbd5e1;border:1px solid #3c4354;flex-shrink:0;";
+      cooldownRow.appendChild(cooldownInput);
+      cooldownRow.appendChild(cooldownUnit);
+      cooldownRow.appendChild(btnSalvarCooldown);
+      cooldownRow.appendChild(btnPadraoCooldown);
+      const cooldownAlerta = document.createElement("div");
+      cooldownAlerta.id = "char-interacao-cooldown-alerta";
+      cooldownAlerta.style.cssText = [
         "background:#332b14",
         "border:1px solid #854d0e",
         "border-left:3px solid #facc15",
+        "border-radius:6px",
+        "padding:5px 7px",
+        "font-size:10px",
+        "line-height:1.35",
+        "color:#fef08a"
+      ].join(";");
+      cooldownAlerta.textContent = tUtils(
+        "Padrão: 2000 ms (2,0s). Alterar para um tempo menor é por sua conta e pode conter riscos.",
+        "Default: 2000 ms (2.0s). Changing to a shorter delay is on your own and may carry risks."
+      );
+      function atualizarTextoCooldownAtual(feedback = "") {
+        const ms = lerCooldownInteracaoMs();
+        const seg = (ms / 1e3).toFixed(1).replace(".", ",");
+        cooldownAtualLbl.textContent = feedback ? `${ms} ms (${seg}s) · ${feedback}` : fmtUtils("Atual: {ms} ms ({s}s)", "Current: {ms} ms ({s}s)", { ms, s: seg });
+        cooldownAtualLbl.style.color = ms < COOLDOWN_PADRAO_MS ? "#facc15" : "#7dd3fc";
+        cooldownInput.value = String(ms);
+      }
+      atualizarTextoCooldownAtual();
+      btnSalvarCooldown.onclick = () => {
+        const val = Math.round(Number(cooldownInput.value));
+        if (!Number.isFinite(val) || val < COOLDOWN_MIN_MS) {
+          cooldownAtualLbl.textContent = fmtUtils("Mínimo: {min} ms", "Minimum: {min} ms", { min: COOLDOWN_MIN_MS });
+          cooldownAtualLbl.style.color = "#f87171";
+          return;
+        }
+        gravarCooldownInteracaoMs(val);
+        atualizarTextoCooldownAtual(tUtils("salvo", "saved"));
+      };
+      btnPadraoCooldown.onclick = () => {
+        gravarCooldownInteracaoMs(COOLDOWN_PADRAO_MS);
+        atualizarTextoCooldownAtual(tUtils("padrão", "default"));
+      };
+      let cooldownExpandido = false;
+      const alternarCooldown = () => {
+        cooldownExpandido = !cooldownExpandido;
+        cooldownBody.style.display = cooldownExpandido ? "flex" : "none";
+        cooldownChevron.textContent = cooldownExpandido ? "▾" : "▸";
+      };
+      cooldownHdr.addEventListener("click", alternarCooldown);
+      cooldownHdr.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          alternarCooldown();
+        }
+      });
+      cooldownBody.appendChild(cooldownRow);
+      cooldownBody.appendChild(cooldownAlerta);
+      cooldownBox.appendChild(cooldownHdr);
+      cooldownBox.appendChild(cooldownBody);
+      const espacoAtencao = document.createElement("div");
+      espacoAtencao.style.cssText = "height:8px;";
+      const atencaoCard = document.createElement("div");
+      atencaoCard.id = "char-interacao-atencao-box";
+      atencaoCard.className = "pmw-card";
+      atencaoCard.style.cssText = [
+        "background:#1e2330",
+        "border:1px solid #2f364a",
+        "border-left:3px solid #facc15",
         "border-radius:8px",
-        "padding:8px 10px",
+        "overflow:hidden"
+      ].join(";");
+      const atencaoHdr = document.createElement("div");
+      atencaoHdr.id = "char-interacao-atencao-toggle";
+      atencaoHdr.setAttribute("role", "button");
+      atencaoHdr.setAttribute("tabindex", "0");
+      atencaoHdr.style.cssText = [
+        "display:flex",
+        "align-items:center",
+        "justify-content:space-between",
+        "gap:8px",
+        "padding:7px 10px",
+        "cursor:pointer",
+        "user-select:none"
+      ].join(";");
+      const atencaoTitulo = document.createElement("strong");
+      atencaoTitulo.textContent = tUtils("⚠️ Atenção", "⚠️ Attention");
+      atencaoTitulo.style.cssText = "font-size:11.5px;font-weight:700;color:#fef08a;";
+      const atencaoChevron = document.createElement("span");
+      atencaoChevron.id = "char-interacao-atencao-chevron";
+      atencaoChevron.textContent = "▸";
+      atencaoChevron.style.cssText = "font-size:11px;font-weight:700;color:#fef08a;";
+      atencaoHdr.appendChild(atencaoTitulo);
+      atencaoHdr.appendChild(atencaoChevron);
+      const atencaoBody = document.createElement("div");
+      atencaoBody.id = "char-interacao-atencao-body";
+      atencaoBody.style.cssText = "display:none;padding:0 10px 9px 10px;border-top:1px solid #2f364a;flex-direction:column;gap:8px;";
+      const avisoPaginaBox = document.createElement("div");
+      avisoPaginaBox.id = "char-interacao-aviso-pagina";
+      avisoPaginaBox.style.cssText = [
+        "margin-top:8px",
+        "background:#332b14",
+        "border:1px solid #854d0e",
+        "border-left:3px solid #facc15",
+        "border-radius:7px",
+        "padding:7px 9px",
         "font-size:11px",
         "line-height:1.4",
         "color:#fef08a",
         "font-weight:600"
       ].join(";");
-      avisoPaginaBox.textContent = tUtils("Você deve estar na página do seu personagem ao abrir o script.", "You must be on your character's page when opening this module.");
-      const espacoObservacoes = document.createElement("div");
-      espacoObservacoes.style.cssText = "height:8px;";
+      avisoPaginaBox.textContent = tUtils(
+        "Você deve estar na página do seu personagem ao abrir o script e permanecer nela até terminar de rodar as interações.",
+        "You must be on your character's page when opening this script and stay on it until all interactions finish running."
+      );
       const observacoesBox = document.createElement("div");
       observacoesBox.id = "char-interacao-observacoes-texto";
       observacoesBox.style.cssText = [
-        "background:#1e2330",
-        "border:1px solid #2f364a",
-        "border-left:3px solid #7dd3fc",
-        "border-radius:8px",
-        "padding:8px 10px",
         "font-size:11px",
         "line-height:1.4",
         "color:#e5e7eb"
@@ -11654,6 +12636,23 @@
         `<div style="margin-bottom:4px;">${tUtils("2- Ao finalizar, o script limpa as notificações verdes do jogo em segundo plano.", "2- When finished, the script clears the game's green notifications in the background.")}</div>`,
         `<div>${tUtils("3- Quando finalizar o andamento das interações aparecerá no próprio script a mensagem Script finalizado.", '3- When all interactions finish, the script will show the "Script finished" message.')}</div>`
       ].join("");
+      atencaoBody.appendChild(avisoPaginaBox);
+      atencaoBody.appendChild(observacoesBox);
+      let atencaoExpandida = false;
+      const alternarAtencao = () => {
+        atencaoExpandida = !atencaoExpandida;
+        atencaoBody.style.display = atencaoExpandida ? "flex" : "none";
+        atencaoChevron.textContent = atencaoExpandida ? "▾" : "▸";
+      };
+      atencaoHdr.addEventListener("click", alternarAtencao);
+      atencaoHdr.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          alternarAtencao();
+        }
+      });
+      atencaoCard.appendChild(atencaoHdr);
+      atencaoCard.appendChild(atencaoBody);
       const espacoBotaoIniciar = document.createElement("div");
       espacoBotaoIniciar.style.cssText = "height:10px;";
       const btnIniciarPainel = document.createElement("button");
@@ -11720,10 +12719,10 @@
       corpo.appendChild(contadoresBox);
       corpo.appendChild(espacoBtnAtualizar);
       corpo.appendChild(btnAtualizarContagem);
-      corpo.appendChild(espacoAvisoPagina);
-      corpo.appendChild(avisoPaginaBox);
-      corpo.appendChild(espacoObservacoes);
-      corpo.appendChild(observacoesBox);
+      corpo.appendChild(espacoCooldown);
+      corpo.appendChild(cooldownBox);
+      corpo.appendChild(espacoAtencao);
+      corpo.appendChild(atencaoCard);
       corpo.appendChild(espacoBotaoIniciar);
       corpo.appendChild(btnIniciarPainel);
       corpo.appendChild(espacoBotaoParar);
@@ -11917,7 +12916,8 @@
       if (docInicialOpcional) {
         docAtual = docInicialOpcional;
       } else {
-        await aguardarRitmoHumano(DELAY_LEITURA_PAGINAS_MIN_MS, DELAY_LEITURA_PAGINAS_MAX_MS);
+        const [minPag, maxPag] = obterFaixaCooldownEscalado(DELAY_LEITURA_PAGINAS_MIN_MS, DELAY_LEITURA_PAGINAS_MAX_MS);
+        await aguardarRitmoHumano(minPag, maxPag);
         const respInicial = await buscarPaginaComUrlBackground(urlRelacoesInicial, window.location.href);
         docAtual = parseHTML2(respInicial.html);
         urlAtual = respInicial.urlFinal;
@@ -11945,12 +12945,13 @@
         if (paginaAtual >= totalPaginas) {
           break;
         }
+        const [minPag, maxPag] = obterFaixaCooldownEscalado(DELAY_LEITURA_PAGINAS_MIN_MS, DELAY_LEITURA_PAGINAS_MAX_MS);
         const proxima = await avancarPaginaRelacoesViaFetch(
           docAtual,
           paginaAtual,
           urlAtual,
-          DELAY_LEITURA_PAGINAS_MIN_MS,
-          DELAY_LEITURA_PAGINAS_MAX_MS
+          minPag,
+          maxPag
         );
         if (!proxima) {
           break;
@@ -12264,7 +13265,8 @@
         registrarLogInteracao(fmtUtils("Pulando personagem <b>{nome}</b> (prioridade: pular).", "Skipping character <b>{nome}</b> (priority: skip).", { nome: contato.nome || `ID ${id}` }));
         return urlOrigemRelacoes;
       }
-      await aguardarRitmoHumano(DELAY_NAVEGACAO_MIN_MS, DELAY_NAVEGACAO_MAX_MS);
+      const [navMin, navMax] = obterFaixaCooldownEscalado(DELAY_NAVEGACAO_MIN_MS, DELAY_NAVEGACAO_MAX_MS, 200);
+      await aguardarRitmoHumano(navMin, navMax);
       if (execucaoAbortada) return urlOrigemRelacoes;
       const perfilResp = await buscarPaginaComUrlBackground(contato.charUrl, urlOrigemRelacoes);
       const docPerfil = parseHTML2(perfilResp.html);
@@ -12279,7 +13281,7 @@
       let respInteract = null;
       if (myCityId === targetCityId) {
         if (estadoSessao && estadoSessao.localAtualId === locId) {
-          await aguardarRitmoHumano(DELAY_NAVEGACAO_MIN_MS, DELAY_NAVEGACAO_MAX_MS);
+          await aguardarRitmoHumano(...obterFaixaCooldownEscalado(DELAY_NAVEGACAO_MIN_MS, DELAY_NAVEGACAO_MAX_MS, 200));
           if (execucaoAbortada) return urlReferrerAtual;
           respInteract = await buscarPaginaComUrlBackground(
             `${window.location.origin}/World/Popmundo.aspx/Interact/${id}`,
@@ -12288,7 +13290,7 @@
           urlReferrerAtual = respInteract.urlFinal;
         } else {
           registrarLogInteracao(fmtUtils("Movendo para a localização: <b>{loc}</b>", "Moving to location: <b>{loc}</b>", { loc: locName }));
-          await aguardarRitmoHumano(DELAY_NAVEGACAO_MIN_MS, DELAY_NAVEGACAO_MAX_MS);
+          await aguardarRitmoHumano(...obterFaixaCooldownEscalado(DELAY_NAVEGACAO_MIN_MS, DELAY_NAVEGACAO_MAX_MS, 200));
           if (execucaoAbortada) return urlReferrerAtual;
           const moveUrl = `${window.location.origin}/World/Popmundo.aspx/Locale/MoveToLocale/${locId}/${id}`;
           const moveResp = await buscarPaginaComUrlBackground(moveUrl, urlReferrerAtual);
@@ -12296,7 +13298,7 @@
           if (estadoSessao) estadoSessao.houveAcoesNoServidor = true;
           if (/\/Locale\//i.test(moveResp.urlFinal)) {
             registrarLogInteracao(fmtUtils("Não é possivel entrar no local: <b>{name}</b>, tentando ligar...", "Cannot enter location: <b>{name}</b>, trying to call...", { name: charName }));
-            await aguardarRitmoHumano(DELAY_NAVEGACAO_MIN_MS, DELAY_NAVEGACAO_MAX_MS);
+            await aguardarRitmoHumano(...obterFaixaCooldownEscalado(DELAY_NAVEGACAO_MIN_MS, DELAY_NAVEGACAO_MAX_MS, 200));
             if (execucaoAbortada) return urlReferrerAtual;
             respInteract = await buscarPaginaComUrlBackground(
               `${window.location.origin}/World/Popmundo.aspx/Interact/Phone/${id}`,
@@ -12308,7 +13310,7 @@
             respInteract = moveResp;
           } else {
             if (estadoSessao) estadoSessao.localAtualId = locId;
-            await aguardarRitmoHumano(DELAY_NAVEGACAO_MIN_MS, DELAY_NAVEGACAO_MAX_MS);
+            await aguardarRitmoHumano(...obterFaixaCooldownEscalado(DELAY_NAVEGACAO_MIN_MS, DELAY_NAVEGACAO_MAX_MS, 200));
             if (execucaoAbortada) return urlReferrerAtual;
             respInteract = await buscarPaginaComUrlBackground(
               `${window.location.origin}/World/Popmundo.aspx/Interact/${id}`,
@@ -12318,7 +13320,7 @@
           }
         }
       } else {
-        await aguardarRitmoHumano(DELAY_NAVEGACAO_MIN_MS, DELAY_NAVEGACAO_MAX_MS);
+        await aguardarRitmoHumano(...obterFaixaCooldownEscalado(DELAY_NAVEGACAO_MIN_MS, DELAY_NAVEGACAO_MAX_MS, 200));
         if (execucaoAbortada) return urlReferrerAtual;
         respInteract = await buscarPaginaComUrlBackground(
           `${window.location.origin}/World/Popmundo.aspx/Interact/${id}`,
@@ -12366,7 +13368,8 @@
         const actionAttr = form.getAttribute("action");
         const postUrl = actionAttr ? new URL(actionAttr, respInteract.urlFinal).href : respInteract.urlFinal;
         const body = coletarDadosFormulario(docInteract, form, extras);
-        await aguardarRitmoHumano(DELAY_POST_INTERACAO_MIN_MS, DELAY_POST_INTERACAO_MAX_MS);
+        const [postMin, postMax] = obterFaixaCooldownEscalado(DELAY_POST_INTERACAO_MIN_MS, DELAY_POST_INTERACAO_MAX_MS, COOLDOWN_MIN_MS);
+        await aguardarRitmoHumano(postMin, postMax);
         if (execucaoAbortada) return urlReferrerAtual;
         respInteract = await enviarFormularioBackground(postUrl, body, respInteract.urlFinal);
         urlReferrerAtual = respInteract.urlFinal;
@@ -12421,12 +13424,13 @@
             break;
           }
           atualizarJanelaStatusInteracao(fmtUtils("Carregando pág. {cur}/{tot}...", "Loading pg. {cur}/{tot}...", { cur: paginaAtual + 1, tot: totalPaginas }));
+          const [minPagLoop, maxPagLoop] = obterFaixaCooldownEscalado(DELAY_LEITURA_PAGINAS_MIN_MS, DELAY_LEITURA_PAGINAS_MAX_MS);
           const proxima = await avancarPaginaRelacoesViaFetch(
             docPagina,
             paginaAtual,
             urlPagina,
-            DELAY_LEITURA_PAGINAS_MIN_MS,
-            DELAY_LEITURA_PAGINAS_MAX_MS
+            minPagLoop,
+            maxPagLoop
           );
           if (!proxima) {
             break;
@@ -24575,9 +25579,15 @@ ${locMode}`;
     const COOLDOWN_MS = 1500;
     const CACHE_PREFIX = "popmundo_utils_cia_manutencao_resumo_v1:";
     const ID_JANELA_MODULO = "popmundo-modulo-cia-manutencao";
+    const ID_MODAL_LOCAIS = "popmundo-cia-locais-modal";
+    const NOTIF_COMPACT_ID = "pm-cia-notif-compact";
     let reparoCompanhiaRodando = false;
     let pararReparoCompanhia = false;
     let instanciaAtiva = null;
+    let empresasConhecidas = [];
+    let modalEscBound = false;
+    let personagemJogandoCache = null;
+    let notifObserver = null;
     function limparTextoLocal(el) {
       return el ? el.textContent.replace(/\s+/g, " ").trim() : "";
     }
@@ -24601,11 +25611,17 @@ ${locMode}`;
         return null;
       }
     }
-    function salvarResumo(totalCompanhias, totalLocais) {
+    function salvarResumo(totalCompanhias, totalLocais, empresas = null) {
       try {
+        const listaEmpresas = Array.isArray(empresas) ? empresas.map((e) => ({
+          id: String(e.id),
+          nome: String(e.nome || "").trim(),
+          qtdLocais: typeof e.qtdLocais === "number" ? e.qtdLocais : null
+        })) : null;
         const payload = {
           totalCompanhias: Number(totalCompanhias) || 0,
           totalLocais: Number(totalLocais) || 0,
+          empresas: listaEmpresas,
           atualizadoEm: Date.now()
         };
         localStorage.setItem(obterChavePersonagemAtual(), JSON.stringify(payload));
@@ -24624,6 +25640,148 @@ ${locMode}`;
       const titulo = limparTextoLocal(doc.querySelector("title")).toLowerCase();
       const urlPareceLogin = /login|signin|logon/i.test(String(doc.location?.href || ""));
       return temFormLogin || urlPareceLogin || /login|entrar/.test(titulo) && /senha|password/.test(htmlTexto.toLowerCase());
+    }
+    function parseNotifReparoTexto(txt) {
+      const limpo = String(txt || "").replace(/\s+/g, " ").trim();
+      if (!limpo) return null;
+      const m = limpo.match(
+        /(?:voc[êe]\s+reformou\s+e\s+elevou\s+a\s+condi[çc][ãa]o\s+de\s+(\d+)\s+loca(?:l|is)|you\s+(?:renovated|repaired)\s+and\s+(?:raised|improved)\s+the\s+condition\s+of\s+(\d+)\s+locale?s?)/i
+      );
+      if (!m) return null;
+      const qtd = parseInt(m[1] || m[2] || "1", 10);
+      return { qtdLocais: Number.isFinite(qtd) && qtd > 0 ? qtd : 1 };
+    }
+    function formatarResumoNotifReparo(totalLocais, totalEmpresas) {
+      return fmtUtils(
+        `Cia - Manutenção da companhia: {locais} ${totalLocais === 1 ? "local reparado" : "locais reparados"} em {empresas} ${totalEmpresas === 1 ? "empresa" : "empresas"}!`,
+        `Corp - Company maintenance: {locais} ${totalLocais === 1 ? "locale" : "locales"} repaired across {empresas} ${totalEmpresas === 1 ? "company" : "companies"}!`,
+        { locais: totalLocais, empresas: totalEmpresas }
+      );
+    }
+    function compactarNotificacoesReparoDOM(doc = document) {
+      if (!doc || typeof doc.querySelectorAll !== "function") return;
+      const selectors = [
+        "#ppm-notifications div",
+        "#ppm-notifications p",
+        "#ppm-notifications li",
+        "#notifications .notification",
+        "#notifications div",
+        ".notifications .notification",
+        ".notifications div",
+        ".notification-real",
+        ".notification-success",
+        ".notificationSuccess",
+        "#ctl00_cphTopColumn_ctl00_divNotifications div",
+        "#ctl00_cphTopColumn_ctl00_divNotifications p"
+      ].join(", ");
+      const excludedSel = `#${ID_JANELA_MODULO}, #${ID_MODAL_LOCAIS}, .box, .boxcontent, #ppm-sidemenu, #ppm-footer, table`;
+      const candidates = Array.from(doc.querySelectorAll(selectors)).filter((el) => {
+        if (!el || el.id === NOTIF_COMPACT_ID) return false;
+        if (el.dataset && el.dataset.pmCiaCompacted === "1") return false;
+        if (typeof el.matches === "function" && el.matches("#ppm-notifications, #notifications, .notifications, #ctl00_cphTopColumn_ctl00_divNotifications, #ppm-content")) {
+          return false;
+        }
+        if (typeof el.closest === "function" && el.closest(excludedSel)) return false;
+        if (!parseNotifReparoTexto(el.textContent)) return false;
+        const children = typeof el.querySelectorAll === "function" ? Array.from(el.querySelectorAll("div, p, li, span")) : [];
+        const hasInnerMatch = children.some((ch) => ch !== el && parseNotifReparoTexto(ch.textContent));
+        return !hasInnerMatch;
+      });
+      const visibleBars = candidates.filter((el) => !el.style || el.style.display !== "none");
+      if (!visibleBars.length) return;
+      const existingSummary = doc.getElementById(NOTIF_COMPACT_ID);
+      if (!existingSummary && visibleBars.length < 2) return;
+      const firstVisible = visibleBars[0];
+      let targetContainer = null;
+      let measuredMaxWidth = 0;
+      if (firstVisible) {
+        if (typeof firstVisible.closest === "function") {
+          targetContainer = firstVisible.closest("#notifications, #ppm-notifications, .notifications, #ctl00_cphTopColumn_ctl00_divNotifications");
+        }
+        if (!targetContainer) targetContainer = firstVisible.parentNode || null;
+        if (targetContainer === doc.body || targetContainer === doc.documentElement) {
+          targetContainer = doc.querySelector("#notifications, #ppm-notifications, .notifications, #ctl00_cphTopColumn_ctl00_divNotifications") || targetContainer;
+        }
+        try {
+          const rect = typeof firstVisible.getBoundingClientRect === "function" ? firstVisible.getBoundingClientRect() : null;
+          if (rect && rect.width > 40) measuredMaxWidth = Math.round(rect.width);
+        } catch (_) {
+        }
+      }
+      let somaLocaisNovas = 0;
+      visibleBars.forEach((el) => {
+        const parsed = parseNotifReparoTexto(el.textContent);
+        somaLocaisNovas += parsed ? parsed.qtdLocais : 1;
+        if (el.style && typeof el.style.setProperty === "function") el.style.setProperty("display", "none", "important");
+        else if (el.style) el.style.display = "none";
+        if (el.dataset) el.dataset.pmCiaCompacted = "1";
+      });
+      const prevEmpresas = existingSummary ? Number(existingSummary.getAttribute("data-empresas") || "0") || 0 : 0;
+      const prevLocais = existingSummary ? Number(existingSummary.getAttribute("data-locais") || "0") || 0 : 0;
+      const totalEmpresas = prevEmpresas + visibleBars.length;
+      const totalLocais = prevLocais + somaLocaisNovas;
+      const summaryText = formatarResumoNotifReparo(totalLocais, totalEmpresas);
+      if (existingSummary) {
+        existingSummary.setAttribute("data-empresas", String(totalEmpresas));
+        existingSummary.setAttribute("data-locais", String(totalLocais));
+        existingSummary.textContent = summaryText;
+        if (existingSummary.style && typeof existingSummary.style.setProperty === "function") existingSummary.style.setProperty("display", "block", "important");
+        else if (existingSummary.style) existingSummary.style.display = "block";
+      } else {
+        const bar = doc.createElement("div");
+        bar.id = NOTIF_COMPACT_ID;
+        bar.className = "pmw-notif-bar";
+        bar.setAttribute("data-empresas", String(totalEmpresas));
+        bar.setAttribute("data-locais", String(totalLocais));
+        if (bar.dataset) bar.dataset.pmCiaCompacted = "1";
+        bar.textContent = summaryText;
+        const css = [
+          "display:block",
+          "width:100%",
+          measuredMaxWidth > 0 ? `max-width:${measuredMaxWidth}px` : "max-width:100%",
+          "box-sizing:border-box",
+          "background:linear-gradient(to bottom, #6bbf36 0%, #489d19 100%)",
+          "background-color:#56ab26",
+          "border:1px solid #3f8a16",
+          "border-radius:3px",
+          "color:#ffffff",
+          "text-align:center",
+          "padding:4px 12px",
+          "margin:2px auto 6px auto",
+          "font-size:11.5px",
+          "font-weight:400",
+          "line-height:1.35",
+          "font-family:Arial, Helvetica, sans-serif"
+        ].join(";");
+        if (bar.style) bar.style.cssText = css;
+        const host = targetContainer || doc.querySelector("#notifications, #ppm-notifications, .notifications, #ctl00_cphTopColumn_ctl00_divNotifications");
+        if (host && typeof host.insertBefore === "function") {
+          host.insertBefore(bar, host.firstChild || null);
+        } else {
+          const ppmContent = doc.querySelector("#ppm-content, #content, main");
+          if (ppmContent && typeof ppmContent.prepend === "function") {
+            ppmContent.prepend(bar);
+          }
+        }
+      }
+    }
+    function setupNotificationCompactor() {
+      compactarNotificacoesReparoDOM(document);
+      if (notifObserver || typeof MutationObserver !== "function" || !document.body) return;
+      const target = document.querySelector("#ppm-notifications, #notifications, #ppm-content") || document.body;
+      let scheduled = false;
+      notifObserver = new MutationObserver(() => {
+        if (scheduled) return;
+        scheduled = true;
+        setTimeout(() => {
+          scheduled = false;
+          compactarNotificacoesReparoDOM(document);
+        }, 60);
+      });
+      notifObserver.observe(target, { childList: true, subtree: true });
+    }
+    function iniciarSegundoPlano() {
+      setupNotificationCompactor();
     }
     function extrairMensagemErro(doc) {
       if (!doc) return "";
@@ -24732,18 +25890,402 @@ ${locMode}`;
       }
       return html;
     }
-    function extrairIdsCompanhias(doc) {
+    function resolverActionFormulario(form, urlBase) {
+      const action = form && typeof form.getAttribute === "function" ? form.getAttribute("action") : "";
+      if (action && action.trim()) {
+        try {
+          return new URL(action.trim(), urlBase || window.location.origin).href;
+        } catch (_) {
+        }
+      }
+      return new URL(urlBase, window.location.origin).href;
+    }
+    function extrairMoedaTexto(texto) {
+      const m = String(texto || "").match(/(-?[0-9]{1,3}(?:[.,][0-9]{3})*(?:,[0-9]{2}|\.[0-9]{2})?\s*(?:M\$|\$|€|£))/i);
+      return m && m[1] ? m[1].trim() : "";
+    }
+    function extrairCompanhias(doc) {
       const root = doc || document;
-      const ids = /* @__PURE__ */ new Set();
+      const porId = /* @__PURE__ */ new Map();
       root.querySelectorAll('a[href*="/Company/"]').forEach((a) => {
-        if (a.closest("#ppm-sidemenu, nav, header, footer")) return;
+        if (a.closest && a.closest("#ppm-sidemenu, nav, header, footer")) return;
         const href = a.getAttribute("href") || "";
         const m = href.match(/\/Company\/(\d+)(?:[/?#]|$)/i);
-        if (m && m[1]) {
-          ids.add(m[1]);
+        if (!m || !m[1]) return;
+        const id = m[1];
+        const texto = limparTextoLocal(a);
+        const nomeValido = texto && !/^[>»‹«•]+$/.test(texto) && !/^(?:ver|detalhes|details|abrir|open)$/i.test(texto) ? texto : "";
+        if (!porId.has(id) || !porId.get(id).nome && nomeValido) {
+          porId.set(id, { id, nome: nomeValido });
         }
       });
-      return [...ids];
+      return Array.from(porId.values()).map((item) => ({
+        id: item.id,
+        nome: item.nome || fmtUtils("Companhia #{id}", "Company #{id}", { id: item.id })
+      }));
+    }
+    function extrairIdsCompanhias(doc) {
+      return extrairCompanhias(doc).map((c) => c.id);
+    }
+    function extrairNomeCompanhiaDaPagina(doc, fallback = "") {
+      if (!doc) return fallback;
+      const h = doc.querySelector("#ppm-content h1, #ppm-content h2, #ctl00_cphLeftColumn h1, #ctl00_cphLeftColumn h2");
+      if (h) {
+        const clone = h.cloneNode(true);
+        clone.querySelectorAll("a, img, span.pm-cl-pill").forEach((n) => n.remove());
+        const txt = limparTextoLocal(clone);
+        if (txt && !/^(?:informa[çc][ãa]o|locais da companhia|transferir dinheiro|notes)/i.test(txt)) {
+          return txt;
+        }
+      }
+      return fallback;
+    }
+    function normalizarNomeComparacao(txt) {
+      return String(txt || "").replace(/[★☆*]+/g, " ").replace(/\s+/g, " ").trim().toLowerCase();
+    }
+    function extrairIdLocaleDeHref(href) {
+      const s = String(href || "");
+      const m = s.match(/\/Locale\/(?:[^/?#]+\/)*(\d+)(?:[/?#]|$)/i);
+      return m && m[1] ? m[1] : s;
+    }
+    function extrairPresidenteDaPagina(doc) {
+      if (!doc) return { id: "", nome: "" };
+      const escopo = doc.querySelector("#ctl00_cphLeftColumn, #ppm-content") || doc.body;
+      if (!escopo) return { id: "", nome: "" };
+      const linhas = Array.from(escopo.querySelectorAll("tr"));
+      for (const tr of linhas) {
+        const tds = Array.from(tr.children).filter((c) => c.tagName === "TD" || c.tagName === "TH");
+        if (tds.length < 2) continue;
+        const rot = limparTextoLocal(tds[0]).replace(/:\s*$/, "");
+        if (/^(?:presidente|president|ceo|diretor(?:\(a\))?)$/i.test(rot)) {
+          const link = tds[1].querySelector ? tds[1].querySelector('a[href*="/Character/"]') : null;
+          const href = link ? link.getAttribute("href") || "" : "";
+          const m = href.match(/\/Character\/(\d+)(?:[/?#]|$)/i);
+          const id = m && m[1] ? m[1] : "";
+          const nome = limparTextoLocal(link || tds[1]);
+          if (nome || id) return { id, nome };
+        }
+      }
+      const cards = Array.from(escopo.querySelectorAll(".pm-cl-info-card, .box div, .box p"));
+      for (const el of cards) {
+        if (el.children && el.children.length > 6) continue;
+        const txt = limparTextoLocal(el);
+        const mTxt = txt.match(/^(?:presidente|president|ceo)\s*:?\s*(.+)$/i);
+        if (mTxt && mTxt[1]) {
+          const link = el.querySelector ? el.querySelector('a[href*="/Character/"]') : null;
+          const href = link ? link.getAttribute("href") || "" : "";
+          const mId = href.match(/\/Character\/(\d+)(?:[/?#]|$)/i);
+          return {
+            id: mId && mId[1] ? mId[1] : "",
+            nome: link ? limparTextoLocal(link) : mTxt[1].trim()
+          };
+        }
+      }
+      return { id: "", nome: "" };
+    }
+    function parseMoedaParaNumero(texto) {
+      const raw = String(texto || "").replace(/[^0-9.,-]/g, "").trim();
+      if (!raw) return NaN;
+      const mDec = raw.match(/([.,])(\d{1,2})$/);
+      if (mDec) {
+        const sep = mDec[1];
+        const idx = raw.lastIndexOf(sep);
+        const intPart = raw.slice(0, idx).replace(/[.,]/g, "");
+        const decPart = raw.slice(idx + 1);
+        return parseFloat(`${intPart}.${decPart}`);
+      }
+      return parseFloat(raw.replace(/[.,]/g, ""));
+    }
+    function formatarDeltaPreview(valorNum) {
+      const abs = Math.abs(valorNum);
+      const sinal = valorNum < 0 ? "-" : "+";
+      const formatado = abs.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      return ` ${sinal}${formatado} M$`;
+    }
+    function extrairNomePersonagemDoDocOverview(doc) {
+      if (!doc) return { id: "", nome: "" };
+      let id = "";
+      const idHolderEl = doc.querySelector(".charPresBox .idHolder, .characterPresentation .idHolder");
+      if (idHolderEl) {
+        const mHolder = limparTextoLocal(idHolderEl).match(/(\d+)/);
+        if (mHolder && mHolder[1]) id = mHolder[1];
+      }
+      if (!id) {
+        const linkOwn = doc.querySelector('#ppm-sidemenu a[href*="/Character/"], #ppm-content a[href*="/Character/"]');
+        if (linkOwn) {
+          const m = (linkOwn.getAttribute("href") || "").match(/\/Character\/(\d+)(?:[/?#]|$)/i);
+          if (m && m[1]) id = m[1];
+        }
+      }
+      const headings = Array.from(doc.querySelectorAll(".charPresBox h2, .characterPresentation h2, #ppm-content .box h2, #ctl00_cphLeftColumn .box h2, #ppm-content h1, #ppm-content h2"));
+      for (const h of headings) {
+        const clone = h.cloneNode(true);
+        if (clone.querySelectorAll) {
+          clone.querySelectorAll(".idHolder, img, script, style").forEach((n) => n.remove());
+        }
+        const nomeLimpo = limparTextoLocal(clone).replace(/[★☆*]+/g, "").trim();
+        if (nomeLimpo && !/^(?:personagem|character|entrar|login|informa[çc][õo]es|notifica[çc][õo]es|[úu]ltima postagem|registros|intera[çc][õo]es|aten[çc][ãa]o|escolha)/i.test(nomeLimpo)) {
+          return { id, nome: nomeLimpo };
+        }
+      }
+      return { id, nome: "" };
+    }
+    async function obterPersonagemJogandoAtual() {
+      if (personagemJogandoCache && (personagemJogandoCache.nome || personagemJogandoCache.id)) {
+        return personagemJogandoCache;
+      }
+      const selectChar = document.querySelector(
+        '#ctl00_cphTopColumn_ctl00_ddlCharacters, select[id*="ddlCharacter" i], select[name*="ddlCharacter" i], #ppm-header select'
+      );
+      if (selectChar && selectChar.options && selectChar.selectedIndex >= 0) {
+        const opt = selectChar.options[selectChar.selectedIndex];
+        const nomeOpt = limparTextoLocal(opt).replace(/[★☆*]+/g, "").trim();
+        const valOpt = String(opt && opt.value ? opt.value : "").trim();
+        const parecePlaceholder = /^(?:mudar|trocar|escolha|selecione|switch|choose|select)\b/i.test(nomeOpt);
+        if (nomeOpt && !parecePlaceholder && /^\d+$/.test(valOpt) && Number(valOpt) > 0) {
+          personagemJogandoCache = {
+            id: valOpt,
+            nome: nomeOpt
+          };
+          return personagemJogandoCache;
+        }
+      }
+      if (/^\/World\/Popmundo\.aspx\/Character(?:\/\d+)?(?:$|[?#])/i.test(window.location.pathname)) {
+        const sidemenu = document.getElementById("ppm-sidemenu");
+        const ehProprio = !sidemenu || Boolean(sidemenu.querySelector('a[href*="/Character/Diary"], a[href*="/Character/Focus"], a[href*="/Character/Improve"]'));
+        if (ehProprio) {
+          const infoTela = extrairNomePersonagemDoDocOverview(document);
+          if (infoTela.nome) {
+            personagemJogandoCache = infoTela;
+            return personagemJogandoCache;
+          }
+        }
+      }
+      try {
+        const htmlChar = await buscarPaginaBackground("/World/Popmundo.aspx/Character");
+        const docChar = parseHTML(htmlChar);
+        const infoChar = extrairNomePersonagemDoDocOverview(docChar);
+        if (infoChar.nome || infoChar.id) {
+          personagemJogandoCache = infoChar;
+          return personagemJogandoCache;
+        }
+      } catch (_) {
+      }
+      return { id: "", nome: "" };
+    }
+    function extrairCaixaEmpresaDoDocumento(doc) {
+      if (!doc) return "";
+      const escopo = doc.querySelector("#ctl00_cphLeftColumn, #ppm-content") || doc.body;
+      if (!escopo) return "";
+      const textoEscopo = limparTextoLocal(escopo);
+      const matchFundos = textoEscopo.match(/(?:fundos\s+dispon[íi]veis(?:\s+em[^:]+)?|available\s+funds(?:\s+in[^:]+)?)\s*:\s*([0-9.,]+\s*(?:M\$|\$|€|£))/i);
+      if (matchFundos && matchFundos[1]) {
+        return matchFundos[1].trim();
+      }
+      const linhas = Array.from(escopo.querySelectorAll("tr"));
+      for (const tr of linhas) {
+        const tds = Array.from(tr.children).filter((c) => c.tagName === "TD" || c.tagName === "TH");
+        if (tds.length < 2) continue;
+        const rot = limparTextoLocal(tds[0]).replace(/:\s*$/, "");
+        if (/^(?:dinheiro|cash|money|fundos|funds)$/i.test(rot)) {
+          const val = extrairMoedaTexto(limparTextoLocal(tds[1]));
+          if (val) return val;
+        }
+      }
+      const cards = Array.from(escopo.querySelectorAll(".pm-cl-info-card, .box, div, p"));
+      for (const el of cards) {
+        if (el.children && el.children.length > 6) continue;
+        const t = limparTextoLocal(el);
+        const m = t.match(/^(?:dinheiro|cash|money)\s*:?\s*([0-9.,]+\s*(?:M\$|\$|€|£))$/i);
+        if (m && m[1]) return m[1].trim();
+      }
+      return "";
+    }
+    function descobrirUrlTransferenciaLocais(doc, companyId = "") {
+      if (doc && typeof doc.querySelectorAll === "function") {
+        const links = Array.from(doc.querySelectorAll("#ppm-sidemenu a[href], #ctl00_cphRightColumn a[href], .sidemenu a[href], a[href]"));
+        const porTexto = links.find((a) => {
+          const href = String(a.getAttribute("href") || a.href || "");
+          if (!/\/Company\//i.test(href)) return false;
+          const txt = limparTextoLocal(a);
+          return /transfer[êe]ncia\s+de\s+dinheiro\s+dos\s+locais|transfer\s+locale\s+money|transfer\s+money.*locale|locale\s+money\s+transfer/i.test(txt);
+        });
+        if (porTexto) {
+          try {
+            return new URL(porTexto.getAttribute("href") || porTexto.href, window.location.origin).href;
+          } catch (_) {
+          }
+        }
+        const porHref = links.find((a) => {
+          const href = String(a.getAttribute("href") || a.href || "");
+          return /\/Company\/[^/]*(?:Transfer|Money|Cash|LocaleMoney)/i.test(href) && !/\/Locales\//i.test(href);
+        });
+        if (porHref) {
+          try {
+            return new URL(porHref.getAttribute("href") || porHref.href, window.location.origin).href;
+          } catch (_) {
+          }
+        }
+      }
+      if (companyId) {
+        return new URL(`/World/Popmundo.aspx/Company/TransferMoney/${companyId}`, window.location.origin).href;
+      }
+      return "";
+    }
+    function extrairQualidadeCelula(td) {
+      if (!td) return { cheias: null, total: 5, texto: "—" };
+      const clone = td.cloneNode(true);
+      const sortEl = clone.querySelector ? clone.querySelector(".sortkey") : null;
+      const sortNum = sortEl ? parseInt(limparTextoLocal(sortEl), 10) : NaN;
+      if (sortEl && sortEl.parentNode) sortEl.parentNode.removeChild(sortEl);
+      const imgs = Array.from(clone.querySelectorAll("img"));
+      if (imgs.length > 0) {
+        const total = imgs.length;
+        const cheias = imgs.filter((img) => {
+          const meta = `${img.getAttribute("src") || ""} ${img.getAttribute("alt") || ""} ${img.getAttribute("title") || ""} ${img.className || ""}`.toLowerCase();
+          return !/empty|grey|gray|off|blank|white|none|inactive|vazia/.test(meta);
+        }).length;
+        return { cheias, total, texto: `${cheias}/${total}` };
+      }
+      const txt = limparTextoLocal(clone);
+      if (txt) {
+        const estrelasCheias = (txt.match(/★/g) || []).length;
+        const estrelasVazias = (txt.match(/☆/g) || []).length;
+        if (estrelasCheias + estrelasVazias > 0) {
+          const total = estrelasCheias + estrelasVazias;
+          return { cheias: estrelasCheias, total, texto: `${estrelasCheias}/${total}` };
+        }
+        return { cheias: Number.isNaN(sortNum) ? null : sortNum, total: 5, texto: txt };
+      }
+      if (!Number.isNaN(sortNum)) {
+        return { cheias: sortNum, total: 5, texto: `${sortNum}/5` };
+      }
+      return { cheias: null, total: 5, texto: "—" };
+    }
+    function extrairCondicaoCelula(td) {
+      if (!td) return { pct: null, texto: "—" };
+      const clone = td.cloneNode(true);
+      const sortEl = clone.querySelector ? clone.querySelector(".sortkey") : null;
+      const sortNum = sortEl ? parseInt(limparTextoLocal(sortEl), 10) : NaN;
+      if (sortEl && sortEl.parentNode) sortEl.parentNode.removeChild(sortEl);
+      const barra = clone.querySelector('div[class*="rogressBar" i], [title*="%"]');
+      const fonteTxt = limparTextoLocal(barra || clone) || (barra ? barra.getAttribute("title") || "" : "");
+      const matchPct = String(fonteTxt || "").match(/(\d+(?:[.,]\d+)?)\s*%/);
+      if (matchPct && matchPct[1]) {
+        const pctNum = Math.max(0, Math.min(100, parseFloat(matchPct[1].replace(",", "."))));
+        return { pct: pctNum, texto: `${Math.round(pctNum)}%` };
+      }
+      if (!Number.isNaN(sortNum) && sortNum >= 0 && sortNum <= 100) {
+        return { pct: sortNum, texto: `${sortNum}%` };
+      }
+      const txt = limparTextoLocal(clone);
+      return { pct: null, texto: txt || "—" };
+    }
+    function extrairLocaisDetalhadosDaPagina(doc) {
+      if (!doc) return [];
+      const escopo = doc.querySelector("#ctl00_cphLeftColumn, #ppm-content") || doc.body;
+      if (!escopo) return [];
+      const tabelas = Array.from(escopo.querySelectorAll("table"));
+      for (const table of tabelas) {
+        const links = Array.from(table.querySelectorAll('a[href*="/Locale/"]'));
+        if (links.length === 0) continue;
+        const ths = Array.from(table.querySelectorAll("tr th")).map((th) => limparTextoLocal(th).toLowerCase());
+        const idxLocal = ths.findIndex((h) => /loca(?:l|is|le)|nome|name/.test(h));
+        const idxDinheiro = ths.findIndex((h) => /dinheiro|money|cash|caixa/.test(h));
+        const idxQualidade = ths.findIndex((h) => /qualidade|quality/.test(h));
+        const idxCondicao = ths.findIndex((h) => /condi[çc][ãa]o|condition/.test(h));
+        const locais = [];
+        const vistas = /* @__PURE__ */ new Set();
+        const trs = Array.from(table.querySelectorAll("tr"));
+        for (const tr of trs) {
+          if (tr.querySelector("th")) continue;
+          const tds = Array.from(tr.children).filter((c) => c.tagName === "TD");
+          if (tds.length === 0) continue;
+          const tdLocal = tds[idxLocal >= 0 ? idxLocal : 0];
+          const link = tdLocal && tdLocal.querySelector('a[href*="/Locale/"]') || tr.querySelector('a[href*="/Locale/"]');
+          if (!link) continue;
+          const href = link.getAttribute("href") || "";
+          const id = extrairIdLocaleDeHref(href);
+          if (vistas.has(id)) continue;
+          vistas.add(id);
+          const nome = limparTextoLocal(link);
+          let dinheiro = "";
+          if (idxDinheiro >= 0 && tds[idxDinheiro]) {
+            dinheiro = extrairMoedaTexto(limparTextoLocal(tds[idxDinheiro]));
+          } else {
+            for (const td of tds) {
+              const d = extrairMoedaTexto(limparTextoLocal(td));
+              if (d) {
+                dinheiro = d;
+                break;
+              }
+            }
+          }
+          const qualidade = idxQualidade >= 0 && tds[idxQualidade] ? extrairQualidadeCelula(tds[idxQualidade]) : { cheias: null, total: 5, texto: "—" };
+          const condicao = idxCondicao >= 0 && tds[idxCondicao] ? extrairCondicaoCelula(tds[idxCondicao]) : { pct: null, texto: "—" };
+          let fullHref = href;
+          try {
+            fullHref = new URL(href, window.location.origin).href;
+          } catch (_) {
+          }
+          locais.push({
+            id: String(id),
+            nome,
+            href: fullHref,
+            dinheiro: dinheiro || "—",
+            qualidade,
+            condicao,
+            inputName: ""
+          });
+        }
+        if (locais.length > 0) return locais;
+      }
+      return [];
+    }
+    function analisarPaginaTransferenciaLocais(doc, urlBase = "") {
+      if (!doc) return { valido: false };
+      const escopo = doc.querySelector("#ctl00_cphLeftColumn, #ppm-content") || doc.body;
+      if (!escopo) return { valido: false };
+      const btnSubmit = Array.from(doc.querySelectorAll('input[type="submit"], button')).find(
+        (el) => /transferir\s+dinheiro|transfer\s+money/i.test(`${el.getAttribute("value") || ""} ${el.textContent || ""}`.trim())
+      ) || null;
+      const tabela = Array.from(escopo.querySelectorAll("table")).find(
+        (t) => t.querySelector('a[href*="/Locale/"]') && Array.from(t.querySelectorAll("input")).some((inp) => {
+          const tipo = String(inp.getAttribute("type") || "text").toLowerCase();
+          return !["hidden", "submit", "button", "image", "reset", "checkbox", "radio"].includes(tipo);
+        })
+      );
+      const caixaEmpresa = extrairCaixaEmpresaDoDocumento(doc);
+      const linhas = [];
+      const trCandidatos = tabela ? Array.from(tabela.querySelectorAll("tr")) : Array.from(escopo.querySelectorAll("tr"));
+      for (const tr of trCandidatos) {
+        if (tr.querySelector("th")) continue;
+        if (tr.querySelector("table")) continue;
+        const link = tr.querySelector('a[href*="/Locale/"]');
+        if (!link) continue;
+        const href = link.getAttribute("href") || "";
+        const id = extrairIdLocaleDeHref(href);
+        const nome = limparTextoLocal(link);
+        const dinheiro = extrairMoedaTexto(limparTextoLocal(tr)) || "";
+        const input = Array.from(tr.querySelectorAll("input")).find((el) => {
+          const tipo = String(el.getAttribute("type") || "text").toLowerCase();
+          return !["hidden", "submit", "button", "image", "reset", "checkbox", "radio"].includes(tipo);
+        });
+        const inputName = input ? input.getAttribute("name") || input.getAttribute("id") || "" : "";
+        if (nome || inputName) {
+          linhas.push({ id: String(id), nome, dinheiro, inputName });
+        }
+      }
+      const form = btnSubmit && btnSubmit.closest && btnSubmit.closest("form") || tabela && tabela.closest && tabela.closest("form") || doc.querySelector("form");
+      return {
+        valido: Boolean(btnSubmit && form && linhas.length > 0),
+        doc,
+        urlBase,
+        form,
+        btnSubmit,
+        caixaEmpresa,
+        linhas
+      };
     }
     function contarLocaisNaPagina(doc) {
       if (!doc) return 0;
@@ -24865,11 +26407,30 @@ ${locMode}`;
         "#fbbf24"
       );
       const balaoLocais = criarBalaoResumo(
-        tUtils("Locais", "Locales"),
+        tUtils("Locais ▾", "Locales ▾"),
         "rgba(56, 189, 248, 0.55)",
         "rgba(12, 74, 110, 0.25)",
         "#7dd3fc"
       );
+      balaoLocais.balao.id = "pm-cia-locais-btn";
+      balaoLocais.balao.setAttribute("role", "button");
+      balaoLocais.balao.setAttribute("tabindex", "0");
+      balaoLocais.balao.title = tUtils(
+        "Clique para ver empresas, qualidade, condição e transferir dinheiro dos locais",
+        "Click to inspect companies, quality, condition and transfer locale money"
+      );
+      balaoLocais.balao.style.cursor = "pointer";
+      balaoLocais.balao.style.transition = "filter 0.12s ease";
+      const dicaLocais = document.createElement("span");
+      dicaLocais.textContent = tUtils("Gerenciar locais", "Manage locales");
+      dicaLocais.style.cssText = "display:block;font-size:9px;font-weight:500;color:#94a3b8;margin-top:2px;";
+      balaoLocais.balao.appendChild(dicaLocais);
+      balaoLocais.balao.addEventListener("mouseenter", () => {
+        balaoLocais.balao.style.filter = "brightness(1.1)";
+      });
+      balaoLocais.balao.addEventListener("mouseleave", () => {
+        balaoLocais.balao.style.filter = "";
+      });
       baloesWrap.appendChild(balaoCompanhias.balao);
       baloesWrap.appendChild(balaoLocais.balao);
       function atualizarBaloes(totalCompanhias, totalLocais) {
@@ -24936,47 +26497,62 @@ ${locMode}`;
           btnReparar.style.borderColor = "#f59e0b";
         }
       }
-      async function obterListaCompanhias() {
+      async function obterListaCompanhiasDetalhada() {
         const linkEscolha = document.querySelector('a[href*="/World/Popmundo.aspx/ChooseCompany"]');
         const urlEscolha = linkEscolha && linkEscolha.href ? linkEscolha.href : new URL("/World/Popmundo.aspx/ChooseCompany", window.location.origin).href;
         registrarLog(tUtils("Buscando lista de companhias em segundo plano...", "Fetching company list in background..."));
         const html = await buscarPaginaBackground(urlEscolha);
         const doc = parseHTML(html);
-        let ids = extrairIdsCompanhias(doc);
-        if (!ids.length && /\/Company\/\d+/i.test(window.location.pathname)) {
-          ids = extrairIdsCompanhias(document);
+        let empresas = extrairCompanhias(doc);
+        if (!empresas.length && /\/Company\/\d+/i.test(window.location.pathname)) {
+          empresas = extrairCompanhias(document);
         }
-        return ids;
+        empresasConhecidas = empresas.map((e) => ({ ...e, qtdLocais: null }));
+        return empresas;
+      }
+      async function obterListaCompanhias() {
+        const lista = await obterListaCompanhiasDetalhada();
+        return lista.map((e) => e.id);
       }
       async function carregarTotaisUmaVezAoAbrir() {
         const salvo = lerResumoSalvo();
         if (salvo) {
           atualizarBaloes(salvo.totalCompanhias, salvo.totalLocais);
+          if (Array.isArray(salvo.empresas) && salvo.empresas.length > 0) {
+            empresasConhecidas = salvo.empresas.map((e) => ({ ...e }));
+          }
           return salvo;
         }
         try {
           atualizarBaloes(null, null);
-          const ids = await obterListaCompanhias();
+          const empresas = await obterListaCompanhiasDetalhada();
+          const ids = empresas.map((e) => e.id);
           atualizarBaloes(ids.length, null);
           let somaLocais = 0;
-          for (let i = 0; i < ids.length; i++) {
+          const resumoEmpresas = [];
+          for (let i = 0; i < empresas.length; i++) {
             if (i > 0) {
               await sleep(COOLDOWN_MS);
             }
-            const urlLocales = new URL(`/World/Popmundo.aspx/Company/Locales/${ids[i]}`, window.location.origin).href;
+            const emp = empresas[i];
+            const urlLocales = new URL(`/World/Popmundo.aspx/Company/Locales/${emp.id}`, window.location.origin).href;
+            let qtd = 0;
             try {
               const htmlLocales = await buscarPaginaBackground(urlLocales);
               const docLocales = parseHTML(htmlLocales);
-              somaLocais += contarLocaisNaPagina(docLocales);
+              qtd = contarLocaisNaPagina(docLocales);
+              somaLocais += qtd;
             } catch (_) {
             }
+            resumoEmpresas.push({ id: emp.id, nome: emp.nome, qtdLocais: qtd });
           }
+          empresasConhecidas = resumoEmpresas;
           atualizarBaloes(ids.length, somaLocais);
-          salvarResumo(ids.length, somaLocais);
-          return { totalCompanhias: ids.length, totalLocais: somaLocais };
+          salvarResumo(ids.length, somaLocais, resumoEmpresas);
+          return { totalCompanhias: ids.length, totalLocais: somaLocais, empresas: resumoEmpresas };
         } catch (_) {
           atualizarBaloes(0, 0);
-          return { totalCompanhias: 0, totalLocais: 0 };
+          return { totalCompanhias: 0, totalLocais: 0, empresas: [] };
         }
       }
       async function repararLocaisDaCompanhia(companyId) {
@@ -25036,18 +26612,20 @@ ${locMode}`;
         let ignoradosOuErros = 0;
         let totalLocaisAcumulado = 0;
         try {
-          const ids = await obterListaCompanhias();
+          const listaEmpresas = await obterListaCompanhiasDetalhada();
+          const ids = listaEmpresas.map((e) => e.id);
           atualizarBaloes(ids.length, null);
           if (!ids.length) {
             atualizarBaloes(0, 0);
-            salvarResumo(0, 0);
+            salvarResumo(0, 0, []);
             statusBox.textContent = tUtils("Nenhuma companhia encontrada.", "No companies found.");
             registrarLog(tUtils("Nenhuma companhia encontrada.", "No companies found."));
             return;
           }
           statusBox.textContent = fmtUtils("Companhias encontradas: {n}", "Companies found: {n}", { n: ids.length });
           registrarLog(fmtUtils("Companhias encontradas: {n}", "Companies found: {n}", { n: ids.length }));
-          for (let i = 0; i < ids.length; i++) {
+          const resumoEmpresas = [];
+          for (let i = 0; i < listaEmpresas.length; i++) {
             if (i > 0) {
               await sleep(COOLDOWN_MS);
             }
@@ -25055,21 +26633,28 @@ ${locMode}`;
               registrarLog(tUtils("Processo interrompido pelo usuário.", "Process stopped by user."));
               break;
             }
-            const id = ids[i];
+            const emp = listaEmpresas[i];
+            const id = emp.id;
             statusBox.textContent = fmtUtils("Companhia {cur}/{total} ({id})...", "Company {cur}/{total} ({id})...", { cur: i + 1, total: ids.length, id });
             try {
               const resCia = await repararLocaisDaCompanhia(id);
-              totalLocaisAcumulado += resCia.qtdLocais || 0;
+              const qtd = resCia.qtdLocais || 0;
+              totalLocaisAcumulado += qtd;
+              resumoEmpresas.push({ id, nome: emp.nome, qtdLocais: qtd });
               atualizarBaloes(ids.length, totalLocaisAcumulado);
               if (resCia.reparado) reparados++;
               else ignoradosOuErros++;
             } catch (err) {
               ignoradosOuErros++;
+              resumoEmpresas.push({ id, nome: emp.nome, qtdLocais: 0 });
               registrarLog(fmtUtils("Erro na companhia {id}: {msg}", "Error in company {id}: {msg}", { id, msg: err.message }));
             }
           }
+          if (resumoEmpresas.length === listaEmpresas.length) {
+            empresasConhecidas = resumoEmpresas;
+            salvarResumo(ids.length, totalLocaisAcumulado, resumoEmpresas);
+          }
           atualizarBaloes(ids.length, totalLocaisAcumulado);
-          salvarResumo(ids.length, totalLocaisAcumulado);
           const resumo = fmtUtils(
             "Concluído. Reparados: {rep} | Sem reparo/Erros: {ign}.",
             "Finished. Repaired: {rep} | No repair/Errors: {ign}.",
@@ -25086,17 +26671,991 @@ ${locMode}`;
           aplicarEstiloBotaoReparar(false);
         }
       };
+      function fecharModalLocais() {
+        const modalAntigo = document.getElementById(ID_MODAL_LOCAIS);
+        if (modalAntigo && modalAntigo.parentNode) {
+          modalAntigo.parentNode.removeChild(modalAntigo);
+        }
+      }
+      async function abrirModalLocais() {
+        fecharModalLocais();
+        const alvo = document.body || document.documentElement;
+        if (!alvo) return;
+        const modal = document.createElement("div");
+        modal.id = ID_MODAL_LOCAIS;
+        modal.setAttribute("data-pm-utils-window", "1");
+        modal.style.cssText = [
+          "position:fixed",
+          "top:50%",
+          "left:50%",
+          "transform:translate(-50%,-50%)",
+          "width:680px",
+          "max-width:calc(100vw - 24px)",
+          "max-height:86vh",
+          "z-index:2147483647",
+          "background:#181b22",
+          "color:#ffffff",
+          "border:1px solid #3c4459",
+          "border-radius:12px",
+          "box-shadow:0 18px 44px rgba(0,0,0,0.68)",
+          "display:flex",
+          "flex-direction:column",
+          "overflow:hidden",
+          'font-family:"Segoe UI",system-ui,-apple-system,Arial,sans-serif',
+          "font-size:12px",
+          "box-sizing:border-box"
+        ].join(";");
+        const hdr = document.createElement("div");
+        hdr.className = "pmw-shell-hdr";
+        hdr.style.cssText = [
+          "display:flex",
+          "align-items:center",
+          "justify-content:space-between",
+          "gap:8px",
+          "padding:10px 12px",
+          "background:#232732",
+          "border-bottom:1px solid #2e3442",
+          "cursor:move",
+          "user-select:none"
+        ].join(";");
+        const hdrLeft = document.createElement("div");
+        hdrLeft.style.cssText = "display:flex;align-items:center;gap:7px;min-width:0;";
+        const hdrIcon = document.createElement("span");
+        hdrIcon.className = "pmw-shell-icon";
+        hdrIcon.textContent = "🏢";
+        hdrIcon.style.cssText = [
+          "width:22px",
+          "height:22px",
+          "border-radius:6px",
+          "background:rgba(56, 189, 248, 0.16)",
+          "border:1px solid rgba(56, 189, 248, 0.45)",
+          "color:#7dd3fc",
+          "display:inline-flex",
+          "align-items:center",
+          "justify-content:center",
+          "font-size:12px",
+          "flex-shrink:0"
+        ].join(";");
+        const hdrTitle = document.createElement("span");
+        hdrTitle.className = "pmw-shell-title";
+        hdrTitle.textContent = tUtils("Gerenciar locais das companhias", "Manage company locales");
+        hdrTitle.style.cssText = "font-size:13px;font-weight:700;color:#ffffff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;";
+        const btnFecharModal = document.createElement("button");
+        btnFecharModal.id = "pm-cia-locais-close";
+        btnFecharModal.className = "pmw-shell-btn pmw-shell-close";
+        btnFecharModal.type = "button";
+        btnFecharModal.textContent = "×";
+        btnFecharModal.title = tUtils("Fechar", "Close");
+        btnFecharModal.style.cssText = [
+          "width:26px",
+          "height:24px",
+          "display:inline-flex",
+          "align-items:center",
+          "justify-content:center",
+          "background:#3a1f24",
+          "color:#fecdd3",
+          "border:1px solid #7c3541",
+          "border-radius:6px",
+          "font-size:13px",
+          "font-weight:700",
+          "cursor:pointer",
+          "flex-shrink:0"
+        ].join(";");
+        hdrLeft.appendChild(hdrIcon);
+        hdrLeft.appendChild(hdrTitle);
+        hdr.appendChild(hdrLeft);
+        hdr.appendChild(btnFecharModal);
+        const bodyModal = document.createElement("div");
+        bodyModal.style.cssText = "padding:10px 12px;overflow-y:auto;display:flex;flex-direction:column;gap:8px;flex:1;min-height:0;";
+        const statusModal = document.createElement("div");
+        statusModal.id = "pm-cia-locais-status";
+        statusModal.style.cssText = [
+          "background:#232836",
+          "border:1px solid #394157",
+          "border-left:3px solid #38bdf8",
+          "border-radius:7px",
+          "padding:6px 9px",
+          "font-size:11px",
+          "font-weight:600",
+          "color:#ffffff"
+        ].join(";");
+        statusModal.textContent = tUtils("Carregando companhias...", "Loading companies...");
+        const painelGlobal = document.createElement("div");
+        painelGlobal.id = "pm-cia-global-bar";
+        painelGlobal.className = "pmw-card";
+        painelGlobal.style.cssText = [
+          "background:#232732",
+          "border:1px solid #3c4459",
+          "border-radius:9px",
+          "padding:8px 10px",
+          "display:flex",
+          "flex-direction:column",
+          "gap:6px"
+        ].join(";");
+        const tituloGlobal = document.createElement("strong");
+        tituloGlobal.textContent = tUtils("Transferência global (todas as empresas)", "Global transfer (all companies)");
+        tituloGlobal.style.cssText = "font-size:11.5px;font-weight:700;color:#ffffff;";
+        const linhaGlobalControles = document.createElement("div");
+        linhaGlobalControles.style.cssText = "display:flex;align-items:center;gap:6px;flex-wrap:wrap;";
+        const inputGlobal = document.createElement("input");
+        inputGlobal.id = "pm-cia-global-input";
+        inputGlobal.type = "text";
+        inputGlobal.inputMode = "text";
+        inputGlobal.placeholder = tUtils("Valor igual p/ todos locais (ex: 5000 / -5000)", "Equal amount for all locales (e.g. 5000 / -5000)");
+        inputGlobal.style.cssText = [
+          "flex:1",
+          "min-width:165px",
+          "padding:5px 8px",
+          "background:#12151d",
+          "color:#ffffff",
+          "border:1px solid #3c4459",
+          "border-radius:6px",
+          "font-size:11px",
+          "box-sizing:border-box"
+        ].join(";");
+        const btnGlobalEnviar = document.createElement("button");
+        btnGlobalEnviar.id = "pm-cia-global-send-btn";
+        btnGlobalEnviar.type = "button";
+        btnGlobalEnviar.className = "pmu-primary-action-btn";
+        btnGlobalEnviar.textContent = tUtils("Enviar para todas", "Send to all");
+        btnGlobalEnviar.style.cssText = [
+          "padding:5px 10px",
+          "background:#b45309",
+          "color:#fffbeb",
+          "border:1px solid #f59e0b",
+          "border-radius:6px",
+          "font-size:11px",
+          "font-weight:700",
+          "cursor:pointer",
+          "white-space:nowrap"
+        ].join(";");
+        const btnGlobalRemoverTudo = document.createElement("button");
+        btnGlobalRemoverTudo.id = "pm-cia-global-drain-btn";
+        btnGlobalRemoverTudo.type = "button";
+        btnGlobalRemoverTudo.textContent = tUtils("Remover tudo de todas", "Withdraw all cash");
+        btnGlobalRemoverTudo.style.cssText = [
+          "padding:5px 10px",
+          "background:#7f1d1d",
+          "color:#fecaca",
+          "border:1px solid #ef4444",
+          "border-radius:6px",
+          "font-size:11px",
+          "font-weight:700",
+          "cursor:pointer",
+          "white-space:nowrap"
+        ].join(";");
+        const btnGlobalParar = document.createElement("button");
+        btnGlobalParar.id = "pm-cia-global-stop-btn";
+        btnGlobalParar.type = "button";
+        btnGlobalParar.textContent = tUtils("Parar", "Stop");
+        btnGlobalParar.style.cssText = [
+          "display:none",
+          "padding:5px 10px",
+          "background:#991b1b",
+          "color:#fef2f2",
+          "border:1px solid #ef4444",
+          "border-radius:6px",
+          "font-size:11px",
+          "font-weight:700",
+          "cursor:pointer",
+          "white-space:nowrap"
+        ].join(";");
+        linhaGlobalControles.appendChild(inputGlobal);
+        linhaGlobalControles.appendChild(btnGlobalEnviar);
+        linhaGlobalControles.appendChild(btnGlobalRemoverTudo);
+        linhaGlobalControles.appendChild(btnGlobalParar);
+        painelGlobal.appendChild(tituloGlobal);
+        painelGlobal.appendChild(linhaGlobalControles);
+        const listaAcordeao = document.createElement("div");
+        listaAcordeao.id = "pm-cia-locais-list";
+        listaAcordeao.style.cssText = "display:flex;flex-direction:column;gap:8px;";
+        bodyModal.appendChild(statusModal);
+        bodyModal.appendChild(painelGlobal);
+        bodyModal.appendChild(listaAcordeao);
+        modal.appendChild(hdr);
+        modal.appendChild(bodyModal);
+        alvo.appendChild(modal);
+        btnFecharModal.onclick = fecharModalLocais;
+        hdr.addEventListener("mousedown", (e) => {
+          if (e.target && e.target.closest && e.target.closest("button")) return;
+          const startX = e.clientX;
+          const startY = e.clientY;
+          const rect = modal.getBoundingClientRect();
+          modal.style.transform = "none";
+          modal.style.left = `${rect.left}px`;
+          modal.style.top = `${rect.top}px`;
+          const origLeft = rect.left;
+          const origTop = rect.top;
+          const onMove = (ev) => {
+            modal.style.left = `${Math.max(4, Math.min(window.innerWidth - rect.width - 4, origLeft + ev.clientX - startX))}px`;
+            modal.style.top = `${Math.max(4, Math.min(window.innerHeight - 40, origTop + ev.clientY - startY))}px`;
+          };
+          const onUp = () => {
+            document.removeEventListener("mousemove", onMove);
+            document.removeEventListener("mouseup", onUp);
+          };
+          document.addEventListener("mousemove", onMove);
+          document.addEventListener("mouseup", onUp);
+        });
+        if (!modalEscBound) {
+          modalEscBound = true;
+          document.addEventListener("keydown", (ev) => {
+            if (ev.key === "Escape" && document.getElementById(ID_MODAL_LOCAIS)) {
+              fecharModalLocais();
+            }
+          });
+        }
+        function definirStatusModal(txt, tipo = "info") {
+          statusModal.textContent = txt;
+          if (tipo === "erro") statusModal.style.borderLeftColor = "#f87171";
+          else if (tipo === "ok") statusModal.style.borderLeftColor = "#34d399";
+          else statusModal.style.borderLeftColor = "#38bdf8";
+        }
+        function renderizarEstrelas(qualidade) {
+          const wrap = document.createElement("span");
+          wrap.title = qualidade && qualidade.texto ? qualidade.texto : "—";
+          wrap.style.cssText = "display:inline-flex;align-items:center;gap:1px;font-size:11px;line-height:1;";
+          if (qualidade && typeof qualidade.cheias === "number") {
+            const total = qualidade.total || 5;
+            for (let i = 0; i < total; i++) {
+              const st = document.createElement("span");
+              st.textContent = i < qualidade.cheias ? "★" : "☆";
+              st.style.color = i < qualidade.cheias ? "#facc15" : "#64748b";
+              wrap.appendChild(st);
+            }
+          } else {
+            wrap.textContent = qualidade && qualidade.texto || "—";
+          }
+          return wrap;
+        }
+        function renderizarBarraCondicao(condicao) {
+          const wrap = document.createElement("div");
+          wrap.style.cssText = "display:inline-flex;align-items:center;gap:5px;min-width:68px;";
+          const pct = condicao && typeof condicao.pct === "number" ? condicao.pct : null;
+          if (pct !== null) {
+            const track = document.createElement("div");
+            track.style.cssText = "flex:1;height:7px;background:#111827;border:1px solid #374151;border-radius:999px;overflow:hidden;min-width:34px;";
+            const fill = document.createElement("div");
+            const corBarra = pct >= 85 ? "#22c55e" : pct >= 50 ? "#eab308" : "#ef4444";
+            fill.style.cssText = `height:100%;width:${Math.max(0, Math.min(100, pct))}%;background:${corBarra};border-radius:999px;`;
+            track.appendChild(fill);
+            wrap.appendChild(track);
+          }
+          const lbl = document.createElement("span");
+          lbl.textContent = condicao && condicao.texto || "—";
+          lbl.style.cssText = "font-size:10.5px;font-weight:700;white-space:nowrap;";
+          wrap.appendChild(lbl);
+          return wrap;
+        }
+        async function carregarDetalhesEmpresa(estadoEmp, elementosEmp, forcar = false) {
+          if (estadoEmp.carregando) return;
+          if (estadoEmp.carregado && !forcar) return;
+          estadoEmp.carregando = true;
+          elementosEmp.statusCia.textContent = tUtils("Carregando caixa, qualidade, condição e dados de transferência...", "Loading company cash, quality, condition and transfer form...");
+          elementosEmp.corpoCia.innerHTML = "";
+          elementosEmp.corpoCia.appendChild(elementosEmp.barraCaixa);
+          elementosEmp.corpoCia.appendChild(elementosEmp.statusCia);
+          try {
+            const meuChar = await obterPersonagemJogandoAtual();
+            const urlLocales = new URL(`/World/Popmundo.aspx/Company/Locales/${estadoEmp.id}`, window.location.origin).href;
+            const htmlLocales = await buscarPaginaBackground(urlLocales);
+            const docLocales = parseHTML(htmlLocales);
+            const nomeLocales = extrairNomeCompanhiaDaPagina(docLocales, "");
+            if (nomeLocales && !/^companhia\s*#/i.test(nomeLocales) && estadoEmp.nome.startsWith("Companhia #")) {
+              estadoEmp.nome = nomeLocales;
+              elementosEmp.tituloCia.textContent = estadoEmp.nome;
+            }
+            const locais = extrairLocaisDetalhadosDaPagina(docLocales);
+            let urlTransferencia = descobrirUrlTransferenciaLocais(docLocales, "");
+            let caixaEmpresa = extrairCaixaEmpresaDoDocumento(docLocales);
+            let presidente = { id: "", nome: "" };
+            try {
+              await sleep(300);
+              const urlComp = new URL(`/World/Popmundo.aspx/Company/${estadoEmp.id}`, window.location.origin).href;
+              const htmlComp = await buscarPaginaBackground(urlComp);
+              const docComp = parseHTML(htmlComp);
+              const nomeComp = extrairNomeCompanhiaDaPagina(docComp, "");
+              if (nomeComp) {
+                estadoEmp.nome = nomeComp;
+                elementosEmp.tituloCia.textContent = estadoEmp.nome;
+              }
+              if (!caixaEmpresa) caixaEmpresa = extrairCaixaEmpresaDoDocumento(docComp);
+              if (!urlTransferencia) urlTransferencia = descobrirUrlTransferenciaLocais(docComp, "");
+              presidente = extrairPresidenteDaPagina(docComp);
+            } catch (_) {
+            }
+            let ehPresidente = false;
+            if (presidente.id && meuChar.id) {
+              ehPresidente = presidente.id === meuChar.id;
+            } else if (presidente.nome && meuChar.nome) {
+              ehPresidente = normalizarNomeComparacao(presidente.nome) === normalizarNomeComparacao(meuChar.nome);
+            } else if (urlTransferencia) {
+              ehPresidente = true;
+            }
+            let dadosTransfer = { valido: false };
+            if (ehPresidente) {
+              if (!urlTransferencia) {
+                urlTransferencia = descobrirUrlTransferenciaLocais(null, estadoEmp.id);
+              }
+              if (urlTransferencia) {
+                try {
+                  await sleep(300);
+                  const htmlTransfer = await buscarPaginaBackground(urlTransferencia);
+                  const docTransfer = parseHTML(htmlTransfer);
+                  dadosTransfer = analisarPaginaTransferenciaLocais(docTransfer, urlTransferencia);
+                  if (dadosTransfer.caixaEmpresa) {
+                    caixaEmpresa = dadosTransfer.caixaEmpresa;
+                  }
+                } catch (_) {
+                }
+              }
+            }
+            if (dadosTransfer.valido && Array.isArray(dadosTransfer.linhas)) {
+              const mapaTransferId = new Map(dadosTransfer.linhas.map((l) => [l.id, l]));
+              const mapaTransferNome = new Map(dadosTransfer.linhas.map((l) => [normalizarNomeComparacao(l.nome), l]));
+              if (locais.length === 0) {
+                dadosTransfer.linhas.forEach((l) => {
+                  locais.push({
+                    id: l.id,
+                    nome: l.nome,
+                    href: "",
+                    dinheiro: l.dinheiro || "—",
+                    qualidade: { cheias: null, total: 5, texto: "—" },
+                    condicao: { pct: null, texto: "—" },
+                    inputName: l.inputName
+                  });
+                });
+              } else {
+                locais.forEach((loc) => {
+                  const trItem = mapaTransferId.get(loc.id) || mapaTransferNome.get(normalizarNomeComparacao(loc.nome));
+                  if (trItem) {
+                    if (trItem.dinheiro) loc.dinheiro = trItem.dinheiro;
+                    loc.inputName = trItem.inputName;
+                  }
+                });
+              }
+            }
+            estadoEmp.qtdLocais = locais.length;
+            estadoEmp.locais = locais;
+            estadoEmp.caixaEmpresa = caixaEmpresa;
+            estadoEmp.ehPresidente = ehPresidente;
+            estadoEmp.presidenteNome = presidente.nome || "";
+            estadoEmp.urlTransferencia = urlTransferencia;
+            estadoEmp.dadosTransfer = dadosTransfer;
+            estadoEmp.carregado = true;
+            elementosEmp.badgePresidente.style.display = ehPresidente ? "inline-flex" : "none";
+            elementosEmp.badgeQtd.textContent = fmtUtils("{n} locais", "{n} locales", { n: locais.length });
+            elementosEmp.valorCaixa.textContent = caixaEmpresa || tUtils("Sem informação", "No info");
+            renderizarConteudoEmpresaExpandida(estadoEmp, elementosEmp);
+          } catch (err) {
+            elementosEmp.statusCia.textContent = fmtUtils("Erro ao carregar empresa: {msg}", "Error loading company: {msg}", { msg: err.message });
+          } finally {
+            estadoEmp.carregando = false;
+          }
+        }
+        function atualizarPreviewLinha(valorStr, spanPreview) {
+          if (!spanPreview) return;
+          const raw = String(valorStr || "").trim();
+          if (!raw || !/^-?\d+$/.test(raw) || Number(raw) === 0) {
+            spanPreview.textContent = "";
+            return;
+          }
+          const num = parseInt(raw, 10);
+          spanPreview.textContent = formatarDeltaPreview(num);
+          spanPreview.style.color = num < 0 ? "#f87171" : "#4ade80";
+        }
+        async function executarEnvioLoteEmpresa(estadoEmp, elementosEmp, preenchidos) {
+          if (estadoEmp.transferindo || !estadoEmp.dadosTransfer || !estadoEmp.dadosTransfer.valido) {
+            return false;
+          }
+          if (!preenchidos || preenchidos.length === 0) return false;
+          estadoEmp.transferindo = true;
+          elementosEmp.statusCia.textContent = tUtils("Enviando transferência em segundo plano...", "Submitting transfer in the background...");
+          definirStatusModal(fmtUtils("{cia}: transferindo para {n} local(is)...", "{cia}: transferring for {n} locale(s)...", { cia: estadoEmp.nome, n: preenchidos.length }), "info");
+          try {
+            const dt = estadoEmp.dadosTransfer;
+            const body = coletarDadosFormulario(dt.doc, dt.form, dt.btnSubmit);
+            estadoEmp.locais.forEach((loc) => {
+              if (loc.inputName) body.set(loc.inputName, "");
+            });
+            preenchidos.forEach(({ loc, valor }) => {
+              body.set(loc.inputName, String(valor));
+            });
+            const urlPost = resolverActionFormulario(dt.form, dt.urlBase || estadoEmp.urlTransferencia);
+            const postHtml = await enviarFormularioBackground(urlPost, body);
+            const postDoc = parseHTML(postHtml);
+            const erroPost = extrairMensagemErro(postDoc);
+            if (erroPost) {
+              elementosEmp.statusCia.textContent = erroPost;
+              definirStatusModal(erroPost, "erro");
+              registrarLog(`${estadoEmp.nome}: ${erroPost}`);
+              await carregarDetalhesEmpresa(estadoEmp, elementosEmp, true);
+              return false;
+            }
+            const novoTransfer = analisarPaginaTransferenciaLocais(postDoc, urlPost);
+            if (novoTransfer.valido) {
+              estadoEmp.dadosTransfer = novoTransfer;
+              if (novoTransfer.caixaEmpresa) {
+                estadoEmp.caixaEmpresa = novoTransfer.caixaEmpresa;
+              }
+              const mapaId = new Map(novoTransfer.linhas.map((l) => [l.id, l]));
+              const mapaNome = new Map(novoTransfer.linhas.map((l) => [normalizarNomeComparacao(l.nome), l]));
+              estadoEmp.locais.forEach((loc) => {
+                const upd = mapaId.get(loc.id) || mapaNome.get(normalizarNomeComparacao(loc.nome));
+                if (upd) {
+                  if (upd.dinheiro) loc.dinheiro = upd.dinheiro;
+                  if (upd.inputName) loc.inputName = upd.inputName;
+                }
+              });
+              renderizarConteudoEmpresaExpandida(estadoEmp, elementosEmp);
+            } else {
+              await carregarDetalhesEmpresa(estadoEmp, elementosEmp, true);
+            }
+            const msgOk = fmtUtils(
+              "{cia}: transferência concluída para {n} local(is)!",
+              "{cia}: transfer completed for {n} locale(s)!",
+              { cia: estadoEmp.nome, n: preenchidos.length }
+            );
+            elementosEmp.statusCia.textContent = msgOk;
+            definirStatusModal(msgOk, "ok");
+            statusBox.textContent = msgOk;
+            registrarLog(msgOk);
+            return true;
+          } catch (err) {
+            const msgErr = err && err.message ? err.message : tUtils("Falha ao transferir dinheiro.", "Failed to transfer money.");
+            elementosEmp.statusCia.textContent = msgErr;
+            definirStatusModal(msgErr, "erro");
+            registrarLog(`${estadoEmp.nome}: ${msgErr}`);
+            return false;
+          } finally {
+            estadoEmp.transferindo = false;
+          }
+        }
+        function renderizarConteudoEmpresaExpandida(estadoEmp, elementosEmp) {
+          const { corpoCia, barraCaixa, valorCaixa, statusCia } = elementosEmp;
+          corpoCia.innerHTML = "";
+          valorCaixa.textContent = estadoEmp.caixaEmpresa || tUtils("Sem informação", "No info");
+          corpoCia.appendChild(barraCaixa);
+          const podeTransferir = Boolean(
+            estadoEmp.ehPresidente && estadoEmp.dadosTransfer && estadoEmp.dadosTransfer.valido
+          );
+          const barraRapidaCia = document.createElement("div");
+          barraRapidaCia.style.cssText = "display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:6px 8px;background:rgba(30,41,59,0.55);border:1px solid #334155;border-radius:7px;";
+          const inputLoteCia = document.createElement("input");
+          inputLoteCia.type = "text";
+          inputLoteCia.inputMode = "text";
+          inputLoteCia.setAttribute("data-company-batch-input", estadoEmp.id);
+          inputLoteCia.placeholder = tUtils("Valor igual p/ todos (ex: 5000 / -5000)", "Equal amount for all (e.g. 5000 / -5000)");
+          inputLoteCia.disabled = !podeTransferir;
+          inputLoteCia.style.cssText = "flex:1;min-width:155px;padding:4px 7px;background:#12151d;color:#ffffff;border:1px solid #3c4459;border-radius:5px;font-size:11px;box-sizing:border-box;";
+          const btnAplicarCia = document.createElement("button");
+          btnAplicarCia.type = "button";
+          btnAplicarCia.setAttribute("data-company-apply-btn", estadoEmp.id);
+          btnAplicarCia.textContent = tUtils("Aplicar em todos", "Apply to all");
+          btnAplicarCia.disabled = !podeTransferir;
+          btnAplicarCia.style.cssText = `padding:4px 9px;background:#1e3a5f;color:#e0f2fe;border:1px solid #38bdf8;border-radius:5px;font-size:10.5px;font-weight:700;cursor:${podeTransferir ? "pointer" : "not-allowed"};white-space:nowrap;${podeTransferir ? "" : "opacity:0.5;"}`;
+          const btnRemoverTudoCia = document.createElement("button");
+          btnRemoverTudoCia.type = "button";
+          btnRemoverTudoCia.setAttribute("data-company-drain-btn", estadoEmp.id);
+          btnRemoverTudoCia.textContent = tUtils("Remover total dos locais", "Withdraw all cash");
+          btnRemoverTudoCia.disabled = !podeTransferir;
+          btnRemoverTudoCia.style.cssText = `padding:4px 9px;background:#7f1d1d;color:#fecaca;border:1px solid #ef4444;border-radius:5px;font-size:10.5px;font-weight:700;cursor:${podeTransferir ? "pointer" : "not-allowed"};white-space:nowrap;${podeTransferir ? "" : "opacity:0.5;"}`;
+          barraRapidaCia.appendChild(inputLoteCia);
+          barraRapidaCia.appendChild(btnAplicarCia);
+          barraRapidaCia.appendChild(btnRemoverTudoCia);
+          corpoCia.appendChild(barraRapidaCia);
+          const dicaSintaxe = document.createElement("div");
+          dicaSintaxe.className = "pmw-muted";
+          dicaSintaxe.style.cssText = "font-size:10px;color:#cbd5e1;";
+          dicaSintaxe.textContent = tUtils(
+            "Digite valor positivo (ex: 5000) para enviar ao local, ou com sinal - (ex: -5000) para retirar do local para a empresa.",
+            "Enter a positive integer (e.g. 5000) to send to the locale, or negative with - (e.g. -5000) to withdraw back to the company."
+          );
+          corpoCia.appendChild(dicaSintaxe);
+          if (!estadoEmp.locais || estadoEmp.locais.length === 0) {
+            const vazio = document.createElement("div");
+            vazio.className = "pmw-muted";
+            vazio.style.cssText = "font-size:11px;padding:6px 0;";
+            vazio.textContent = tUtils("Nenhum local encontrado nesta empresa.", "No locales found for this company.");
+            corpoCia.appendChild(vazio);
+            return;
+          }
+          const tabela = document.createElement("table");
+          tabela.style.cssText = "width:100%;border-collapse:collapse;font-size:11px;";
+          const thead = document.createElement("thead");
+          const trHead = document.createElement("tr");
+          trHead.style.cssText = "border-bottom:1px solid #394157;text-align:left;";
+          [
+            tUtils("Local", "Locale"),
+            tUtils("Dinheiro", "Cash"),
+            tUtils("Qualidade", "Quality"),
+            tUtils("Condição", "Condition"),
+            tUtils("Transferir (M$)", "Transfer (M$)")
+          ].forEach((txt) => {
+            const th = document.createElement("th");
+            th.textContent = txt;
+            th.style.cssText = "padding:5px 4px;font-size:10px;font-weight:700;color:#cbd5e1;white-space:nowrap;";
+            trHead.appendChild(th);
+          });
+          thead.appendChild(trHead);
+          tabela.appendChild(thead);
+          const tbody = document.createElement("tbody");
+          const inputsPorLocal = [];
+          estadoEmp.locais.forEach((loc) => {
+            const tr = document.createElement("tr");
+            tr.style.cssText = "border-bottom:1px solid rgba(71, 85, 105, 0.35);";
+            const tdNome = document.createElement("td");
+            tdNome.style.cssText = "padding:5px 4px;font-weight:600;max-width:165px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;";
+            if (loc.href) {
+              const a = document.createElement("a");
+              a.href = loc.href;
+              a.textContent = loc.nome;
+              a.style.cssText = "color:#7dd3fc;text-decoration:none;";
+              tdNome.appendChild(a);
+            } else {
+              tdNome.textContent = loc.nome;
+            }
+            const tdDin = document.createElement("td");
+            tdDin.style.cssText = "padding:5px 4px;font-weight:600;white-space:nowrap;";
+            const spanSaldoAtual = document.createElement("span");
+            spanSaldoAtual.textContent = loc.dinheiro || "—";
+            const spanPreviewDelta = document.createElement("span");
+            spanPreviewDelta.setAttribute("data-locale-preview", loc.id);
+            spanPreviewDelta.style.cssText = "font-size:10.5px;font-weight:700;margin-left:3px;";
+            tdDin.appendChild(spanSaldoAtual);
+            tdDin.appendChild(spanPreviewDelta);
+            const tdQual = document.createElement("td");
+            tdQual.style.cssText = "padding:5px 4px;white-space:nowrap;";
+            tdQual.appendChild(renderizarEstrelas(loc.qualidade));
+            const tdCond = document.createElement("td");
+            tdCond.style.cssText = "padding:5px 4px;white-space:nowrap;";
+            tdCond.appendChild(renderizarBarraCondicao(loc.condicao));
+            const tdInput = document.createElement("td");
+            tdInput.style.cssText = "padding:4px 4px;white-space:nowrap;";
+            const inp = document.createElement("input");
+            inp.type = "text";
+            inp.inputMode = "text";
+            inp.setAttribute("data-locale-id", loc.id);
+            inp.placeholder = podeTransferir && loc.inputName ? tUtils("ex: 5000 / -5000", "e.g. 5000 / -5000") : tUtils("Indisponível", "Unavailable");
+            inp.disabled = !(podeTransferir && loc.inputName);
+            inp.style.cssText = [
+              "width:105px",
+              "padding:4px 6px",
+              "background:#12151d",
+              "color:#ffffff",
+              "border:1px solid #3c4459",
+              "border-radius:5px",
+              "font-size:11px",
+              "box-sizing:border-box"
+            ].join(";");
+            inp.addEventListener("input", () => {
+              atualizarPreviewLinha(inp.value, spanPreviewDelta);
+            });
+            if (loc.inputName) {
+              inputsPorLocal.push({ loc, inp, spanPreviewDelta });
+            }
+            tdInput.appendChild(inp);
+            tr.appendChild(tdNome);
+            tr.appendChild(tdDin);
+            tr.appendChild(tdQual);
+            tr.appendChild(tdCond);
+            tr.appendChild(tdInput);
+            tbody.appendChild(tr);
+          });
+          tabela.appendChild(tbody);
+          const tableWrap = document.createElement("div");
+          tableWrap.style.cssText = "overflow-x:auto;";
+          tableWrap.appendChild(tabela);
+          corpoCia.appendChild(tableWrap);
+          btnAplicarCia.onclick = () => {
+            if (!podeTransferir) return;
+            const raw = String(inputLoteCia.value || "").trim();
+            if (!/^-?\d+$/.test(raw) || Number(raw) === 0) {
+              const msgInv = tUtils("Digite um número inteiro diferente de zero para aplicar em todos.", "Enter a non-zero whole integer to apply to all.");
+              statusCia.textContent = msgInv;
+              definirStatusModal(msgInv, "erro");
+              return;
+            }
+            inputsPorLocal.forEach(({ inp, spanPreviewDelta }) => {
+              if (!inp.disabled) {
+                inp.value = raw;
+                atualizarPreviewLinha(raw, spanPreviewDelta);
+              }
+            });
+            statusCia.textContent = fmtUtils("Valor {v} M$ aplicado nos {n} locais. Clique em Transferir dinheiro para confirmar.", "Applied {v} M$ to {n} locales. Click Transfer money to confirm.", { v: raw, n: inputsPorLocal.length });
+          };
+          btnRemoverTudoCia.onclick = () => {
+            if (!podeTransferir) return;
+            let preenchidosCount = 0;
+            inputsPorLocal.forEach(({ loc, inp, spanPreviewDelta }) => {
+              if (inp.disabled) return;
+              const numSaldo = parseMoedaParaNumero(loc.dinheiro);
+              const inteiro = Number.isFinite(numSaldo) ? Math.floor(numSaldo) : 0;
+              if (inteiro >= 1) {
+                const valNeg = `-${inteiro}`;
+                inp.value = valNeg;
+                atualizarPreviewLinha(valNeg, spanPreviewDelta);
+                preenchidosCount++;
+              } else {
+                inp.value = "";
+                atualizarPreviewLinha("", spanPreviewDelta);
+              }
+            });
+            if (preenchidosCount === 0) {
+              statusCia.textContent = tUtils("Nenhum local possui saldo inteiro (>= 1 M$) para retirar.", "No locale has at least 1 M$ whole balance to withdraw.");
+            } else {
+              statusCia.textContent = fmtUtils("Preenchida retirada total de {n} local(is). Clique em Transferir dinheiro para confirmar.", "Filled total withdrawal for {n} locale(s). Click Transfer money to confirm.", { n: preenchidosCount });
+            }
+          };
+          const rodapeAcao = document.createElement("div");
+          rodapeAcao.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:4px;flex-wrap:wrap;";
+          statusCia.style.cssText = "font-size:10.5px;font-weight:600;color:#cbd5e1;flex:1;";
+          statusCia.textContent = podeTransferir ? tUtils("Preencha um ou mais locais e clique em Transferir dinheiro.", "Fill one or more locales and click Transfer money.") : !estadoEmp.ehPresidente ? tUtils("Transferência indisponível (disponível apenas para o(a) presidente da companhia).", "Transfer unavailable (only available to the company president).") : tUtils("Formulário de transferência indisponível para estes locais no momento.", "Transfer form currently unavailable for these locales.");
+          const btnTransferir = document.createElement("button");
+          btnTransferir.type = "button";
+          btnTransferir.className = "pmu-primary-action-btn";
+          btnTransferir.setAttribute("data-company-transfer-btn", estadoEmp.id);
+          btnTransferir.textContent = tUtils("Transferir dinheiro", "Transfer money");
+          btnTransferir.disabled = !podeTransferir || inputsPorLocal.length === 0;
+          btnTransferir.style.cssText = [
+            "padding:6px 12px",
+            "background:#b45309",
+            "color:#fffbeb",
+            "border:1px solid #f59e0b",
+            "border-radius:6px",
+            "font-size:11px",
+            "font-weight:700",
+            `cursor:${btnTransferir.disabled ? "not-allowed" : "pointer"}`,
+            btnTransferir.disabled ? "opacity:0.5" : ""
+          ].join(";");
+          btnTransferir.onclick = async () => {
+            if (estadoEmp.transferindo || !estadoEmp.dadosTransfer || !estadoEmp.dadosTransfer.valido) return;
+            const preenchidos = [];
+            for (const item of inputsPorLocal) {
+              const raw = String(item.inp.value || "").trim();
+              if (!raw) continue;
+              if (!/^-?\d+$/.test(raw) || Number(raw) === 0) {
+                const msgErroVal = fmtUtils(
+                  'Valor inválido em "{nome}". Use número inteiro positivo ou com "-" na frente (sem decimais).',
+                  'Invalid amount for "{nome}". Use a non-zero whole integer (positive or with leading "-").',
+                  { nome: item.loc.nome }
+                );
+                statusCia.textContent = msgErroVal;
+                definirStatusModal(msgErroVal, "erro");
+                return;
+              }
+              preenchidos.push({ loc: item.loc, inp: item.inp, valor: raw });
+            }
+            if (preenchidos.length === 0) {
+              const msgVazio = tUtils("Digite pelo menos um valor para transferir.", "Enter at least one amount to transfer.");
+              statusCia.textContent = msgVazio;
+              definirStatusModal(msgVazio, "erro");
+              return;
+            }
+            btnTransferir.disabled = true;
+            const ok = await executarEnvioLoteEmpresa(estadoEmp, elementosEmp, preenchidos);
+            if (!ok) {
+              btnTransferir.disabled = false;
+            }
+          };
+          rodapeAcao.appendChild(statusCia);
+          rodapeAcao.appendChild(btnTransferir);
+          corpoCia.appendChild(rodapeAcao);
+        }
+        function criarAccordionEmpresa(empInicial) {
+          const estadoEmp = {
+            id: empInicial.id,
+            nome: empInicial.nome,
+            qtdLocais: typeof empInicial.qtdLocais === "number" ? empInicial.qtdLocais : null,
+            expandida: false,
+            carregado: false,
+            carregando: false,
+            transferindo: false,
+            ehPresidente: false,
+            presidenteNome: "",
+            locais: [],
+            caixaEmpresa: "",
+            urlTransferencia: "",
+            dadosTransfer: null
+          };
+          const card = document.createElement("div");
+          card.className = "pmw-card";
+          card.setAttribute("data-company-id", estadoEmp.id);
+          card.style.cssText = "background:#232732;border:1px solid #3c4459;border-radius:9px;overflow:hidden;";
+          const tabHdr = document.createElement("div");
+          tabHdr.setAttribute("role", "button");
+          tabHdr.setAttribute("tabindex", "0");
+          tabHdr.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;cursor:pointer;user-select:none;";
+          const esqHdr = document.createElement("div");
+          esqHdr.style.cssText = "display:flex;align-items:center;gap:7px;min-width:0;";
+          const chevron = document.createElement("span");
+          chevron.textContent = "▸";
+          chevron.style.cssText = "font-size:11px;font-weight:700;color:#7dd3fc;flex-shrink:0;";
+          const tituloCia = document.createElement("strong");
+          tituloCia.textContent = estadoEmp.nome;
+          tituloCia.style.cssText = "font-size:12px;font-weight:700;color:#ffffff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;";
+          esqHdr.appendChild(chevron);
+          esqHdr.appendChild(tituloCia);
+          const dirHdr = document.createElement("div");
+          dirHdr.style.cssText = "display:flex;align-items:center;gap:6px;flex-shrink:0;";
+          const badgePresidente = document.createElement("span");
+          badgePresidente.setAttribute("data-company-president-badge", estadoEmp.id);
+          badgePresidente.textContent = tUtils("Você é o presidente!", "You are the president!");
+          badgePresidente.style.cssText = "display:none;font-size:10.5px;font-weight:700;color:#fdba74;background:rgba(249,115,22,0.20);border:1px solid rgba(251,146,60,0.55);border-radius:999px;padding:2px 8px;white-space:nowrap;";
+          const badgeQtd = document.createElement("span");
+          badgeQtd.textContent = estadoEmp.qtdLocais !== null ? fmtUtils("{n} locais", "{n} locales", { n: estadoEmp.qtdLocais }) : tUtils("… locais", "… locales");
+          badgeQtd.style.cssText = "font-size:10.5px;font-weight:700;color:#7dd3fc;background:rgba(12,74,110,0.35);border:1px solid rgba(56,189,248,0.4);border-radius:999px;padding:2px 8px;white-space:nowrap;";
+          const btnRefresh = document.createElement("button");
+          btnRefresh.type = "button";
+          btnRefresh.textContent = "↻";
+          btnRefresh.title = tUtils("Atualizar dados da empresa", "Refresh company details");
+          btnRefresh.style.cssText = "width:22px;height:22px;border-radius:5px;border:1px solid #3c4354;background:#2b303d;color:#cbd5e1;font-size:11px;font-weight:700;cursor:pointer;display:none;align-items:center;justify-content:center;";
+          dirHdr.appendChild(badgePresidente);
+          dirHdr.appendChild(badgeQtd);
+          dirHdr.appendChild(btnRefresh);
+          tabHdr.appendChild(esqHdr);
+          tabHdr.appendChild(dirHdr);
+          const corpoCia = document.createElement("div");
+          corpoCia.style.cssText = "display:none;padding:9px 10px;border-top:1px solid #2e3442;flex-direction:column;gap:7px;";
+          const barraCaixa = document.createElement("div");
+          barraCaixa.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 9px;background:rgba(16,185,129,0.12);border:1px solid rgba(52,211,153,0.45);border-radius:7px;";
+          const lblCaixa = document.createElement("span");
+          lblCaixa.className = "pmw-stat-lbl";
+          lblCaixa.textContent = tUtils("Dinheiro em caixa da empresa:", "Company cash on hand:");
+          lblCaixa.style.cssText = "font-size:11px;font-weight:600;color:#cbd5e1;";
+          const valorCaixa = document.createElement("strong");
+          valorCaixa.className = "pmw-stat-val";
+          valorCaixa.textContent = "…";
+          valorCaixa.style.cssText = "font-size:13px;font-weight:700;color:#34d399;";
+          barraCaixa.appendChild(lblCaixa);
+          barraCaixa.appendChild(valorCaixa);
+          const statusCia = document.createElement("div");
+          statusCia.style.cssText = "font-size:11px;color:#cbd5e1;";
+          const elementosEmp = {
+            tituloCia,
+            badgePresidente,
+            badgeQtd,
+            corpoCia,
+            barraCaixa,
+            valorCaixa,
+            statusCia
+          };
+          const alternarExpansao = () => {
+            estadoEmp.expandida = !estadoEmp.expandida;
+            chevron.textContent = estadoEmp.expandida ? "▾" : "▸";
+            corpoCia.style.display = estadoEmp.expandida ? "flex" : "none";
+            btnRefresh.style.display = estadoEmp.expandida ? "inline-flex" : "none";
+            if (estadoEmp.expandida && !estadoEmp.carregado) {
+              carregarDetalhesEmpresa(estadoEmp, elementosEmp, false);
+            }
+          };
+          tabHdr.addEventListener("click", (e) => {
+            if (e.target && e.target.closest && e.target.closest("button")) return;
+            alternarExpansao();
+          });
+          tabHdr.addEventListener("keydown", (e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              alternarExpansao();
+            }
+          });
+          btnRefresh.onclick = (e) => {
+            e.stopPropagation();
+            if (!estadoEmp.expandida) {
+              estadoEmp.expandida = true;
+              chevron.textContent = "▾";
+              corpoCia.style.display = "flex";
+            }
+            carregarDetalhesEmpresa(estadoEmp, elementosEmp, true);
+          };
+          card.appendChild(tabHdr);
+          card.appendChild(corpoCia);
+          return { card, estadoEmp, elementosEmp };
+        }
+        try {
+          let listaBase = Array.isArray(empresasConhecidas) && empresasConhecidas.length > 0 ? empresasConhecidas : null;
+          if (!listaBase) {
+            const salvo = lerResumoSalvo();
+            if (salvo && Array.isArray(salvo.empresas) && salvo.empresas.length > 0) {
+              listaBase = salvo.empresas;
+            }
+          }
+          if (!listaBase) {
+            const fetched = await obterListaCompanhiasDetalhada();
+            listaBase = fetched.map((e) => ({ id: e.id, nome: e.nome, qtdLocais: null }));
+          }
+          if (!listaBase.length) {
+            definirStatusModal(tUtils("Nenhuma companhia encontrada para este personagem.", "No companies found for this character."), "erro");
+            return;
+          }
+          const itensUi = listaBase.map((emp) => {
+            const item = criarAccordionEmpresa(emp);
+            listaAcordeao.appendChild(item.card);
+            return item;
+          });
+          let globalRodando = false;
+          let globalParar = false;
+          async function executarLoteGlobal(modo2) {
+            if (globalRodando) return;
+            let valorFixo = "";
+            if (modo2 === "fixo") {
+              valorFixo = String(inputGlobal.value || "").trim();
+              if (!/^-?\d+$/.test(valorFixo) || Number(valorFixo) === 0) {
+                definirStatusModal(
+                  tUtils("Digite um número inteiro diferente de zero no campo global (ex: 5000 ou -5000).", "Enter a non-zero whole integer in the global field (e.g. 5000 or -5000)."),
+                  "erro"
+                );
+                return;
+              }
+            }
+            globalRodando = true;
+            globalParar = false;
+            btnGlobalEnviar.disabled = true;
+            btnGlobalRemoverTudo.disabled = true;
+            btnGlobalParar.style.display = "inline-block";
+            let empresasOk = 0;
+            let locaisTotalTransferidos = 0;
+            try {
+              for (let i = 0; i < itensUi.length; i++) {
+                if (globalParar || !document.getElementById(ID_MODAL_LOCAIS)) {
+                  break;
+                }
+                if (i > 0) {
+                  await sleep(COOLDOWN_MS);
+                }
+                if (globalParar || !document.getElementById(ID_MODAL_LOCAIS)) {
+                  break;
+                }
+                const { estadoEmp, elementosEmp } = itensUi[i];
+                definirStatusModal(
+                  fmtUtils("Processando {cia} ({cur}/{tot})...", "Processing {cia} ({cur}/{tot})...", {
+                    cia: estadoEmp.nome,
+                    cur: i + 1,
+                    tot: itensUi.length
+                  }),
+                  "info"
+                );
+                if (!estadoEmp.carregado) {
+                  await carregarDetalhesEmpresa(estadoEmp, elementosEmp, false);
+                }
+                if (!estadoEmp.ehPresidente || !estadoEmp.dadosTransfer || !estadoEmp.dadosTransfer.valido) {
+                  registrarLog(fmtUtils("{cia}: ignorada no lote global (sem acesso de presidente/transferência).", "{cia}: skipped in global batch (not president or unavailable).", { cia: estadoEmp.nome }));
+                  continue;
+                }
+                const preenchidos = [];
+                estadoEmp.locais.forEach((loc) => {
+                  if (!loc.inputName) return;
+                  if (modo2 === "fixo") {
+                    preenchidos.push({ loc, valor: valorFixo });
+                  } else {
+                    const numSaldo = parseMoedaParaNumero(loc.dinheiro);
+                    const inteiro = Number.isFinite(numSaldo) ? Math.floor(numSaldo) : 0;
+                    if (inteiro >= 1) {
+                      preenchidos.push({ loc, valor: `-${inteiro}` });
+                    }
+                  }
+                });
+                if (preenchidos.length === 0) continue;
+                const ok = await executarEnvioLoteEmpresa(estadoEmp, elementosEmp, preenchidos);
+                if (ok) {
+                  empresasOk++;
+                  locaisTotalTransferidos += preenchidos.length;
+                }
+              }
+              if (globalParar) {
+                definirStatusModal(
+                  fmtUtils("Lote global interrompido. Empresas concluídas: {emp}.", "Global batch stopped. Completed companies: {emp}.", { emp: empresasOk }),
+                  "info"
+                );
+              } else {
+                const resumoGlobal = fmtUtils(
+                  "Lote global concluído: {emp} empresa(s) e {loc} local(is) atualizados!",
+                  "Global batch finished: {emp} company(ies) and {loc} locale(s) updated!",
+                  { emp: empresasOk, loc: locaisTotalTransferidos }
+                );
+                definirStatusModal(resumoGlobal, empresasOk > 0 ? "ok" : "info");
+                statusBox.textContent = resumoGlobal;
+              }
+            } finally {
+              globalRodando = false;
+              globalParar = false;
+              btnGlobalEnviar.disabled = false;
+              btnGlobalRemoverTudo.disabled = false;
+              btnGlobalParar.style.display = "none";
+            }
+          }
+          btnGlobalEnviar.onclick = () => executarLoteGlobal("fixo");
+          btnGlobalRemoverTudo.onclick = () => executarLoteGlobal("zerar");
+          btnGlobalParar.onclick = () => {
+            globalParar = true;
+            definirStatusModal(tUtils("Parando lote global após a empresa atual...", "Stopping global batch after current company..."), "info");
+          };
+          const faltandoContagem = itensUi.filter((it) => it.estadoEmp.qtdLocais === null);
+          if (faltandoContagem.length > 0) {
+            definirStatusModal(
+              tUtils("Clique em uma companhia para expandir seus locais, qualidade, condição e transferências.", "Click a company to expand its locales, quality, condition and transfers."),
+              "info"
+            );
+            (async () => {
+              let somaLocais = 0;
+              const resumo = [];
+              for (let i = 0; i < itensUi.length; i++) {
+                const it = itensUi[i];
+                if (it.estadoEmp.qtdLocais === null && document.getElementById(ID_MODAL_LOCAIS)) {
+                  if (i > 0) await sleep(500);
+                  try {
+                    const urlLoc = new URL(`/World/Popmundo.aspx/Company/Locales/${it.estadoEmp.id}`, window.location.origin).href;
+                    const htmlLoc = await buscarPaginaBackground(urlLoc);
+                    const docLoc = parseHTML(htmlLoc);
+                    const q = contarLocaisNaPagina(docLoc);
+                    it.estadoEmp.qtdLocais = q;
+                    it.elementosEmp.badgeQtd.textContent = fmtUtils("{n} locais", "{n} locales", { n: q });
+                  } catch (_) {
+                    it.estadoEmp.qtdLocais = 0;
+                  }
+                }
+                somaLocais += it.estadoEmp.qtdLocais || 0;
+                resumo.push({ id: it.estadoEmp.id, nome: it.estadoEmp.nome, qtdLocais: it.estadoEmp.qtdLocais || 0 });
+              }
+              empresasConhecidas = resumo;
+              atualizarBaloes(resumo.length, somaLocais);
+              salvarResumo(resumo.length, somaLocais, resumo);
+            })();
+          } else {
+            definirStatusModal(
+              tUtils("Clique em uma companhia para expandir seus locais, qualidade, condição e transferências.", "Click a company to expand its locales, quality, condition and transfers."),
+              "info"
+            );
+          }
+        } catch (err) {
+          definirStatusModal(
+            fmtUtils("Erro ao listar companhias: {msg}", "Error listing companies: {msg}", { msg: err.message }),
+            "erro"
+          );
+        }
+      }
+      balaoLocais.balao.addEventListener("click", () => {
+        abrirModalLocais();
+      });
+      balaoLocais.balao.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          abrirModalLocais();
+        }
+      });
       corpo.appendChild(statusBox);
       corpo.appendChild(baloesWrap);
       corpo.appendChild(btnReparar);
       corpo.appendChild(logArea);
       corpo.appendChild(rodapeAssinatura);
       janelaShell.corpo.appendChild(corpo);
+      setupNotificationCompactor();
       carregarTotaisUmaVezAoAbrir();
       const controlador = {
         elemento: janelaShell.janela,
         desmontar() {
           pararReparoCompanhia = true;
+          fecharModalLocais();
           janelaShell.destruir();
           if (instanciaAtiva === controlador) {
             instanciaAtiva = null;
@@ -25123,6 +27682,7 @@ ${locMode}`;
         );
       },
       corDestaque: "#f59e0b",
+      iniciarSegundoPlano,
       montar,
       desmontar
     };
@@ -59038,7 +61598,7 @@ ${locMode}`;
   })();
 
   // src/main.js
-  var VERSAO_SCRIPT = "1.7.41";
+  var VERSAO_SCRIPT = "1.7.50";
   var STORAGE_KEY_MODULO_ATIVO = "popmundo_utils_modulo_ativo_v1";
   var STORAGE_KEY_PAINEL_MIN = "popmundo_utils_painel_min_v1";
   var STORAGE_KEY_PAINEL_POS = "popmundo_utils_painel_pos_v1";

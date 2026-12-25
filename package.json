@@ -1,6 +1,6 @@
 {
   "name": "popmundo-utils",
-  "version": "1.7.41",
+  "version": "1.7.50",
   "description": "Popmundo Utils userscript modularizado",
   "private": true,
   "type": "module",

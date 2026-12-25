@@ -15,11 +15,14 @@ const DELAY_POST_INTERACAO_MIN_MS = 1550;
 const DELAY_POST_INTERACAO_MAX_MS = 2450;
 const DELAY_LEITURA_PAGINAS_MIN_MS = 1300;
 const DELAY_LEITURA_PAGINAS_MAX_MS = 2100;
+const COOLDOWN_PADRAO_MS = 2000;
+const COOLDOWN_MIN_MS = 300;
 
 const MAX_INTERACOES_POR_CHAR = 4;
 const KEY_AUTO_RELACOES = 'popmundo_interacao_auto_relacoes_v1';
 const KEY_FORCAR_SHOW_100 = 'popmundo_interacao_forcar_100_v1';
 const KEY_RESUMO_RELACOES = 'popmundo_interacao_resumo_relacoes_v1';
+const KEY_COOLDOWN_INTERACAO = 'popmundo_interacao_cooldown_ms_v1';
 
 const INTERACOES_POPMUNDO = {
     friendly: [
@@ -114,12 +117,34 @@ function gravarValor(chave, valor) {
     } catch (e) {}
 }
 
+function lerCooldownInteracaoMs() {
+    const bruto = Number(lerValor(KEY_COOLDOWN_INTERACAO, COOLDOWN_PADRAO_MS));
+    if (!Number.isFinite(bruto) || bruto < COOLDOWN_MIN_MS) {
+        return COOLDOWN_PADRAO_MS;
+    }
+    return Math.round(bruto);
+}
+
+function gravarCooldownInteracaoMs(ms) {
+    const val = Math.max(COOLDOWN_MIN_MS, Math.round(Number(ms) || COOLDOWN_PADRAO_MS));
+    gravarValor(KEY_COOLDOWN_INTERACAO, String(val));
+    return val;
+}
+
+function obterFaixaCooldownEscalado(minBase, maxBase, pisoMin = 250) {
+    const atualMs = lerCooldownInteracaoMs();
+    const fator = atualMs / COOLDOWN_PADRAO_MS;
+    const min = Math.max(pisoMin, Math.round(minBase * fator));
+    const max = Math.max(min + 100, Math.round(maxBase * fator));
+    return [min, max];
+}
+
 function sleep(ms) {
     return new Promise(resolve => setTimeout(resolve, ms));
 }
 
 function tempoHumanoAleatorio(minMs, maxMs) {
-    const min = Math.max(300, Number(minMs) || DELAY_NAVEGACAO_MIN_MS);
+    const min = Math.max(200, Number(minMs) || DELAY_NAVEGACAO_MIN_MS);
     const max = Math.max(min + 100, Number(maxMs) || DELAY_NAVEGACAO_MAX_MS);
     return Math.floor(min + Math.random() * (max - min + 1));
 }
@@ -976,35 +1001,233 @@ function criarJanelaStatusInteracaoDireita(alvoMontagem) {
         sincronizarContagemRelacoesNaPaginaAtual();
     };
 
-    const espacoAvisoPagina = document.createElement('div');
-    espacoAvisoPagina.style.cssText = 'height:12px;';
+    const espacoCooldown = document.createElement('div');
+    espacoCooldown.style.cssText = 'height:10px;';
+
+    const cooldownBox = document.createElement('div');
+    cooldownBox.id = 'char-interacao-cooldown-box';
+    cooldownBox.className = 'pmw-card';
+    cooldownBox.style.cssText = [
+        'background:#1e2330',
+        'border:1px solid #2f364a',
+        'border-radius:8px',
+        'overflow:hidden',
+        'font-size:11px',
+        'color:#f3f4f6'
+    ].join(';');
+
+    const cooldownHdr = document.createElement('div');
+    cooldownHdr.id = 'char-interacao-cooldown-toggle';
+    cooldownHdr.setAttribute('role', 'button');
+    cooldownHdr.setAttribute('tabindex', '0');
+    cooldownHdr.style.cssText = [
+        'display:flex',
+        'align-items:center',
+        'justify-content:space-between',
+        'gap:6px',
+        'padding:7px 10px',
+        'cursor:pointer',
+        'user-select:none'
+    ].join(';');
+
+    const cooldownHdrLeft = document.createElement('div');
+    cooldownHdrLeft.style.cssText = 'display:flex;align-items:center;gap:6px;min-width:0;flex-wrap:wrap;';
+
+    const cooldownTitulo = document.createElement('strong');
+    cooldownTitulo.textContent = tUtils('Cooldown:', 'Cooldown:');
+    cooldownTitulo.style.cssText = 'font-size:11.5px;font-weight:700;color:#e5e7eb;';
+
+    const cooldownAtualLbl = document.createElement('span');
+    cooldownAtualLbl.id = 'char-interacao-cooldown-atual';
+    cooldownAtualLbl.style.cssText = 'font-size:10.5px;font-weight:700;color:#7dd3fc;';
+
+    const cooldownChevron = document.createElement('span');
+    cooldownChevron.id = 'char-interacao-cooldown-chevron';
+    cooldownChevron.textContent = '▸';
+    cooldownChevron.style.cssText = 'font-size:11px;font-weight:700;color:#7dd3fc;flex-shrink:0;';
+
+    cooldownHdrLeft.appendChild(cooldownTitulo);
+    cooldownHdrLeft.appendChild(cooldownAtualLbl);
+    cooldownHdr.appendChild(cooldownHdrLeft);
+    cooldownHdr.appendChild(cooldownChevron);
+
+    const cooldownBody = document.createElement('div');
+    cooldownBody.id = 'char-interacao-cooldown-body';
+    cooldownBody.style.cssText = 'display:none;padding:0 10px 8px 10px;border-top:1px solid #2f364a;flex-direction:column;gap:6px;';
+
+    const cooldownRow = document.createElement('div');
+    cooldownRow.style.cssText = 'display:flex;align-items:center;gap:5px;margin-top:8px;';
+
+    const cooldownInput = document.createElement('input');
+    cooldownInput.id = 'char-interacao-cooldown-input';
+    cooldownInput.type = 'number';
+    cooldownInput.min = String(COOLDOWN_MIN_MS);
+    cooldownInput.step = '100';
+    cooldownInput.value = String(lerCooldownInteracaoMs());
+    cooldownInput.style.cssText = [
+        'flex:1',
+        'min-width:0',
+        'padding:4px 6px',
+        'background:#12151d',
+        'color:#ffffff',
+        'border:1px solid #3c4459',
+        'border-radius:5px',
+        'font-size:11px',
+        'box-sizing:border-box'
+    ].join(';');
+
+    const cooldownUnit = document.createElement('span');
+    cooldownUnit.textContent = 'ms';
+    cooldownUnit.style.cssText = 'font-size:10.5px;font-weight:600;color:#94a3b8;flex-shrink:0;';
+
+    const btnSalvarCooldown = document.createElement('button');
+    btnSalvarCooldown.id = 'char-interacao-cooldown-save';
+    btnSalvarCooldown.type = 'button';
+    btnSalvarCooldown.textContent = tUtils('Salvar', 'Save');
+    btnSalvarCooldown.style.cssText = 'padding:4px 8px;border-radius:5px;font-size:10.5px;font-weight:700;cursor:pointer;background:#1e3a5f;color:#e0f2fe;border:1px solid #38bdf8;flex-shrink:0;';
+
+    const btnPadraoCooldown = document.createElement('button');
+    btnPadraoCooldown.id = 'char-interacao-cooldown-reset';
+    btnPadraoCooldown.type = 'button';
+    btnPadraoCooldown.textContent = tUtils('Padrão', 'Default');
+    btnPadraoCooldown.title = tUtils('Restaurar para 2000 ms', 'Reset to 2000 ms');
+    btnPadraoCooldown.style.cssText = 'padding:4px 7px;border-radius:5px;font-size:10.5px;font-weight:600;cursor:pointer;background:#2b303d;color:#cbd5e1;border:1px solid #3c4354;flex-shrink:0;';
+
+    cooldownRow.appendChild(cooldownInput);
+    cooldownRow.appendChild(cooldownUnit);
+    cooldownRow.appendChild(btnSalvarCooldown);
+    cooldownRow.appendChild(btnPadraoCooldown);
+
+    const cooldownAlerta = document.createElement('div');
+    cooldownAlerta.id = 'char-interacao-cooldown-alerta';
+    cooldownAlerta.style.cssText = [
+        'background:#332b14',
+        'border:1px solid #854d0e',
+        'border-left:3px solid #facc15',
+        'border-radius:6px',
+        'padding:5px 7px',
+        'font-size:10px',
+        'line-height:1.35',
+        'color:#fef08a'
+    ].join(';');
+    cooldownAlerta.textContent = tUtils(
+        'Padrão: 2000 ms (2,0s). Alterar para um tempo menor é por sua conta e pode conter riscos.',
+        'Default: 2000 ms (2.0s). Changing to a shorter delay is on your own and may carry risks.'
+    );
+
+    function atualizarTextoCooldownAtual(feedback = '') {
+        const ms = lerCooldownInteracaoMs();
+        const seg = (ms / 1000).toFixed(1).replace('.', ',');
+        cooldownAtualLbl.textContent = feedback
+            ? `${ms} ms (${seg}s) · ${feedback}`
+            : fmtUtils('Atual: {ms} ms ({s}s)', 'Current: {ms} ms ({s}s)', { ms, s: seg });
+        cooldownAtualLbl.style.color = ms < COOLDOWN_PADRAO_MS ? '#facc15' : '#7dd3fc';
+        cooldownInput.value = String(ms);
+    }
+
+    atualizarTextoCooldownAtual();
+
+    btnSalvarCooldown.onclick = () => {
+        const val = Math.round(Number(cooldownInput.value));
+        if (!Number.isFinite(val) || val < COOLDOWN_MIN_MS) {
+            cooldownAtualLbl.textContent = fmtUtils('Mínimo: {min} ms', 'Minimum: {min} ms', { min: COOLDOWN_MIN_MS });
+            cooldownAtualLbl.style.color = '#f87171';
+            return;
+        }
+        gravarCooldownInteracaoMs(val);
+        atualizarTextoCooldownAtual(tUtils('salvo', 'saved'));
+    };
+
+    btnPadraoCooldown.onclick = () => {
+        gravarCooldownInteracaoMs(COOLDOWN_PADRAO_MS);
+        atualizarTextoCooldownAtual(tUtils('padrão', 'default'));
+    };
+
+    let cooldownExpandido = false;
+    const alternarCooldown = () => {
+        cooldownExpandido = !cooldownExpandido;
+        cooldownBody.style.display = cooldownExpandido ? 'flex' : 'none';
+        cooldownChevron.textContent = cooldownExpandido ? '▾' : '▸';
+    };
+    cooldownHdr.addEventListener('click', alternarCooldown);
+    cooldownHdr.addEventListener('keydown', e => {
+        if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            alternarCooldown();
+        }
+    });
+
+    cooldownBody.appendChild(cooldownRow);
+    cooldownBody.appendChild(cooldownAlerta);
+    cooldownBox.appendChild(cooldownHdr);
+    cooldownBox.appendChild(cooldownBody);
+
+    const espacoAtencao = document.createElement('div');
+    espacoAtencao.style.cssText = 'height:8px;';
+
+    const atencaoCard = document.createElement('div');
+    atencaoCard.id = 'char-interacao-atencao-box';
+    atencaoCard.className = 'pmw-card';
+    atencaoCard.style.cssText = [
+        'background:#1e2330',
+        'border:1px solid #2f364a',
+        'border-left:3px solid #facc15',
+        'border-radius:8px',
+        'overflow:hidden'
+    ].join(';');
+
+    const atencaoHdr = document.createElement('div');
+    atencaoHdr.id = 'char-interacao-atencao-toggle';
+    atencaoHdr.setAttribute('role', 'button');
+    atencaoHdr.setAttribute('tabindex', '0');
+    atencaoHdr.style.cssText = [
+        'display:flex',
+        'align-items:center',
+        'justify-content:space-between',
+        'gap:8px',
+        'padding:7px 10px',
+        'cursor:pointer',
+        'user-select:none'
+    ].join(';');
+
+    const atencaoTitulo = document.createElement('strong');
+    atencaoTitulo.textContent = tUtils('⚠️ Atenção', '⚠️ Attention');
+    atencaoTitulo.style.cssText = 'font-size:11.5px;font-weight:700;color:#fef08a;';
+
+    const atencaoChevron = document.createElement('span');
+    atencaoChevron.id = 'char-interacao-atencao-chevron';
+    atencaoChevron.textContent = '▸';
+    atencaoChevron.style.cssText = 'font-size:11px;font-weight:700;color:#fef08a;';
+
+    atencaoHdr.appendChild(atencaoTitulo);
+    atencaoHdr.appendChild(atencaoChevron);
+
+    const atencaoBody = document.createElement('div');
+    atencaoBody.id = 'char-interacao-atencao-body';
+    atencaoBody.style.cssText = 'display:none;padding:0 10px 9px 10px;border-top:1px solid #2f364a;flex-direction:column;gap:8px;';
 
     const avisoPaginaBox = document.createElement('div');
     avisoPaginaBox.id = 'char-interacao-aviso-pagina';
     avisoPaginaBox.style.cssText = [
+        'margin-top:8px',
         'background:#332b14',
         'border:1px solid #854d0e',
         'border-left:3px solid #facc15',
-        'border-radius:8px',
-        'padding:8px 10px',
+        'border-radius:7px',
+        'padding:7px 9px',
         'font-size:11px',
         'line-height:1.4',
         'color:#fef08a',
         'font-weight:600'
     ].join(';');
-    avisoPaginaBox.textContent = tUtils('Você deve estar na página do seu personagem ao abrir o script.', 'You must be on your character\'s page when opening this module.');
-
-    const espacoObservacoes = document.createElement('div');
-    espacoObservacoes.style.cssText = 'height:8px;';
+    avisoPaginaBox.textContent = tUtils(
+        'Você deve estar na página do seu personagem ao abrir o script e permanecer nela até terminar de rodar as interações.',
+        'You must be on your character\'s page when opening this script and stay on it until all interactions finish running.'
+    );
 
     const observacoesBox = document.createElement('div');
     observacoesBox.id = 'char-interacao-observacoes-texto';
     observacoesBox.style.cssText = [
-        'background:#1e2330',
-        'border:1px solid #2f364a',
-        'border-left:3px solid #7dd3fc',
-        'border-radius:8px',
-        'padding:8px 10px',
         'font-size:11px',
         'line-height:1.4',
         'color:#e5e7eb'
@@ -1015,6 +1238,26 @@ function criarJanelaStatusInteracaoDireita(alvoMontagem) {
         `<div style="margin-bottom:4px;">${tUtils('2- Ao finalizar, o script limpa as notificações verdes do jogo em segundo plano.', '2- When finished, the script clears the game\'s green notifications in the background.')}</div>`,
         `<div>${tUtils('3- Quando finalizar o andamento das interações aparecerá no próprio script a mensagem Script finalizado.', '3- When all interactions finish, the script will show the "Script finished" message.')}</div>`
     ].join('');
+
+    atencaoBody.appendChild(avisoPaginaBox);
+    atencaoBody.appendChild(observacoesBox);
+
+    let atencaoExpandida = false;
+    const alternarAtencao = () => {
+        atencaoExpandida = !atencaoExpandida;
+        atencaoBody.style.display = atencaoExpandida ? 'flex' : 'none';
+        atencaoChevron.textContent = atencaoExpandida ? '▾' : '▸';
+    };
+    atencaoHdr.addEventListener('click', alternarAtencao);
+    atencaoHdr.addEventListener('keydown', e => {
+        if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            alternarAtencao();
+        }
+    });
+
+    atencaoCard.appendChild(atencaoHdr);
+    atencaoCard.appendChild(atencaoBody);
 
     const espacoBotaoIniciar = document.createElement('div');
     espacoBotaoIniciar.style.cssText = 'height:10px;';
@@ -1089,10 +1332,10 @@ function criarJanelaStatusInteracaoDireita(alvoMontagem) {
     corpo.appendChild(contadoresBox);
     corpo.appendChild(espacoBtnAtualizar);
     corpo.appendChild(btnAtualizarContagem);
-    corpo.appendChild(espacoAvisoPagina);
-    corpo.appendChild(avisoPaginaBox);
-    corpo.appendChild(espacoObservacoes);
-    corpo.appendChild(observacoesBox);
+    corpo.appendChild(espacoCooldown);
+    corpo.appendChild(cooldownBox);
+    corpo.appendChild(espacoAtencao);
+    corpo.appendChild(atencaoCard);
     corpo.appendChild(espacoBotaoIniciar);
     corpo.appendChild(btnIniciarPainel);
     corpo.appendChild(espacoBotaoParar);
@@ -1318,7 +1561,8 @@ async function lerTodasPaginasRelacoesEmSegundoPlano(urlRelacoesInicial, docInic
     if (docInicialOpcional) {
         docAtual = docInicialOpcional;
     } else {
-        await aguardarRitmoHumano(DELAY_LEITURA_PAGINAS_MIN_MS, DELAY_LEITURA_PAGINAS_MAX_MS);
+        const [minPag, maxPag] = obterFaixaCooldownEscalado(DELAY_LEITURA_PAGINAS_MIN_MS, DELAY_LEITURA_PAGINAS_MAX_MS);
+        await aguardarRitmoHumano(minPag, maxPag);
         const respInicial = await buscarPaginaComUrlBackground(urlRelacoesInicial, window.location.href);
         docAtual = parseHTML(respInicial.html);
         urlAtual = respInicial.urlFinal;
@@ -1352,12 +1596,13 @@ async function lerTodasPaginasRelacoesEmSegundoPlano(urlRelacoesInicial, docInic
             break;
         }
 
+        const [minPag, maxPag] = obterFaixaCooldownEscalado(DELAY_LEITURA_PAGINAS_MIN_MS, DELAY_LEITURA_PAGINAS_MAX_MS);
         const proxima = await avancarPaginaRelacoesViaFetch(
             docAtual,
             paginaAtual,
             urlAtual,
-            DELAY_LEITURA_PAGINAS_MIN_MS,
-            DELAY_LEITURA_PAGINAS_MAX_MS
+            minPag,
+            maxPag
         );
         if (!proxima) {
             break;
@@ -1708,7 +1953,8 @@ async function interagirComContatoViaFetch(contato, myCityId, urlOrigemRelacoes,
         return urlOrigemRelacoes;
     }
 
-    await aguardarRitmoHumano(DELAY_NAVEGACAO_MIN_MS, DELAY_NAVEGACAO_MAX_MS);
+    const [navMin, navMax] = obterFaixaCooldownEscalado(DELAY_NAVEGACAO_MIN_MS, DELAY_NAVEGACAO_MAX_MS, 200);
+    await aguardarRitmoHumano(navMin, navMax);
     if (execucaoAbortada) return urlOrigemRelacoes;
 
     // Etapa 1: Abre o perfil do personagem vindo da lista de relacionamentos (Referer = Relations)
@@ -1730,7 +1976,7 @@ async function interagirComContatoViaFetch(contato, myCityId, urlOrigemRelacoes,
     if (myCityId === targetCityId) {
         // Otimização: se o personagem ativo já está nesse mesmo local, pula MoveToLocale redundante
         if (estadoSessao && estadoSessao.localAtualId === locId) {
-            await aguardarRitmoHumano(DELAY_NAVEGACAO_MIN_MS, DELAY_NAVEGACAO_MAX_MS);
+            await aguardarRitmoHumano(...obterFaixaCooldownEscalado(DELAY_NAVEGACAO_MIN_MS, DELAY_NAVEGACAO_MAX_MS, 200));
             if (execucaoAbortada) return urlReferrerAtual;
 
             respInteract = await buscarPaginaComUrlBackground(
@@ -1740,7 +1986,7 @@ async function interagirComContatoViaFetch(contato, myCityId, urlOrigemRelacoes,
             urlReferrerAtual = respInteract.urlFinal;
         } else {
             registrarLogInteracao(fmtUtils('Movendo para a localização: <b>{loc}</b>', 'Moving to location: <b>{loc}</b>', { loc: locName }));
-            await aguardarRitmoHumano(DELAY_NAVEGACAO_MIN_MS, DELAY_NAVEGACAO_MAX_MS);
+            await aguardarRitmoHumano(...obterFaixaCooldownEscalado(DELAY_NAVEGACAO_MIN_MS, DELAY_NAVEGACAO_MAX_MS, 200));
             if (execucaoAbortada) return urlReferrerAtual;
 
             const moveUrl = `${window.location.origin}/World/Popmundo.aspx/Locale/MoveToLocale/${locId}/${id}`;
@@ -1750,7 +1996,7 @@ async function interagirComContatoViaFetch(contato, myCityId, urlOrigemRelacoes,
 
             if (/\/Locale\//i.test(moveResp.urlFinal)) {
                 registrarLogInteracao(fmtUtils('Não é possivel entrar no local: <b>{name}</b>, tentando ligar...', 'Cannot enter location: <b>{name}</b>, trying to call...', { name: charName }));
-                await aguardarRitmoHumano(DELAY_NAVEGACAO_MIN_MS, DELAY_NAVEGACAO_MAX_MS);
+                await aguardarRitmoHumano(...obterFaixaCooldownEscalado(DELAY_NAVEGACAO_MIN_MS, DELAY_NAVEGACAO_MAX_MS, 200));
                 if (execucaoAbortada) return urlReferrerAtual;
 
                 respInteract = await buscarPaginaComUrlBackground(
@@ -1763,7 +2009,7 @@ async function interagirComContatoViaFetch(contato, myCityId, urlOrigemRelacoes,
                 respInteract = moveResp;
             } else {
                 if (estadoSessao) estadoSessao.localAtualId = locId;
-                await aguardarRitmoHumano(DELAY_NAVEGACAO_MIN_MS, DELAY_NAVEGACAO_MAX_MS);
+                await aguardarRitmoHumano(...obterFaixaCooldownEscalado(DELAY_NAVEGACAO_MIN_MS, DELAY_NAVEGACAO_MAX_MS, 200));
                 if (execucaoAbortada) return urlReferrerAtual;
 
                 respInteract = await buscarPaginaComUrlBackground(
@@ -1774,7 +2020,7 @@ async function interagirComContatoViaFetch(contato, myCityId, urlOrigemRelacoes,
             }
         }
     } else {
-        await aguardarRitmoHumano(DELAY_NAVEGACAO_MIN_MS, DELAY_NAVEGACAO_MAX_MS);
+        await aguardarRitmoHumano(...obterFaixaCooldownEscalado(DELAY_NAVEGACAO_MIN_MS, DELAY_NAVEGACAO_MAX_MS, 200));
         if (execucaoAbortada) return urlReferrerAtual;
 
         respInteract = await buscarPaginaComUrlBackground(
@@ -1838,7 +2084,8 @@ async function interagirComContatoViaFetch(contato, myCityId, urlOrigemRelacoes,
         const body = coletarDadosFormulario(docInteract, form, extras);
 
         // Pausa humana dedicada ao POST que efetivamente registra a interação no servidor
-        await aguardarRitmoHumano(DELAY_POST_INTERACAO_MIN_MS, DELAY_POST_INTERACAO_MAX_MS);
+        const [postMin, postMax] = obterFaixaCooldownEscalado(DELAY_POST_INTERACAO_MIN_MS, DELAY_POST_INTERACAO_MAX_MS, COOLDOWN_MIN_MS);
+        await aguardarRitmoHumano(postMin, postMax);
         if (execucaoAbortada) return urlReferrerAtual;
 
         respInteract = await enviarFormularioBackground(postUrl, body, respInteract.urlFinal);
@@ -1907,12 +2154,13 @@ async function executarLoopInteracoesViaFetch() {
             }
 
             atualizarJanelaStatusInteracao(fmtUtils('Carregando pág. {cur}/{tot}...', 'Loading pg. {cur}/{tot}...', { cur: paginaAtual + 1, tot: totalPaginas }));
+            const [minPagLoop, maxPagLoop] = obterFaixaCooldownEscalado(DELAY_LEITURA_PAGINAS_MIN_MS, DELAY_LEITURA_PAGINAS_MAX_MS);
             const proxima = await avancarPaginaRelacoesViaFetch(
                 docPagina,
                 paginaAtual,
                 urlPagina,
-                DELAY_LEITURA_PAGINAS_MIN_MS,
-                DELAY_LEITURA_PAGINAS_MAX_MS
+                minPagLoop,
+                maxPagLoop
             );
             if (!proxima) {
                 break;

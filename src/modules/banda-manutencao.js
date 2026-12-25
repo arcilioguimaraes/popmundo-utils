@@ -8,10 +8,12 @@ import { tUtils, fmtUtils } from '../core/i18n.js';
 export function criarModuloManutencaoBanda() {
     const COOLDOWN_MS = 1500;
     const ID_JANELA_MODULO = 'popmundo-modulo-manutencao-banda';
+    const ID_MODAL_FUNDOS = 'popmundo-banda-fundos-modal';
     let manutencaoRodando = false;
     let instanciaAtiva = null;
     let infoBandaSalva = null;
     let infoBandaColetando = false;
+    let modalEscBound = false;
 
     const ACOES_MANUTENCAO = [
         {
@@ -361,7 +363,260 @@ export function criarModuloManutencaoBanda() {
         if (!res.ok) {
             throw new Error(fmtUtils('Falha ao enviar ação (HTTP {status})', 'Failed to submit action (HTTP {status})', { status: res.status }));
         }
-        return await res.text();
+        const html = await res.text();
+        return { html, urlFinal: res.url || url };
+    }
+
+    function resolverActionFormulario(form, urlBase) {
+        const action = form && typeof form.getAttribute === 'function' ? form.getAttribute('action') : '';
+        if (action && action.trim()) {
+            try {
+                return new URL(action.trim(), urlBase || window.location.origin).href;
+            } catch (_) {}
+        }
+        return urlBase;
+    }
+
+    function encontrarUrlFundos(doc, artistId = '') {
+        if (doc && typeof doc.querySelectorAll === 'function') {
+            const linksConteudo = Array.from(doc.querySelectorAll('#ppm-content a[href], #ctl00_cphLeftColumn a[href], #ppm-sidemenu a[href], a[href]'));
+
+            // 1) Link exato do saldo da banda na página do artista (ex: "21.016.749,60 M$")
+            const linkPorSaldo = linksConteudo.find(a => {
+                const href = String(a.getAttribute('href') || a.href || '');
+                if (!/\/Artist\//i.test(href)) return false;
+                if (/\/Artist\/\d+\/?(?:$|[?#])/i.test(href)) return false;
+                const txt = limparTextoLocal(a);
+                return /[0-9.,]+\s*(?:M\$|\$|€|£)/i.test(txt);
+            });
+            if (linkPorSaldo) {
+                try {
+                    return new URL(linkPorSaldo.getAttribute('href') || linkPorSaldo.href, window.location.origin).href;
+                } catch (_) {}
+            }
+
+            // 2) Link por padrão de rota financeira do artista
+            const linkPorRota = linksConteudo.find(a => {
+                const href = String(a.getAttribute('href') || a.href || '');
+                return /\/Artist\/(?:Economy|Economics|ArtistEconomics|ManageFunds|Funds|Cash|Money|Finance|DistributeMoney)(?:\/|$|\?)/i.test(href) ||
+                    /\/(?:Economy|Economics|ManageFunds)\//i.test(href);
+            });
+            if (linkPorRota) {
+                try {
+                    return new URL(linkPorRota.getAttribute('href') || linkPorRota.href, window.location.origin).href;
+                } catch (_) {}
+            }
+
+            // 3) Link por texto descritivo no menu/conteúdo
+            const linkPorTexto = linksConteudo.find(a => {
+                const href = String(a.getAttribute('href') || a.href || '');
+                if (!/\/Artist\//i.test(href)) return false;
+                const txt = limparTextoLocal(a);
+                return /^(?:gerenciar fundos|manage funds|finan[çc]as|finances|economia|economy|fundos|funds)$/i.test(txt);
+            });
+            if (linkPorTexto) {
+                try {
+                    return new URL(linkPorTexto.getAttribute('href') || linkPorTexto.href, window.location.origin).href;
+                } catch (_) {}
+            }
+        }
+        return '';
+    }
+
+    function listarCandidatosUrlFundos(artistId, urlDescoberta = '') {
+        const candidatos = [];
+        const adicionar = (u) => {
+            if (!u) return;
+            try {
+                const abs = new URL(u, window.location.origin).href;
+                if (!candidatos.includes(abs)) candidatos.push(abs);
+            } catch (_) {}
+        };
+        adicionar(urlDescoberta);
+        if (artistId) {
+            [
+                `/World/Popmundo.aspx/Artist/Economy/${artistId}`,
+                `/World/Popmundo.aspx/Artist/ManageFunds/${artistId}`,
+                `/World/Popmundo.aspx/Artist/Economics/${artistId}`,
+                `/World/Popmundo.aspx/Artist/ArtistEconomics/${artistId}`,
+                `/World/Popmundo.aspx/Artist/Funds/${artistId}`,
+                `/World/Popmundo.aspx/Artist/Money/${artistId}`
+            ].forEach(adicionar);
+        }
+        return candidatos;
+    }
+
+    function extrairDinheiroPersonagemDoDocumento(doc) {
+        if (!doc || typeof doc.querySelector !== 'function') return '';
+
+        // 1) Balão adaptado da visão geral do personagem (.pm-cr-cash-card)
+        const cardAdaptado = doc.querySelector('.pm-cr-cash-card');
+        if (cardAdaptado) {
+            const val = extrairMoedaDoTexto(limparTextoLocal(cardAdaptado));
+            if (val) return val;
+        }
+
+        // 2) Tabela padrão da visão geral do personagem (ícone TinyIcon_Cash)
+        const imgCash = doc.querySelector('img[src*="TinyIcon_Cash"]');
+        if (imgCash) {
+            const trCash = typeof imgCash.closest === 'function' ? imgCash.closest('tr') : null;
+            if (trCash) {
+                const val = extrairMoedaDoTexto(limparTextoLocal(trCash));
+                if (val) return val;
+            }
+        }
+
+        // 3) Link de economia do personagem
+        const linkEcon = doc.querySelector('#ppm-content a[href*="/Character/Economy"], #ppm-content a[href*="/Character/Economics"], a[href*="/Character/Economy/"]');
+        if (linkEcon) {
+            const val = extrairMoedaDoTexto(limparTextoLocal(linkEcon));
+            if (val) return val;
+        }
+
+        return '';
+    }
+
+    async function resolverDinheiroPersonagemAtual() {
+        const naTela = extrairDinheiroPersonagemDoDocumento(document);
+        if (naTela) return naTela;
+
+        const charId = extrairIdPersonagemAtual();
+        const urlChar = charId
+            ? new URL(`/World/Popmundo.aspx/Character/${charId}`, window.location.origin).href
+            : new URL('/World/Popmundo.aspx/Character', window.location.origin).href;
+
+        try {
+            const { html } = await buscarPaginaBackground(urlChar);
+            return extrairDinheiroPersonagemDoDocumento(parseHTML(html));
+        } catch (_) {
+            return '';
+        }
+    }
+
+    function extrairMoedaDoTexto(texto, padroesPreferenciais = []) {
+        const txt = String(texto || '');
+        for (const rx of padroesPreferenciais) {
+            const m = txt.match(rx);
+            if (m && m[1]) return m[1].trim();
+        }
+        const fallback = txt.match(/([0-9]{1,3}(?:[.,][0-9]{3})*(?:,[0-9]{2}|\.[0-9]{2})?\s*(?:M\$|\$|€|£))/i);
+        return fallback && fallback[1] ? fallback[1].trim() : '';
+    }
+
+    function encontrarInputTextoNaCaixa(box) {
+        if (!box || typeof box.querySelectorAll !== 'function') return null;
+        const inputs = Array.from(box.querySelectorAll('input'));
+        return inputs.find(el => {
+            const tipo = String(el.getAttribute('type') || 'text').toLowerCase();
+            return tipo === 'text' || tipo === 'number';
+        }) || null;
+    }
+
+    function encontrarBotaoSubmitNaCaixa(box, padraoTexto = null) {
+        if (!box || typeof box.querySelectorAll !== 'function') return null;
+        const botoes = Array.from(box.querySelectorAll('input[type="submit"], input[type="button"], button'));
+        if (padraoTexto) {
+            const porTexto = botoes.find(el => padraoTexto.test(`${el.value || ''} ${el.textContent || ''}`.trim()));
+            if (porTexto) return porTexto;
+        }
+        return botoes.find(el => String(el.getAttribute('type') || '').toLowerCase() !== 'button') || botoes[0] || null;
+    }
+
+    function analisarPaginaFundos(doc, urlBase = '', saldoFallbackBanda = '', saldoFallbackChar = '') {
+        const caixas = Array.from(doc.querySelectorAll('#ppm-content .box, .box'));
+        const formGeral = doc.querySelector('form');
+
+        let boxDist = null;
+        let boxInv = null;
+
+        for (const box of caixas) {
+            const h2Txt = limparTextoLocal(box.querySelector('h2'));
+            const btnsTxt = Array.from(box.querySelectorAll('input[type="submit"], button'))
+                .map(b => `${b.value || ''} ${b.textContent || ''}`)
+                .join(' ');
+
+            if (!boxDist && (/insira a quantia a distribuir|enter (?:the )?amount to distribute/i.test(h2Txt) || /distribuir dinheiro|distribute money/i.test(btnsTxt))) {
+                boxDist = box;
+                continue;
+            }
+            if (!boxInv && (/quanto voc[êe] quer investir|how much do you want to invest/i.test(h2Txt) || /transferir dinheiro|transfer money/i.test(btnsTxt))) {
+                boxInv = box;
+            }
+        }
+
+        // Fallback direto pelo botão de ação caso a estrutura HTML varie
+        if (!boxDist) {
+            const botoesTodos = Array.from(doc.querySelectorAll('input[type="submit"], button'));
+            const btnDistFallback = botoesTodos.find(el => /distribuir\s+dinheiro|distribute\s+money/i.test(`${el.value || ''} ${el.textContent || ''}`));
+            if (btnDistFallback && typeof btnDistFallback.closest === 'function') {
+                boxDist = btnDistFallback.closest('.box, fieldset, div');
+            }
+        }
+        if (!boxInv) {
+            const botoesTodos = Array.from(doc.querySelectorAll('input[type="submit"], button'));
+            const btnInvFallback = botoesTodos.find(el => /transferir\s+dinheiro|transfer\s+money/i.test(`${el.value || ''} ${el.textContent || ''}`));
+            if (btnInvFallback && typeof btnInvFallback.closest === 'function') {
+                boxInv = btnInvFallback.closest('.box, fieldset, div');
+            }
+        }
+
+        const txtDist = limparTextoLocal(boxDist);
+        const saldoBanda = extrairMoedaDoTexto(txtDist, [
+            /(?:artista tem|artist has)\s+([0-9.,]+\s*(?:M\$|\$|€|£))/i,
+            /([0-9.,]+\s*(?:M\$|\$|€|£))\s+(?:dispon[íi]ve|available)/i
+        ]) || saldoFallbackBanda || '';
+
+        const inputDist = encontrarInputTextoNaCaixa(boxDist);
+        const btnDist = encontrarBotaoSubmitNaCaixa(boxDist, /distribuir|distribute/i);
+        const inputNameDist = inputDist ? (inputDist.getAttribute('name') || inputDist.getAttribute('id') || '') : '';
+        const btnNameDist = btnDist ? (btnDist.getAttribute('name') || btnDist.getAttribute('id') || '') : '';
+        const btnValDist = btnDist ? (btnDist.getAttribute('value') || limparTextoLocal(btnDist) || 'Distribuir dinheiro') : '';
+        const podeDistribuir = Boolean(
+            boxDist &&
+            inputDist && !inputDist.disabled && !inputDist.readOnly &&
+            btnDist && !botaoEstaDesabilitado(btnDist) &&
+            inputNameDist && btnNameDist
+        );
+
+        const txtInv = limparTextoLocal(boxInv);
+        const saldoPersonagem = extrairMoedaDoTexto(txtInv, [
+            /(?:voc[êe] tem|you have)\s+([0-9.,]+\s*(?:M\$|\$|€|£))/i
+        ]) || saldoFallbackChar || '';
+
+        const inputInv = encontrarInputTextoNaCaixa(boxInv);
+        const btnInv = encontrarBotaoSubmitNaCaixa(boxInv, /transferir|transfer|invest/i);
+        const inputNameInv = inputInv ? (inputInv.getAttribute('name') || inputInv.getAttribute('id') || '') : '';
+        const btnNameInv = btnInv ? (btnInv.getAttribute('name') || btnInv.getAttribute('id') || '') : '';
+        const btnValInv = btnInv ? (btnInv.getAttribute('value') || limparTextoLocal(btnInv) || 'Transferir dinheiro') : '';
+        const podeInvestir = Boolean(
+            boxInv &&
+            inputInv && !inputInv.disabled && !inputInv.readOnly &&
+            btnInv && !botaoEstaDesabilitado(btnInv) &&
+            inputNameInv && btnNameInv
+        );
+
+        return {
+            doc,
+            urlBase,
+            encontrouCaixasFundos: Boolean(boxDist || boxInv),
+            form: (btnDist && btnDist.closest && btnDist.closest('form')) || (btnInv && btnInv.closest && btnInv.closest('form')) || formGeral,
+            saldoBanda,
+            saldoPersonagem,
+            podeDistribuir,
+            podeInvestir,
+            distribuir: {
+                form: (btnDist && btnDist.closest && btnDist.closest('form')) || (inputDist && inputDist.closest && inputDist.closest('form')) || formGeral,
+                inputName: inputNameDist,
+                btnName: btnNameDist,
+                btnVal: btnValDist
+            },
+            investir: {
+                form: (btnInv && btnInv.closest && btnInv.closest('form')) || (inputInv && inputInv.closest && inputInv.closest('form')) || formGeral,
+                inputName: inputNameInv,
+                btnName: btnNameInv,
+                btnVal: btnValInv
+            }
+        };
     }
 
     function verificarErroNaRespostaHtml(htmlResposta) {
@@ -470,17 +725,26 @@ export function criarModuloManutencaoBanda() {
         ].join(';');
 
         const balaoDinheiro = document.createElement('div');
+        balaoDinheiro.id = 'pm-banda-saldo-btn';
+        balaoDinheiro.setAttribute('role', 'button');
+        balaoDinheiro.setAttribute('tabindex', '0');
+        balaoDinheiro.title = tUtils(
+            'Clique para gerenciar fundos (distribuir ou investir dinheiro)',
+            'Click to manage funds (distribute or invest money)'
+        );
         balaoDinheiro.style.cssText = [
             'background:rgba(16, 185, 129, 0.14)',
             'border:1px solid rgba(52, 211, 153, 0.5)',
             'border-radius:8px',
             'padding:7px 9px',
             'margin-bottom:6px',
-            'text-align:center'
+            'text-align:center',
+            'cursor:pointer',
+            'transition:transform 0.12s ease, filter 0.12s ease'
         ].join(';');
 
         const rotuloDinheiro = document.createElement('span');
-        rotuloDinheiro.textContent = tUtils('Saldo atual da banda', 'Current band balance');
+        rotuloDinheiro.textContent = tUtils('Saldo atual da banda ▾', 'Current band balance ▾');
         rotuloDinheiro.style.cssText = [
             'display:block',
             'font-size:10px',
@@ -499,8 +763,26 @@ export function criarModuloManutencaoBanda() {
             'line-height:1.2'
         ].join(';');
 
+        const dicaDinheiroEl = document.createElement('span');
+        dicaDinheiroEl.textContent = tUtils('Clique para gerenciar fundos', 'Click to manage funds');
+        dicaDinheiroEl.style.cssText = [
+            'display:block',
+            'font-size:9.5px',
+            'font-weight:500',
+            'color:#94a3b8',
+            'margin-top:2px'
+        ].join(';');
+
         balaoDinheiro.appendChild(rotuloDinheiro);
         balaoDinheiro.appendChild(valorDinheiroEl);
+        balaoDinheiro.appendChild(dicaDinheiroEl);
+
+        balaoDinheiro.addEventListener('mouseenter', () => {
+            balaoDinheiro.style.filter = 'brightness(1.08)';
+        });
+        balaoDinheiro.addEventListener('mouseleave', () => {
+            balaoDinheiro.style.filter = '';
+        });
 
         const linhaInfoInferior = document.createElement('div');
         linhaInfoInferior.style.cssText = [
@@ -597,29 +879,645 @@ export function criarModuloManutencaoBanda() {
 
                 if (naPaginaArtista) {
                     const dados = extrairInfoBandaDoDocumento(document);
-                    infoBandaSalva = { ...dados, artistId: artistIdAtual || null, contexto: contextoAtual };
+                    const urlFundos = encontrarUrlFundos(document, artistIdAtual);
+                    infoBandaSalva = { ...dados, artistId: artistIdAtual || null, urlFundos, contexto: contextoAtual };
                     aplicarInfoBanda(infoBandaSalva);
                     return;
                 }
 
                 if (!artistIdAtual) {
-                    infoBandaSalva = { dinheiro: null, genero: null, ranking: null, artistId: null, contexto: contextoAtual };
+                    infoBandaSalva = { dinheiro: null, genero: null, ranking: null, artistId: null, urlFundos: '', contexto: contextoAtual };
                     aplicarInfoBanda(infoBandaSalva);
                     return;
                 }
 
                 const urlArtista = new URL(`/World/Popmundo.aspx/Artist/${artistIdAtual}`, window.location.origin).href;
                 const { html } = await buscarPaginaBackground(urlArtista);
-                const dados = extrairInfoBandaDoDocumento(parseHTML(html));
-                infoBandaSalva = { ...dados, artistId: artistIdAtual, contexto: contextoAtual };
+                const docArtista = parseHTML(html);
+                const dados = extrairInfoBandaDoDocumento(docArtista);
+                const urlFundos = encontrarUrlFundos(docArtista, artistIdAtual);
+                infoBandaSalva = { ...dados, artistId: artistIdAtual, urlFundos, contexto: contextoAtual };
                 aplicarInfoBanda(infoBandaSalva);
             } catch (_) {
-                infoBandaSalva = { dinheiro: null, genero: null, ranking: null, artistId: null, contexto: contextoAtual };
+                infoBandaSalva = { dinheiro: null, genero: null, ranking: null, artistId: null, urlFundos: '', contexto: contextoAtual };
                 aplicarInfoBanda(infoBandaSalva);
             } finally {
                 infoBandaColetando = false;
             }
         }
+
+        function fecharModalFundos() {
+            const modalAntigo = document.getElementById(ID_MODAL_FUNDOS);
+            if (modalAntigo && modalAntigo.parentNode) {
+                modalAntigo.parentNode.removeChild(modalAntigo);
+            }
+        }
+
+        async function abrirModalFundos() {
+            fecharModalFundos();
+
+            const alvo = document.body || document.documentElement;
+            if (!alvo) return;
+
+            const modal = document.createElement('div');
+            modal.id = ID_MODAL_FUNDOS;
+            modal.setAttribute('data-pm-utils-window', '1');
+            modal.style.cssText = [
+                'position:fixed',
+                'top:50%',
+                'left:50%',
+                'transform:translate(-50%,-50%)',
+                'width:390px',
+                'max-width:calc(100vw - 24px)',
+                'max-height:85vh',
+                'z-index:2147483647',
+                'background:#181b22',
+                'color:#ffffff',
+                'border:1px solid #3c4459',
+                'border-radius:12px',
+                'box-shadow:0 16px 40px rgba(0,0,0,0.65)',
+                'display:flex',
+                'flex-direction:column',
+                'overflow:hidden',
+                'font-family:"Segoe UI",system-ui,-apple-system,Arial,sans-serif',
+                'font-size:12px',
+                'box-sizing:border-box'
+            ].join(';');
+
+            const hdr = document.createElement('div');
+            hdr.className = 'pmw-shell-hdr';
+            hdr.style.cssText = [
+                'display:flex',
+                'align-items:center',
+                'justify-content:space-between',
+                'gap:8px',
+                'padding:10px 12px',
+                'background:#232732',
+                'border-bottom:1px solid #2e3442',
+                'cursor:move',
+                'user-select:none'
+            ].join(';');
+
+            const hdrLeft = document.createElement('div');
+            hdrLeft.style.cssText = 'display:flex;align-items:center;gap:7px;min-width:0;';
+
+            const hdrIcon = document.createElement('span');
+            hdrIcon.className = 'pmw-shell-icon';
+            hdrIcon.textContent = '💰';
+            hdrIcon.style.cssText = [
+                'width:22px',
+                'height:22px',
+                'border-radius:6px',
+                'background:rgba(52, 211, 153, 0.16)',
+                'border:1px solid rgba(52, 211, 153, 0.45)',
+                'color:#34d399',
+                'display:inline-flex',
+                'align-items:center',
+                'justify-content:center',
+                'font-size:12px',
+                'flex-shrink:0'
+            ].join(';');
+
+            const hdrTitle = document.createElement('span');
+            hdrTitle.className = 'pmw-shell-title';
+            hdrTitle.textContent = tUtils('Gerenciar fundos da banda', 'Manage band funds');
+            hdrTitle.style.cssText = 'font-size:13px;font-weight:700;color:#ffffff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
+
+            const btnFecharModal = document.createElement('button');
+            btnFecharModal.id = 'pm-banda-fundos-close';
+            btnFecharModal.className = 'pmw-shell-btn pmw-shell-close';
+            btnFecharModal.type = 'button';
+            btnFecharModal.textContent = '×';
+            btnFecharModal.title = tUtils('Fechar', 'Close');
+            btnFecharModal.style.cssText = [
+                'width:26px',
+                'height:24px',
+                'display:inline-flex',
+                'align-items:center',
+                'justify-content:center',
+                'background:#3a1f24',
+                'color:#fecdd3',
+                'border:1px solid #7c3541',
+                'border-radius:6px',
+                'font-size:13px',
+                'font-weight:700',
+                'cursor:pointer',
+                'flex-shrink:0'
+            ].join(';');
+
+            hdrLeft.appendChild(hdrIcon);
+            hdrLeft.appendChild(hdrTitle);
+            hdr.appendChild(hdrLeft);
+            hdr.appendChild(btnFecharModal);
+
+            const bodyModal = document.createElement('div');
+            bodyModal.style.cssText = 'padding:11px 12px;overflow-y:auto;display:flex;flex-direction:column;gap:9px;';
+
+            const statusModal = document.createElement('div');
+            statusModal.id = 'pm-banda-fundos-status';
+            statusModal.style.cssText = [
+                'background:#232836',
+                'border:1px solid #394157',
+                'border-left:3px solid #34d399',
+                'border-radius:7px',
+                'padding:6px 9px',
+                'font-size:11px',
+                'font-weight:600',
+                'color:#ffffff'
+            ].join(';');
+            statusModal.textContent = tUtils('Carregando informações financeiras...', 'Loading financial details...');
+
+            function definirStatusModal(texto, tipo = 'info') {
+                statusModal.textContent = texto;
+                if (tipo === 'erro') {
+                    statusModal.style.borderLeftColor = '#f87171';
+                } else if (tipo === 'ok') {
+                    statusModal.style.borderLeftColor = '#34d399';
+                } else {
+                    statusModal.style.borderLeftColor = '#38bdf8';
+                }
+            }
+
+            function criarBalaoAcaoFundos(opts) {
+                const card = document.createElement('div');
+                card.id = opts.id;
+                card.className = 'pmw-card';
+                card.style.cssText = [
+                    `background:${opts.bg}`,
+                    `border:1px solid ${opts.border}`,
+                    'border-radius:9px',
+                    'padding:9px 10px',
+                    'display:flex',
+                    'flex-direction:column',
+                    'gap:7px'
+                ].join(';');
+
+                const topo = document.createElement('div');
+                topo.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:8px;';
+
+                const tituloCard = document.createElement('strong');
+                tituloCard.textContent = opts.titulo;
+                tituloCard.style.cssText = 'font-size:12px;font-weight:700;color:#ffffff;';
+
+                const badgeStatus = document.createElement('span');
+                badgeStatus.className = 'pmw-muted';
+                badgeStatus.style.cssText = 'font-size:10px;font-weight:600;color:#cbd5e1;';
+
+                topo.appendChild(tituloCard);
+                topo.appendChild(badgeStatus);
+
+                const saldoLinha = document.createElement('div');
+                saldoLinha.style.cssText = 'display:flex;align-items:baseline;justify-content:space-between;gap:8px;';
+
+                const lblSaldo = document.createElement('span');
+                lblSaldo.className = 'pmw-stat-lbl';
+                lblSaldo.textContent = opts.rotuloSaldo;
+                lblSaldo.style.cssText = 'font-size:11px;color:#cbd5e1;';
+
+                const valSaldo = document.createElement('strong');
+                valSaldo.className = 'pmw-stat-val';
+                valSaldo.textContent = '…';
+                valSaldo.style.cssText = `font-size:13px;font-weight:700;color:${opts.corSaldo};`;
+
+                saldoLinha.appendChild(lblSaldo);
+                saldoLinha.appendChild(valSaldo);
+
+                const descEl = document.createElement('div');
+                descEl.className = 'pmw-muted';
+                descEl.textContent = opts.descricao;
+                descEl.style.cssText = 'font-size:10px;line-height:1.35;color:#cbd5e1;';
+
+                const rowInput = document.createElement('div');
+                rowInput.style.cssText = 'display:flex;align-items:center;gap:6px;';
+
+                const inputWrap = document.createElement('div');
+                inputWrap.style.cssText = 'flex:1;display:flex;align-items:center;gap:5px;min-width:0;';
+
+                const input = document.createElement('input');
+                input.id = opts.inputId;
+                input.type = 'text';
+                input.inputMode = 'numeric';
+                input.placeholder = tUtils('Ex: 1000', 'e.g. 1000');
+                input.disabled = true;
+                input.style.cssText = [
+                    'flex:1',
+                    'min-width:0',
+                    'padding:6px 8px',
+                    'background:#12151d',
+                    'color:#ffffff',
+                    'border:1px solid #3c4459',
+                    'border-radius:6px',
+                    'font-size:12px',
+                    'box-sizing:border-box'
+                ].join(';');
+
+                const sufixo = document.createElement('span');
+                sufixo.className = 'pmw-muted';
+                sufixo.textContent = 'M$';
+                sufixo.style.cssText = 'font-size:11px;font-weight:700;color:#cbd5e1;flex-shrink:0;';
+
+                inputWrap.appendChild(input);
+                inputWrap.appendChild(sufixo);
+
+                const btn = document.createElement('button');
+                btn.id = opts.btnId;
+                btn.className = 'pmu-primary-action-btn';
+                btn.type = 'button';
+                btn.textContent = opts.textoBotao;
+                btn.disabled = true;
+                btn.style.cssText = [
+                    'padding:6px 10px',
+                    'background:#047857',
+                    'color:#ecfdf5',
+                    'border:1px solid #10b981',
+                    'border-radius:6px',
+                    'font-size:11px',
+                    'font-weight:700',
+                    'cursor:pointer',
+                    'white-space:nowrap',
+                    'flex-shrink:0'
+                ].join(';');
+
+                rowInput.appendChild(inputWrap);
+                rowInput.appendChild(btn);
+
+                const avisoBloqueio = document.createElement('div');
+                avisoBloqueio.style.cssText = [
+                    'display:none',
+                    'font-size:10.5px',
+                    'font-weight:600',
+                    'color:#fca5a5',
+                    'background:rgba(127, 29, 29, 0.25)',
+                    'border:1px solid rgba(248, 113, 113, 0.45)',
+                    'border-radius:6px',
+                    'padding:5px 7px'
+                ].join(';');
+
+                card.appendChild(topo);
+                card.appendChild(saldoLinha);
+                card.appendChild(descEl);
+                card.appendChild(rowInput);
+                card.appendChild(avisoBloqueio);
+
+                return {
+                    card,
+                    valSaldo,
+                    badgeStatus,
+                    input,
+                    btn,
+                    avisoBloqueio
+                };
+            }
+
+            const balaoDist = criarBalaoAcaoFundos({
+                id: 'pm-banda-fundos-distribuir',
+                titulo: tUtils('Distribuir dinheiro aos membros', 'Distribute money to members'),
+                rotuloSaldo: tUtils('Saldo da banda:', 'Band balance:'),
+                corSaldo: '#34d399',
+                bg: 'rgba(16, 185, 129, 0.10)',
+                border: 'rgba(52, 211, 153, 0.45)',
+                descricao: tUtils(
+                    'Divide igualmente entre os integrantes. Mínimo: 100 M$ (somente número inteiro).',
+                    'Splits equally among band members. Minimum: 100 M$ (whole integer only).'
+                ),
+                inputId: 'pm-banda-dist-input',
+                btnId: 'pm-banda-dist-btn',
+                textoBotao: tUtils('Distribuir dinheiro', 'Distribute money')
+            });
+
+            const balaoInv = criarBalaoAcaoFundos({
+                id: 'pm-banda-fundos-investir',
+                titulo: tUtils('Investir dinheiro na banda', 'Invest money in the band'),
+                rotuloSaldo: tUtils('Seu dinheiro em mãos:', 'Your cash on hand:'),
+                corSaldo: '#7dd3fc',
+                bg: 'rgba(12, 74, 110, 0.22)',
+                border: 'rgba(56, 189, 248, 0.45)',
+                descricao: tUtils(
+                    'Transfere do seu personagem para a banda. Mínimo: 100 M$ (somente número inteiro).',
+                    'Transfers from your character to the band. Minimum: 100 M$ (whole integer only).'
+                ),
+                inputId: 'pm-banda-inv-input',
+                btnId: 'pm-banda-inv-btn',
+                textoBotao: tUtils('Transferir dinheiro', 'Transfer money')
+            });
+
+            bodyModal.appendChild(statusModal);
+            bodyModal.appendChild(balaoDist.card);
+            bodyModal.appendChild(balaoInv.card);
+            modal.appendChild(hdr);
+            modal.appendChild(bodyModal);
+            alvo.appendChild(modal);
+
+            btnFecharModal.onclick = fecharModalFundos;
+
+            hdr.addEventListener('mousedown', e => {
+                if (e.target && e.target.closest && e.target.closest('button')) return;
+                const startX = e.clientX;
+                const startY = e.clientY;
+                const rect = modal.getBoundingClientRect();
+                modal.style.transform = 'none';
+                modal.style.left = `${rect.left}px`;
+                modal.style.top = `${rect.top}px`;
+                const origLeft = rect.left;
+                const origTop = rect.top;
+                const onMove = (ev) => {
+                    modal.style.left = `${Math.max(4, Math.min(window.innerWidth - rect.width - 4, origLeft + ev.clientX - startX))}px`;
+                    modal.style.top = `${Math.max(4, Math.min(window.innerHeight - 40, origTop + ev.clientY - startY))}px`;
+                };
+                const onUp = () => {
+                    document.removeEventListener('mousemove', onMove);
+                    document.removeEventListener('mouseup', onUp);
+                };
+                document.addEventListener('mousemove', onMove);
+                document.addEventListener('mouseup', onUp);
+            });
+
+            if (!modalEscBound) {
+                modalEscBound = true;
+                document.addEventListener('keydown', ev => {
+                    if (ev.key === 'Escape' && document.getElementById(ID_MODAL_FUNDOS)) {
+                        fecharModalFundos();
+                    }
+                });
+            }
+
+            let estadoFundosAtual = null;
+            let acaoEmAndamento = false;
+            let urlFundosAtiva = '';
+
+            function aplicarEstadoFundosNoModal(estado) {
+                estadoFundosAtual = estado;
+
+                const saldoBandaExibir = estado.saldoBanda || (infoBandaSalva && infoBandaSalva.dinheiro) || tUtils('Sem informação', 'No info');
+                balaoDist.valSaldo.textContent = saldoBandaExibir;
+
+                if (estado.saldoBanda) {
+                    if (!infoBandaSalva) {
+                        infoBandaSalva = { dinheiro: estado.saldoBanda, genero: null, ranking: null, artistId: null, urlFundos: urlFundosAtiva, contexto: obterChaveContextoAtual() };
+                    } else {
+                        infoBandaSalva.dinheiro = estado.saldoBanda;
+                    }
+                    aplicarInfoBanda(infoBandaSalva);
+                }
+
+                if (estado.podeDistribuir) {
+                    balaoDist.badgeStatus.textContent = tUtils('Líder ativo', 'Leader active');
+                    balaoDist.input.disabled = false;
+                    balaoDist.btn.disabled = false;
+                    balaoDist.btn.style.opacity = '';
+                    balaoDist.btn.style.cursor = 'pointer';
+                    balaoDist.avisoBloqueio.style.display = 'none';
+                } else {
+                    balaoDist.badgeStatus.textContent = tUtils('Bloqueado', 'Locked');
+                    balaoDist.input.disabled = true;
+                    balaoDist.input.value = '';
+                    balaoDist.btn.disabled = true;
+                    balaoDist.btn.style.opacity = '0.5';
+                    balaoDist.btn.style.cursor = 'not-allowed';
+                    balaoDist.avisoBloqueio.textContent = tUtils(
+                        '🔒 Bloqueado: somente o(a) líder da banda pode distribuir dinheiro.',
+                        '🔒 Locked: only a band leader can distribute money.'
+                    );
+                    balaoDist.avisoBloqueio.style.display = 'block';
+                }
+
+                balaoInv.valSaldo.textContent = estado.saldoPersonagem || tUtils('Sem informação', 'No info');
+                if (estado.podeInvestir) {
+                    balaoInv.badgeStatus.textContent = tUtils('Disponível', 'Available');
+                    balaoInv.input.disabled = false;
+                    balaoInv.btn.disabled = false;
+                    balaoInv.btn.style.opacity = '';
+                    balaoInv.btn.style.cursor = 'pointer';
+                    balaoInv.avisoBloqueio.style.display = 'none';
+                } else {
+                    balaoInv.badgeStatus.textContent = tUtils('Indisponível', 'Unavailable');
+                    balaoInv.input.disabled = true;
+                    balaoInv.btn.disabled = true;
+                    balaoInv.btn.style.opacity = '0.5';
+                    balaoInv.btn.style.cursor = 'not-allowed';
+                    balaoInv.avisoBloqueio.textContent = tUtils(
+                        'Opção de investimento indisponível para este personagem no momento.',
+                        'Investment option is currently unavailable for this character.'
+                    );
+                    balaoInv.avisoBloqueio.style.display = 'block';
+                }
+            }
+
+            async function carregarPaginaFundos(silentStatus = false) {
+                const artistIdAtual = (infoBandaSalva && infoBandaSalva.artistId) || await resolverIdArtistaPersonagemAtual();
+                if (!artistIdAtual) {
+                    definirStatusModal(
+                        tUtils('Não foi possível identificar a banda do personagem atual.', 'Could not identify the current character band.'),
+                        'erro'
+                    );
+                    return null;
+                }
+
+                const saldoCharInicial = await resolverDinheiroPersonagemAtual();
+                if (saldoCharInicial) {
+                    balaoInv.valSaldo.textContent = saldoCharInicial;
+                }
+
+                let urlDescoberta = (infoBandaSalva && infoBandaSalva.urlFundos) || encontrarUrlFundos(document, artistIdAtual);
+                if (!urlDescoberta && !/^\/World\/Popmundo\.aspx\/Artist\/\d+(?:$|[?#])/i.test(window.location.pathname)) {
+                    try {
+                        const urlArtista = new URL(`/World/Popmundo.aspx/Artist/${artistIdAtual}`, window.location.origin).href;
+                        const { html: htmlArtista } = await buscarPaginaBackground(urlArtista);
+                        const docArtista = parseHTML(htmlArtista);
+                        urlDescoberta = encontrarUrlFundos(docArtista, artistIdAtual);
+                    } catch (_) {}
+                }
+
+                const candidatos = listarCandidatosUrlFundos(artistIdAtual, urlDescoberta);
+                let estadoValido = null;
+                let ultimoEstado = null;
+
+                for (const urlCand of candidatos) {
+                    try {
+                        const { html, urlFinal } = await buscarPaginaBackground(urlCand);
+                        const docFundos = parseHTML(html);
+                        const estado = analisarPaginaFundos(
+                            docFundos,
+                            urlFinal || urlCand,
+                            infoBandaSalva ? infoBandaSalva.dinheiro : '',
+                            saldoCharInicial
+                        );
+                        ultimoEstado = estado;
+                        if (estado.encontrouCaixasFundos) {
+                            urlFundosAtiva = urlFinal || urlCand;
+                            if (infoBandaSalva) {
+                                infoBandaSalva.urlFundos = urlFundosAtiva;
+                            }
+                            estadoValido = estado;
+                            break;
+                        }
+                    } catch (_) {}
+                }
+
+                const estadoFinal = estadoValido || ultimoEstado || {
+                    doc: document,
+                    urlBase: urlFundosAtiva,
+                    encontrouCaixasFundos: false,
+                    form: null,
+                    saldoBanda: infoBandaSalva ? infoBandaSalva.dinheiro : '',
+                    saldoPersonagem: saldoCharInicial || '',
+                    podeDistribuir: false,
+                    podeInvestir: false,
+                    distribuir: {},
+                    investir: {}
+                };
+
+                aplicarEstadoFundosNoModal(estadoFinal);
+
+                if (!estadoFinal.encontrouCaixasFundos) {
+                    definirStatusModal(
+                        tUtils('Página "Gerenciar fundos" não encontrada ou inacessível para esta banda.', '"Manage funds" page not found or inaccessible for this band.'),
+                        'erro'
+                    );
+                    return estadoFinal;
+                }
+
+                if (!silentStatus) {
+                    definirStatusModal(
+                        tUtils('Pronto. Escolha distribuir ou investir um valor inteiro (mín. 100 M$).', 'Ready. Enter a whole integer amount to distribute or invest (min. 100 M$).'),
+                        'info'
+                    );
+                }
+                return estadoFinal;
+            }
+
+            async function executarTransacaoFundos(tipo) {
+                if (acaoEmAndamento || !estadoFundosAtual) return;
+
+                const ehDist = tipo === 'distribuir';
+                if (ehDist && !estadoFundosAtual.podeDistribuir) {
+                    definirStatusModal(
+                        tUtils('Somente o(a) líder da banda pode distribuir dinheiro.', 'Only a band leader can distribute money.'),
+                        'erro'
+                    );
+                    return;
+                }
+                if (!ehDist && !estadoFundosAtual.podeInvestir) {
+                    definirStatusModal(
+                        tUtils('Investimento indisponível no momento.', 'Investment is currently unavailable.'),
+                        'erro'
+                    );
+                    return;
+                }
+
+                const inputEl = ehDist ? balaoDist.input : balaoInv.input;
+                const valorRaw = String(inputEl.value || '').trim();
+                if (!/^\d+$/.test(valorRaw)) {
+                    definirStatusModal(
+                        tUtils('Digite apenas números inteiros, sem pontos ou vírgulas.', 'Enter whole numbers only, without dots or commas.'),
+                        'erro'
+                    );
+                    return;
+                }
+
+                const valorNum = parseInt(valorRaw, 10);
+                if (!Number.isFinite(valorNum) || valorNum < 100) {
+                    definirStatusModal(
+                        tUtils('O valor mínimo para transferência é de 100 M$.', 'Minimum transfer amount is 100 M$.'),
+                        'erro'
+                    );
+                    return;
+                }
+
+                const cfg = ehDist ? estadoFundosAtual.distribuir : estadoFundosAtual.investir;
+                const outroCfg = ehDist ? estadoFundosAtual.investir : estadoFundosAtual.distribuir;
+                const formAlvo = (cfg && cfg.form) || estadoFundosAtual.form;
+                if (!formAlvo || !cfg.inputName || !cfg.btnName) {
+                    definirStatusModal(
+                        tUtils('Formulário de fundos não encontrado na página.', 'Funds form not found on the page.'),
+                        'erro'
+                    );
+                    return;
+                }
+
+                acaoEmAndamento = true;
+                balaoDist.btn.disabled = true;
+                balaoInv.btn.disabled = true;
+                definirStatusModal(
+                    ehDist
+                        ? tUtils('Enviando distribuição em segundo plano...', 'Submitting distribution in the background...')
+                        : tUtils('Enviando investimento em segundo plano...', 'Submitting investment in the background...'),
+                    'info'
+                );
+
+                try {
+                    const extras = {
+                        [cfg.inputName]: String(valorNum),
+                        [cfg.btnName]: cfg.btnVal
+                    };
+                    if (outroCfg && outroCfg.inputName && outroCfg.inputName !== cfg.inputName) {
+                        extras[outroCfg.inputName] = '';
+                    }
+
+                    const body = coletarDadosFormulario(estadoFundosAtual.doc, formAlvo, extras);
+                    const urlPost = resolverActionFormulario(formAlvo, estadoFundosAtual.urlBase || urlFundosAtiva);
+                    const { html: htmlResp, urlFinal: urlResp } = await enviarFormularioBackground(urlPost, body);
+                    const erroResp = verificarErroNaRespostaHtml(htmlResp);
+
+                    if (erroResp) {
+                        await carregarPaginaFundos(true);
+                        definirStatusModal(erroResp, 'erro');
+                        registrarLog(`${ehDist ? 'Distribuir' : 'Investir'} erro: ${erroResp}`);
+                        return;
+                    }
+
+                    inputEl.value = '';
+                    const docResp = parseHTML(htmlResp);
+                    const novoEstado = analisarPaginaFundos(docResp, urlResp || urlFundosAtiva, '');
+                    if (novoEstado.form && (novoEstado.saldoBanda || novoEstado.saldoPersonagem)) {
+                        aplicarEstadoFundosNoModal(novoEstado);
+                    } else {
+                        await carregarPaginaFundos(true);
+                    }
+
+                    const msgOk = ehDist
+                        ? fmtUtils('Distribuídos {val} M$ entre os membros!', 'Distributed {val} M$ among members!', { val: valorNum })
+                        : fmtUtils('Investidos {val} M$ na banda!', 'Invested {val} M$ in the band!', { val: valorNum });
+                    definirStatusModal(msgOk, 'ok');
+                    statusBox.textContent = msgOk;
+                    registrarLog(msgOk);
+                } catch (err) {
+                    const msgErro = err && err.message ? err.message : tUtils('Falha ao processar transferência.', 'Failed to process transfer.');
+                    definirStatusModal(msgErro, 'erro');
+                    registrarLog(msgErro);
+                    try {
+                        await carregarPaginaFundos(true);
+                    } catch (_) {}
+                } finally {
+                    acaoEmAndamento = false;
+                    if (estadoFundosAtual) {
+                        aplicarEstadoFundosNoModal(estadoFundosAtual);
+                    }
+                }
+            }
+
+            balaoDist.btn.onclick = () => executarTransacaoFundos('distribuir');
+            balaoInv.btn.onclick = () => executarTransacaoFundos('investir');
+
+            try {
+                await carregarPaginaFundos(false);
+            } catch (err) {
+                definirStatusModal(
+                    err && err.message ? err.message : tUtils('Erro ao carregar Gerenciar fundos.', 'Error loading Manage funds.'),
+                    'erro'
+                );
+            }
+        }
+
+        balaoDinheiro.addEventListener('click', () => {
+            abrirModalFundos();
+        });
+        balaoDinheiro.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                abrirModalFundos();
+            }
+        });
 
         const btnExecutar = document.createElement('button');
         btnExecutar.className = 'pmu-primary-action-btn';
@@ -758,7 +1656,7 @@ export function criarModuloManutencaoBanda() {
 
             const body = coletarDadosFormulario(doc, form, extras);
             await sleep(COOLDOWN_MS);
-            const htmlResposta = await enviarFormularioBackground(urlFinal, body);
+            const { html: htmlResposta } = await enviarFormularioBackground(urlFinal, body);
             const erroResposta = verificarErroNaRespostaHtml(htmlResposta);
 
             if (erroResposta) {
@@ -829,6 +1727,10 @@ export function criarModuloManutencaoBanda() {
             desmontar() {
                 manutencaoRodando = false;
                 limparLog();
+                const modalFundos = document.getElementById(ID_MODAL_FUNDOS);
+                if (modalFundos && modalFundos.parentNode) {
+                    modalFundos.parentNode.removeChild(modalFundos);
+                }
                 janelaShell.destruir();
                 if (instanciaAtiva === controlador) {
                     instanciaAtiva = null;
