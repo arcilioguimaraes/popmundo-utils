@@ -29,7 +29,8 @@ export const ModuloHistoricoDiversos = (() => {
         lapis: '<svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>',
         copiar: '<svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>',
         balanca: '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="3" x2="12" y2="21"/><line x1="5" y1="21" x2="19" y2="21"/><path d="M5 7h14"/><path d="m5 7-3 6h6l-3-6z"/><path d="m19 7-3 6h6l-3-6z"/></svg>',
-        espada: '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="14.5 17.5 3 6 3 3 6 3 17.5 14.5"/><line x1="13" y1="19" x2="19" y2="13"/><line x1="16" y1="16" x2="20" y2="20"/><line x1="19" y1="21" x2="21" y2="19"/></svg>'
+        espada: '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="14.5 17.5 3 6 3 3 6 3 17.5 14.5"/><line x1="13" y1="19" x2="19" y2="13"/><line x1="16" y1="16" x2="20" y2="20"/><line x1="19" y1="21" x2="21" y2="19"/></svg>',
+        clubes: '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>'
     };
 
     let caixasCache = null;
@@ -237,6 +238,41 @@ export const ModuloHistoricoDiversos = (() => {
             }
             .${WRAP_CLASS} .pm-hd-fact-val img {
                 vertical-align: middle;
+            }
+            .${WRAP_CLASS} .pm-hd-clubs-card {
+                margin-top: 7px;
+                padding: 8px 10px;
+                background: #f7f8f9;
+                border: 1px solid #c5cdd2;
+                border-radius: 7px;
+                box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+                display: flex;
+                align-items: flex-start;
+                gap: 8px;
+            }
+            .${WRAP_CLASS} .pm-hd-clubs-list {
+                display: flex;
+                flex-wrap: wrap;
+                gap: 5px;
+                margin-top: 4px;
+            }
+            .${WRAP_CLASS} .pm-hd-club-chip {
+                display: inline-flex;
+                align-items: center;
+                padding: 2px 8px;
+                border-radius: 999px;
+                background: #ffffff;
+                border: 1px solid #cfd6dc;
+                color: #1d4ed8;
+                font-size: 11px;
+                font-weight: 600;
+                text-decoration: none;
+                line-height: 1.35;
+            }
+            .${WRAP_CLASS} .pm-hd-club-chip:hover {
+                border-color: #94a3b8;
+                background: #eef2f5;
+                text-decoration: underline;
             }
             .${WRAP_CLASS} .pm-hd-copy-btn {
                 margin-left: 3px;
@@ -597,6 +633,19 @@ export const ModuloHistoricoDiversos = (() => {
         return row;
     }
 
+    function clonarVisivel(el) {
+        const clone = el.cloneNode(true);
+        if (clone.style) clone.style.removeProperty('display');
+        if (clone.dataset) delete clone.dataset.pmHdHidden;
+        if (typeof clone.querySelectorAll === 'function') {
+            clone.querySelectorAll('[data-pm-hd-hidden="1"]').forEach(n => {
+                if (n.style) n.style.removeProperty('display');
+                if (n.dataset) delete n.dataset.pmHdHidden;
+            });
+        }
+        return clone;
+    }
+
     function construirDadosPessoais(box, h2, incluirBotaoOriginal = false) {
         ocultarFilhosOriginais(box, h2);
         const wrap = criarWrap(box);
@@ -615,6 +664,7 @@ export const ModuloHistoricoDiversos = (() => {
         });
 
         let bioNode = null;
+        let clubsList = null;
         const facts = [];
         const extrasHtml = [];
 
@@ -622,10 +672,22 @@ export const ModuloHistoricoDiversos = (() => {
             const txt = limparTexto(p.textContent);
             if (!txt) continue;
 
-            if (/nasceu\s+em|was\s+born\s+in|paix[ãa]o\s+por|odeia|homem\s+de\s+neg[óo]cios|mulher\s+de\s+neg[óo]cios|loves\s+|hates\s+/i.test(txt)) {
-                bioNode = p.cloneNode(true);
+            if (/nasceu\s+em|was\s+born\s+in|paix[ãa]o\s+por|n[ãa]o\s+gosta\s+de|odeia|homem\s+de\s+neg[óo]cios|mulher\s+de\s+neg[óo]cios|pais\s+(?:se|eram|est[ãa]o|fizeram)|filh[oa]\s+de|parents|passionate\s+about|doesn'?t\s+like|dislikes|loves\s+|hates\s+/i.test(txt)) {
+                bioNode = clonarVisivel(p);
                 bioNode.style.margin = '0';
                 continue;
+            }
+
+            if (/participa\s+dos\s+seguintes\s+clubes\s+sociais\s*:|clubes\s+sociais\s*:|(?:member\s+of\s+the\s+following\s+)?social\s+clubs?\s*:/i.test(txt)) {
+                const linksClubes = Array.from(p.querySelectorAll('a[href]')).map(a => {
+                    const aClone = clonarVisivel(a);
+                    aClone.className = 'pm-hd-club-chip';
+                    return aClone;
+                });
+                if (linksClubes.length > 0) {
+                    clubsList = linksClubes;
+                    continue;
+                }
             }
 
             if (/entrou\s+neste\s+mundo\s+em|joined\s+this\s+world\s+on/i.test(txt)) {
@@ -660,7 +722,7 @@ export const ModuloHistoricoDiversos = (() => {
                 continue;
             }
 
-            const extraClone = p.cloneNode(true);
+            const extraClone = clonarVisivel(p);
             extraClone.style.margin = '0';
             extrasHtml.push(extraClone);
         }
@@ -732,6 +794,32 @@ export const ModuloHistoricoDiversos = (() => {
                 grid.appendChild(card);
             });
             wrap.appendChild(grid);
+        }
+
+        if (clubsList && clubsList.length > 0) {
+            const clubsCard = document.createElement('div');
+            clubsCard.className = 'pm-hd-clubs-card';
+
+            const iconBox = document.createElement('span');
+            iconBox.className = 'pm-hd-icon-badge';
+            iconBox.innerHTML = SVG_MAP.clubes;
+
+            const body = document.createElement('div');
+            body.className = 'pm-hd-fact-body';
+
+            const label = document.createElement('div');
+            label.className = 'pm-hd-fact-label';
+            label.textContent = fmtUtils('Clubes sociais ({n})', 'Social clubs ({n})', { n: clubsList.length });
+
+            const listEl = document.createElement('div');
+            listEl.className = 'pm-hd-clubs-list';
+            clubsList.forEach(a => listEl.appendChild(a));
+
+            body.appendChild(label);
+            body.appendChild(listEl);
+            clubsCard.appendChild(iconBox);
+            clubsCard.appendChild(body);
+            wrap.appendChild(clubsCard);
         }
 
         if (extrasHtml.length > 0) {

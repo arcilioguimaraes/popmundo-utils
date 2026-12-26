@@ -1,19 +1,6 @@
 import { lerStorage, salvarStorage, lerModoVisualJogo, salvarModoVisualJogo } from './core/storage.js';
 import { lerIdiomaUtils, salvarIdiomaUtils, tUtils, localeUtils } from './core/i18n.js';
 import { TEMAS_PREDEFINIDOS, lerTemaUtils, salvarTemaUtils, obterTemaPadrao, aplicarCssGlobalTema, nomeTema, expandirTema } from './core/theme.js';
-import { criarModuloCapturadorShows } from './modules/banda-capturador-shows.js';
-import { criarModuloManutencaoBanda } from './modules/banda-manutencao.js';
-import { criarModuloControleBlog } from './modules/char-controle-blog.js';
-import { criarModuloAssistenteViagem } from './modules/char-assistente-viagem.js';
-import { criarModuloCharCasamentos } from './modules/char-casamentos.js';
-import { criarModuloCharColetorAutografos } from './modules/char-coletor-autografos.js';
-import { criarModuloCharInteracao } from './modules/char-interacao.js';
-import { criarModuloCharItensTrade } from './modules/char-itens-trade.js';
-import { criarModuloCharJoystickMapas } from './modules/char-joystick-mapas.js';
-import { criarModuloCharUsoItens } from './modules/char-uso-itens.js';
-import { criarModuloCharPichador } from './modules/char-pichador.js';
-import { criarModuloManutencaoCompanhia } from './modules/cia-manutencao.js';
-import { criarModuloCiaConvitesBandas, inicializarFrameOcultoCiaConvites } from './modules/cia-convites-bandas.js';
 import { ModuloTelegramQuests } from './background/telegram-quests.js';
 import { ModuloYouTubeMiniPlayer } from './background/youtube-mini-player.js';
 import { ModuloBestAppearance } from './background/best-appearance.js';
@@ -28,9 +15,13 @@ import { ModuloRoupasTatuagens } from './background/roupas-tatuagens.js';
 import { ModuloTheInsider } from './background/the-insider.js';
 import { ModuloLocalInfo } from './background/local-info.js';
 import { ModuloCompanhiaLista } from './background/companhia-lista.js';
+import { ModuloMoradiaAcessos } from './background/moradia-acessos.js';
+import { ModuloAcoesCompanhia } from './background/acoes-companhia.js';
+import { ModuloVeiculos } from './background/veiculos.js';
+import { ModuloEconomia } from './background/economia.js';
 import { ModuloMonitor } from './modules/monitor.js';
 
-const VERSAO_SCRIPT = '1.7.60';
+const VERSAO_SCRIPT = '1.7.70';
 const STORAGE_KEY_MODULO_ATIVO = 'popmundo_utils_modulo_ativo_v1';
 const STORAGE_KEY_PAINEL_MIN = 'popmundo_utils_painel_min_v1';
 const STORAGE_KEY_PAINEL_POS = 'popmundo_utils_painel_pos_v1';
@@ -46,23 +37,9 @@ let solicitarAlternarIdiomaPrincipal = null;
 let temaAtualUtils = null;
 
 // =========================================================================
-// REGISTRO DE MÓDULOS VISÍVEIS NO DROPDOWN (ordem alfabética por nome)
+// REGISTRO DE MÓDULOS VISÍVEIS NO DROPDOWN (alimentado por Complementos/externos)
 // =========================================================================
-const modulos = [
-    criarModuloCapturadorShows(),
-    criarModuloManutencaoBanda(),
-    criarModuloControleBlog(),
-    criarModuloAssistenteViagem(),
-    criarModuloCharCasamentos(),
-    criarModuloCharColetorAutografos(),
-    criarModuloCharInteracao(),
-    criarModuloCharItensTrade(),
-    criarModuloCharJoystickMapas(),
-    criarModuloCharUsoItens(),
-    criarModuloCharPichador(),
-    criarModuloManutencaoCompanhia(),
-    criarModuloCiaConvitesBandas()
-];
+const modulos = [];
 
 function obterModulosOrdenados() {
     const loc = localeUtils();
@@ -98,6 +75,11 @@ function registrarModuloExterno(mod) {
             console.error(`[Popmundo Utils] Erro setHostManaged("${id}"):`, e);
         }
     }
+    if (typeof mod.setIdioma === 'function') {
+        try {
+            mod.setIdioma(lerIdiomaUtils());
+        } catch (_) {}
+    }
 
     if (typeof mod.iniciarSegundoPlano === 'function' && !modulosSegundoPlanoIniciados.has(id)) {
         modulosSegundoPlanoIniciados.add(id);
@@ -117,6 +99,7 @@ function registrarModuloExterno(mod) {
 function inicializarPonteModulosExternos() {
     const host = obterHostCompartilhado();
     host.__pmUtilsHostActive = true;
+    host.__pmUtilsCurrentIdioma = lerIdiomaUtils();
     host.__pmUtilsCurrentTema = temaAtualUtils || lerTemaUtils();
     host.__popmundoUtilsRegisterModule = registrarModuloExterno;
     if (Array.isArray(host.__pmUtilsPendingModules)) {
@@ -125,11 +108,14 @@ function inicializarPonteModulosExternos() {
     }
     if (!host.__pmUtilsBridgeListenerAttached) {
         host.__pmUtilsBridgeListenerAttached = true;
-        window.addEventListener('popmundo-utils:register-module', (ev) => {
+        const onRegisterEv = (ev) => {
             if (ev && ev.detail) registrarModuloExterno(ev.detail);
-        });
+        };
+        document.addEventListener('popmundo-utils:register-module', onRegisterEv);
+        window.addEventListener('popmundo-utils:register-module', onRegisterEv);
     }
     try {
+        document.dispatchEvent(new CustomEvent('popmundo-utils:host-ready'));
         window.dispatchEvent(new CustomEvent('popmundo-utils:host-ready'));
     } catch (_) {}
 }
@@ -148,6 +134,12 @@ function inicializarModulosSempreAtivos() {
 }
 
 function textoPlaceholderModulo() {
+    if (modulos.length === 0) {
+        return tUtils(
+            'Nenhum módulo complementar instalado (Guias, Temas, Visual Adaptado e Monitor já estão ativos).',
+            'No add-on modules installed (Guides, Themes, Adapted View and Monitor are already active).'
+        );
+    }
     return tUtils(
         'Selecione um módulo acima para abri-lo em uma janela independente à direita.',
         'Select a module above to open it in an independent window on the right.'
@@ -223,12 +215,7 @@ function ativarModuloPorId(idModulo, selectEl = null, descEl = null) {
 // JANELA PRINCIPAL DO POPMUNDO UTILS (canto inferior esquerdo)
 // =========================================================================
 function montarJanelaPrincipal() {
-    if (window.self !== window.top) {
-        if (window.name === 'pm-unified-invites-frame-v3') {
-            inicializarFrameOcultoCiaConvites();
-        }
-        return;
-    }
+    if (window.self !== window.top) return;
     if (document.getElementById('popmundo-utils-janela-principal')) return;
     const alvo = document.body || document.documentElement;
     if (!alvo) return;
@@ -250,6 +237,10 @@ function montarJanelaPrincipal() {
     ModuloTheInsider.init();
     ModuloLocalInfo.init();
     ModuloCompanhiaLista.init();
+    ModuloMoradiaAcessos.init();
+    ModuloAcoesCompanhia.init();
+    ModuloVeiculos.init();
+    ModuloEconomia.init();
     ModuloMonitor.init();
 
     const janela = document.createElement('div');
@@ -385,7 +376,9 @@ function montarJanelaPrincipal() {
         selectModulo.innerHTML = '';
         const optNenhum = document.createElement('option');
         optNenhum.value = '';
-        optNenhum.textContent = tUtils('— Nenhum módulo selecionado —', '— No module selected —');
+        optNenhum.textContent = modulos.length === 0
+            ? tUtils('— Instale Complementos para módulos —', '— Install Add-ons for modules —')
+            : tUtils('— Nenhum módulo selecionado —', '— No module selected —');
         optNenhum.style.backgroundColor = '#232733';
         optNenhum.style.color = '#ffffff';
         optNenhum.style.fontSize = '11px';
@@ -543,7 +536,11 @@ function montarJanelaPrincipal() {
             ModuloRoupasTatuagens,
             ModuloTheInsider,
             ModuloLocalInfo,
-            ModuloCompanhiaLista
+            ModuloCompanhiaLista,
+            ModuloMoradiaAcessos,
+            ModuloAcoesCompanhia,
+            ModuloVeiculos,
+            ModuloEconomia
         ];
         modulosAdaptaveis.forEach(m => {
             if (m && typeof m.setModo === 'function') {
@@ -583,6 +580,7 @@ function montarJanelaPrincipal() {
             ModuloMonitor.setTema(tema);
         } catch (_) {}
         try {
+            document.dispatchEvent(new CustomEvent('popmundo-utils:theme-change', { detail: tema }));
             window.dispatchEvent(new CustomEvent('popmundo-utils:theme-change', { detail: tema }));
             if (host && host !== window && typeof host.dispatchEvent === 'function') {
                 host.dispatchEvent(new CustomEvent('popmundo-utils:theme-change', { detail: tema }));
@@ -604,6 +602,24 @@ function montarJanelaPrincipal() {
     function alterarIdiomaUtils(novoIdioma) {
         const idiomaAnterior = lerIdiomaUtils();
         const idioma = salvarIdiomaUtils(novoIdioma);
+        const host = obterHostCompartilhado();
+        host.__pmUtilsCurrentIdioma = idioma;
+
+        try {
+            document.dispatchEvent(new CustomEvent('popmundo-utils:lang-change', { detail: idioma }));
+            window.dispatchEvent(new CustomEvent('popmundo-utils:lang-change', { detail: idioma }));
+            if (host && host !== window && typeof host.dispatchEvent === 'function') {
+                host.dispatchEvent(new CustomEvent('popmundo-utils:lang-change', { detail: idioma }));
+            }
+        } catch (_) {}
+
+        modulos.forEach(m => {
+            if (m && typeof m.setIdioma === 'function') {
+                try {
+                    m.setIdioma(idioma);
+                } catch (_) {}
+            }
+        });
 
         btnGuias.textContent = tUtils('Guias', 'Guides');
         btnGuias.title = tUtils('Abrir ou fechar Quests & Conquistas', 'Open or close Quests & Achievements');
@@ -651,7 +667,11 @@ function montarJanelaPrincipal() {
             ModuloRoupasTatuagens,
             ModuloTheInsider,
             ModuloLocalInfo,
-            ModuloCompanhiaLista
+            ModuloCompanhiaLista,
+            ModuloMoradiaAcessos,
+            ModuloAcoesCompanhia,
+            ModuloVeiculos,
+            ModuloEconomia
         ];
         modulosBackground.forEach(modBg => {
             if (modBg && typeof modBg.setIdioma === 'function') {
@@ -674,7 +694,11 @@ function montarJanelaPrincipal() {
                 ModuloRoupasTatuagens,
                 ModuloTheInsider,
                 ModuloLocalInfo,
-                ModuloCompanhiaLista
+                ModuloCompanhiaLista,
+                ModuloMoradiaAcessos,
+                ModuloAcoesCompanhia,
+                ModuloVeiculos,
+                ModuloEconomia
             ];
             modulosAdaptados.forEach(modBg => {
                 if (modBg && typeof modBg.setModo === 'function') {
@@ -2680,6 +2704,10 @@ function montarJanelaPrincipal() {
     aoRegistrarModuloExterno = (mod) => {
         const atualId = idModuloMontadoAtual || selectModulo.value || '';
         popularSelectModulos(atualId);
+        if (!idModuloMontadoAtual) {
+            caixaDescricao.textContent = textoPlaceholderModulo();
+            caixaDescricao.style.color = temaAtualUtils?.muted || '#9ca3af';
+        }
         const salvoAtual = lerStorage(STORAGE_KEY_MODULO_ATIVO, '');
         if (salvoAtual === mod.id && !idModuloMontadoAtual) {
             ativarModuloPorId(mod.id, selectModulo, caixaDescricao);

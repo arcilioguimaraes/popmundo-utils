@@ -6,18 +6,25 @@ import { fileURLToPath } from 'node:url';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = 4173;
 const HOST = '127.0.0.1';
-const SCRIPT_PATH = path.join(__dirname, 'popmundo-utils.user.js');
+const FILES_MAP = {
+    '/': 'popmundo-utils.user.js',
+    '/popmundo-utils.user.js': 'popmundo-utils.user.js',
+    '/dist/popmundo-utils.user.js': 'dist/popmundo-utils.user.js',
+    '/popmundo-utils-complementos.user.js': 'popmundo-utils-complementos.user.js',
+    '/dist/popmundo-utils-complementos.user.js': 'dist/popmundo-utils-complementos.user.js'
+};
 
 const server = http.createServer((req, res) => {
     const reqPath = (req.url || '/').split('?')[0];
-    if (req.method !== 'GET' || !['/', '/popmundo-utils.user.js', '/dist/popmundo-utils.user.js'].includes(reqPath)) {
+    const relTarget = FILES_MAP[reqPath];
+    if (req.method !== 'GET' || !relTarget) {
         res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
         res.end('Not found');
         return;
     }
 
     try {
-        const content = fs.readFileSync(SCRIPT_PATH, 'utf8');
+        const content = fs.readFileSync(path.join(__dirname, relTarget), 'utf8');
         res.writeHead(200, {
             'Content-Type': 'application/javascript; charset=utf-8',
             'Cache-Control': 'no-store, no-cache, must-revalidate',

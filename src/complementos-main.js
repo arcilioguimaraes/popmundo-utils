@@ -1,0 +1,148 @@
+import { salvarIdiomaUtils } from './core/storage.js';
+import { criarModuloCapturadorShows } from './modules/banda-capturador-shows.js';
+import { criarModuloManutencaoBanda } from './modules/banda-manutencao.js';
+import { criarModuloControleBlog } from './modules/char-controle-blog.js';
+import { criarModuloAssistenteViagem } from './modules/char-assistente-viagem.js';
+import { criarModuloCharCasamentos } from './modules/char-casamentos.js';
+import { criarModuloCharColetorAutografos } from './modules/char-coletor-autografos.js';
+import { criarModuloCharInteracao } from './modules/char-interacao.js';
+import { criarModuloCharItensTrade } from './modules/char-itens-trade.js';
+import { criarModuloCharJoystickMapas } from './modules/char-joystick-mapas.js';
+import { criarModuloCharUsoItens } from './modules/char-uso-itens.js';
+import { criarModuloCharPichador } from './modules/char-pichador.js';
+import { criarModuloCharSkate } from './modules/char-skate.js';
+import { criarModuloManutencaoCompanhia } from './modules/cia-manutencao.js';
+import { criarModuloCiaConvitesBandas, inicializarFrameOcultoCiaConvites } from './modules/cia-convites-bandas.js';
+
+// =========================================================================
+// POPMUNDO UTILS - COMPLEMENTOS (Bundle isolado com os 14 módulos extras)
+// Conecta-se ao Popmundo Utils básico via ponte compartilhada no host.
+// =========================================================================
+
+function obterHostCompartilhado() {
+    if (typeof unsafeWindow !== 'undefined' && unsafeWindow) return unsafeWindow;
+    return window;
+}
+
+function inicializarComplementos() {
+    if (window.self !== window.top) {
+        if (window.name === 'pm-unified-invites-frame-v3') {
+            inicializarFrameOcultoCiaConvites();
+        }
+        return;
+    }
+
+    const host = obterHostCompartilhado();
+    if (host.__pmUtilsComplementosLoaded) return;
+    host.__pmUtilsComplementosLoaded = true;
+
+    const idiomaHostInicial = host.__pmUtilsCurrentIdioma;
+    if (idiomaHostInicial === 'pt' || idiomaHostInicial === 'en') {
+        salvarIdiomaUtils(idiomaHostInicial);
+    }
+
+    const modulosExtras = [
+        criarModuloCapturadorShows(),
+        criarModuloManutencaoBanda(),
+        criarModuloControleBlog(),
+        criarModuloAssistenteViagem(),
+        criarModuloCharCasamentos(),
+        criarModuloCharColetorAutografos(),
+        criarModuloCharInteracao(),
+        criarModuloCharItensTrade(),
+        criarModuloCharJoystickMapas(),
+        criarModuloCharUsoItens(),
+        criarModuloCharPichador(),
+        criarModuloCharSkate(),
+        criarModuloManutencaoCompanhia(),
+        criarModuloCiaConvitesBandas()
+    ];
+
+    const idsRegistradosDireto = new Set();
+
+    function aplicarIdiomaNosModulos(idioma) {
+        if (idioma !== 'pt' && idioma !== 'en') return;
+        salvarIdiomaUtils(idioma);
+        modulosExtras.forEach(mod => {
+            if (mod && typeof mod.setIdioma === 'function') {
+                try {
+                    mod.setIdioma(idioma);
+                } catch (_) {}
+            }
+        });
+    }
+
+    function aplicarTemaNosModulos(tema) {
+        if (!tema || typeof tema !== 'object') return;
+        modulosExtras.forEach(mod => {
+            if (mod && typeof mod.setTema === 'function') {
+                try {
+                    mod.setTema(tema);
+                } catch (_) {}
+            }
+        });
+    }
+
+    function registrarTodosNoHost() {
+        const idiomaAtual = host.__pmUtilsCurrentIdioma;
+        if (idiomaAtual === 'pt' || idiomaAtual === 'en') {
+            salvarIdiomaUtils(idiomaAtual);
+        }
+
+        if (typeof host.__popmundoUtilsRegisterModule === 'function') {
+            modulosExtras.forEach(mod => {
+                if (!mod || !mod.id || idsRegistradosDireto.has(mod.id)) return;
+                idsRegistradosDireto.add(mod.id);
+                try {
+                    host.__popmundoUtilsRegisterModule(mod);
+                } catch (e) {
+                    console.error(`[Popmundo Utils - Complementos] Erro ao registrar "${mod.id}":`, e);
+                }
+            });
+            return;
+        }
+
+        host.__pmUtilsPendingModules = Array.isArray(host.__pmUtilsPendingModules)
+            ? host.__pmUtilsPendingModules
+            : [];
+
+        modulosExtras.forEach(mod => {
+            if (!mod || !mod.id) return;
+            if (!host.__pmUtilsPendingModules.some(m => m && m.id === mod.id)) {
+                host.__pmUtilsPendingModules.push(mod);
+            }
+            try {
+                document.dispatchEvent(new CustomEvent('popmundo-utils:register-module', { detail: mod }));
+            } catch (_) {}
+        });
+    }
+
+    const onHostReady = () => registrarTodosNoHost();
+    const onLangChange = (ev) => {
+        const novo = (ev && ev.detail) || host.__pmUtilsCurrentIdioma;
+        if (novo === 'pt' || novo === 'en') {
+            aplicarIdiomaNosModulos(novo);
+        }
+    };
+    const onThemeChange = (ev) => {
+        const tema = (ev && ev.detail) || host.__pmUtilsCurrentTema;
+        if (tema && typeof tema === 'object') {
+            aplicarTemaNosModulos(tema);
+        }
+    };
+
+    document.addEventListener('popmundo-utils:host-ready', onHostReady);
+    document.addEventListener('popmundo-utils:lang-change', onLangChange);
+    document.addEventListener('popmundo-utils:theme-change', onThemeChange);
+    window.addEventListener('popmundo-utils:host-ready', onHostReady);
+    window.addEventListener('popmundo-utils:lang-change', onLangChange);
+    window.addEventListener('popmundo-utils:theme-change', onThemeChange);
+
+    registrarTodosNoHost();
+}
+
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', inicializarComplementos);
+} else {
+    inicializarComplementos();
+}

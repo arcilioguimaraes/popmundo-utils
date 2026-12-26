@@ -1,0 +1,22 @@
+// ==UserScript==
+// @name         Popmundo Utils - Complementos
+// @namespace    http://tampermonkey.net/
+// @version      1.7.70
+// @description  Módulos complementares do Popmundo Utils (Bandas, Personagem, Companhias, Joystick de Mapas, Skate, Uso de Itens, Pichador, etc.). Requer o script base Popmundo Utils.
+// @author       Arcilio Guimarães
+// @match        https://*.popmundo.com/*
+// @match        http://*.popmundo.com/*
+// @require      https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js
+// @grant        GM_getValue
+// @grant        GM_setValue
+// @grant        GM_deleteValue
+// @grant        GM_addValueChangeListener
+// @grant        GM_xmlhttpRequest
+// @grant        unsafeWindow
+// @connect      docs.google.com
+// @connect      googleusercontent.com
+// @connect      *.googleusercontent.com
+// @updateURL    https://raw.githubusercontent.com/arcilioguimaraes/popmundo-utils/main/popmundo-utils-complementos.user.js
+// @downloadURL  https://raw.githubusercontent.com/arcilioguimaraes/popmundo-utils/main/popmundo-utils-complementos.user.js
+// @run-at       document-idle
+// ==/UserScript==

@@ -1,22 +1,17 @@
 // ==UserScript==
 // @name         Popmundo Utils
 // @namespace    http://tampermonkey.net/
-// @version      1.7.60
-// @description  Janela principal do Popmundo Utils com módulos isolados (PT/EN), visual adaptado, botão Guias, uso automático de itens, pichador automático, joystick de mapas, convidador de casamentos e convites para bandas.
+// @version      1.7.70
+// @description  Núcleo do Popmundo Utils (PT/EN), temas, visual adaptado, botão Guias, Monitor, BestAppearance, YouTube Mini Player e suporte a Popmundo Utils - Complementos.
 // @author       Arcilio Guimarães
 // @match        https://*.popmundo.com/*
 // @match        http://*.popmundo.com/*
-// @require      https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js
 // @grant        GM_getValue
 // @grant        GM_setValue
 // @grant        GM_deleteValue
-// @grant        GM_addValueChangeListener
 // @grant        GM_xmlhttpRequest
 // @grant        unsafeWindow
 // @connect      t.me
-// @connect      docs.google.com
-// @connect      googleusercontent.com
-// @connect      *.googleusercontent.com
 // @updateURL    https://raw.githubusercontent.com/arcilioguimaraes/popmundo-utils/main/popmundo-utils.user.js
 // @downloadURL  https://raw.githubusercontent.com/arcilioguimaraes/popmundo-utils/main/popmundo-utils.user.js
 // @run-at       document-idle

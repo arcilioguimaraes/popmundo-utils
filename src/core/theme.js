@@ -620,20 +620,21 @@ export function aplicarCssGlobalTema(temaInput) {
         ...escoposInternos.map(s => `${s} .pmw-title`),
         ...escoposInternos.map(s => `${s} .pmp-title`),
         ...escoposInternos.map(s => `${s} .jmap-htitle-txt`),
-        ...escoposInternos.map(s => `${s} .pmui-title`)
+        ...escoposInternos.map(s => `${s} .pmui-title`),
+        '#ppm-utils-tg-quests-top .ppm-tg-title'
     ].join(',\n');
     const inputRules = ESCOPOS_TEMA.map(s => `${s} input:not([type="color"]), ${s} select, ${s} textarea`).join(',\n');
     const cardSelectors = escoposInternos.map(s =>
-        `${s} .pmw-card, ${s} .pmw-stat-card, ${s} .pmw-sel-bar, ${s} .pmw-rel-item, ${s} .pmw-import-box, ${s} .pmw-status-box, ${s} .pmw-log, ${s} .pmw-log-box, ${s} .pmw-rel-list, ${s} .pmp-card, ${s} .pmp-stat-card, ${s} details.pmp-collapsible, ${s} .pmp-details-body, ${s} .pmp-status-box, ${s} .pmp-log-box, ${s} .pmp-cat-list, ${s} .jmap-card, ${s} .jmap-legend, ${s} .jmap-legend2, ${s} .jmap-key, ${s} .jmap-help-body, ${s} .jmap-mcard, ${s} .jmap-modebar, ${s} .pmui-card, ${s} .pmui-advanced, ${s} .pmui-sheet-card, ${s} .pmui-status, ${s} .pmui-task, ${s} .pmui-profile-item, ${s} .pmui-verify-item, ${s} .pmui-import-preview-item, ${s} .pmui-modal, ${s} .pmui-queue-help, ${s} .pmui-file-picker, ${s} #pmui-report, ${s} #pmui-report tbody, ${s} #pmui-report tr, ${s} #pmui-report td, ${s} .pmbr-card, ${s} .pmbr-person, ${s} .pmbr-list, ${s} .pmbr-updates-meta`
+        `${s} .pmw-card, ${s} .pmw-stat-card, ${s} .pmw-sel-bar, ${s} .pmw-rel-item, ${s} .pmw-import-box, ${s} .pmw-status-box, ${s} .pmw-log, ${s} .pmw-log-box, ${s} .pmw-rel-list, ${s} .pmp-card, ${s} .pmp-stat-card, ${s} details.pmp-collapsible, ${s} .pmp-details-body, ${s} .pmp-status-box, ${s} .pmp-log-box, ${s} .pmp-cat-list, ${s} .jmap-card, ${s} .jmap-legend, ${s} .jmap-legend2, ${s} .jmap-key, ${s} .jmap-help-body, ${s} .jmap-mcard, ${s} .jmap-modebar, ${s} .pmui-card, ${s} .pmui-advanced, ${s} .pmui-sheet-card, ${s} .pmui-status, ${s} .pmui-task, ${s} .pmui-profile-item, ${s} .pmui-verify-item, ${s} .pmui-import-preview-item, ${s} .pmui-modal, ${s} .pmui-queue-help, ${s} .pmui-file-picker, ${s} #pmui-report, ${s} #pmui-report tbody, ${s} #pmui-report tr, ${s} #pmui-report td, ${s} .pmbr-card, ${s} .pmbr-person, ${s} .pmbr-list, ${s} .pmbr-updates-meta, ${s} .ppm-tg-card, ${s} .ppm-tg-quest-btn, ${s} .ppm-tg-quest-controls, ${s} .ppm-tg-post, ${s} .ppm-tg-ach-header-box, ${s} .ppm-tg-ach-item, ${s} .ppm-tg-char-item, ${s} .ppm-tg-prog-row`
     ).join(',\n');
     const mutedSelectors = escoposInternos.map(s =>
-        `${s} .pmw-stat-lbl, ${s} .pmw-sel-lbl, ${s} .pmw-acc-right, ${s} .pmw-muted, ${s} .pmw-footer, ${s} .pmp-sub, ${s} .pmp-lbl, ${s} .pmp-stat-label, ${s} .pmp-progress-line, ${s} .pmp-chevron, ${s} .pmp-footer, ${s} .jmap-lbl, ${s} .jmap-charbar, ${s} .jmap-last-sub, ${s} .jmap-steps span, ${s} .jmap-key span, ${s} .jmap-hempty, ${s} .jmap-hrow time, ${s} .jmap-help-toggle, ${s} .jmap-footer-credit, ${s} .jmap-posform label, ${s} .jmap-legend2, ${s} .pmui-small, ${s} .pmui-task-meta, ${s} .pmui-profile-item small, ${s} .pmui-verify-item-sub, ${s} .pmui-import-preview-meta, ${s} .pmui-help-body, ${s} .pmui-example-line, ${s} .pmui-muted, ${s} #pmui-queue-control-dock .pmui-dock-summary small, ${s} .pmbr-updates-meta, ${s} .pmbr-person-status, ${s} .pmbr-empty`
+        `${s} .pmw-stat-lbl, ${s} .pmw-sel-lbl, ${s} .pmw-acc-right, ${s} .pmw-muted, ${s} .pmw-footer, ${s} .pmp-sub, ${s} .pmp-lbl, ${s} .pmp-stat-label, ${s} .pmp-progress-line, ${s} .pmp-chevron, ${s} .pmp-footer, ${s} .jmap-lbl, ${s} .jmap-charbar, ${s} .jmap-last-sub, ${s} .jmap-steps span, ${s} .jmap-key span, ${s} .jmap-hempty, ${s} .jmap-hrow time, ${s} .jmap-help-toggle, ${s} .jmap-footer-credit, ${s} .jmap-posform label, ${s} .jmap-legend2, ${s} .pmui-small, ${s} .pmui-task-meta, ${s} .pmui-profile-item small, ${s} .pmui-verify-item-sub, ${s} .pmui-import-preview-meta, ${s} .pmui-help-body, ${s} .pmui-example-line, ${s} .pmui-muted, ${s} #pmui-queue-control-dock .pmui-dock-summary small, ${s} .pmbr-updates-meta, ${s} .pmbr-person-status, ${s} .pmbr-empty, ${s} .ppm-tg-quest-btn span.arrow, ${s} .ppm-tg-helper-note, ${s} .ppm-tg-post-meta, ${s} .ppm-tg-char-info span, ${s} .ppm-tg-status, ${s} .ppm-tg-footer, ${s} .ppm-tg-active-char`
     ).join(',\n');
     const textSelectors = escoposInternos.map(s =>
-        `${s} .pmw-stat-val, ${s} .pmw-rel-name, ${s} .pmw-sel-val, ${s} .pmw-acc > summary, ${s} .pmw-log-box, ${s} .pmw-log-entry, ${s} .pmp-val, ${s} .pmp-stat-val, ${s} .pmp-label, ${s} details.pmp-collapsible > summary, ${s} .pmp-cat-item, ${s} .pmp-log-box, ${s} .pmp-log-entry, ${s} .jmap-charbar b, ${s} .jmap-last-dir, ${s} .jmap-steps b, ${s} .jmap-hrow b, ${s} .jmap-help-body, ${s} .jmap-key kbd, ${s} .jmap-hrow kbd, ${s} .pmui-step-card > summary, ${s} .pmui-advanced > summary, ${s} .pmui-sheet-card > summary, ${s} .pmui-step-heading strong, ${s} .pmui-section-hero strong, ${s} .pmui-summary-main strong, ${s} .pmui-section-title, ${s} .pmui-task-name, ${s} .pmui-profile-item strong, ${s} .pmui-verify-item-title, ${s} .pmui-import-preview-name, ${s} .pmui-prefix-dropdown summary, ${s} .pmui-prefix-options label, ${s} .pmui-queue-help summary, ${s} #pmui-report td, ${s} #pmui-queue-control-dock .pmui-dock-summary strong, ${s} .pmbr-person-name, ${s} .pmbr-stat span, ${s} strong, ${s} label, ${s} h1, ${s} h2, ${s} h3, ${s} h4`
+        `${s} .pmw-stat-val, ${s} .pmw-rel-name, ${s} .pmw-sel-val, ${s} .pmw-acc > summary, ${s} .pmw-log-box, ${s} .pmw-log-entry, ${s} .pmp-val, ${s} .pmp-stat-val, ${s} .pmp-label, ${s} details.pmp-collapsible > summary, ${s} .pmp-cat-item, ${s} .pmp-log-box, ${s} .pmp-log-entry, ${s} .jmap-charbar b, ${s} .jmap-last-dir, ${s} .jmap-steps b, ${s} .jmap-hrow b, ${s} .jmap-help-body, ${s} .jmap-key kbd, ${s} .jmap-hrow kbd, ${s} .pmui-step-card > summary, ${s} .pmui-advanced > summary, ${s} .pmui-sheet-card > summary, ${s} .pmui-step-heading strong, ${s} .pmui-section-hero strong, ${s} .pmui-summary-main strong, ${s} .pmui-section-title, ${s} .pmui-task-name, ${s} .pmui-profile-item strong, ${s} .pmui-verify-item-title, ${s} .pmui-import-preview-name, ${s} .pmui-prefix-dropdown summary, ${s} .pmui-prefix-options label, ${s} .pmui-queue-help summary, ${s} #pmui-report td, ${s} #pmui-queue-control-dock .pmui-dock-summary strong, ${s} .pmbr-person-name, ${s} .pmbr-stat span, ${s} .ppm-tg-quest-btn, ${s} .ppm-tg-quest-btn span:not(.arrow), ${s} .ppm-tg-post-text, ${s} .ppm-tg-step-check-label, ${s} .ppm-tg-ach-summary, ${s} .ppm-tg-ach-item, ${s} .ppm-tg-ach-item span, ${s} .ppm-tg-char-info strong, ${s} .ppm-tg-prog-subtitle, ${s} .ppm-tg-quest-controls span, ${s} .ppm-tg-card, ${s} strong, ${s} label, ${s} h1, ${s} h2, ${s} h3, ${s} h4`
     ).join(',\n');
     const secBtnSelectors = escoposInternos.map(s =>
-        `${s} .pmw-btn-sec, ${s} .pmw-icon-btn, ${s} .pmp-btn, ${s} .pmp-btn-sec, ${s} .pmp-icon-btn, ${s} .pmp-mini-btn, ${s} .jmap-btn:not(.jmap-warn), ${s} .jmap-hbtn:not(.jmap-hclose):not(.is-on):not(.is-ajax), ${s} .jmap-mreset:not(.jmap-warn):not(.is-on), ${s} .pmui-btn, ${s} .pmui-btn-sec, ${s} .pmui-secondary, ${s} .pmui-tab:not(.active), ${s} .pmui-win-btn, ${s} .pmui-close:not(.pmui-close-btn), ${s} .pmui-language-switch button:not(.active), ${s} .pmui-dock-pause, ${s} .pmbr-tab:not(.active):not(.is-active), ${s} .pmbr-action`
+        `${s} .pmw-btn-sec, ${s} .pmw-icon-btn, ${s} .pmp-btn, ${s} .pmp-btn-sec, ${s} .pmp-icon-btn, ${s} .pmp-mini-btn, ${s} .jmap-btn:not(.jmap-warn), ${s} .jmap-hbtn:not(.jmap-hclose):not(.is-on):not(.is-ajax), ${s} .jmap-mreset:not(.jmap-warn):not(.is-on), ${s} .pmui-btn, ${s} .pmui-btn-sec, ${s} .pmui-secondary, ${s} .pmui-tab:not(.active), ${s} .pmui-win-btn, ${s} .pmui-close:not(.pmui-close-btn), ${s} .pmui-language-switch button:not(.active), ${s} .pmui-dock-pause, ${s} .pmbr-tab:not(.active):not(.is-active), ${s} .pmbr-action, ${s} .ppm-tg-btn:not(.ppm-tg-btn-primary):not(.ppm-tg-btn-back):not(.ppm-tg-btn-success):not(.ppm-tg-btn-danger):not(.ppm-tg-detect-btn)`
     ).join(',\n');
     const priBtnSelectors = [
         '.pmu-primary-action-btn:not(.is-running):not(:disabled)',
@@ -646,12 +647,15 @@ export function aplicarCssGlobalTema(temaInput) {
         '#pm-unified-invites-panel-v3 .pmui-start',
         '#pm-unified-invites-panel-v3 .pmui-task-send',
         '#pmui-queue-control-dock .pmui-dock-start',
-        '#pm-char-cacador-root .pmh-btn-primary'
+        '#pm-char-cacador-root .pmh-btn-primary',
+        '#ppm-utils-tg-quests-top .ppm-tg-btn-primary',
+        '#ppm-utils-tg-quests-top .ppm-tg-btn-back',
+        '#ppm-utils-tg-quests-top .ppm-tg-detect-btn'
     ].join(',\n');
 
     const closeBtnCss = tema.isLight
-        ? `.pmw-shell-close, .pmp-close-btn, .jmap-hbtn.jmap-hclose, #pm-unified-invites-panel-v3 .pmui-close-btn { background: #fee2e2 !important; color: #b91c1c !important; border-color: #fca5a5 !important; }`
-        : `.pmw-shell-close, .pmp-close-btn, .jmap-hbtn.jmap-hclose, #pm-unified-invites-panel-v3 .pmui-close-btn { background: #3a1f24 !important; color: #fecdd3 !important; border-color: #7c3541 !important; }`;
+        ? `.pmw-shell-close, .pmp-close-btn, .jmap-hbtn.jmap-hclose, #pm-unified-invites-panel-v3 .pmui-close-btn, #ppm-utils-tg-quests-top .ppm-tg-header [data-action="close"] { background: #fee2e2 !important; color: #b91c1c !important; border-color: #fca5a5 !important; }`
+        : `.pmw-shell-close, .pmp-close-btn, .jmap-hbtn.jmap-hclose, #pm-unified-invites-panel-v3 .pmui-close-btn, #ppm-utils-tg-quests-top .ppm-tg-header [data-action="close"] { background: #3a1f24 !important; color: #fecdd3 !important; border-color: #7c3541 !important; }`;
 
     const modulesExtraCss = `
       ${escoposInternos.map(s => `${s} .pmw-footer, ${s} .pmp-footer, ${s} .jmap-charbar, ${s} .jmap-tools, ${s} .jmap-foot, ${s} .jmap-posform, ${s} .jmap-strip, ${s} .jmap-hist, ${s} .jmap-hint, ${s} .jmap-help-wrap, ${s} .jmap-footer-credit, ${s} .jmap-zonebar, ${s} .jmap-mhead, ${s} .jmap-legend2, ${s} .pmp-summary-badge, ${s} .pmui-tabs, ${s} .pmui-toolbar, ${s} .pmui-sheet-selector, ${s} .pmui-prefix-dropdown, ${s} .pmui-table-wrap, ${s} #pmui-report thead`).join(',\n')} {
@@ -872,6 +876,159 @@ export function aplicarCssGlobalTema(temaInput) {
       }
     `;
 
+    const guidesThemeCss = `
+      #ppm-utils-tg-quests-top {
+        color-scheme: ${tema.isLight ? 'light' : 'dark'} !important;
+      }
+      #ppm-utils-tg-quests-top .ppm-tg-header .ppm-tg-btn:not(.ppm-tg-btn-back):not([data-action="close"]) {
+        background: ${tema.card} !important;
+        color: ${tema.text} !important;
+        border-color: ${tema.border} !important;
+      }
+      #ppm-utils-tg-quests-top .ppm-tg-charbar,
+      #ppm-utils-tg-quests-top .ppm-tg-toolbar,
+      #ppm-utils-tg-quests-top .ppm-tg-home-notice-wrap,
+      #ppm-utils-tg-quests-top .ppm-tg-footer {
+        background: ${tema.surface} !important;
+        border-color: ${tema.cardBorder} !important;
+      }
+      #ppm-utils-tg-quests-top .ppm-tg-body {
+        background: ${tema.bg} !important;
+        color: ${tema.text} !important;
+      }
+      #ppm-utils-tg-quests-top .ppm-tg-search::placeholder,
+      #ppm-utils-tg-quests-top .ppm-tg-input::placeholder {
+        color: ${tema.muted} !important;
+        opacity: 0.85;
+      }
+      #ppm-utils-tg-quests-top .ppm-tg-quest-btn:hover,
+      #ppm-utils-tg-quests-top .ppm-tg-ach-item:hover {
+        background: ${tema.surface} !important;
+        border-color: ${tema.accent} !important;
+      }
+      #ppm-utils-tg-quests-top .ppm-tg-quest-btn.completed,
+      #ppm-utils-tg-quests-top .ppm-tg-post.checked,
+      #ppm-utils-tg-quests-top .ppm-tg-ach-item.done,
+      #ppm-utils-tg-quests-top .ppm-tg-char-item.active {
+        background: ${tema.isLight ? '#ecfdf5' : '#172722'} !important;
+        border-color: ${tema.isLight ? '#10b981' : '#2e5947'} !important;
+        color: ${tema.isLight ? '#065f46' : '#d1fae5'} !important;
+      }
+      #ppm-utils-tg-quests-top .ppm-tg-quest-btn.completed span:not(.arrow),
+      #ppm-utils-tg-quests-top .ppm-tg-ach-item.done span,
+      #ppm-utils-tg-quests-top .ppm-tg-char-item.active .ppm-tg-char-info strong {
+        color: ${tema.isLight ? '#065f46' : '#d1fae5'} !important;
+      }
+      #ppm-utils-tg-quests-top .ppm-tg-char-item.active .ppm-tg-char-info span,
+      #ppm-utils-tg-quests-top .ppm-tg-quest-btn.completed span.arrow {
+        color: ${tema.isLight ? '#047857' : '#86efac'} !important;
+      }
+      #ppm-utils-tg-quests-top .ppm-tg-post.highlight-target {
+        border-color: ${tema.accent} !important;
+        box-shadow: 0 0 0 2px ${tema.accentSoft} !important;
+      }
+      #ppm-utils-tg-quests-top .ppm-tg-yellow-balloon,
+      #ppm-utils-tg-quests-top .ppm-tg-ach-balloon {
+        background: ${tema.isLight ? '#fef3c7' : 'rgba(180, 83, 9, 0.2)'} !important;
+        border-color: ${tema.isLight ? '#f59e0b' : 'rgba(250, 204, 21, 0.45)'} !important;
+        color: ${tema.isLight ? '#78350f' : '#fde68a'} !important;
+      }
+      #ppm-utils-tg-quests-top .ppm-tg-yellow-balloon b,
+      #ppm-utils-tg-quests-top .ppm-tg-ach-balloon b {
+        color: ${tema.isLight ? '#78350f' : '#fde68a'} !important;
+      }
+      #ppm-utils-tg-quests-top .ppm-tg-ach-balloon::before {
+        background: ${tema.isLight ? '#fef3c7' : '#2c2817'} !important;
+        border-left-color: ${tema.isLight ? '#f59e0b' : 'rgba(250, 204, 21, 0.45)'} !important;
+        border-top-color: ${tema.isLight ? '#f59e0b' : 'rgba(250, 204, 21, 0.45)'} !important;
+      }
+      #ppm-utils-tg-quests-top .ppm-tg-prog-row .ppm-tg-prog-top strong {
+        color: ${tema.text} !important;
+      }
+      #ppm-utils-tg-quests-top .ppm-tg-prog-row.prog-card-ach {
+        background: ${tema.isLight ? '#fefce8' : 'linear-gradient(180deg, #24221b 0%, #1e2128 100%)'} !important;
+        border-color: ${tema.isLight ? '#f59e0b' : '#785b18'} !important;
+      }
+      #ppm-utils-tg-quests-top .ppm-tg-prog-row.prog-card-ach .ppm-tg-prog-top strong {
+        color: ${tema.isLight ? '#b45309' : '#facc15'} !important;
+      }
+      #ppm-utils-tg-quests-top .ppm-tg-prog-row.prog-card-guides {
+        background: ${tema.isLight ? '#eff6ff' : 'linear-gradient(180deg, #1b242f 0%, #1d222b 100%)'} !important;
+        border-color: ${tema.isLight ? '#3b82f6' : '#294869'} !important;
+      }
+      #ppm-utils-tg-quests-top .ppm-tg-prog-row.prog-card-guides .ppm-tg-prog-top strong {
+        color: ${tema.isLight ? '#1d4ed8' : '#7dd3fc'} !important;
+      }
+      #ppm-utils-tg-quests-top .ppm-tg-prog-bar-bg {
+        background: ${tema.inputBg} !important;
+        border: 1px solid ${tema.cardBorder} !important;
+      }
+      #ppm-utils-tg-quests-top .ppm-tg-prog-badge.todo {
+        background: ${tema.surface} !important;
+        color: ${tema.muted} !important;
+        border-color: ${tema.border} !important;
+      }
+      #ppm-utils-tg-quests-top .ppm-tg-prog-badge.pill-blue,
+      #ppm-utils-tg-quests-top .ppm-tg-prog-badge.doing {
+        background: ${tema.isLight ? '#dbeafe' : '#1e3a8a'} !important;
+        color: ${tema.isLight ? '#1d4ed8' : '#dbeafe'} !important;
+        border-color: ${tema.isLight ? '#60a5fa' : '#3b82f6'} !important;
+      }
+      #ppm-utils-tg-quests-top .ppm-tg-prog-badge.done {
+        background: ${tema.isLight ? '#dcfce7' : '#14532d'} !important;
+        color: ${tema.isLight ? '#15803d' : '#86efac'} !important;
+        border-color: #22c55e !important;
+      }
+      #ppm-utils-tg-quests-top .ppm-tg-btn-success {
+        background: ${tema.isLight ? '#15803d' : '#166534'} !important;
+        border-color: ${tema.isLight ? '#16a34a' : '#22c55e'} !important;
+        color: ${tema.isLight ? '#ffffff' : '#dcfce7'} !important;
+      }
+      #ppm-utils-tg-quests-top .ppm-tg-btn-danger {
+        background: ${tema.isLight ? '#dc2626' : '#7f1d1d'} !important;
+        border-color: ${tema.isLight ? '#b91c1c' : '#ef4444'} !important;
+        color: ${tema.isLight ? '#ffffff' : '#fee2e2'} !important;
+      }
+      #ppm-utils-tg-quests-top .ppm-tg-active-char strong,
+      #ppm-utils-tg-quests-top .ppm-tg-prog-subtitle strong,
+      #ppm-utils-tg-quests-top .ppm-tg-quest-controls [style*="color:#34d399"],
+      #ppm-utils-tg-quests-top .ppm-tg-ach-pct {
+        color: ${tema.isLight ? '#047857' : '#34d399'} !important;
+      }
+      #ppm-utils-tg-quests-top .ppm-tg-quest-controls [style*="color:#9ca3af"] {
+        color: ${tema.muted} !important;
+      }
+      #ppm-utils-tg-quests-top .ppm-tg-card [style*="color:#93c5fd"] {
+        color: ${tema.isLight ? '#1d4ed8' : '#93c5fd'} !important;
+      }
+      #ppm-utils-tg-quests-top .ppm-tg-card [style*="color:#fbbf24"] {
+        color: ${tema.isLight ? '#b45309' : '#fbbf24'} !important;
+      }
+      #ppm-utils-tg-quests-top .ppm-tg-char-pos,
+      #ppm-utils-tg-quests-top .ppm-tg-char-fav-btn:not(.is-fav) {
+        background: ${tema.surface} !important;
+        border-color: ${tema.border} !important;
+        color: ${tema.text} !important;
+      }
+      #ppm-utils-tg-quests-top .ppm-tg-char-drag {
+        color: ${tema.muted} !important;
+      }
+      #ppm-utils-tg-quests-top .ppm-tg-post-meta,
+      #ppm-utils-tg-quests-top .ppm-tg-post-img {
+        border-color: ${tema.cardBorder} !important;
+      }
+      #ppm-utils-tg-quests-top .ppm-tg-post-text blockquote,
+      #ppm-utils-tg-quests-top .ppm-tg-post-text .tgme_widget_message_blockquote {
+        background: ${tema.accentSoft} !important;
+        border-left-color: ${tema.accent} !important;
+        color: ${tema.text} !important;
+      }
+      #ppm-utils-tg-quests-top .ppm-tg-post-text a,
+      #ppm-utils-tg-quests-top .ppm-tg-post-meta a {
+        color: ${tema.accent} !important;
+      }
+    `;
+
     const css = `
       ${rootRules} {
         background: ${tema.bg} !important;
@@ -926,6 +1083,7 @@ export function aplicarCssGlobalTema(temaInput) {
       ${modulesExtraCss}
       ${shellIconAndContrastCss}
       ${blogStatsCss}
+      ${guidesThemeCss}
       ${cacadorVarsCss}
     `;
 
