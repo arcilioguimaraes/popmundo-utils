@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Popmundo Utils
 // @namespace    http://tampermonkey.net/
-// @version      1.7.70
+// @version      1.7.73
 // @description  Núcleo do Popmundo Utils (PT/EN), temas, visual adaptado, botão Guias, Monitor, BestAppearance, YouTube Mini Player e suporte a Popmundo Utils - Complementos.
 // @author       Arcilio Guimarães
 // @match        https://*.popmundo.com/*
@@ -27672,8 +27672,8 @@
   var BH_COOLDOWN_DAYS = 60;
   var MAX_DIARY_PAGES = 2;
   var MAX_SONGS_UNCACHED_PER_CHAR = 15;
-  var SAFE_REQ_MIN_MS = 650;
-  var SAFE_REQ_MAX_MS = 950;
+  var SAFE_REQ_MIN_MS = 950;
+  var SAFE_REQ_MAX_MS = 1300;
   var RE_DIARY_BORED = /saco\s*\.{0,3}\s*focar\s+no\s+mesmo\s+objetivo\s+de\s+carreira\s+todo\s+o\s+tempo\s+[eé]\s+realmente\s+chato|sigh\s*\.{0,3}\s*focusing\s+on\s+the\s+same\s+career\s+goal\s+all\s+the\s+time\s+is\s+really\s+boring/i;
   var RE_DIARY_COMPOSITION_PT = /acho\s+que\s+n[ãa]o\s+tenho\s+mais\s+o\s+que\s+acrescentar\s+a\s+(.+?)\.?$/i;
   var RE_DIARY_COMPOSITION_EN = /i\s+don['’]?t\s+think\s+(?:there\s+is\s+anything\s+left\s+(?:for\s+me\s+)?to\s+add|i\s+can\s+add\s+anything\s+(?:more|else))\s+to\s+(.+?)\.?$/i;
@@ -29681,7 +29681,7 @@
   })();
 
   // src/main.js
-  var VERSAO_SCRIPT = "1.7.70";
+  var VERSAO_SCRIPT = "1.7.73";
   var STORAGE_KEY_MODULO_ATIVO = "popmundo_utils_modulo_ativo_v1";
   var STORAGE_KEY_PAINEL_MIN = "popmundo_utils_painel_min_v1";
   var STORAGE_KEY_PAINEL_POS = "popmundo_utils_painel_pos_v1";
@@ -29705,6 +29705,14 @@
   var idModuloMontadoAtual = "";
   var modulosSegundoPlanoIniciados = /* @__PURE__ */ new Set();
   var aoRegistrarModuloExterno = null;
+  var aoSincronizarSelectModulo = null;
+  function ehModuloOculto(mod) {
+    if (!mod) return false;
+    if (mod._ehModuloOculto || mod.oculto || mod.standalone) return true;
+    const idNorm = String(mod.id || "").toLowerCase();
+    const nomeNorm = String(mod.nome || "").toLowerCase();
+    return /^(?:char-cacador|char-caca-(?:ao-)?bau(?:-total)?)$/.test(idNorm) || /^char\s*-\s*(?:ca[çc]ador|ca[çc]a\s+ao\s+ba[úu](?:\s*\(total\))?)$/.test(nomeNorm);
+  }
   function obterHostCompartilhado() {
     if (typeof unsafeWindow !== "undefined" && unsafeWindow) return unsafeWindow;
     return window;
@@ -29712,6 +29720,9 @@
   function registrarModuloExterno(mod) {
     if (!mod || !mod.id || typeof mod.montar !== "function") return false;
     const id = String(mod.id);
+    if (!mod.fromComplementos) {
+      mod._ehModuloOculto = true;
+    }
     const idx = modulos.findIndex((m) => m.id === id);
     if (idx >= 0) {
       modulos[idx] = mod;
@@ -29814,6 +29825,7 @@
     if (!idModulo || !modulosPorId.has(idModulo)) {
       salvarStorage(STORAGE_KEY_MODULO_ATIVO, "");
       if (selectEl) selectEl.value = "";
+      if (typeof aoSincronizarSelectModulo === "function") aoSincronizarSelectModulo();
       if (descEl) {
         descEl.textContent = textoPlaceholderModulo();
         descEl.style.color = "#9ca3af";
@@ -29824,6 +29836,7 @@
     salvarStorage(STORAGE_KEY_MODULO_ATIVO, mod.naoRestaurarNoLoad ? "" : idModulo);
     idModuloMontadoAtual = idModulo;
     if (selectEl) selectEl.value = idModulo;
+    if (typeof aoSincronizarSelectModulo === "function") aoSincronizarSelectModulo();
     if (descEl) {
       descEl.textContent = mod.descricao || "";
       descEl.style.color = "#e5e7eb";
@@ -29845,6 +29858,7 @@
       onFechar: () => {
         desmontarModuloAtual(true);
         if (selectEl) selectEl.value = "";
+        if (typeof aoSincronizarSelectModulo === "function") aoSincronizarSelectModulo();
         if (descEl) {
           descEl.textContent = textoPlaceholderModulo();
           descEl.style.color = "#9ca3af";
@@ -29983,7 +29997,13 @@
     labelModulo.textContent = tUtils("Selecione o módulo:", "Select module:");
     labelModulo.style.cssText = "font-size:11px;font-weight:600;color:#cbd5e1;margin-bottom:6px;";
     const selectModulo = document.createElement("select");
-    selectModulo.style.cssText = [
+    selectModulo.style.display = "none";
+    const selectCustomWrap = document.createElement("div");
+    selectCustomWrap.style.cssText = "position:relative;width:100%;box-sizing:border-box;";
+    const selectCustomBtn = document.createElement("button");
+    selectCustomBtn.type = "button";
+    selectCustomBtn.id = "pm-utils-select-trigger";
+    selectCustomBtn.style.cssText = [
       "width:100%",
       "padding:5px 8px",
       "background:#232733",
@@ -29993,27 +30013,183 @@
       "font-size:11px",
       "font-weight:500",
       "cursor:pointer",
-      "box-sizing:border-box"
+      "box-sizing:border-box",
+      "display:flex",
+      "align-items:center",
+      "justify-content:space-between",
+      "gap:6px",
+      "text-align:left"
     ].join(";");
+    const selectCustomLabel = document.createElement("span");
+    selectCustomLabel.style.cssText = "flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;";
+    const selectCustomArrow = document.createElement("span");
+    selectCustomArrow.textContent = "▾";
+    selectCustomArrow.style.cssText = "font-size:10px;opacity:0.8;flex-shrink:0;";
+    selectCustomBtn.appendChild(selectCustomLabel);
+    selectCustomBtn.appendChild(selectCustomArrow);
+    selectCustomWrap.appendChild(selectCustomBtn);
+    const MENU_MODULOS_ID = "pm-utils-select-menu";
+    const prevMenuMod = document.getElementById(MENU_MODULOS_ID);
+    if (prevMenuMod) prevMenuMod.remove();
+    const selectCustomMenu = document.createElement("div");
+    selectCustomMenu.id = MENU_MODULOS_ID;
+    selectCustomMenu.className = "pm-ba-ignore";
+    selectCustomMenu.style.cssText = [
+      "position:fixed",
+      "z-index:2147483647",
+      "display:none",
+      "flex-direction:column",
+      "background:#232733",
+      "color:#ffffff",
+      "border:1px solid #444c61",
+      "border-radius:7px",
+      "box-shadow:0 10px 24px rgba(0,0,0,0.45)",
+      "max-height:520px",
+      "overflow-y:auto",
+      "padding:2px 0",
+      "box-sizing:border-box",
+      'font-family:"Segoe UI",system-ui,-apple-system,Arial,sans-serif',
+      "font-size:11px"
+    ].join(";");
+    alvo.appendChild(selectCustomMenu);
+    let selectMenuAberto = false;
+    function fecharMenuModulos() {
+      selectMenuAberto = false;
+      selectCustomMenu.style.display = "none";
+    }
+    function criarConteudoItemModulo(nomeBase, oculto) {
+      const frag = document.createDocumentFragment();
+      const spNome = document.createElement("span");
+      spNome.textContent = nomeBase;
+      frag.appendChild(spNome);
+      if (oculto) {
+        frag.appendChild(document.createTextNode(" "));
+        const spOculto = document.createElement("span");
+        spOculto.textContent = "(Oculto)";
+        spOculto.dataset.pmThemeSwatch = "1";
+        spOculto.style.cssText = "color:#ef4444;font-weight:700;";
+        frag.appendChild(spOculto);
+      }
+      return frag;
+    }
+    function atualizarBotaoCustomSelect() {
+      const val = selectModulo.value || "";
+      selectCustomLabel.textContent = "";
+      if (!val || !modulosPorId.has(val)) {
+        selectCustomLabel.textContent = modulos.length === 0 ? tUtils("— Instale Complementos para módulos —", "— Install Add-ons for modules —") : tUtils("— Nenhum módulo selecionado —", "— No module selected —");
+      } else {
+        const mod = modulosPorId.get(val);
+        selectCustomLabel.appendChild(criarConteudoItemModulo(mod.nomeSelecao || mod.nome, ehModuloOculto(mod)));
+      }
+      const tema = temaAtualUtils || lerTemaUtils();
+      const hoverBg = tema.isLight ? "rgba(0,0,0,0.06)" : "rgba(255,255,255,0.08)";
+      const activeBg = tema.isLight ? "rgba(37,99,235,0.12)" : "rgba(59,130,246,0.22)";
+      Array.from(selectCustomMenu.children || []).forEach((item) => {
+        const isSel = (item.dataset.value || "") === val;
+        item.dataset.selected = isSel ? "1" : "0";
+        item.style.background = isSel ? activeBg : "transparent";
+        item.style.fontWeight = isSel ? "700" : "500";
+        item.onmouseenter = () => {
+          if (item.dataset.selected !== "1") item.style.background = hoverBg;
+        };
+        item.onmouseleave = () => {
+          item.style.background = item.dataset.selected === "1" ? activeBg : "transparent";
+        };
+      });
+    }
+    function abrirMenuModulos() {
+      if (selectMenuAberto) {
+        fecharMenuModulos();
+        return;
+      }
+      atualizarBotaoCustomSelect();
+      const rect = selectCustomBtn.getBoundingClientRect();
+      const left = Math.max(4, Math.min(window.innerWidth - rect.width - 4, rect.left));
+      selectCustomMenu.style.left = `${Math.round(left)}px`;
+      selectCustomMenu.style.width = `${Math.round(rect.width)}px`;
+      const espacoAbaixo = window.innerHeight - rect.bottom - 8;
+      const espacoAcima = rect.top - 8;
+      if (espacoAbaixo < 260 && espacoAcima > espacoAbaixo) {
+        selectCustomMenu.style.top = "auto";
+        selectCustomMenu.style.bottom = `${Math.round(window.innerHeight - rect.top + 3)}px`;
+        selectCustomMenu.style.maxHeight = `${Math.max(120, Math.min(560, Math.round(espacoAcima)))}px`;
+      } else {
+        selectCustomMenu.style.bottom = "auto";
+        selectCustomMenu.style.top = `${Math.round(rect.bottom + 3)}px`;
+        selectCustomMenu.style.maxHeight = `${Math.max(120, Math.min(560, Math.round(espacoAbaixo)))}px`;
+      }
+      selectCustomMenu.style.display = "flex";
+      selectMenuAberto = true;
+    }
+    selectCustomBtn.onclick = (e) => {
+      e.stopPropagation();
+      abrirMenuModulos();
+    };
+    document.addEventListener("click", (e) => {
+      if (!selectMenuAberto) return;
+      const t = e.target;
+      if (t && (selectCustomWrap.contains(t) || selectCustomMenu.contains(t))) return;
+      fecharMenuModulos();
+    });
+    document.addEventListener("keydown", (e) => {
+      if (selectMenuAberto && e.key === "Escape") fecharMenuModulos();
+    });
+    aoSincronizarSelectModulo = atualizarBotaoCustomSelect;
     function popularSelectModulos(idSelecionado = "") {
       selectModulo.innerHTML = "";
+      selectCustomMenu.innerHTML = "";
+      const textoNenhum = modulos.length === 0 ? tUtils("— Instale Complementos para módulos —", "— Install Add-ons for modules —") : tUtils("— Nenhum módulo selecionado —", "— No module selected —");
       const optNenhum = document.createElement("option");
       optNenhum.value = "";
-      optNenhum.textContent = modulos.length === 0 ? tUtils("— Instale Complementos para módulos —", "— Install Add-ons for modules —") : tUtils("— Nenhum módulo selecionado —", "— No module selected —");
+      optNenhum.textContent = textoNenhum;
       optNenhum.style.backgroundColor = "#232733";
       optNenhum.style.color = "#ffffff";
       optNenhum.style.fontSize = "11px";
       selectModulo.appendChild(optNenhum);
+      const adicionarItemMenu = (valor, nomeBase, oculto) => {
+        const btnItem = document.createElement("button");
+        btnItem.type = "button";
+        btnItem.dataset.value = valor;
+        btnItem.style.cssText = [
+          "width:100%",
+          "padding:2px 9px",
+          "border:0",
+          "background:transparent",
+          "color:inherit",
+          "text-align:left",
+          "font-size:11px",
+          "line-height:1.28",
+          "cursor:pointer",
+          "white-space:nowrap",
+          "overflow:hidden",
+          "text-overflow:ellipsis",
+          "box-sizing:border-box"
+        ].join(";");
+        btnItem.appendChild(criarConteudoItemModulo(nomeBase, oculto));
+        btnItem.onclick = (ev) => {
+          ev.stopPropagation();
+          fecharMenuModulos();
+          selectModulo.value = valor;
+          ativarModuloPorId(valor, selectModulo, caixaDescricao);
+        };
+        selectCustomMenu.appendChild(btnItem);
+      };
+      adicionarItemMenu("", textoNenhum, false);
       obterModulosOrdenados().forEach((mod) => {
+        const nomeBase = String(mod.nomeSelecao || mod.nome || "");
+        const oculto = ehModuloOculto(mod);
         const opt = document.createElement("option");
         opt.value = mod.id;
-        opt.textContent = mod.nomeSelecao || mod.nome;
+        opt.textContent = oculto ? `${nomeBase} (Oculto)` : nomeBase;
+        if (oculto) opt.dataset.pmOculto = "1";
         opt.style.backgroundColor = "#232733";
         opt.style.color = "#ffffff";
         opt.style.fontSize = "11px";
         selectModulo.appendChild(opt);
+        adicionarItemMenu(mod.id, nomeBase, oculto);
       });
       selectModulo.value = idSelecionado && modulosPorId.has(idSelecionado) ? idSelecionado : "";
+      atualizarBotaoCustomSelect();
     }
     popularSelectModulos("");
     const caixaDescricao = document.createElement("div");
@@ -30096,6 +30272,13 @@
       selectModulo.style.background = tema.surface;
       selectModulo.style.color = tema.text;
       selectModulo.style.borderColor = tema.border;
+      selectCustomBtn.style.background = tema.surface;
+      selectCustomBtn.style.color = tema.text;
+      selectCustomBtn.style.borderColor = tema.border;
+      selectCustomMenu.style.background = tema.isLight ? "#ffffff" : tema.surface;
+      selectCustomMenu.style.color = tema.text;
+      selectCustomMenu.style.borderColor = tema.border;
+      atualizarBotaoCustomSelect();
       Array.from(selectModulo.options || []).forEach((opt) => {
         opt.style.backgroundColor = tema.surface;
         opt.style.color = tema.text;
@@ -32084,6 +32267,7 @@
     cabecalho.appendChild(tituloWrap);
     cabecalho.appendChild(botoesCabecalho);
     corpo.appendChild(labelModulo);
+    corpo.appendChild(selectCustomWrap);
     corpo.appendChild(selectModulo);
     corpo.appendChild(caixaDescricao);
     corpo.appendChild(btnConfig);

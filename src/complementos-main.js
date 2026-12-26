@@ -58,6 +58,12 @@ function inicializarComplementos() {
         criarModuloCiaConvitesBandas()
     ];
 
+    modulosExtras.forEach(mod => {
+        if (mod && typeof mod === 'object') {
+            mod.fromComplementos = true;
+        }
+    });
+
     const idsRegistradosDireto = new Set();
 
     function aplicarIdiomaNosModulos(idioma) {

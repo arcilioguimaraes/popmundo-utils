@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Popmundo Utils - Complementos
 // @namespace    http://tampermonkey.net/
-// @version      1.7.70
+// @version      1.7.73
 // @description  Módulos complementares do Popmundo Utils (Bandas, Personagem, Companhias, Joystick de Mapas, Skate, Uso de Itens, Pichador, etc.). Requer o script base Popmundo Utils.
 // @author       Arcilio Guimarães
 // @match        https://*.popmundo.com/*
@@ -1906,6 +1906,9 @@
     }
     async function buscarPaginaBackground(url) {
       const res = await fetch(url, { credentials: "include" });
+      if (res.status === 429 || res.status === 503) {
+        throw new Error(fmtUtils("Servidor limitou requisições (HTTP {status}). Pausado com segurança.", "Server rate-limited requests (HTTP {status}). Paused safely.", { status: res.status }));
+      }
       if (!res.ok) {
         throw new Error(fmtUtils("Falha ao abrir página (HTTP {status})", "Failed to open page (HTTP {status})", { status: res.status }));
       }
@@ -1921,6 +1924,9 @@
         },
         body: body.toString()
       });
+      if (res.status === 429 || res.status === 503) {
+        throw new Error(fmtUtils("Servidor limitou requisições (HTTP {status}). Pausado com segurança.", "Server rate-limited requests (HTTP {status}). Paused safely.", { status: res.status }));
+      }
       if (!res.ok) {
         throw new Error(fmtUtils("Falha ao enviar ação (HTTP {status})", "Failed to submit action (HTTP {status})", { status: res.status }));
       }
@@ -4967,7 +4973,7 @@
   function criarModuloAssistenteViagem() {
     let onFecharCallback = null;
     let instanciaAtiva = null;
-    const DELAY_COMPANHIA_MS = 350;
+    const DELAY_COMPANHIA_MS = 950;
     const HORARIOS_VOO_PADRAO = [
       "06:00",
       "09:00",
@@ -5065,6 +5071,9 @@
     }
     async function buscarPaginaBackground(url) {
       const res = await fetch(url, { credentials: "include" });
+      if (res.status === 429 || res.status === 503) {
+        throw new Error(fmtUtils("Servidor limitou requisições (HTTP {status}). Pausado com segurança.", "Server rate-limited requests (HTTP {status}). Paused safely.", { status: res.status }));
+      }
       if (!res.ok) {
         throw new Error(fmtUtils("Falha ao abrir página (HTTP {status})", "Failed to open page (HTTP {status})", { status: res.status }));
       }
@@ -5079,6 +5088,9 @@
         },
         body: body.toString()
       });
+      if (res.status === 429 || res.status === 503) {
+        throw new Error(fmtUtils("Servidor limitou requisições (HTTP {status}). Pausado com segurança.", "Server rate-limited requests (HTTP {status}). Paused safely.", { status: res.status }));
+      }
       if (!res.ok) {
         throw new Error(fmtUtils("Falha ao enviar ação (HTTP {status})", "Failed to submit action (HTTP {status})", { status: res.status }));
       }
@@ -6635,6 +6647,9 @@
           options.body = body instanceof URLSearchParams ? body.toString() : String(body || "");
         }
         const res = await fetch(absUrl, options);
+        if (res.status === 429 || res.status === 503) {
+          throw new Error(t(`Servidor limitou requisições (HTTP ${res.status}). Pausado com segurança.`, `Server rate-limited requests (HTTP ${res.status}). Paused safely.`));
+        }
         if (!res.ok) {
           throw new Error(t(`Erro HTTP ${res.status} ao carregar página.`, `HTTP ${res.status} error loading page.`));
         }
@@ -8985,6 +9000,9 @@
           resp = await fetch(url, fetchInit);
           const html = await resp.text();
           ultimoFetchFimMs = Date.now();
+          if (resp.status === 429 || resp.status === 503) {
+            throw new Error(fmtUtils("Servidor limitou requisições (HTTP {status}). Pausado com segurança.", "Server rate-limited requests (HTTP {status}). Paused safely.", { status: resp.status }));
+          }
           if (!resp.ok) {
             throw new Error(fmtUtils("Erro HTTP {status} ao acessar {url}", "HTTP error {status} accessing {url}", { status: resp.status, url }));
           }
@@ -10635,7 +10653,7 @@
     const DELAY_LEITURA_PAGINAS_MIN_MS = 1300;
     const DELAY_LEITURA_PAGINAS_MAX_MS = 2100;
     const COOLDOWN_PADRAO_MS = 2e3;
-    const COOLDOWN_MIN_MS = 300;
+    const COOLDOWN_MIN_MS = 900;
     const MAX_INTERACOES_POR_CHAR = 4;
     const KEY_AUTO_RELACOES = "popmundo_interacao_auto_relacoes_v1";
     const KEY_FORCAR_SHOW_100 = "popmundo_interacao_forcar_100_v1";
@@ -10747,7 +10765,7 @@
       gravarValor(KEY_COOLDOWN_INTERACAO, String(val));
       return val;
     }
-    function obterFaixaCooldownEscalado(minBase, maxBase, pisoMin = 250) {
+    function obterFaixaCooldownEscalado(minBase, maxBase, pisoMin = 650) {
       const atualMs = lerCooldownInteracaoMs();
       const fator = atualMs / COOLDOWN_PADRAO_MS;
       const min = Math.max(pisoMin, Math.round(minBase * fator));
@@ -10758,7 +10776,7 @@
       return new Promise((resolve) => setTimeout(resolve, ms));
     }
     function tempoHumanoAleatorio(minMs, maxMs) {
-      const min = Math.max(200, Number(minMs) || DELAY_NAVEGACAO_MIN_MS);
+      const min = Math.max(650, Number(minMs) || DELAY_NAVEGACAO_MIN_MS);
       const max = Math.max(min + 100, Number(maxMs) || DELAY_NAVEGACAO_MAX_MS);
       return Math.floor(min + Math.random() * (max - min + 1));
     }
@@ -10828,6 +10846,9 @@
           "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
         }
       });
+      if (res.status === 429 || res.status === 503) {
+        throw new Error(fmtUtils("Servidor limitou requisições (HTTP {status}). Execução pausada com segurança.", "Server rate-limited requests (HTTP {status}). Execution paused safely.", { status: res.status }));
+      }
       if (!res.ok) {
         throw new Error(fmtUtils("Falha ao abrir página (HTTP {status})", "Failed to open page (HTTP {status})", { status: res.status }));
       }
@@ -10847,6 +10868,9 @@
         },
         body: body.toString()
       });
+      if (res.status === 429 || res.status === 503) {
+        throw new Error(fmtUtils("Servidor limitou requisições (HTTP {status}). Execução pausada com segurança.", "Server rate-limited requests (HTTP {status}). Execution paused safely.", { status: res.status }));
+      }
       if (!res.ok) {
         throw new Error(fmtUtils("Falha ao enviar ação (HTTP {status})", "Failed to submit action (HTTP {status})", { status: res.status }));
       }
@@ -23149,6 +23173,9 @@ ${locMode}`;
           options.body = body instanceof URLSearchParams ? body.toString() : String(body || "");
         }
         const res = await fetch(absUrl, options);
+        if (res.status === 429 || res.status === 503) {
+          throw new Error(t(`Servidor limitou requisições (HTTP ${res.status}). Pausado com segurança.`, `Server rate-limited requests (HTTP ${res.status}). Paused safely.`));
+        }
         if (!res.ok) {
           throw new Error(t(`Erro HTTP ${res.status} ao carregar página.`, `HTTP ${res.status} error loading page.`));
         }
@@ -27233,6 +27260,9 @@ ${locMode}`;
     async function buscarPaginaBackground(url) {
       const urlAbsoluta = new URL(url, window.location.origin).href;
       const res = await fetch(urlAbsoluta, { credentials: "include" });
+      if (res.status === 429 || res.status === 503) {
+        throw new Error(fmtUtils("Servidor limitou requisições (HTTP {status}). Pausado com segurança.", "Server rate-limited requests (HTTP {status}). Paused safely.", { status: res.status }));
+      }
       if (!res.ok) {
         throw new Error(fmtUtils("Falha ao abrir página (HTTP {status})", "Failed to open page (HTTP {status})", { status: res.status }));
       }
@@ -27253,6 +27283,9 @@ ${locMode}`;
         },
         body: body.toString()
       });
+      if (res.status === 429 || res.status === 503) {
+        throw new Error(fmtUtils("Servidor limitou requisições (HTTP {status}). Pausado com segurança.", "Server rate-limited requests (HTTP {status}). Paused safely.", { status: res.status }));
+      }
       if (!res.ok) {
         throw new Error(fmtUtils("Falha ao enviar ação (HTTP {status})", "Failed to submit action (HTTP {status})", { status: res.status }));
       }
@@ -30684,6 +30717,11 @@ ${locMode}`;
                 }
               }
             );
+            if (response.status === 429 || response.status === 503) {
+              throw new Error(
+                currentLanguage === "en" ? `Server rate-limited requests (HTTP ${response.status}). Paused safely.` : `Servidor limitou requisições (HTTP ${response.status}). Pausado com segurança.`
+              );
+            }
             if (!response.ok) {
               lastError = `Invitations page returned HTTP ${response.status}.`;
             } else {
@@ -31200,6 +31238,11 @@ ${locMode}`;
           cache: "no-store",
           headers: { "Cache-Control": "no-cache" }
         });
+        if (res.status === 429 || res.status === 503) {
+          throw new Error(
+            currentLanguage === "en" ? `Server rate-limited requests (HTTP ${res.status}). Paused safely.` : `Servidor limitou requisições (HTTP ${res.status}). Pausado com segurança.`
+          );
+        }
         if (!res.ok) return null;
         const html = await res.text();
         const doc = new DOMParser().parseFromString(html, "text/html");
@@ -39029,6 +39072,11 @@ ${locMode}`;
           `${location.origin}/World/Popmundo.aspx/Artist/Invitations/${numericArtistId}?pmuiVerify=${Date.now()}`,
           { method: "GET", credentials: "same-origin", cache: "no-store", headers: { "Cache-Control": "no-cache" } }
         );
+        if (invRes.status === 429 || invRes.status === 503) {
+          throw new Error(
+            currentLanguage === "en" ? `Server rate-limited requests (HTTP ${invRes.status}). Paused safely.` : `Servidor limitou requisições (HTTP ${invRes.status}). Pausado com segurança.`
+          );
+        }
         if (!invRes.ok) {
           throw new Error(
             currentLanguage === "en" ? `Could not read Invitations page (HTTP ${invRes.status}).` : `Não foi possível ler a página de convites (HTTP ${invRes.status}).`
@@ -41286,6 +41334,11 @@ ${locMode}`;
       criarModuloManutencaoCompanhia(),
       criarModuloCiaConvitesBandas()
     ];
+    modulosExtras.forEach((mod) => {
+      if (mod && typeof mod === "object") {
+        mod.fromComplementos = true;
+      }
+    });
     const idsRegistradosDireto = /* @__PURE__ */ new Set();
     function aplicarIdiomaNosModulos(idioma) {
       if (idioma !== "pt" && idioma !== "en") return;

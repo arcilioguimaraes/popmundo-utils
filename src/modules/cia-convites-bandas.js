@@ -2572,6 +2572,13 @@ export function criarModuloCiaConvitesBandas() {
             }
           );
 
+        if (response.status === 429 || response.status === 503) {
+          throw new Error(
+            currentLanguage === "en"
+              ? `Server rate-limited requests (HTTP ${response.status}). Paused safely.`
+              : `Servidor limitou requisições (HTTP ${response.status}). Pausado com segurança.`
+          );
+        }
         if (!response.ok) {
           lastError =
             `Invitations page returned HTTP ${response.status}.`;
@@ -3379,6 +3386,13 @@ export function criarModuloCiaConvitesBandas() {
       cache: "no-store",
       headers: { "Cache-Control": "no-cache" }
     });
+    if (res.status === 429 || res.status === 503) {
+      throw new Error(
+        currentLanguage === "en"
+          ? `Server rate-limited requests (HTTP ${res.status}). Paused safely.`
+          : `Servidor limitou requisições (HTTP ${res.status}). Pausado com segurança.`
+      );
+    }
     if (!res.ok) return null;
     const html = await res.text();
     const doc = new DOMParser().parseFromString(html, "text/html");
@@ -14512,6 +14526,13 @@ export function criarModuloCiaConvitesBandas() {
       `${location.origin}/World/Popmundo.aspx/Artist/Invitations/${numericArtistId}?pmuiVerify=${Date.now()}`,
       { method: "GET", credentials: "same-origin", cache: "no-store", headers: { "Cache-Control": "no-cache" } }
     );
+    if (invRes.status === 429 || invRes.status === 503) {
+      throw new Error(
+        currentLanguage === "en"
+          ? `Server rate-limited requests (HTTP ${invRes.status}). Paused safely.`
+          : `Servidor limitou requisições (HTTP ${invRes.status}). Pausado com segurança.`
+      );
+    }
     if (!invRes.ok) {
       throw new Error(
         currentLanguage === "en"

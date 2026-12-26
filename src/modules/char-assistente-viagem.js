@@ -9,7 +9,7 @@ export function criarModuloAssistenteViagem() {
     let instanciaAtiva = null;
 
 
-const DELAY_COMPANHIA_MS = 350;
+const DELAY_COMPANHIA_MS = 950;
 
 const HORARIOS_VOO_PADRAO = [
     '06:00',
@@ -122,6 +122,9 @@ function coletarDadosFormulario(doc, form) {
 
 async function buscarPaginaBackground(url) {
     const res = await fetch(url, { credentials: 'include' });
+    if (res.status === 429 || res.status === 503) {
+        throw new Error(fmtUtils('Servidor limitou requisições (HTTP {status}). Pausado com segurança.', 'Server rate-limited requests (HTTP {status}). Paused safely.', { status: res.status }));
+    }
     if (!res.ok) {
         throw new Error(fmtUtils('Falha ao abrir página (HTTP {status})', 'Failed to open page (HTTP {status})', { status: res.status }));
     }
@@ -137,6 +140,9 @@ async function enviarFormularioBackground(url, body) {
         },
         body: body.toString()
     });
+    if (res.status === 429 || res.status === 503) {
+        throw new Error(fmtUtils('Servidor limitou requisições (HTTP {status}). Pausado com segurança.', 'Server rate-limited requests (HTTP {status}). Paused safely.', { status: res.status }));
+    }
     if (!res.ok) {
         throw new Error(fmtUtils('Falha ao enviar ação (HTTP {status})', 'Failed to submit action (HTTP {status})', { status: res.status }));
     }

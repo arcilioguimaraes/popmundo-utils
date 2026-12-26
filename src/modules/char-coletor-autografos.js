@@ -204,6 +204,9 @@ export function criarModuloCharColetorAutografos() {
                 const html = await resp.text();
                 ultimoFetchFimMs = Date.now();
 
+                if (resp.status === 429 || resp.status === 503) {
+                    throw new Error(fmtUtils('Servidor limitou requisições (HTTP {status}). Pausado com segurança.', 'Server rate-limited requests (HTTP {status}). Paused safely.', { status: resp.status }));
+                }
                 if (!resp.ok) {
                     throw new Error(fmtUtils('Erro HTTP {status} ao acessar {url}', 'HTTP error {status} accessing {url}', { status: resp.status, url }));
                 }

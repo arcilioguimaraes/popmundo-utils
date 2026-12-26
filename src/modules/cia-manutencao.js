@@ -332,6 +332,9 @@ export function criarModuloManutencaoCompanhia() {
     async function buscarPaginaBackground(url) {
         const urlAbsoluta = new URL(url, window.location.origin).href;
         const res = await fetch(urlAbsoluta, { credentials: 'include' });
+        if (res.status === 429 || res.status === 503) {
+            throw new Error(fmtUtils('Servidor limitou requisições (HTTP {status}). Pausado com segurança.', 'Server rate-limited requests (HTTP {status}). Paused safely.', { status: res.status }));
+        }
         if (!res.ok) {
             throw new Error(fmtUtils('Falha ao abrir página (HTTP {status})', 'Failed to open page (HTTP {status})', { status: res.status }));
         }
@@ -353,6 +356,9 @@ export function criarModuloManutencaoCompanhia() {
             },
             body: body.toString()
         });
+        if (res.status === 429 || res.status === 503) {
+            throw new Error(fmtUtils('Servidor limitou requisições (HTTP {status}). Pausado com segurança.', 'Server rate-limited requests (HTTP {status}). Paused safely.', { status: res.status }));
+        }
         if (!res.ok) {
             throw new Error(fmtUtils('Falha ao enviar ação (HTTP {status})', 'Failed to submit action (HTTP {status})', { status: res.status }));
         }

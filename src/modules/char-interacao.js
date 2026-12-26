@@ -16,7 +16,7 @@ const DELAY_POST_INTERACAO_MAX_MS = 2450;
 const DELAY_LEITURA_PAGINAS_MIN_MS = 1300;
 const DELAY_LEITURA_PAGINAS_MAX_MS = 2100;
 const COOLDOWN_PADRAO_MS = 2000;
-const COOLDOWN_MIN_MS = 300;
+const COOLDOWN_MIN_MS = 900;
 
 const MAX_INTERACOES_POR_CHAR = 4;
 const KEY_AUTO_RELACOES = 'popmundo_interacao_auto_relacoes_v1';
@@ -131,7 +131,7 @@ function gravarCooldownInteracaoMs(ms) {
     return val;
 }
 
-function obterFaixaCooldownEscalado(minBase, maxBase, pisoMin = 250) {
+function obterFaixaCooldownEscalado(minBase, maxBase, pisoMin = 650) {
     const atualMs = lerCooldownInteracaoMs();
     const fator = atualMs / COOLDOWN_PADRAO_MS;
     const min = Math.max(pisoMin, Math.round(minBase * fator));
@@ -144,7 +144,7 @@ function sleep(ms) {
 }
 
 function tempoHumanoAleatorio(minMs, maxMs) {
-    const min = Math.max(200, Number(minMs) || DELAY_NAVEGACAO_MIN_MS);
+    const min = Math.max(650, Number(minMs) || DELAY_NAVEGACAO_MIN_MS);
     const max = Math.max(min + 100, Number(maxMs) || DELAY_NAVEGACAO_MAX_MS);
     return Math.floor(min + Math.random() * (max - min + 1));
 }
@@ -222,6 +222,9 @@ async function buscarPaginaComUrlBackground(url, referrerUrl) {
             'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8'
         }
     });
+    if (res.status === 429 || res.status === 503) {
+        throw new Error(fmtUtils('Servidor limitou requisições (HTTP {status}). Execução pausada com segurança.', 'Server rate-limited requests (HTTP {status}). Execution paused safely.', { status: res.status }));
+    }
     if (!res.ok) {
         throw new Error(fmtUtils('Falha ao abrir página (HTTP {status})', 'Failed to open page (HTTP {status})', { status: res.status }));
     }
@@ -242,6 +245,9 @@ async function enviarFormularioBackground(url, body, referrerUrl) {
         },
         body: body.toString()
     });
+    if (res.status === 429 || res.status === 503) {
+        throw new Error(fmtUtils('Servidor limitou requisições (HTTP {status}). Execução pausada com segurança.', 'Server rate-limited requests (HTTP {status}). Execution paused safely.', { status: res.status }));
+    }
     if (!res.ok) {
         throw new Error(fmtUtils('Falha ao enviar ação (HTTP {status})', 'Failed to submit action (HTTP {status})', { status: res.status }));
     }

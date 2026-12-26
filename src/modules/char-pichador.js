@@ -187,6 +187,9 @@ export function criarModuloCharPichador() {
         options.body = body instanceof URLSearchParams ? body.toString() : String(body || '');
       }
       const res = await fetch(absUrl, options);
+      if (res.status === 429 || res.status === 503) {
+        throw new Error(t(`Servidor limitou requisições (HTTP ${res.status}). Pausado com segurança.`, `Server rate-limited requests (HTTP ${res.status}). Paused safely.`));
+      }
       if (!res.ok) {
         throw new Error(t(`Erro HTTP ${res.status} ao carregar página.`, `HTTP ${res.status} error loading page.`));
       }

@@ -13,8 +13,8 @@ const HEALTH_MOOD_THRESHOLD = 80;
 const BH_COOLDOWN_DAYS = 60;
 const MAX_DIARY_PAGES = 2;
 const MAX_SONGS_UNCACHED_PER_CHAR = 15;
-const SAFE_REQ_MIN_MS = 650;
-const SAFE_REQ_MAX_MS = 950;
+const SAFE_REQ_MIN_MS = 950;
+const SAFE_REQ_MAX_MS = 1300;
 
 const RE_DIARY_BORED = /saco\s*\.{0,3}\s*focar\s+no\s+mesmo\s+objetivo\s+de\s+carreira\s+todo\s+o\s+tempo\s+[eé]\s+realmente\s+chato|sigh\s*\.{0,3}\s*focusing\s+on\s+the\s+same\s+career\s+goal\s+all\s+the\s+time\s+is\s+really\s+boring/i;
 const RE_DIARY_COMPOSITION_PT = /acho\s+que\s+n[ãa]o\s+tenho\s+mais\s+o\s+que\s+acrescentar\s+a\s+(.+?)\.?$/i;
