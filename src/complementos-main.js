@@ -1,4 +1,5 @@
 import { salvarIdiomaUtils } from './core/storage.js';
+import { registrarProvedorBackup } from './core/backup.js';
 import { criarModuloCapturadorShows } from './modules/banda-capturador-shows.js';
 import { criarModuloManutencaoBanda } from './modules/banda-manutencao.js';
 import { criarModuloControleBlog } from './modules/char-controle-blog.js';
@@ -124,6 +125,47 @@ function inicializarComplementos() {
     }
 
     const onHostReady = () => registrarTodosNoHost();
+
+    const modColetor = modulosExtras.find(m => m && m.id === 'char-coletor-autografos');
+    const modBlog = modulosExtras.find(m => m && m.id === 'char-controle-blog');
+    const modInteracao = modulosExtras.find(m => m && m.id === 'char-interacao');
+    const modPichador = modulosExtras.find(m => m && m.id === 'char-pichador');
+    const modUsoItens = modulosExtras.find(m => m && m.id === 'char-uso-itens');
+    const modCiaConvites = modulosExtras.find(m => m && m.id === 'cia-convites-bandas');
+
+    registrarProvedorBackup('complementos', {
+        exportData() {
+            return {
+                charColetorAutografos: modColetor?.exportBackup ? modColetor.exportBackup() : null,
+                charControleBlog: modBlog?.exportBackup ? modBlog.exportBackup() : null,
+                charInteracao: modInteracao?.exportBackup ? modInteracao.exportBackup() : null,
+                charPichador: modPichador?.exportBackup ? modPichador.exportBackup() : null,
+                charUsoItens: modUsoItens?.exportBackup ? modUsoItens.exportBackup() : null,
+                ciaConvitesBandas: modCiaConvites?.exportBackup ? modCiaConvites.exportBackup() : null
+            };
+        },
+        importData(payload) {
+            if (!payload || typeof payload !== 'object') return;
+            if (payload.charColetorAutografos && modColetor?.importBackup) {
+                modColetor.importBackup(payload.charColetorAutografos);
+            }
+            if (payload.charControleBlog && modBlog?.importBackup) {
+                modBlog.importBackup(payload.charControleBlog);
+            }
+            if (payload.charInteracao && modInteracao?.importBackup) {
+                modInteracao.importBackup(payload.charInteracao);
+            }
+            if (payload.charPichador && modPichador?.importBackup) {
+                modPichador.importBackup(payload.charPichador);
+            }
+            if (payload.charUsoItens && modUsoItens?.importBackup) {
+                modUsoItens.importBackup(payload.charUsoItens);
+            }
+            if (payload.ciaConvitesBandas && modCiaConvites?.importBackup) {
+                modCiaConvites.importBackup(payload.ciaConvitesBandas);
+            }
+        }
+    });
     const onLangChange = (ev) => {
         const novo = (ev && ev.detail) || host.__pmUtilsCurrentIdioma;
         if (novo === 'pt' || novo === 'en') {

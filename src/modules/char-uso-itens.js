@@ -15,6 +15,7 @@ export function criarModuloCharUsoItens() {
     const K_CHARACTERS = 'ppm_char_item_auto_characters_v5';
     const K_CUSTOM_ITEMS = 'ppm_char_item_auto_custom_items_v1';
     const K_LAST_RUN_AT = 'ppm_char_item_auto_last_run_at_v1';
+    const K_ORIGIN_CHAR = 'ppm_char_item_auto_origin_char_v1';
     const COOLDOWN_24H_MS = 24 * 60 * 60 * 1000;
     const SS_CLICKED = 'ppm_char_item_auto_clicked_v5';
     const ID_MODAL_CONFIRMAR = 'ppm-item-confirm-modal';
@@ -122,6 +123,9 @@ export function criarModuloCharUsoItens() {
             usedContinuing: 'Used "{item}". Continuing...',
             useRejectedContinuing: 'Could not use "{item}" ({reason}). Continuing...',
             finishedAll: 'Finished all characters. Stopped.',
+            finishedAllReturned: 'Finished all characters and returned to {name}. Stopped.',
+            returningOrigin: 'Returning to initial character: {name}...',
+            originCharNotFound: 'Initial character not found to return ({name}). Stopped.',
             characterListUpdated: 'Character list updated. Restarting from the first character...',
             resumingStep: 'Resuming: {step}',
             resumingQueue: 'Resuming: {name} ({count} left)',
@@ -194,6 +198,9 @@ export function criarModuloCharUsoItens() {
             usedContinuing: '"{item}" usado. Continuando...',
             useRejectedContinuing: 'Não foi possível usar "{item}" ({reason}). Continuando...',
             finishedAll: 'Todos os personagens foram concluídos. Parado.',
+            finishedAllReturned: 'Todos os personagens foram concluídos e retornou para {name}. Parado.',
+            returningOrigin: 'Retornando ao personagem inicial: {name}...',
+            originCharNotFound: 'Personagem inicial não encontrado para retornar ({name}). Parado.',
             characterListUpdated: 'Lista de personagens atualizada. Reiniciando pelo primeiro personagem...',
             resumingStep: 'Retomando: {step}',
             resumingQueue: 'Retomando: {name} ({count} restante(s))',
@@ -507,6 +514,11 @@ export function criarModuloCharUsoItens() {
 
     function saveLastRunAt(ts = Date.now()) {
         const valor = Math.round(Number(ts) || Date.now());
+        const anterior = getLastRunAt();
+        if (anterior && (valor - anterior) < COOLDOWN_24H_MS) {
+            updateLastRunDisplay();
+            return anterior;
+        }
         store.set(K_LAST_RUN_AT, valor);
         updateLastRunDisplay();
         return valor;
@@ -577,10 +589,35 @@ export function criarModuloCharUsoItens() {
         }
     }
 
+    function getActiveThemeSafe() {
+        try {
+            const uWin = typeof unsafeWindow !== 'undefined' && unsafeWindow ? unsafeWindow : window;
+            const t = uWin.__pmUtilsCurrentTema || window.__pmUtilsCurrentTema || null;
+            return t && typeof t === 'object' ? t : null;
+        } catch (_) {
+            return null;
+        }
+    }
+
     function openConfirmIncludeModal(itemName, onConfirm) {
         closeConfirmIncludeModal();
         const alvo = document.body || document.documentElement;
         if (!alvo) return;
+
+        const tema = getActiveThemeSafe();
+        const isPadrao = !tema || tema.isPadrao !== false;
+        const bgCol = isPadrao ? '#181b22' : (tema.bg || '#181b22');
+        const textCol = isPadrao ? '#f1f5f9' : (tema.text || '#1f2933');
+        const borderCol = isPadrao ? '#3c4459' : (tema.border || '#3c4459');
+        const hdrBgCol = isPadrao ? '#232732' : (tema.headerBg || tema.surface || '#232732');
+        const hdrTextCol = isPadrao ? '#ffffff' : (tema.headerText || textCol);
+        const hdrBorderCol = isPadrao ? '#2e3442' : (tema.cardBorder || borderCol);
+        const secBgCol = isPadrao ? '#2b303d' : (tema.card || tema.surface || '#eef2f5');
+        const secTextCol = isPadrao ? '#cbd5e1' : textCol;
+        const secBorderCol = isPadrao ? '#3c4354' : borderCol;
+        const priBgCol = isPadrao ? STYLE.btnStart : (tema.primaryBtn || tema.accent || STYLE.btnStart);
+        const priTextCol = isPadrao ? '#ffffff' : (tema.primaryBtnText || '#ffffff');
+        const priBorderCol = isPadrao ? '#34d399' : (tema.primaryBtn || tema.accent || '#34d399');
 
         const modal = document.createElement('div');
         modal.id = ID_MODAL_CONFIRMAR;
@@ -593,9 +630,9 @@ export function criarModuloCharUsoItens() {
             'width:330px',
             'max-width:calc(100vw - 24px)',
             'z-index:2147483647',
-            'background:#181b22',
-            'color:#ffffff',
-            'border:1px solid #3c4459',
+            `background:${bgCol}`,
+            `color:${textCol}`,
+            `border:1px solid ${borderCol}`,
             'border-radius:12px',
             'box-shadow:0 16px 40px rgba(0,0,0,0.65)',
             'overflow:hidden',
@@ -606,12 +643,12 @@ export function criarModuloCharUsoItens() {
 
         const hdr = document.createElement('div');
         hdr.className = 'pmw-shell-hdr';
-        hdr.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 11px;background:#232732;border-bottom:1px solid #2e3442;';
+        hdr.style.cssText = `display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 11px;background:${hdrBgCol};border-bottom:1px solid ${hdrBorderCol};`;
 
         const titleEl = document.createElement('span');
         titleEl.className = 'pmw-shell-title';
         titleEl.textContent = t('confirmIncludeTitle');
-        titleEl.style.cssText = 'font-size:12.5px;font-weight:700;color:#ffffff;';
+        titleEl.style.cssText = `font-size:12.5px;font-weight:700;color:${hdrTextCol};`;
 
         const closeBtn = document.createElement('button');
         closeBtn.type = 'button';
@@ -627,8 +664,9 @@ export function criarModuloCharUsoItens() {
         body.style.cssText = 'padding:11px 12px;display:flex;flex-direction:column;gap:10px;';
 
         const msgEl = document.createElement('div');
+        msgEl.className = 'pmw-modal-msg';
         msgEl.textContent = t('confirmIncludeMsg', { item: itemName });
-        msgEl.style.cssText = 'font-size:11.5px;line-height:1.4;color:#f1f5f9;';
+        msgEl.style.cssText = `font-size:11.5px;line-height:1.4;color:${textCol};`;
 
         const actions = document.createElement('div');
         actions.style.cssText = 'display:flex;align-items:center;justify-content:flex-end;gap:6px;';
@@ -638,7 +676,7 @@ export function criarModuloCharUsoItens() {
         btnCancel.type = 'button';
         btnCancel.className = 'pmw-btn-sec';
         btnCancel.textContent = t('confirmCancel');
-        btnCancel.style.cssText = 'padding:6px 10px;border-radius:6px;border:1px solid #3c4354;background:#2b303d;color:#cbd5e1;font-size:11px;font-weight:600;cursor:pointer;';
+        btnCancel.style.cssText = `padding:6px 10px;border-radius:6px;border:1px solid ${secBorderCol};background:${secBgCol};color:${secTextCol};font-size:11px;font-weight:600;cursor:pointer;`;
         btnCancel.onclick = closeConfirmIncludeModal;
 
         const btnYes = document.createElement('button');
@@ -646,7 +684,7 @@ export function criarModuloCharUsoItens() {
         btnYes.type = 'button';
         btnYes.className = 'pmu-primary-action-btn';
         btnYes.textContent = t('confirmYes');
-        btnYes.style.cssText = `padding:6px 12px;border-radius:6px;border:1px solid #34d399;background:${STYLE.btnStart};color:#ffffff;font-size:11px;font-weight:700;cursor:pointer;`;
+        btnYes.style.cssText = `padding:6px 12px;border-radius:6px;border:1px solid ${priBorderCol};background:${priBgCol};color:${priTextCol};font-size:11px;font-weight:700;cursor:pointer;`;
         btnYes.onclick = () => {
             closeConfirmIncludeModal();
             if (typeof onConfirm === 'function') onConfirm();
@@ -899,6 +937,9 @@ export function criarModuloCharUsoItens() {
         }
         if (!state.step) {
             state.step = 'switchChar';
+        }
+        if (!state.originChar || typeof state.originChar !== 'object') {
+            state.originChar = null;
         }
         return state;
     }
@@ -1250,6 +1291,31 @@ export function criarModuloCharUsoItens() {
         return '';
     }
 
+    function captureCurrentCharacterSnapshot() {
+        const name = getCurrentCharName();
+        const id = lerIdPersonagemAtivoNaPagina();
+        const dropdown = getDropdown();
+        const guid = dropdown && dropdown.value ? String(dropdown.value).trim() : '';
+        if (!name && !id && !guid) return null;
+        return {
+            name: name || '',
+            id: id || '',
+            guid: guid || ''
+        };
+    }
+
+    function isOnOriginCharacter(origin) {
+        if (!origin) return false;
+        if ((origin.name || origin.id) && personagemAtivoCorrespondeAoAlvo(origin)) {
+            return true;
+        }
+        const dropdown = getDropdown();
+        if (dropdown && origin.guid && String(dropdown.value || '').trim() === String(origin.guid).trim()) {
+            return true;
+        }
+        return false;
+    }
+
     function findGuidByName(name) {
         const dropdown = getDropdown();
         if (!dropdown) {
@@ -1471,6 +1537,8 @@ export function criarModuloCharUsoItens() {
                 return stepBuildQueue(state, character);
             case 'useQueue':
                 return stepUseQueue(state, character);
+            case 'returnOrigin':
+                return stepReturnOrigin(state);
             default:
                 log(t('unknownStep', { step: state.step }));
         }
@@ -1750,7 +1818,7 @@ export function criarModuloCharUsoItens() {
         agendarTimer(execute, SWITCH_DELAY_MS);
     }
 
-    function finishRun(state) {
+    function finalizeAndStopRun(state, returnedOrigin) {
         cancelarTimerAtivo();
         state.running = false;
         state.awaitingSwitchReload = false;
@@ -1760,8 +1828,97 @@ export function criarModuloCharUsoItens() {
         state.retries = 0;
         setState(state);
         saveLastRunAt();
-        log(t('finishedAll'));
+        if (returnedOrigin && state.originChar && state.originChar.name) {
+            log(t('finishedAllReturned', { name: state.originChar.name }));
+        } else {
+            log(t('finishedAll'));
+        }
         updateStartButton();
+    }
+
+    async function stepReturnOrigin(state) {
+        if (!isRunning()) return;
+        const origin = state && state.originChar;
+        if (!origin || (!origin.name && !origin.guid && !origin.id)) {
+            finalizeAndStopRun(state, false);
+            return;
+        }
+
+        await openMobileMenuIfNeeded();
+        if (!isRunning()) return;
+
+        const dropdown = await waitForElement(getDropdown);
+        if (!isRunning()) return;
+
+        const label = origin.name || origin.id || origin.guid;
+        if (!dropdown) {
+            retryOrSkip(state, t('dropdownNotReady'), () => finalizeAndStopRun(state, false));
+            return;
+        }
+
+        if (isOnOriginCharacter(origin)) {
+            finalizeAndStopRun(state, true);
+            return;
+        }
+
+        if (state.awaitingSwitchReload) {
+            state.awaitingSwitchReload = false;
+            retryOrSkip(state, t('switchMismatch', { name: label }), () => finalizeAndStopRun(state, false));
+            return;
+        }
+
+        let guid = '';
+        if (origin.guid) {
+            const hasGuidOption = Array.from(dropdown.options || []).some(
+                (opt) => String(opt.value || '').trim() === String(origin.guid).trim()
+            );
+            if (hasGuidOption) guid = String(origin.guid).trim();
+        }
+        if (!guid && origin.name) {
+            const matchResult = findGuidByName(origin.name);
+            if (matchResult && matchResult.guid) guid = matchResult.guid;
+        }
+        if (!guid) {
+            log(t('originCharNotFound', { name: label }));
+            finalizeAndStopRun(state, false);
+            return;
+        }
+
+        const switchButton = await waitForElement(getSwitchButton);
+        if (!isRunning()) return;
+
+        if (!switchButton) {
+            retryOrSkip(state, t('switchButtonNotReady'), () => finalizeAndStopRun(state, false));
+            return;
+        }
+
+        log(t('returningOrigin', { name: label }));
+        state.retries = 0;
+        state.awaitingSwitchReload = true;
+        state.step = 'returnOrigin';
+        setState(state);
+
+        scheduleAutomaticAction(() => {
+            if (!trySwitchCharacter(guid)) {
+                const latest = getState() || state;
+                latest.awaitingSwitchReload = false;
+                retryOrSkip(latest, t('switchFailed', { name: label }), () => finalizeAndStopRun(latest, false));
+            }
+        });
+    }
+
+    function finishRun(state) {
+        const origin = state && state.originChar;
+        if (origin && (origin.name || origin.guid || origin.id) && !isOnOriginCharacter(origin)) {
+            state.retries = 0;
+            state.awaitingSwitchReload = false;
+            state.pageQueue = [];
+            state.step = 'returnOrigin';
+            setState(state);
+            agendarTimer(execute, SWITCH_DELAY_MS);
+            return;
+        }
+        finalizeAndStopRun(state, false);
     }
 
     function stopRun() {
@@ -2019,6 +2176,10 @@ export function criarModuloCharUsoItens() {
             log(t('ready'));
             return;
         }
+        if (state.step === 'returnOrigin' && state.originChar && (state.originChar.name || state.originChar.id || state.originChar.guid)) {
+            log(t('returningOrigin', { name: state.originChar.name || state.originChar.id || state.originChar.guid }));
+            return;
+        }
         const character = getCharacters()[state.charIndex];
         if (!character) {
             log(t('resumingStep', { step: state.step }));
@@ -2098,13 +2259,19 @@ export function criarModuloCharUsoItens() {
                     log(t('noSavedCharacters'));
                     return;
                 }
+                const recordedOrigin = store.get(K_ORIGIN_CHAR, null);
+                const liveOrigin = captureCurrentCharacterSnapshot();
+                const originChar = (recordedOrigin && (recordedOrigin.name || recordedOrigin.guid || recordedOrigin.id))
+                    ? recordedOrigin
+                    : liveOrigin;
                 const state = {
                     running: true,
                     awaitingSwitchReload: false,
                     charIndex: 0,
                     step: 'switchChar',
                     retries: 0,
-                    pageQueue: []
+                    pageQueue: [],
+                    originChar
                 };
                 setState(state);
                 try {
@@ -2163,6 +2330,13 @@ export function criarModuloCharUsoItens() {
     function montar(opcoes = {}) {
         if (instanciaAtiva && typeof instanciaAtiva.desmontar === 'function') {
             instanciaAtiva.desmontar();
+        }
+
+        if (!isRunning()) {
+            const originSnap = captureCurrentCharacterSnapshot();
+            if (originSnap) {
+                store.set(K_ORIGIN_CHAR, originSnap);
+            }
         }
 
         iniciarSegundoPlano();
@@ -2240,14 +2414,26 @@ export function criarModuloCharUsoItens() {
         },
         get descricao() {
             return tUtils(
-                'Percorre os personagens salvos e usa automaticamente os itens das listas Diretório, Extra 1 ou Extra 2 com suporte PT-BR/EN e pausa segura.',
-                'Cycles through saved characters and automatically uses items from Directory, Extra 1, or Extra 2 lists with PT-BR/EN support and safe cooldown.'
+                'Percorre os personagens salvos e usa automaticamente os itens das listas Diretório e Personalizado, ou Extra 1/Extra 2 quando escolhidos.',
+                'Cycles through saved characters and automatically uses items from Directory and Custom lists, or Extra 1/Extra 2 when selected.'
             );
         },
         corDestaque: '#ec4899',
         iniciarSegundoPlano,
         setIdioma,
         montar,
-        desmontar
+        desmontar,
+        exportBackup() {
+            return {
+                customItems: getCustomItems()
+            };
+        },
+        importBackup(data) {
+            if (!data || !Array.isArray(data.customItems)) return false;
+            setCustomItems(data.customItems);
+            refreshCustomListUi();
+            syncItemInclusionBadges();
+            return true;
+        }
     };
 }

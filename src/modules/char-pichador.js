@@ -81,7 +81,8 @@ export function criarModuloCharPichador() {
     cooldownSec: 'pm_pichador_cooldown_sec_v1',
     renameOpen: 'pm_pichador_rename_open_v1',
     catsOpen: 'pm_pichador_cats_open_v1',
-    charStatePrefix: 'pm_pichador_char_state_v1_'
+    charStatePrefix: 'pm_pichador_char_state_v1_',
+    charIndex: 'pm_pichador_char_index_v1'
   };
 
   function storeGet(key, fallback = null) {
@@ -317,8 +318,17 @@ export function criarModuloCharPichador() {
   }
 
   function saveCharState(charId, state) {
-    const key = `${STORAGE_KEYS.charStatePrefix}${charId || 'default'}`;
+    const cid = String(charId || 'default').trim() || 'default';
+    const key = `${STORAGE_KEYS.charStatePrefix}${cid}`;
     storeSet(key, state);
+    try {
+      const rawIdx = storeGet(STORAGE_KEYS.charIndex, []);
+      const idx = Array.isArray(rawIdx) ? rawIdx.map(String) : [];
+      if (!idx.includes(cid)) {
+        idx.push(cid);
+        storeSet(STORAGE_KEYS.charIndex, idx);
+      }
+    } catch (_) {}
   }
 
   function getCooldownSeconds() {
@@ -2284,6 +2294,56 @@ export function criarModuloCharPichador() {
     iniciarSegundoPlano,
     setIdioma,
     montar,
-    desmontar
+    desmontar,
+    exportBackup() {
+      const idsSet = new Set(['default']);
+      if (activeChar && activeChar.id) idsSet.add(String(activeChar.id));
+      const idx = storeGet(STORAGE_KEYS.charIndex, []);
+      if (Array.isArray(idx)) idx.forEach(c => { if (c) idsSet.add(String(c)); });
+      try {
+        for (let i = 0; i < localStorage.length; i++) {
+          const k = localStorage.key(i);
+          if (k && k.startsWith(STORAGE_KEYS.charStatePrefix)) {
+            idsSet.add(k.slice(STORAGE_KEYS.charStatePrefix.length));
+          }
+        }
+      } catch (_) {}
+      const byChar = {};
+      idsSet.forEach(cid => {
+        const st = loadCharState(cid);
+        const lastRenameText = String(st.lastRenameText || '');
+        const customSprayNames = Array.isArray(st.customSprayNames) ? st.customSprayNames.filter(Boolean) : [];
+        if (lastRenameText || customSprayNames.length > 0) {
+          byChar[cid] = { lastRenameText, customSprayNames };
+        }
+      });
+      return { byChar };
+    },
+    importBackup(data) {
+      if (!data || !data.byChar || typeof data.byChar !== 'object') return false;
+      Object.entries(data.byChar).forEach(([cid, entry]) => {
+        if (!cid || !entry || typeof entry !== 'object') return;
+        const st = loadCharState(cid);
+        if (typeof entry.lastRenameText === 'string') {
+          st.lastRenameText = entry.lastRenameText;
+        }
+        if (Array.isArray(entry.customSprayNames)) {
+          st.customSprayNames = Array.from(new Set(entry.customSprayNames.map(String).filter(Boolean)));
+        }
+        saveCharState(cid, st);
+        if (activeChar && String(activeChar.id) === String(cid) && charState) {
+          charState.lastRenameText = st.lastRenameText;
+          charState.customSprayNames = st.customSprayNames.slice();
+        }
+      });
+      const renameInput = document.getElementById('pmp-rename-input');
+      if (renameInput && charState) {
+        renameInput.value = charState.lastRenameText || '';
+      }
+      if (document.getElementById(ROOT_ID) && typeof renderHeaderStats === 'function') {
+        renderHeaderStats();
+      }
+      return true;
+    }
   };
 }

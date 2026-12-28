@@ -11,6 +11,7 @@ export function criarModuloControleBlog() {
     const KEY_BLOG_TAB = 'popmundo_utils_blog_tab_v1';
     const KEY_BLOG_REL_CACHE_PREFIX = 'popmundo_utils_blog_rel_cache_v2_';
     const KEY_BLOG_UPDATES_PREFIX = 'popmundo_utils_blog_updates_v1_';
+    const KEY_BLOG_UPDATES_KEYS = 'popmundo_utils_blog_updates_keys_v1';
     const KEY_BLOG_CHAR_MAP = 'popmundo_utils_blog_char_map_v1';
     const BLOG_REL_CACHE_TTL_MS = 15 * 60 * 1000;
 
@@ -246,6 +247,12 @@ export function criarModuloControleBlog() {
         return lista.filter(person => normalizarTextoBlog(person.name).includes(search));
     }
 
+    function obterIdsNovosSeguidoresBlog() {
+        const lista = blogState.updatesData?.lastDiff?.newFollowers;
+        if (!Array.isArray(lista) || !lista.length) return new Set();
+        return new Set(lista.map(p => Number(p?.id || 0)).filter(Boolean));
+    }
+
     function renderPersonCardHtml(person, customIcon = '') {
         const followsYou = blogState.followers.has(person.id);
         const youFollow = blogState.bookmarks.has(person.id);
@@ -263,6 +270,10 @@ export function criarModuloControleBlog() {
         }
 
         const safeName = escapeHTML(person.name || `Character ${person.id}`);
+        const ehNovoSeguidor = blogState.activeTab === 'followers' && obterIdsNovosSeguidoresBlog().has(Number(person.id));
+        const newFollowerStar = ehNovoSeguidor
+            ? `<span class="pmbr-new-follower-star" title="${escapeHTML(tUtils('Novo seguidor encontrado em Novidades', 'New follower found in Updates'))}">⭐</span>`
+            : '';
         const iconHtml = customIcon || (followsYou && youFollow ? '🤝' : followsYou ? '👀' : '➡️');
 
         return `
@@ -272,7 +283,7 @@ export function criarModuloControleBlog() {
                 </div>
                 <div class="pmbr-person-info">
                     <a class="pmbr-person-name" href="${BLOG_PATHS.blog(person.id)}" title="${escapeHTML(tUtils('Abrir blog', 'Open blog'))}">
-                        ${safeName}
+                        ${newFollowerStar}${safeName}
                     </a>
                     <div class="pmbr-person-status">${statusText}</div>
                 </div>
@@ -611,9 +622,21 @@ export function criarModuloControleBlog() {
         return raw;
     }
 
+    function registrarChaveBlogUpdates(charKey) {
+        const clean = String(charKey || '').trim();
+        if (!clean) return;
+        const atual = lerStorage(KEY_BLOG_UPDATES_KEYS, []);
+        const lista = Array.isArray(atual) ? atual.map(String) : [];
+        if (!lista.includes(clean)) {
+            lista.push(clean);
+            salvarStorage(KEY_BLOG_UPDATES_KEYS, lista);
+        }
+    }
+
     function salvarDadosNovidadesPersonagem(charKey, dados) {
         if (!charKey || !dados) return;
         salvarStorage(`${KEY_BLOG_UPDATES_PREFIX}${charKey}`, dados);
+        registrarChaveBlogUpdates(charKey);
         if (blogState.charKey === charKey) {
             blogState.updatesData = dados;
         }
@@ -1828,6 +1851,10 @@ export function criarModuloControleBlog() {
                 overflow: hidden;
                 text-overflow: ellipsis;
             }
+            #${ID_JANELA_MODULO} .pmbr-new-follower-star {
+                color: #facc15 !important;
+                margin-right: 3px;
+            }
             #${ID_JANELA_MODULO} .pmbr-person-status {
                 font-size: 10px;
                 color: #d1d5db;
@@ -2126,6 +2153,66 @@ export function criarModuloControleBlog() {
         corDestaque: '#a78bfa',
         iniciarSegundoPlano,
         montar,
-        desmontar
+        desmontar,
+        exportBackup() {
+            const charMap = lerMapaPersonagensBlog();
+            const keysSet = new Set();
+            const tracked = lerStorage(KEY_BLOG_UPDATES_KEYS, []);
+            if (Array.isArray(tracked)) {
+                tracked.forEach(k => { if (k) keysSet.add(String(k)); });
+            }
+            Object.entries(charMap.guids || {}).forEach(([guid, cid]) => {
+                if (cid) keysSet.add(String(cid));
+                if (guid) keysSet.add(`guid_${guid}`);
+            });
+            Object.values(charMap.names || {}).forEach(cid => {
+                if (cid) keysSet.add(String(cid));
+            });
+            if (charMap.lastCharId) keysSet.add(String(charMap.lastCharId));
+            if (blogState.charKey) keysSet.add(String(blogState.charKey));
+            try {
+                for (let i = 0; i < localStorage.length; i++) {
+                    const k = localStorage.key(i);
+                    if (k && k.startsWith(KEY_BLOG_UPDATES_PREFIX)) {
+                        keysSet.add(k.slice(KEY_BLOG_UPDATES_PREFIX.length));
+                    }
+                }
+            } catch (_) {}
+            const updatesByChar = {};
+            keysSet.forEach(charKey => {
+                const dados = lerDadosNovidadesPersonagem(charKey);
+                if (dados && typeof dados === 'object') {
+                    updatesByChar[charKey] = dados;
+                }
+            });
+            return {
+                charMap,
+                updatesByChar
+            };
+        },
+        importBackup(data) {
+            if (!data || typeof data !== 'object') return false;
+            if (data.charMap && typeof data.charMap === 'object') {
+                const merged = lerMapaPersonagensBlog();
+                if (data.charMap.guids && typeof data.charMap.guids === 'object') {
+                    Object.assign(merged.guids, data.charMap.guids);
+                }
+                if (data.charMap.names && typeof data.charMap.names === 'object') {
+                    Object.assign(merged.names, data.charMap.names);
+                }
+                if (data.charMap.lastCharId && !merged.lastCharId) {
+                    merged.lastCharId = String(data.charMap.lastCharId);
+                }
+                salvarStorage(KEY_BLOG_CHAR_MAP, merged);
+            }
+            if (data.updatesByChar && typeof data.updatesByChar === 'object') {
+                Object.entries(data.updatesByChar).forEach(([charKey, dados]) => {
+                    if (charKey && dados && typeof dados === 'object') {
+                        salvarDadosNovidadesPersonagem(charKey, dados);
+                    }
+                });
+            }
+            return true;
+        }
     };
 }

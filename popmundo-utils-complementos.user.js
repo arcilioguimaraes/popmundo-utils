@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Popmundo Utils - Complementos
 // @namespace    http://tampermonkey.net/
-// @version      1.7.73
+// @version      1.7.91
 // @description  Módulos complementares do Popmundo Utils (Bandas, Personagem, Companhias, Joystick de Mapas, Skate, Uso de Itens, Pichador, etc.). Requer o script base Popmundo Utils.
 // @author       Arcilio Guimarães
 // @match        https://*.popmundo.com/*
@@ -97,6 +97,42 @@
     } catch (_) {
     }
     return idioma;
+  }
+
+  // src/core/backup.js
+  var STAGING_PREFIX = "__pm_utils_pending_backup_v1:";
+  function obterHostBackup() {
+    if (typeof unsafeWindow !== "undefined" && unsafeWindow) return unsafeWindow;
+    return window;
+  }
+  function lerStagedBackup(providerId) {
+    try {
+      const raw = localStorage.getItem(`${STAGING_PREFIX}${providerId}`);
+      if (!raw) return null;
+      return JSON.parse(raw);
+    } catch (_) {
+      return null;
+    }
+  }
+  function limparStagedBackup(providerId) {
+    try {
+      localStorage.removeItem(`${STAGING_PREFIX}${providerId}`);
+    } catch (_) {
+    }
+  }
+  function registrarProvedorBackup(providerId, provider) {
+    const host = obterHostBackup();
+    host.__pmUtilsBackupProviders = host.__pmUtilsBackupProviders || {};
+    host.__pmUtilsBackupProviders[providerId] = provider;
+    const pendente = lerStagedBackup(providerId);
+    if (pendente && provider && typeof provider.importData === "function") {
+      try {
+        provider.importData(pendente);
+        limparStagedBackup(providerId);
+      } catch (e) {
+        console.error(`[Popmundo Utils] Erro ao aplicar backup pendente "${providerId}":`, e);
+      }
+    }
   }
 
   // src/core/dom.js
@@ -3161,6 +3197,7 @@
     const KEY_BLOG_TAB = "popmundo_utils_blog_tab_v1";
     const KEY_BLOG_REL_CACHE_PREFIX = "popmundo_utils_blog_rel_cache_v2_";
     const KEY_BLOG_UPDATES_PREFIX = "popmundo_utils_blog_updates_v1_";
+    const KEY_BLOG_UPDATES_KEYS = "popmundo_utils_blog_updates_keys_v1";
     const KEY_BLOG_CHAR_MAP = "popmundo_utils_blog_char_map_v1";
     const BLOG_REL_CACHE_TTL_MS = 15 * 60 * 1e3;
     const BLOG_PATHS = {
@@ -3344,6 +3381,11 @@
       if (!search) return lista;
       return lista.filter((person) => normalizarTextoBlog(person.name).includes(search));
     }
+    function obterIdsNovosSeguidoresBlog() {
+      const lista = blogState.updatesData?.lastDiff?.newFollowers;
+      if (!Array.isArray(lista) || !lista.length) return /* @__PURE__ */ new Set();
+      return new Set(lista.map((p) => Number(p?.id || 0)).filter(Boolean));
+    }
     function renderPersonCardHtml(person, customIcon = "") {
       const followsYou = blogState.followers.has(person.id);
       const youFollow = blogState.bookmarks.has(person.id);
@@ -3359,6 +3401,8 @@
         statusText = tUtils("➖ Sem vínculo atual", "➖ No current link");
       }
       const safeName = escapeHTML(person.name || `Character ${person.id}`);
+      const ehNovoSeguidor = blogState.activeTab === "followers" && obterIdsNovosSeguidoresBlog().has(Number(person.id));
+      const newFollowerStar = ehNovoSeguidor ? `<span class="pmbr-new-follower-star" title="${escapeHTML(tUtils("Novo seguidor encontrado em Novidades", "New follower found in Updates"))}">⭐</span>` : "";
       const iconHtml = customIcon || (followsYou && youFollow ? "🤝" : followsYou ? "👀" : "➡️");
       return `
             <div class="pmbr-person" data-character-id="${person.id}">
@@ -3367,7 +3411,7 @@
                 </div>
                 <div class="pmbr-person-info">
                     <a class="pmbr-person-name" href="${BLOG_PATHS.blog(person.id)}" title="${escapeHTML(tUtils("Abrir blog", "Open blog"))}">
-                        ${safeName}
+                        ${newFollowerStar}${safeName}
                     </a>
                     <div class="pmbr-person-status">${statusText}</div>
                 </div>
@@ -3653,9 +3697,20 @@
       if (!raw || typeof raw !== "object") return null;
       return raw;
     }
+    function registrarChaveBlogUpdates(charKey) {
+      const clean = String(charKey || "").trim();
+      if (!clean) return;
+      const atual = lerStorage(KEY_BLOG_UPDATES_KEYS, []);
+      const lista = Array.isArray(atual) ? atual.map(String) : [];
+      if (!lista.includes(clean)) {
+        lista.push(clean);
+        salvarStorage(KEY_BLOG_UPDATES_KEYS, lista);
+      }
+    }
     function salvarDadosNovidadesPersonagem(charKey, dados) {
       if (!charKey || !dados) return;
       salvarStorage(`${KEY_BLOG_UPDATES_PREFIX}${charKey}`, dados);
+      registrarChaveBlogUpdates(charKey);
       if (blogState.charKey === charKey) {
         blogState.updatesData = dados;
       }
@@ -4692,6 +4747,10 @@
                 overflow: hidden;
                 text-overflow: ellipsis;
             }
+            #${ID_JANELA_MODULO} .pmbr-new-follower-star {
+                color: #facc15 !important;
+                margin-right: 3px;
+            }
             #${ID_JANELA_MODULO} .pmbr-person-status {
                 font-size: 10px;
                 color: #d1d5db;
@@ -4965,7 +5024,70 @@
       corDestaque: "#a78bfa",
       iniciarSegundoPlano,
       montar,
-      desmontar
+      desmontar,
+      exportBackup() {
+        const charMap = lerMapaPersonagensBlog();
+        const keysSet = /* @__PURE__ */ new Set();
+        const tracked = lerStorage(KEY_BLOG_UPDATES_KEYS, []);
+        if (Array.isArray(tracked)) {
+          tracked.forEach((k) => {
+            if (k) keysSet.add(String(k));
+          });
+        }
+        Object.entries(charMap.guids || {}).forEach(([guid, cid]) => {
+          if (cid) keysSet.add(String(cid));
+          if (guid) keysSet.add(`guid_${guid}`);
+        });
+        Object.values(charMap.names || {}).forEach((cid) => {
+          if (cid) keysSet.add(String(cid));
+        });
+        if (charMap.lastCharId) keysSet.add(String(charMap.lastCharId));
+        if (blogState.charKey) keysSet.add(String(blogState.charKey));
+        try {
+          for (let i = 0; i < localStorage.length; i++) {
+            const k = localStorage.key(i);
+            if (k && k.startsWith(KEY_BLOG_UPDATES_PREFIX)) {
+              keysSet.add(k.slice(KEY_BLOG_UPDATES_PREFIX.length));
+            }
+          }
+        } catch (_) {
+        }
+        const updatesByChar = {};
+        keysSet.forEach((charKey) => {
+          const dados = lerDadosNovidadesPersonagem(charKey);
+          if (dados && typeof dados === "object") {
+            updatesByChar[charKey] = dados;
+          }
+        });
+        return {
+          charMap,
+          updatesByChar
+        };
+      },
+      importBackup(data) {
+        if (!data || typeof data !== "object") return false;
+        if (data.charMap && typeof data.charMap === "object") {
+          const merged = lerMapaPersonagensBlog();
+          if (data.charMap.guids && typeof data.charMap.guids === "object") {
+            Object.assign(merged.guids, data.charMap.guids);
+          }
+          if (data.charMap.names && typeof data.charMap.names === "object") {
+            Object.assign(merged.names, data.charMap.names);
+          }
+          if (data.charMap.lastCharId && !merged.lastCharId) {
+            merged.lastCharId = String(data.charMap.lastCharId);
+          }
+          salvarStorage(KEY_BLOG_CHAR_MAP, merged);
+        }
+        if (data.updatesByChar && typeof data.updatesByChar === "object") {
+          Object.entries(data.updatesByChar).forEach(([charKey, dados]) => {
+            if (charKey && dados && typeof dados === "object") {
+              salvarDadosNovidadesPersonagem(charKey, dados);
+            }
+          });
+        }
+        return true;
+      }
     };
   }
 
@@ -7519,11 +7641,14 @@
       }
       return list;
     }
+    function isGenericMarriageUrl(url) {
+      return /^\/World\/Popmundo\.aspx\/Locale\/MarriagePartners\/?$/i.test(String(url || "").trim());
+    }
     function scrapePartnerFromFamilyDoc(doc, excludeCharId) {
       if (!doc) return { id: "", name: "" };
       const scope = doc.querySelector("#ctl00_cphLeftColumn, #ppm-content") || doc.body;
       if (!scope || !scope.querySelectorAll) return { id: "", name: "" };
-      const sectionTitleRe = /^(?:c[ôo]njuges?|spouses?|partners?):?$/i;
+      const sectionTitleRe = /^(?:c[ôo]njuges?|spouses?|partners?|noiv[oa]s?(?:\(as\))?|noivado|engaged|fianc[ée]e?s?):?$/i;
       const nextSectionRe = /^(?:pais|parents|irm[ãa]os|siblings|brothers\s+and\s+sisters|filhos?\(?as?\)?|children):?$/i;
       const boxes = Array.from(scope.querySelectorAll(".box, div, section"));
       let engagedMatch = null;
@@ -7556,13 +7681,53 @@
         if (engagedMatch) return engagedMatch;
         if (spouseFallback) return spouseFallback;
       }
+      for (const a of scope.querySelectorAll('a[href*="/Character/"]')) {
+        if (a.closest && a.closest("#ppm-sidemenu, nav, header, footer, h2")) continue;
+        const href = a.getAttribute("href") || "";
+        const m = href.match(/\/Character\/(\d+)(?:[/?#]|$)/i);
+        const cid = m?.[1] ? String(m[1]) : "";
+        if (!cid || excludeCharId && cid === String(excludeCharId)) continue;
+        const ctx = String((a.closest("tr, li, div, p") || a.parentElement || a).textContent || "").replace(/\s+/g, " ").trim();
+        if (/\b(?:noiv[oa]s?|engaged|fianc[ée]e?|casamento\s+com|vai\s+(?:se\s+)?casar|wedding\s+with|marry(?:ing)?)\b/i.test(ctx)) {
+          const name = String(a.textContent || "").replace(/\s+/g, " ").trim();
+          if (name) return { id: cid, name };
+        }
+      }
       return engagedMatch || spouseFallback || { id: "", name: "" };
+    }
+    function scrapePartnerFromRelationsDoc(doc, excludeCharId) {
+      if (!doc) return { id: "", name: "" };
+      const scope = doc.querySelector("#ctl00_cphLeftColumn, #ppm-content") || doc.body;
+      if (!scope || !scope.querySelectorAll) return { id: "", name: "" };
+      for (const tr of scope.querySelectorAll("tr, li, .box p, .box div")) {
+        if (tr.querySelector && tr.querySelector("table")) continue;
+        const txt = normalizeText(tr.textContent || "");
+        if (!/\b(?:noiv[oa]|noivado|engaged|fianc[ée]e?|vai\s+(?:se\s+)?casar|wedding|marry)\b/i.test(txt)) continue;
+        const a = tr.querySelector ? tr.querySelector('a[href*="/Character/"]') : null;
+        if (!a) continue;
+        if (a.closest && a.closest("#ppm-sidemenu, nav, header, footer")) continue;
+        const href = a.getAttribute("href") || "";
+        const m = href.match(/\/Character\/(\d+)(?:[/?#]|$)/i);
+        const cid = m?.[1] ? String(m[1]) : "";
+        if (!cid || excludeCharId && cid === String(excludeCharId)) continue;
+        const name = String(a.textContent || "").replace(/\s+/g, " ").trim();
+        if (name) return { id: cid, name };
+      }
+      return { id: "", name: "" };
     }
     async function refreshPartnerFromFamily() {
       if (!activeChar.id || activeChar.id === "default") return;
       try {
         const { doc } = await fetchDoc(`/World/Popmundo.aspx/Character/Family/${activeChar.id}`);
-        const partner = scrapePartnerFromFamilyDoc(doc, activeChar.id);
+        let partner = scrapePartnerFromFamilyDoc(doc, activeChar.id);
+        if (!partner || !partner.name) {
+          try {
+            const { doc: relDoc } = await fetchDoc(`/World/Popmundo.aspx/Character/Relations/${activeChar.id}`);
+            const relPartner = scrapePartnerFromRelationsDoc(relDoc, activeChar.id);
+            if (relPartner && relPartner.name) partner = relPartner;
+          } catch (_) {
+          }
+        }
         if (partner && partner.name) {
           charState.partnerId = partner.id;
           charState.partnerName = partner.name;
@@ -7623,57 +7788,128 @@
       }
       return btns[0];
     }
-    async function detectWeddingLocalesFromProfileAndCalendar() {
+    function extractWeddingCandidatesAndPartnerFromDoc(doc) {
+      const urls = [];
+      let partner = null;
+      if (!doc) return { urls, partner };
+      const scope = doc.querySelector("#ctl00_cphLeftColumn, #ppm-content") || doc.body;
+      if (!scope || !scope.querySelectorAll) return { urls, partner };
+      const weddingCtxRe = /\b(?:casament|noiv|matrim|templo|prefeitura|tribunal|igreja|capela|wedding|marriage|marry|temple|courthouse|city hall|chapel)\b/i;
+      for (const a of scope.querySelectorAll('a[href*="/Locale/"]')) {
+        if (a.closest && a.closest("#ppm-sidemenu, nav, header, footer")) continue;
+        const href = a.getAttribute("href") || "";
+        const mMar = href.match(/\/Locale\/MarriagePartners\/(\d+)(?:[/?#]|$)/i);
+        const ctxEl = a.closest ? a.closest("tr, li, div, p") || a : a;
+        const ctxTxt = normalizeText(ctxEl.textContent || "");
+        if (mMar?.[1]) {
+          urls.push({ id: mMar[1], name: String(a.textContent || "").trim(), url: `${DEFAULT_MARRIAGE_PATH}/${mMar[1]}` });
+        } else {
+          const mLoc = href.match(/\/Locale\/(\d+)(?:[/?#]|$)/i);
+          if (mLoc?.[1] && weddingCtxRe.test(ctxTxt)) {
+            urls.push({ id: mLoc[1], name: String(a.textContent || "").trim(), url: `${DEFAULT_MARRIAGE_PATH}/${mLoc[1]}` });
+          } else {
+            continue;
+          }
+        }
+        if (!partner && ctxEl.querySelectorAll) {
+          for (const ca of ctxEl.querySelectorAll('a[href*="/Character/"]')) {
+            const chref = ca.getAttribute("href") || "";
+            const cm = chref.match(/\/Character\/(\d+)(?:[/?#]|$)/i);
+            const cid = cm?.[1] ? String(cm[1]) : "";
+            if (!cid || activeChar.id && cid === String(activeChar.id)) continue;
+            const cname = String(ca.textContent || "").replace(/\s+/g, " ").trim();
+            if (cname) {
+              partner = { id: cid, name: cname };
+              break;
+            }
+          }
+        }
+      }
+      if (!partner) {
+        const pFam = scrapePartnerFromFamilyDoc(doc, activeChar.id);
+        if (pFam && pFam.name) partner = pFam;
+      }
+      return { urls, partner };
+    }
+    async function detectWeddingLocalesFromProfileAndCalendar(myToken = null) {
       const urls = [];
       const curLocM = (window.location.pathname || "").match(/\/Locale\/(\d+)(?:[/?#]|$)/i);
       if (curLocM?.[1]) {
         urls.push({ id: curLocM[1], name: "", url: `${DEFAULT_MARRIAGE_PATH}/${curLocM[1]}` });
+      }
+      const curScan = extractWeddingCandidatesAndPartnerFromDoc(document);
+      curScan.urls.forEach((u) => urls.push(u));
+      if (curScan.partner && curScan.partner.name && !charState.partnerName) {
+        charState.partnerId = curScan.partner.id;
+        charState.partnerName = curScan.partner.name;
+        saveCharState(activeChar.id, charState);
+        renderStats();
+      }
+      if (urls.length > 0 && curScan.urls.some((u) => u.url)) {
+        return urls;
       }
       const pagesToCheck = [];
       if (activeChar.id && activeChar.id !== "default") {
         pagesToCheck.push(`/World/Popmundo.aspx/Character/Family/${activeChar.id}`);
       }
       pagesToCheck.push("/World/Popmundo.aspx/Character/Calendar");
+      pagesToCheck.push("/World/Popmundo.aspx/Character/Events");
+      pagesToCheck.push("/World/Popmundo.aspx/Character/Diary");
       for (const p of pagesToCheck) {
+        if (myToken !== null && !isMounted(myToken)) break;
         try {
           const { doc } = await fetchDoc(p);
-          if (!doc) continue;
-          const scope = doc.querySelector("#ctl00_cphLeftColumn, #ppm-content") || doc.body;
-          if (!scope || !scope.querySelectorAll) continue;
-          for (const a of scope.querySelectorAll('a[href*="/Locale/"]')) {
-            if (a.closest && a.closest("#ppm-sidemenu, nav, header, footer")) continue;
-            const href = a.getAttribute("href") || "";
-            const mMar = href.match(/\/Locale\/MarriagePartners\/(\d+)(?:[/?#]|$)/i);
-            if (mMar?.[1]) {
-              urls.push({ id: mMar[1], name: String(a.textContent || "").trim(), url: `${DEFAULT_MARRIAGE_PATH}/${mMar[1]}` });
-              continue;
-            }
-            const mLoc = href.match(/\/Locale\/(\d+)(?:[/?#]|$)/i);
-            if (mLoc?.[1]) {
-              const ctxTxt = normalizeText((a.closest("tr, li, div, p") || a).textContent || "");
-              if (/\b(?:casament|noiv|matrim|wedding|marriage|marry)\b/i.test(ctxTxt)) {
-                urls.push({ id: mLoc[1], name: String(a.textContent || "").trim(), url: `${DEFAULT_MARRIAGE_PATH}/${mLoc[1]}` });
-              }
-            }
+          const scan = extractWeddingCandidatesAndPartnerFromDoc(doc);
+          if (scan.partner && scan.partner.name && !charState.partnerName) {
+            charState.partnerId = scan.partner.id;
+            charState.partnerName = scan.partner.name;
+            saveCharState(activeChar.id, charState);
+            renderStats();
+          }
+          if (scan.urls.length) {
+            scan.urls.forEach((u) => urls.push(u));
+            break;
           }
         } catch (_) {
         }
       }
       return urls;
     }
-    async function detectWeddingLocalesInCurrentCity() {
+    async function detectWeddingLocalesInCurrentCity(myToken = null) {
       const out = [];
       const seen = /* @__PURE__ */ new Set();
       try {
         const { doc: cityDoc } = await fetchDoc("/World/Popmundo.aspx/City");
+        if (myToken !== null && !isMounted(myToken)) return out;
         const ddl = cityDoc.querySelector('#ctl00_cphRightColumn_ctl01_ddlCities, select[id*="ddlCities"]');
-        const cityId = ddl && ddl.value ? String(ddl.value).trim() : "";
+        let cityId = ddl && ddl.value ? String(ddl.value).trim() : "";
+        if (!cityId) {
+          const cityLink = cityDoc.querySelector('#ppm-content a[href*="/World/Popmundo.aspx/City/"], #ctl00_cphLeftColumn a[href*="/World/Popmundo.aspx/City/"]');
+          const cm = (cityLink?.getAttribute("href") || "").match(/\/City\/(?:Locales\/)?(\d+)(?:[/?#]|$)/i);
+          if (cm?.[1]) cityId = cm[1];
+        }
         if (!cityId) return out;
-        const cats = ["60", "10"];
         const searchPath = `/World/Popmundo.aspx/City/Locales/${cityId}`;
-        for (const catId of cats) {
+        const { doc: firstCatDoc } = await fetchDoc(searchPath);
+        if (myToken !== null && !isMounted(myToken)) return out;
+        const catSet = /* @__PURE__ */ new Set();
+        const firstTypeDropdown = firstCatDoc.querySelector('#ctl00_cphLeftColumn_ctl00_ddlLocaleType, select[id*="ddlLocaleType"]');
+        if (firstTypeDropdown && firstTypeDropdown.options) {
+          Array.from(firstTypeDropdown.options).forEach((opt) => {
+            const val = String(opt.value || "").trim();
+            const txt = String(opt.textContent || opt.text || "");
+            if (val && /\b(?:templo|igreja|capela|catedral|santu[áa]rio|prefeitura|tribunal|temple|church|chapel|cathedral|city\s*hall|courthouse|wedding)\b/i.test(txt)) {
+              catSet.add(val);
+            }
+          });
+        }
+        ["60", "10"].forEach((c) => catSet.add(c));
+        const cats = Array.from(catSet);
+        for (let i = 0; i < cats.length; i++) {
+          if (myToken !== null && !isMounted(myToken)) break;
+          const catId = cats[i];
           try {
-            const { doc } = await fetchDoc(searchPath);
+            const doc = i === 0 ? firstCatDoc : (await fetchDoc(searchPath)).doc;
             const form = doc.querySelector("form");
             const typeDropdown = doc.querySelector('#ctl00_cphLeftColumn_ctl00_ddlLocaleType, select[id*="ddlLocaleType"]');
             const findBtn = doc.querySelector('#ctl00_cphLeftColumn_ctl00_btnFind, input[id*="btnFind"], button[id*="btnFind"]');
@@ -7699,16 +7935,26 @@
       }
       return out;
     }
-    async function fetchWeddingsList() {
+    async function fetchWeddingsList({ allowAutoDiscoveryFallback = false, myToken = null } = {}) {
       const rawIn = document.getElementById("pmw-url-input")?.value || charState.marriageUrl;
       let targetUrl = normalizeMarriageUrl(rawIn);
       charState.marriageUrl = targetUrl;
-      const firstRes = await fetchDoc(targetUrl);
-      let weddings = scrapeWeddingsFromDoc(firstRes.doc, { venueUrl: targetUrl });
-      let lastDoc = firstRes.doc;
-      let lastUrl = firstRes.url;
-      const isGenericUrl = /^\/World\/Popmundo\.aspx\/Locale\/MarriagePartners\/?$/i.test(targetUrl);
-      if (!weddings.length && isGenericUrl) {
+      const isGenericUrl = isGenericMarriageUrl(targetUrl);
+      let weddings = [];
+      let lastDoc = null;
+      let lastUrl = targetUrl;
+      if (!isGenericUrl) {
+        try {
+          const firstRes = await fetchDoc(targetUrl);
+          weddings = scrapeWeddingsFromDoc(firstRes.doc, { venueUrl: targetUrl });
+          lastDoc = firstRes.doc;
+          lastUrl = firstRes.url;
+        } catch (err) {
+          if (!allowAutoDiscoveryFallback) throw err;
+        }
+      }
+      if (!weddings.length && (isGenericUrl || allowAutoDiscoveryFallback)) {
+        if (myToken !== null && !isMounted(myToken)) return { weddings: [], doc: null, url: targetUrl };
         setStatus(t("Procurando local de casamento...", "Searching for marriage venue..."));
         const candidates = [];
         const seenVenue = /* @__PURE__ */ new Set();
@@ -7717,10 +7963,11 @@
           seenVenue.add(c.url);
           candidates.push(c);
         };
-        const profCands = await detectWeddingLocalesFromProfileAndCalendar();
+        const profCands = await detectWeddingLocalesFromProfileAndCalendar(myToken);
         profCands.forEach(pushCand);
         let discovered = [];
         for (let i = 0; i < candidates.length; i++) {
+          if (myToken !== null && !isMounted(myToken)) break;
           const c = candidates[i];
           setStatus(t(`Verificando local (${i + 1}/${candidates.length})...`, `Checking venue (${i + 1}/${candidates.length})...`));
           try {
@@ -7735,11 +7982,12 @@
           } catch (_) {
           }
         }
-        if (!discovered.length) {
+        if (!discovered.length && (myToken === null || isMounted(myToken))) {
           setStatus(t("Buscando Templos e Prefeituras na cidade...", "Scanning Temples & City Halls in city..."));
-          const cityCands = await detectWeddingLocalesInCurrentCity();
+          const cityCands = await detectWeddingLocalesInCurrentCity(myToken);
           const freshCands = cityCands.filter((c) => !seenVenue.has(c.url));
           for (let i = 0; i < freshCands.length; i++) {
+            if (myToken !== null && !isMounted(myToken)) break;
             const c = freshCands[i];
             setStatus(t(`Verificando locais (${i + 1}/${freshCands.length}): ${c.name}...`, `Checking locales (${i + 1}/${freshCands.length}): ${c.name}...`));
             try {
@@ -7760,6 +8008,7 @@
           weddings = discovered;
         }
       }
+      if (myToken !== null && !isMounted(myToken)) return { weddings, doc: lastDoc, url: lastUrl };
       charState.weddings = weddings;
       if (weddings.length && !weddings.some((w) => w.key === charState.selectedWeddingKey && (!w.venueUrl || w.venueUrl === charState.marriageUrl))) {
         const preferred = weddings.find((w) => w.matchesSelf) || weddings[0];
@@ -8778,7 +9027,41 @@
           }
         }
         if (!isMounted(myToken)) return;
-        refreshPartnerFromFamily();
+        await refreshPartnerFromFamily();
+        if (!isMounted(myToken) || charState.isRunning || isBusyAction) return;
+        const precisaDetectarCasamento = !charState.weddings.length || isGenericMarriageUrl(charState.marriageUrl);
+        if (precisaDetectarCasamento) {
+          isBusyAction = true;
+          renderStats();
+          setStatus(t("Identificando casamento em segundo plano...", "Detecting wedding in background..."));
+          try {
+            const { weddings } = await fetchWeddingsList({ allowAutoDiscoveryFallback: true, myToken });
+            if (!isMounted(myToken)) return;
+            if (weddings.length) {
+              const msg = t(
+                `✅ ${weddings.length} casamento(s) identificado(s) automaticamente.`,
+                `✅ ${weddings.length} wedding(s) detected automatically.`
+              );
+              setStatus(msg);
+              addLog(msg);
+            } else {
+              setStatus(t(
+                "Nenhum casamento ativo encontrado automaticamente. Informe o local ou clique em Buscar.",
+                "No active wedding found automatically. Enter the venue or click Fetch."
+              ));
+            }
+          } catch (err) {
+            if (isMounted(myToken)) {
+              setStatus(err?.message ? `⚠️ ${err.message}` : t("Pronto.", "Ready."));
+            }
+          } finally {
+            if (isMounted(myToken)) {
+              isBusyAction = false;
+              renderWeddings();
+              renderStats();
+            }
+          }
+        }
       })();
       const controlador = {
         desmontar() {
@@ -10638,7 +10921,21 @@
       corDestaque: "#a78bfa",
       iniciarSegundoPlano,
       montar,
-      desmontar
+      desmontar,
+      exportBackup() {
+        return {
+          blockedChars: obterCharsBloqueados()
+        };
+      },
+      importBackup(data) {
+        if (!data || !Array.isArray(data.blockedChars)) return false;
+        const clean = Array.from(new Set(data.blockedChars.map((x) => String(x || "").trim()).filter(Boolean)));
+        try {
+          localStorage.setItem(KEY_BLOCKED_CHARS, JSON.stringify(clean));
+        } catch (_) {
+        }
+        return true;
+      }
     };
   }
 
@@ -10659,6 +10956,7 @@
     const KEY_FORCAR_SHOW_100 = "popmundo_interacao_forcar_100_v1";
     const KEY_RESUMO_RELACOES = "popmundo_interacao_resumo_relacoes_v1";
     const KEY_COOLDOWN_INTERACAO = "popmundo_interacao_cooldown_ms_v1";
+    const KEY_CHAR_INDEX_INTERACAO = "popmundo_interacao_char_index_v1";
     const INTERACOES_POPMUNDO = {
       friendly: [
         { id: 158, name: "Dançar o fish slapping" },
@@ -11092,12 +11390,27 @@
       }
       return null;
     }
+    function registrarCharNoIndiceInteracao(charId) {
+      const cid = String(charId || "").trim();
+      if (!cid) return;
+      try {
+        const raw = lerValor(KEY_CHAR_INDEX_INTERACAO, null) || localStorage.getItem(KEY_CHAR_INDEX_INTERACAO);
+        const lista = raw ? typeof raw === "string" ? JSON.parse(raw) : raw : [];
+        const limpos = Array.isArray(lista) ? lista.map(String) : [];
+        if (!limpos.includes(cid)) {
+          limpos.push(cid);
+          gravarValor(KEY_CHAR_INDEX_INTERACAO, JSON.stringify(limpos));
+        }
+      } catch (_) {
+      }
+    }
     function gravarPreferenciaCharInteracao(targetUserId, valor, charIdOverride) {
       const normalizado = normalizarPrioridade(valor);
       if (!normalizado) return;
       const charId = String(charIdOverride || obterCharAtualInteracao() || "default").trim();
       const uid = String(targetUserId).trim();
       const chave = `${charId}-interact-${uid}`;
+      registrarCharNoIndiceInteracao(charId);
       gravarValor(chave, normalizado);
       try {
         localStorage.setItem(chave, normalizado);
@@ -11163,6 +11476,7 @@
     }
     function salvarResumoListaRelacoes(resumo, charIdOverride) {
       const cid = String(charIdOverride || resumo && resumo.charId || obterCharAtualInteracao() || "default").trim();
+      registrarCharNoIndiceInteracao(cid);
       const payload = Object.assign({}, resumo, { charId: cid });
       const chave = chaveEscopoChar(KEY_RESUMO_RELACOES, cid);
       gravarValor(chave, JSON.stringify(payload));
@@ -12777,7 +13091,95 @@
       },
       corDestaque: "#f472b6",
       montar,
-      desmontar
+      desmontar,
+      exportBackup() {
+        const charIdsSet = /* @__PURE__ */ new Set(["default"]);
+        const ativo = obterCharAtualInteracao(document, window.location.href);
+        if (ativo) charIdsSet.add(String(ativo));
+        try {
+          const rawIdx = lerValor(KEY_CHAR_INDEX_INTERACAO, null) || localStorage.getItem(KEY_CHAR_INDEX_INTERACAO);
+          const idxList = rawIdx ? typeof rawIdx === "string" ? JSON.parse(rawIdx) : rawIdx : [];
+          if (Array.isArray(idxList)) idxList.forEach((c) => {
+            if (c) charIdsSet.add(String(c));
+          });
+        } catch (_) {
+        }
+        const priorities = {};
+        const resumosPorChar = {};
+        try {
+          for (let i = 0; i < localStorage.length; i++) {
+            const k = localStorage.key(i);
+            if (!k) continue;
+            const mPref = k.match(/^(.+)-interact-(\d+)$/);
+            if (mPref) {
+              const norm = normalizarPrioridade(localStorage.getItem(k));
+              if (norm) {
+                priorities[k] = norm;
+                charIdsSet.add(String(mPref[1]));
+              }
+              continue;
+            }
+            const prefixRes = `${KEY_RESUMO_RELACOES}_`;
+            if (k.startsWith(prefixRes)) {
+              const cid = k.slice(prefixRes.length);
+              if (cid) charIdsSet.add(cid);
+            }
+          }
+        } catch (_) {
+        }
+        charIdsSet.forEach((cid) => {
+          const res = lerResumoListaRelacoes(cid);
+          if (res && typeof res === "object") {
+            resumosPorChar[cid] = res;
+            if (Array.isArray(res.idsChars)) {
+              res.idsChars.forEach((uid) => {
+                const key = `${cid}-interact-${uid}`;
+                const pVal = normalizarPrioridade(lerValor(key, null));
+                if (pVal) priorities[key] = pVal;
+              });
+            }
+          }
+        });
+        return {
+          cooldownMs: lerCooldownInteracaoMs(),
+          resumosPorChar,
+          priorities
+        };
+      },
+      importBackup(data) {
+        if (!data || typeof data !== "object") return false;
+        if (data.cooldownMs !== void 0 && Number.isFinite(Number(data.cooldownMs))) {
+          const salvoMs = gravarCooldownInteracaoMs(data.cooldownMs);
+          const inp = document.getElementById("char-interacao-cooldown-input");
+          const lbl = document.getElementById("char-interacao-cooldown-atual");
+          if (inp) inp.value = String(salvoMs);
+          if (lbl) lbl.textContent = `${salvoMs} ms`;
+        }
+        if (data.priorities && typeof data.priorities === "object") {
+          Object.entries(data.priorities).forEach(([key, val]) => {
+            const m = key.match(/^(.+)-interact-(\d+)$/);
+            if (!m) return;
+            const cid = m[1];
+            const uid = m[2];
+            const norm = normalizarPrioridade(val);
+            if (norm) {
+              gravarPreferenciaCharInteracao(uid, norm, cid);
+            }
+          });
+        }
+        if (data.resumosPorChar && typeof data.resumosPorChar === "object") {
+          Object.entries(data.resumosPorChar).forEach(([cid, res]) => {
+            if (!cid || !res || typeof res !== "object") return;
+            const ids = Array.isArray(res.idsChars) ? res.idsChars.map(Number).filter(Boolean) : [];
+            const calc = ids.length > 0 ? calcularTotaisPorIds(ids, cid) : res;
+            salvarResumoListaRelacoes(calc, cid);
+          });
+        }
+        if (document.getElementById("char-interacao-status-painel")) {
+          atualizarJanelaStatusInteracao();
+        }
+        return true;
+      }
     };
   }
 
@@ -14646,8 +15048,8 @@
       },
       get descricao() {
         return tUtils(
-          "Envia itens em lote via OfferItem, gerencia ofertas recebidas e retira ofertas enviadas em ItemsOffered em segundo plano.",
-          "Batch-sends items via OfferItem, manages received offers, and withdraws sent offers on ItemsOffered in the background."
+          "Envia itens em lote, gerencia ofertas recebidas e retira ofertas enviadas.",
+          "Batch-sends items, manages received offers, and withdraws sent offers."
         );
       },
       corDestaque: "#f472b6",
@@ -20980,6 +21382,7 @@ ${locMode}`;
     const K_CHARACTERS = "ppm_char_item_auto_characters_v5";
     const K_CUSTOM_ITEMS = "ppm_char_item_auto_custom_items_v1";
     const K_LAST_RUN_AT = "ppm_char_item_auto_last_run_at_v1";
+    const K_ORIGIN_CHAR = "ppm_char_item_auto_origin_char_v1";
     const COOLDOWN_24H_MS = 24 * 60 * 60 * 1e3;
     const SS_CLICKED = "ppm_char_item_auto_clicked_v5";
     const ID_MODAL_CONFIRMAR = "ppm-item-confirm-modal";
@@ -21082,6 +21485,9 @@ ${locMode}`;
         usedContinuing: 'Used "{item}". Continuing...',
         useRejectedContinuing: 'Could not use "{item}" ({reason}). Continuing...',
         finishedAll: "Finished all characters. Stopped.",
+        finishedAllReturned: "Finished all characters and returned to {name}. Stopped.",
+        returningOrigin: "Returning to initial character: {name}...",
+        originCharNotFound: "Initial character not found to return ({name}). Stopped.",
         characterListUpdated: "Character list updated. Restarting from the first character...",
         resumingStep: "Resuming: {step}",
         resumingQueue: "Resuming: {name} ({count} left)",
@@ -21154,6 +21560,9 @@ ${locMode}`;
         usedContinuing: '"{item}" usado. Continuando...',
         useRejectedContinuing: 'Não foi possível usar "{item}" ({reason}). Continuando...',
         finishedAll: "Todos os personagens foram concluídos. Parado.",
+        finishedAllReturned: "Todos os personagens foram concluídos e retornou para {name}. Parado.",
+        returningOrigin: "Retornando ao personagem inicial: {name}...",
+        originCharNotFound: "Personagem inicial não encontrado para retornar ({name}). Parado.",
         characterListUpdated: "Lista de personagens atualizada. Reiniciando pelo primeiro personagem...",
         resumingStep: "Retomando: {step}",
         resumingQueue: "Retomando: {name} ({count} restante(s))",
@@ -21458,6 +21867,11 @@ ${locMode}`;
     }
     function saveLastRunAt(ts = Date.now()) {
       const valor = Math.round(Number(ts) || Date.now());
+      const anterior = getLastRunAt();
+      if (anterior && valor - anterior < COOLDOWN_24H_MS) {
+        updateLastRunDisplay();
+        return anterior;
+      }
       store.set(K_LAST_RUN_AT, valor);
       updateLastRunDisplay();
       return valor;
@@ -21517,10 +21931,33 @@ ${locMode}`;
         prev.parentNode.removeChild(prev);
       }
     }
+    function getActiveThemeSafe() {
+      try {
+        const uWin = typeof unsafeWindow !== "undefined" && unsafeWindow ? unsafeWindow : window;
+        const t2 = uWin.__pmUtilsCurrentTema || window.__pmUtilsCurrentTema || null;
+        return t2 && typeof t2 === "object" ? t2 : null;
+      } catch (_) {
+        return null;
+      }
+    }
     function openConfirmIncludeModal(itemName, onConfirm) {
       closeConfirmIncludeModal();
       const alvo = document.body || document.documentElement;
       if (!alvo) return;
+      const tema = getActiveThemeSafe();
+      const isPadrao = !tema || tema.isPadrao !== false;
+      const bgCol = isPadrao ? "#181b22" : tema.bg || "#181b22";
+      const textCol = isPadrao ? "#f1f5f9" : tema.text || "#1f2933";
+      const borderCol = isPadrao ? "#3c4459" : tema.border || "#3c4459";
+      const hdrBgCol = isPadrao ? "#232732" : tema.headerBg || tema.surface || "#232732";
+      const hdrTextCol = isPadrao ? "#ffffff" : tema.headerText || textCol;
+      const hdrBorderCol = isPadrao ? "#2e3442" : tema.cardBorder || borderCol;
+      const secBgCol = isPadrao ? "#2b303d" : tema.card || tema.surface || "#eef2f5";
+      const secTextCol = isPadrao ? "#cbd5e1" : textCol;
+      const secBorderCol = isPadrao ? "#3c4354" : borderCol;
+      const priBgCol = isPadrao ? STYLE.btnStart : tema.primaryBtn || tema.accent || STYLE.btnStart;
+      const priTextCol = isPadrao ? "#ffffff" : tema.primaryBtnText || "#ffffff";
+      const priBorderCol = isPadrao ? "#34d399" : tema.primaryBtn || tema.accent || "#34d399";
       const modal = document.createElement("div");
       modal.id = ID_MODAL_CONFIRMAR;
       modal.setAttribute("data-pm-utils-window", "1");
@@ -21532,9 +21969,9 @@ ${locMode}`;
         "width:330px",
         "max-width:calc(100vw - 24px)",
         "z-index:2147483647",
-        "background:#181b22",
-        "color:#ffffff",
-        "border:1px solid #3c4459",
+        `background:${bgCol}`,
+        `color:${textCol}`,
+        `border:1px solid ${borderCol}`,
         "border-radius:12px",
         "box-shadow:0 16px 40px rgba(0,0,0,0.65)",
         "overflow:hidden",
@@ -21544,11 +21981,11 @@ ${locMode}`;
       ].join(";");
       const hdr = document.createElement("div");
       hdr.className = "pmw-shell-hdr";
-      hdr.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 11px;background:#232732;border-bottom:1px solid #2e3442;";
+      hdr.style.cssText = `display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 11px;background:${hdrBgCol};border-bottom:1px solid ${hdrBorderCol};`;
       const titleEl = document.createElement("span");
       titleEl.className = "pmw-shell-title";
       titleEl.textContent = t("confirmIncludeTitle");
-      titleEl.style.cssText = "font-size:12.5px;font-weight:700;color:#ffffff;";
+      titleEl.style.cssText = `font-size:12.5px;font-weight:700;color:${hdrTextCol};`;
       const closeBtn = document.createElement("button");
       closeBtn.type = "button";
       closeBtn.className = "pmw-shell-btn pmw-shell-close";
@@ -21560,8 +21997,9 @@ ${locMode}`;
       const body = document.createElement("div");
       body.style.cssText = "padding:11px 12px;display:flex;flex-direction:column;gap:10px;";
       const msgEl = document.createElement("div");
+      msgEl.className = "pmw-modal-msg";
       msgEl.textContent = t("confirmIncludeMsg", { item: itemName });
-      msgEl.style.cssText = "font-size:11.5px;line-height:1.4;color:#f1f5f9;";
+      msgEl.style.cssText = `font-size:11.5px;line-height:1.4;color:${textCol};`;
       const actions = document.createElement("div");
       actions.style.cssText = "display:flex;align-items:center;justify-content:flex-end;gap:6px;";
       const btnCancel = document.createElement("button");
@@ -21569,14 +22007,14 @@ ${locMode}`;
       btnCancel.type = "button";
       btnCancel.className = "pmw-btn-sec";
       btnCancel.textContent = t("confirmCancel");
-      btnCancel.style.cssText = "padding:6px 10px;border-radius:6px;border:1px solid #3c4354;background:#2b303d;color:#cbd5e1;font-size:11px;font-weight:600;cursor:pointer;";
+      btnCancel.style.cssText = `padding:6px 10px;border-radius:6px;border:1px solid ${secBorderCol};background:${secBgCol};color:${secTextCol};font-size:11px;font-weight:600;cursor:pointer;`;
       btnCancel.onclick = closeConfirmIncludeModal;
       const btnYes = document.createElement("button");
       btnYes.id = "ppm-item-confirm-yes";
       btnYes.type = "button";
       btnYes.className = "pmu-primary-action-btn";
       btnYes.textContent = t("confirmYes");
-      btnYes.style.cssText = `padding:6px 12px;border-radius:6px;border:1px solid #34d399;background:${STYLE.btnStart};color:#ffffff;font-size:11px;font-weight:700;cursor:pointer;`;
+      btnYes.style.cssText = `padding:6px 12px;border-radius:6px;border:1px solid ${priBorderCol};background:${priBgCol};color:${priTextCol};font-size:11px;font-weight:700;cursor:pointer;`;
       btnYes.onclick = () => {
         closeConfirmIncludeModal();
         if (typeof onConfirm === "function") onConfirm();
@@ -21802,6 +22240,9 @@ ${locMode}`;
       }
       if (!state.step) {
         state.step = "switchChar";
+      }
+      if (!state.originChar || typeof state.originChar !== "object") {
+        state.originChar = null;
       }
       return state;
     }
@@ -22100,6 +22541,29 @@ ${locMode}`;
       }
       return "";
     }
+    function captureCurrentCharacterSnapshot() {
+      const name = getCurrentCharName();
+      const id = lerIdPersonagemAtivoNaPagina();
+      const dropdown = getDropdown();
+      const guid = dropdown && dropdown.value ? String(dropdown.value).trim() : "";
+      if (!name && !id && !guid) return null;
+      return {
+        name: name || "",
+        id: id || "",
+        guid: guid || ""
+      };
+    }
+    function isOnOriginCharacter(origin) {
+      if (!origin) return false;
+      if ((origin.name || origin.id) && personagemAtivoCorrespondeAoAlvo(origin)) {
+        return true;
+      }
+      const dropdown = getDropdown();
+      if (dropdown && origin.guid && String(dropdown.value || "").trim() === String(origin.guid).trim()) {
+        return true;
+      }
+      return false;
+    }
     function findGuidByName(name) {
       const dropdown = getDropdown();
       if (!dropdown) {
@@ -22301,6 +22765,8 @@ ${locMode}`;
           return stepBuildQueue(state, character);
         case "useQueue":
           return stepUseQueue(state, character);
+        case "returnOrigin":
+          return stepReturnOrigin(state);
         default:
           log(t("unknownStep", { step: state.step }));
       }
@@ -22547,7 +23013,7 @@ ${locMode}`;
       setState(state);
       agendarTimer(execute, SWITCH_DELAY_MS);
     }
-    function finishRun(state) {
+    function finalizeAndStopRun(state, returnedOrigin) {
       cancelarTimerAtivo();
       state.running = false;
       state.awaitingSwitchReload = false;
@@ -22557,8 +23023,85 @@ ${locMode}`;
       state.retries = 0;
       setState(state);
       saveLastRunAt();
-      log(t("finishedAll"));
+      if (returnedOrigin && state.originChar && state.originChar.name) {
+        log(t("finishedAllReturned", { name: state.originChar.name }));
+      } else {
+        log(t("finishedAll"));
+      }
       updateStartButton();
+    }
+    async function stepReturnOrigin(state) {
+      if (!isRunning()) return;
+      const origin = state && state.originChar;
+      if (!origin || !origin.name && !origin.guid && !origin.id) {
+        finalizeAndStopRun(state, false);
+        return;
+      }
+      await openMobileMenuIfNeeded();
+      if (!isRunning()) return;
+      const dropdown = await waitForElement(getDropdown);
+      if (!isRunning()) return;
+      const label = origin.name || origin.id || origin.guid;
+      if (!dropdown) {
+        retryOrSkip(state, t("dropdownNotReady"), () => finalizeAndStopRun(state, false));
+        return;
+      }
+      if (isOnOriginCharacter(origin)) {
+        finalizeAndStopRun(state, true);
+        return;
+      }
+      if (state.awaitingSwitchReload) {
+        state.awaitingSwitchReload = false;
+        retryOrSkip(state, t("switchMismatch", { name: label }), () => finalizeAndStopRun(state, false));
+        return;
+      }
+      let guid = "";
+      if (origin.guid) {
+        const hasGuidOption = Array.from(dropdown.options || []).some(
+          (opt) => String(opt.value || "").trim() === String(origin.guid).trim()
+        );
+        if (hasGuidOption) guid = String(origin.guid).trim();
+      }
+      if (!guid && origin.name) {
+        const matchResult = findGuidByName(origin.name);
+        if (matchResult && matchResult.guid) guid = matchResult.guid;
+      }
+      if (!guid) {
+        log(t("originCharNotFound", { name: label }));
+        finalizeAndStopRun(state, false);
+        return;
+      }
+      const switchButton = await waitForElement(getSwitchButton);
+      if (!isRunning()) return;
+      if (!switchButton) {
+        retryOrSkip(state, t("switchButtonNotReady"), () => finalizeAndStopRun(state, false));
+        return;
+      }
+      log(t("returningOrigin", { name: label }));
+      state.retries = 0;
+      state.awaitingSwitchReload = true;
+      state.step = "returnOrigin";
+      setState(state);
+      scheduleAutomaticAction(() => {
+        if (!trySwitchCharacter(guid)) {
+          const latest = getState() || state;
+          latest.awaitingSwitchReload = false;
+          retryOrSkip(latest, t("switchFailed", { name: label }), () => finalizeAndStopRun(latest, false));
+        }
+      });
+    }
+    function finishRun(state) {
+      const origin = state && state.originChar;
+      if (origin && (origin.name || origin.guid || origin.id) && !isOnOriginCharacter(origin)) {
+        state.retries = 0;
+        state.awaitingSwitchReload = false;
+        state.pageQueue = [];
+        state.step = "returnOrigin";
+        setState(state);
+        agendarTimer(execute, SWITCH_DELAY_MS);
+        return;
+      }
+      finalizeAndStopRun(state, false);
     }
     function stopRun() {
       clearState();
@@ -22799,6 +23342,10 @@ ${locMode}`;
         log(t("ready"));
         return;
       }
+      if (state.step === "returnOrigin" && state.originChar && (state.originChar.name || state.originChar.id || state.originChar.guid)) {
+        log(t("returningOrigin", { name: state.originChar.name || state.originChar.id || state.originChar.guid }));
+        return;
+      }
       const character = getCharacters()[state.charIndex];
       if (!character) {
         log(t("resumingStep", { step: state.step }));
@@ -22870,13 +23417,17 @@ ${locMode}`;
             log(t("noSavedCharacters"));
             return;
           }
+          const recordedOrigin = store.get(K_ORIGIN_CHAR, null);
+          const liveOrigin = captureCurrentCharacterSnapshot();
+          const originChar = recordedOrigin && (recordedOrigin.name || recordedOrigin.guid || recordedOrigin.id) ? recordedOrigin : liveOrigin;
           const state = {
             running: true,
             awaitingSwitchReload: false,
             charIndex: 0,
             step: "switchChar",
             retries: 0,
-            pageQueue: []
+            pageQueue: [],
+            originChar
           };
           setState(state);
           try {
@@ -22931,6 +23482,12 @@ ${locMode}`;
     function montar(opcoes = {}) {
       if (instanciaAtiva && typeof instanciaAtiva.desmontar === "function") {
         instanciaAtiva.desmontar();
+      }
+      if (!isRunning()) {
+        const originSnap = captureCurrentCharacterSnapshot();
+        if (originSnap) {
+          store.set(K_ORIGIN_CHAR, originSnap);
+        }
       }
       iniciarSegundoPlano();
       const janelaShell = criarJanelaModuloDireita(
@@ -23000,15 +23557,27 @@ ${locMode}`;
       },
       get descricao() {
         return tUtils(
-          "Percorre os personagens salvos e usa automaticamente os itens das listas Diretório, Extra 1 ou Extra 2 com suporte PT-BR/EN e pausa segura.",
-          "Cycles through saved characters and automatically uses items from Directory, Extra 1, or Extra 2 lists with PT-BR/EN support and safe cooldown."
+          "Percorre os personagens salvos e usa automaticamente os itens das listas Diretório e Personalizado, ou Extra 1/Extra 2 quando escolhidos.",
+          "Cycles through saved characters and automatically uses items from Directory and Custom lists, or Extra 1/Extra 2 when selected."
         );
       },
       corDestaque: "#ec4899",
       iniciarSegundoPlano,
       setIdioma,
       montar,
-      desmontar
+      desmontar,
+      exportBackup() {
+        return {
+          customItems: getCustomItems()
+        };
+      },
+      importBackup(data) {
+        if (!data || !Array.isArray(data.customItems)) return false;
+        setCustomItems(data.customItems);
+        refreshCustomListUi();
+        syncItemInclusionBadges();
+        return true;
+      }
     };
   }
 
@@ -23086,7 +23655,8 @@ ${locMode}`;
       cooldownSec: "pm_pichador_cooldown_sec_v1",
       renameOpen: "pm_pichador_rename_open_v1",
       catsOpen: "pm_pichador_cats_open_v1",
-      charStatePrefix: "pm_pichador_char_state_v1_"
+      charStatePrefix: "pm_pichador_char_state_v1_",
+      charIndex: "pm_pichador_char_index_v1"
     };
     function storeGet(key, fallback = null) {
       try {
@@ -23291,8 +23861,18 @@ ${locMode}`;
       };
     }
     function saveCharState(charId, state) {
-      const key = `${STORAGE_KEYS.charStatePrefix}${charId || "default"}`;
+      const cid = String(charId || "default").trim() || "default";
+      const key = `${STORAGE_KEYS.charStatePrefix}${cid}`;
       storeSet(key, state);
+      try {
+        const rawIdx = storeGet(STORAGE_KEYS.charIndex, []);
+        const idx = Array.isArray(rawIdx) ? rawIdx.map(String) : [];
+        if (!idx.includes(cid)) {
+          idx.push(cid);
+          storeSet(STORAGE_KEYS.charIndex, idx);
+        }
+      } catch (_) {
+      }
     }
     function getCooldownSeconds() {
       const raw = Number(storeGet(STORAGE_KEYS.cooldownSec, DEFAULT_COOLDOWN_SEC));
@@ -25046,7 +25626,60 @@ ${locMode}`;
       iniciarSegundoPlano,
       setIdioma,
       montar,
-      desmontar
+      desmontar,
+      exportBackup() {
+        const idsSet = /* @__PURE__ */ new Set(["default"]);
+        if (activeChar && activeChar.id) idsSet.add(String(activeChar.id));
+        const idx = storeGet(STORAGE_KEYS.charIndex, []);
+        if (Array.isArray(idx)) idx.forEach((c) => {
+          if (c) idsSet.add(String(c));
+        });
+        try {
+          for (let i = 0; i < localStorage.length; i++) {
+            const k = localStorage.key(i);
+            if (k && k.startsWith(STORAGE_KEYS.charStatePrefix)) {
+              idsSet.add(k.slice(STORAGE_KEYS.charStatePrefix.length));
+            }
+          }
+        } catch (_) {
+        }
+        const byChar = {};
+        idsSet.forEach((cid) => {
+          const st = loadCharState(cid);
+          const lastRenameText = String(st.lastRenameText || "");
+          const customSprayNames = Array.isArray(st.customSprayNames) ? st.customSprayNames.filter(Boolean) : [];
+          if (lastRenameText || customSprayNames.length > 0) {
+            byChar[cid] = { lastRenameText, customSprayNames };
+          }
+        });
+        return { byChar };
+      },
+      importBackup(data) {
+        if (!data || !data.byChar || typeof data.byChar !== "object") return false;
+        Object.entries(data.byChar).forEach(([cid, entry]) => {
+          if (!cid || !entry || typeof entry !== "object") return;
+          const st = loadCharState(cid);
+          if (typeof entry.lastRenameText === "string") {
+            st.lastRenameText = entry.lastRenameText;
+          }
+          if (Array.isArray(entry.customSprayNames)) {
+            st.customSprayNames = Array.from(new Set(entry.customSprayNames.map(String).filter(Boolean)));
+          }
+          saveCharState(cid, st);
+          if (activeChar && String(activeChar.id) === String(cid) && charState) {
+            charState.lastRenameText = st.lastRenameText;
+            charState.customSprayNames = st.customSprayNames.slice();
+          }
+        });
+        const renameInput = document.getElementById("pmp-rename-input");
+        if (renameInput && charState) {
+          renameInput.value = charState.lastRenameText || "";
+        }
+        if (document.getElementById(ROOT_ID) && typeof renderHeaderStats === "function") {
+          renderHeaderStats();
+        }
+        return true;
+      }
     };
   }
 
@@ -26962,7 +27595,7 @@ ${locMode}`;
         return "Char - Skate";
       },
       get descricao() {
-        return getLang() === "en" ? "Finds a Skate Park, uses Skateboard/Hoverboard (1x or auto every 4h02m), and tracks tricks and Basic Skateboarding level." : "Vai até um parque com Pista de Skate, usa Skate/Skate Voador (1x ou auto a cada 4h02m) e mostra manobras e Básico de Skate.";
+        return getLang() === "en" ? "Finds a Skate Park, uses Skateboard/Hoverboard, and shows the tricks count and skill level." : "Vai até um parque com Pista de Skate, usa Skate/Skate Voador e mostra a contagem de manobras e nível da habilidade.";
       },
       corDestaque: "#38bdf8",
       setIdioma,
@@ -27016,7 +27649,8 @@ ${locMode}`;
         const listaEmpresas = Array.isArray(empresas) ? empresas.map((e) => ({
           id: String(e.id),
           nome: String(e.nome || "").trim(),
-          qtdLocais: typeof e.qtdLocais === "number" ? e.qtdLocais : null
+          qtdLocais: typeof e.qtdLocais === "number" ? e.qtdLocais : null,
+          ehPresidente: typeof e.ehPresidente === "boolean" ? e.ehPresidente : null
         })) : null;
         const payload = {
           totalCompanhias: Number(totalCompanhias) || 0,
@@ -27183,6 +27817,39 @@ ${locMode}`;
     function iniciarSegundoPlano() {
       setupNotificationCompactor();
     }
+    function extrairNotificacaoPagina(doc) {
+      if (!doc) return { tipo: "", texto: "" };
+      const seletoresErroNotif = [
+        ".notification-error",
+        ".notificationError",
+        "#ppm-notifications .error",
+        "#ctl00_cphTopColumn_ctl00_divNotifications .error"
+      ];
+      for (const sel of seletoresErroNotif) {
+        const el = doc.querySelector(sel);
+        const txt = limparTextoLocal(el);
+        if (txt && txt.length > 1) return { tipo: "erro", texto: txt };
+      }
+      const seletoresNotif = [
+        ".notification-success",
+        ".notificationSuccess",
+        ".notification-real",
+        "#ppm-notifications div",
+        "#ppm-notifications p",
+        "#ctl00_cphTopColumn_ctl00_divNotifications div",
+        "#ctl00_cphTopColumn_ctl00_divNotifications p"
+      ];
+      for (const sel of seletoresNotif) {
+        const els = Array.from(doc.querySelectorAll(sel));
+        for (const el of els) {
+          const txt = limparTextoLocal(el);
+          if (!txt || /nenhuma nova informa[çc][ãa]o|no new information/i.test(txt)) continue;
+          const ehErro = /erro|n[ãa]o pode|n[ãa]o tem dinheiro|insuficiente|cannot|not enough|failed|aguard|esperar|must wait/i.test(txt);
+          return { tipo: ehErro ? "erro" : "ok", texto: txt };
+        }
+      }
+      return { tipo: "", texto: "" };
+    }
     function extrairMensagemErro(doc) {
       if (!doc) return "";
       const seletoresErro = [
@@ -27307,8 +27974,8 @@ ${locMode}`;
       return new URL(urlBase, window.location.origin).href;
     }
     function extrairMoedaTexto(texto) {
-      const m = String(texto || "").match(/(-?[0-9]{1,3}(?:[.,][0-9]{3})*(?:,[0-9]{2}|\.[0-9]{2})?\s*(?:M\$|\$|€|£))/i);
-      return m && m[1] ? m[1].trim() : "";
+      const m = String(texto || "").match(/(-?\s*(?:[0-9]{1,3}(?:[.,][0-9]{3})*|[0-9]+)(?:,[0-9]{2}|\.[0-9]{2})?\s*(?:M\$|\$|€|£))/i);
+      return m && m[1] ? m[1].replace(/^-\s+/, "-").trim() : "";
     }
     function extrairCompanhias(doc) {
       const root = doc || document;
@@ -27524,7 +28191,7 @@ ${locMode}`;
         }
         const porHref = links.find((a) => {
           const href = String(a.getAttribute("href") || a.href || "");
-          return /\/Company\/[^/]*(?:Transfer|Money|Cash|LocaleMoney)/i.test(href) && !/\/Locales\//i.test(href);
+          return /\/Company\/[^/]*(?:Transfer|Money|Cash|LocaleMoney)/i.test(href) && !/\/Locales\/|Invest|Dividend|Donate|GiveMoney/i.test(href);
         });
         if (porHref) {
           try {
@@ -27537,6 +28204,165 @@ ${locMode}`;
         return new URL(`/World/Popmundo.aspx/Company/TransferMoney/${companyId}`, window.location.origin).href;
       }
       return "";
+    }
+    function descobrirUrlInvestirEmpresa(doc, companyId = "") {
+      if (doc && typeof doc.querySelectorAll === "function") {
+        const links = Array.from(doc.querySelectorAll("#ppm-sidemenu a[href], #ctl00_cphRightColumn a[href], .sidemenu a[href], a[href]"));
+        const porTexto = links.find((a) => {
+          const href = String(a.getAttribute("href") || a.href || "");
+          if (!/\/Company\//i.test(href)) return false;
+          const txt = limparTextoLocal(a);
+          return /investir\s+dinheiro\s+na\s+companhia|invest\s+(?:money\s+in|in)\s+company|give\s+money\s+to\s+company|transferir\s+dinheiro\s+para/i.test(txt);
+        });
+        if (porTexto) {
+          try {
+            return new URL(porTexto.getAttribute("href") || porTexto.href, window.location.origin).href;
+          } catch (_) {
+          }
+        }
+        const porHref = links.find((a) => {
+          const href = String(a.getAttribute("href") || a.href || "");
+          return /\/Company\/[^/]*(?:InvestMoney|Invest|GiveMoney|DonateMoney|AddMoney)/i.test(href) && !/\/Locales\/|TransferMoney/i.test(href);
+        });
+        if (porHref) {
+          try {
+            return new URL(porHref.getAttribute("href") || porHref.href, window.location.origin).href;
+          } catch (_) {
+          }
+        }
+      }
+      if (companyId) {
+        return new URL(`/World/Popmundo.aspx/Company/InvestMoney/${companyId}`, window.location.origin).href;
+      }
+      return "";
+    }
+    function descobrirUrlDividendosEmpresa(doc, companyId = "") {
+      if (doc && typeof doc.querySelectorAll === "function") {
+        const links = Array.from(doc.querySelectorAll("#ppm-sidemenu a[href], #ctl00_cphRightColumn a[href], .sidemenu a[href], a[href]"));
+        const porTexto = links.find((a) => {
+          const href = String(a.getAttribute("href") || a.href || "");
+          if (!/\/Company\//i.test(href)) return false;
+          const txt = limparTextoLocal(a);
+          return /pagar\s+dividendos?|pay\s+dividends?/i.test(txt);
+        });
+        if (porTexto) {
+          try {
+            return new URL(porTexto.getAttribute("href") || porTexto.href, window.location.origin).href;
+          } catch (_) {
+          }
+        }
+        const porHref = links.find((a) => {
+          const href = String(a.getAttribute("href") || a.href || "");
+          return /\/Company\/[^/]*(?:PayDividends|Dividends?)/i.test(href) && !/\/Locales\//i.test(href);
+        });
+        if (porHref) {
+          try {
+            return new URL(porHref.getAttribute("href") || porHref.href, window.location.origin).href;
+          } catch (_) {
+          }
+        }
+      }
+      if (companyId) {
+        return new URL(`/World/Popmundo.aspx/Company/PayDividends/${companyId}`, window.location.origin).href;
+      }
+      return "";
+    }
+    function analisarPaginaInvestirEmpresa(doc, urlBase = "") {
+      if (!doc) return { valido: false };
+      const escopo = doc.querySelector("#ctl00_cphLeftColumn, #ppm-content") || doc.body;
+      if (!escopo) return { valido: false };
+      let dinheiroNaMao = "";
+      const blocosTexto = Array.from(escopo.querySelectorAll("p, .box div, .box"));
+      for (const el of blocosTexto) {
+        const t = limparTextoLocal(el);
+        if (!t) continue;
+        if (/a\s+seu\s+dispor|at\s+your\s+disposal|voc[êe]\s+tem|you\s+(?:currently\s+)?have/i.test(t)) {
+          const m = extrairMoedaTexto(t);
+          if (m) {
+            dinheiroNaMao = m;
+            break;
+          }
+        }
+      }
+      if (!dinheiroNaMao) {
+        dinheiroNaMao = extrairMoedaTexto(limparTextoLocal(escopo));
+      }
+      const btnSubmit = Array.from(escopo.querySelectorAll('input[type="submit"], button[type="submit"], button:not([type])')).find(
+        (el) => /transferir\s+dinheiro|transfer\s+money|invest/i.test(`${el.getAttribute("value") || ""} ${el.textContent || ""}`.trim())
+      ) || escopo.querySelector('form input[type="submit"], form button[type="submit"]') || null;
+      const form = btnSubmit && btnSubmit.closest && btnSubmit.closest("form") || escopo.querySelector("form") || doc.querySelector("form");
+      const input = form ? Array.from(form.querySelectorAll("input")).find((el) => {
+        const tipo = String(el.getAttribute("type") || "text").toLowerCase();
+        return ["text", "number", ""].includes(tipo);
+      }) || null : null;
+      const erroMsg = extrairMensagemErro(doc);
+      const notif = extrairNotificacaoPagina(doc);
+      const btnRotulo = btnSubmit ? btnSubmit.getAttribute("value") || limparTextoLocal(btnSubmit) : "";
+      return {
+        valido: Boolean(form && input && btnSubmit && botaoDisponivel(btnSubmit)),
+        doc,
+        urlBase,
+        form,
+        input,
+        btnSubmit,
+        btnRotulo,
+        dinheiroNaMao,
+        erroMsg: erroMsg || (notif.tipo === "erro" ? notif.texto : "")
+      };
+    }
+    function analisarPaginaDividendosEmpresa(doc, urlBase = "") {
+      if (!doc) return { valido: false };
+      const escopo = doc.querySelector("#ctl00_cphLeftColumn, #ppm-content") || doc.body;
+      if (!escopo) return { valido: false };
+      let caixaBanco = extrairCaixaEmpresaDoDocumento(doc);
+      let infoTaxa = "";
+      let avisoImportante = "";
+      let bloqueioMsg = extrairMensagemErro(doc);
+      const paragrafos = Array.from(escopo.querySelectorAll("p, .box div"));
+      for (const p of paragrafos) {
+        if (p.children && p.children.length > 6) continue;
+        const t = limparTextoLocal(p);
+        if (!t) continue;
+        if (!caixaBanco && /(?:no\s+banco|in\s+the\s+bank|tem\s+[0-9])/i.test(t)) {
+          const m = extrairMoedaTexto(t);
+          if (m) caixaBanco = m;
+        }
+        if (!infoTaxa && /taxar|tax\b|tribut/i.test(t)) {
+          infoTaxa = t;
+        }
+        if (!avisoImportante && /uma\s+vez\s+por\s+ano|once\s+(?:a|per)\s+year|dois\s+meses|two\s+months/i.test(t)) {
+          avisoImportante = t;
+        }
+        if (!bloqueioMsg && /j[áa]\s+(?:pagou|distribuiu)|already\s+(?:paid|distributed)|precisa\s+esperar|must\s+wait|apenas\s+uma\s+vez/i.test(t) && !/voc[êe]\s+s[óo]\s+pode\s+distribuir/i.test(t)) {
+          bloqueioMsg = t;
+        }
+      }
+      const btnSubmit = Array.from(escopo.querySelectorAll('input[type="submit"], button[type="submit"], button:not([type])')).find(
+        (el) => /pagar\s+dividendos?|pay\s+dividends?/i.test(`${el.getAttribute("value") || ""} ${el.textContent || ""}`.trim())
+      ) || escopo.querySelector('form input[type="submit"], form button[type="submit"]') || null;
+      const form = btnSubmit && btnSubmit.closest && btnSubmit.closest("form") || escopo.querySelector("form") || doc.querySelector("form");
+      const input = form ? Array.from(form.querySelectorAll("input")).find((el) => {
+        const tipo = String(el.getAttribute("type") || "text").toLowerCase();
+        return ["text", "number", ""].includes(tipo);
+      }) || null : null;
+      const notif = extrairNotificacaoPagina(doc);
+      if (!bloqueioMsg && notif.tipo === "erro") {
+        bloqueioMsg = notif.texto;
+      }
+      const btnRotulo = btnSubmit ? btnSubmit.getAttribute("value") || limparTextoLocal(btnSubmit) : "";
+      return {
+        valido: Boolean(form && input && btnSubmit && botaoDisponivel(btnSubmit)),
+        doc,
+        urlBase,
+        form,
+        input,
+        btnSubmit,
+        btnRotulo,
+        caixaBanco,
+        infoTaxa,
+        avisoImportante,
+        bloqueioMsg
+      };
     }
     function extrairQualidadeCelula(td) {
       if (!td) return { cheias: null, total: 5, texto: "—" };
@@ -27913,7 +28739,15 @@ ${locMode}`;
         if (!empresas.length && /\/Company\/\d+/i.test(window.location.pathname)) {
           empresas = extrairCompanhias(document);
         }
-        empresasConhecidas = empresas.map((e) => ({ ...e, qtdLocais: null }));
+        const conhecidoPorId = new Map((empresasConhecidas || []).map((e) => [String(e.id), e]));
+        empresasConhecidas = empresas.map((e) => {
+          const ant = conhecidoPorId.get(String(e.id));
+          return {
+            ...e,
+            qtdLocais: ant && typeof ant.qtdLocais === "number" ? ant.qtdLocais : null,
+            ehPresidente: ant && typeof ant.ehPresidente === "boolean" ? ant.ehPresidente : null
+          };
+        });
         return empresas;
       }
       async function obterListaCompanhias() {
@@ -27931,6 +28765,7 @@ ${locMode}`;
         }
         try {
           atualizarBaloes(null, null);
+          const meuChar = await obterPersonagemJogandoAtual();
           const empresas = await obterListaCompanhiasDetalhada();
           const ids = empresas.map((e) => e.id);
           atualizarBaloes(ids.length, null);
@@ -27943,14 +28778,36 @@ ${locMode}`;
             const emp = empresas[i];
             const urlLocales = new URL(`/World/Popmundo.aspx/Company/Locales/${emp.id}`, window.location.origin).href;
             let qtd = 0;
+            let ehPresidente = null;
             try {
               const htmlLocales = await buscarPaginaBackground(urlLocales);
               const docLocales = parseHTML(htmlLocales);
               qtd = contarLocaisNaPagina(docLocales);
               somaLocais += qtd;
+              if (descobrirUrlTransferenciaLocais(docLocales, "")) {
+                ehPresidente = true;
+              } else {
+                try {
+                  await sleep(600);
+                  const urlComp = new URL(`/World/Popmundo.aspx/Company/${emp.id}`, window.location.origin).href;
+                  const htmlComp = await buscarPaginaBackground(urlComp);
+                  const docComp = parseHTML(htmlComp);
+                  const pres = extrairPresidenteDaPagina(docComp);
+                  if (pres.id && meuChar.id) {
+                    ehPresidente = pres.id === meuChar.id;
+                  } else if (pres.nome && meuChar.nome) {
+                    ehPresidente = normalizarNomeComparacao(pres.nome) === normalizarNomeComparacao(meuChar.nome);
+                  } else if (descobrirUrlTransferenciaLocais(docComp, "")) {
+                    ehPresidente = true;
+                  } else if (pres.id || pres.nome) {
+                    ehPresidente = false;
+                  }
+                } catch (_) {
+                }
+              }
             } catch (_) {
             }
-            resumoEmpresas.push({ id: emp.id, nome: emp.nome, qtdLocais: qtd });
+            resumoEmpresas.push({ id: emp.id, nome: emp.nome, qtdLocais: qtd, ehPresidente });
           }
           empresasConhecidas = resumoEmpresas;
           atualizarBaloes(ids.length, somaLocais);
@@ -27967,24 +28824,25 @@ ${locMode}`;
         const html = await buscarPaginaBackground(urlLocales);
         const doc = parseHTML(html);
         const qtdLocais = contarLocaisNaPagina(doc);
+        const ehPresDetectado = Boolean(descobrirUrlTransferenciaLocais(doc, ""));
         const botao = encontrarBotaoRepararLocais(doc);
         if (!botao) {
           registrarLog(fmtUtils("Companhia {id} ({qtd} local(is)): nenhum local precisa de reparo.", "Company {id} ({qtd} locale(s)): no locale needs repair.", { id: companyId, qtd: qtdLocais }));
-          return { reparado: false, qtdLocais };
+          return { reparado: false, qtdLocais, ehPresidente: ehPresDetectado ? true : null };
         }
         if (!botaoDisponivel(botao)) {
           registrarLog(fmtUtils("Companhia {id} ({qtd} local(is)): botão de reparo indisponível/desabilitado.", "Company {id} ({qtd} locale(s)): repair button unavailable/disabled.", { id: companyId, qtd: qtdLocais }));
-          return { reparado: false, qtdLocais };
+          return { reparado: false, qtdLocais, ehPresidente: ehPresDetectado ? true : null };
         }
         const form = botao.closest("form") || doc.querySelector("form");
         if (!form) {
           registrarLog(fmtUtils("Companhia {id}: formulário de reparo não encontrado.", "Company {id}: repair form not found.", { id: companyId }));
-          return { reparado: false, qtdLocais };
+          return { reparado: false, qtdLocais, ehPresidente: ehPresDetectado ? true : null };
         }
         const nomeBotao = botao.getAttribute("name") || botao.getAttribute("id");
         if (!nomeBotao) {
           registrarLog(fmtUtils("Companhia {id}: nome do botão de reparo ausente.", "Company {id}: repair button name missing.", { id: companyId }));
-          return { reparado: false, qtdLocais };
+          return { reparado: false, qtdLocais, ehPresidente: ehPresDetectado ? true : null };
         }
         const body = coletarDadosFormulario(doc, form, botao);
         await sleep(COOLDOWN_MS);
@@ -27993,15 +28851,15 @@ ${locMode}`;
         const erroPosPost = extrairMensagemErro(postDoc);
         if (erroPosPost) {
           registrarLog(fmtUtils("Companhia {id}: aviso/erro após envio — {err}", "Company {id}: warning/error after submit — {err}", { id: companyId, err: erroPosPost }));
-          return { reparado: false, qtdLocais };
+          return { reparado: false, qtdLocais, ehPresidente: ehPresDetectado ? true : null };
         }
         const botaoPosPost = encontrarBotaoRepararLocais(postDoc);
         if (botaoPosPost && botaoDisponivel(botaoPosPost)) {
           registrarLog(fmtUtils("Companhia {id}: reparo pode não ter sido concluído.", "Company {id}: repair may not have completed.", { id: companyId }));
-          return { reparado: false, qtdLocais };
+          return { reparado: false, qtdLocais, ehPresidente: ehPresDetectado ? true : null };
         }
         registrarLog(fmtUtils("Companhia {id}: todos os locais reparados!", "Company {id}: all locales repaired!", { id: companyId }));
-        return { reparado: true, qtdLocais };
+        return { reparado: true, qtdLocais, ehPresidente: ehPresDetectado ? true : null };
       }
       btnReparar.onclick = async () => {
         if (reparoCompanhiaRodando) {
@@ -28046,13 +28904,21 @@ ${locMode}`;
               const resCia = await repararLocaisDaCompanhia(id);
               const qtd = resCia.qtdLocais || 0;
               totalLocaisAcumulado += qtd;
-              resumoEmpresas.push({ id, nome: emp.nome, qtdLocais: qtd });
+              const empConhecida = (empresasConhecidas || []).find((e) => String(e.id) === String(id));
+              const ehPresFinal = typeof resCia.ehPresidente === "boolean" ? resCia.ehPresidente : empConhecida && typeof empConhecida.ehPresidente === "boolean" ? empConhecida.ehPresidente : null;
+              resumoEmpresas.push({ id, nome: emp.nome, qtdLocais: qtd, ehPresidente: ehPresFinal });
               atualizarBaloes(ids.length, totalLocaisAcumulado);
               if (resCia.reparado) reparados++;
               else ignoradosOuErros++;
             } catch (err) {
               ignoradosOuErros++;
-              resumoEmpresas.push({ id, nome: emp.nome, qtdLocais: 0 });
+              const empConhecida = (empresasConhecidas || []).find((e) => String(e.id) === String(id));
+              resumoEmpresas.push({
+                id,
+                nome: emp.nome,
+                qtdLocais: 0,
+                ehPresidente: empConhecida && typeof empConhecida.ehPresidente === "boolean" ? empConhecida.ehPresidente : null
+              });
               registrarLog(fmtUtils("Erro na companhia {id}: {msg}", "Error in company {id}: {msg}", { id, msg: err.message }));
             }
           }
@@ -28373,6 +29239,8 @@ ${locMode}`;
             }
             const locais = extrairLocaisDetalhadosDaPagina(docLocales);
             let urlTransferencia = descobrirUrlTransferenciaLocais(docLocales, "");
+            let urlInvestir = descobrirUrlInvestirEmpresa(docLocales, "");
+            let urlDividendos = descobrirUrlDividendosEmpresa(docLocales, "");
             let caixaEmpresa = extrairCaixaEmpresaDoDocumento(docLocales);
             let presidente = { id: "", nome: "" };
             try {
@@ -28387,6 +29255,8 @@ ${locMode}`;
               }
               if (!caixaEmpresa) caixaEmpresa = extrairCaixaEmpresaDoDocumento(docComp);
               if (!urlTransferencia) urlTransferencia = descobrirUrlTransferenciaLocais(docComp, "");
+              if (!urlInvestir) urlInvestir = descobrirUrlInvestirEmpresa(docComp, "");
+              if (!urlDividendos) urlDividendos = descobrirUrlDividendosEmpresa(docComp, "");
               presidente = extrairPresidenteDaPagina(docComp);
             } catch (_) {
             }
@@ -28402,6 +29272,12 @@ ${locMode}`;
             if (ehPresidente) {
               if (!urlTransferencia) {
                 urlTransferencia = descobrirUrlTransferenciaLocais(null, estadoEmp.id);
+              }
+              if (!urlInvestir) {
+                urlInvestir = descobrirUrlInvestirEmpresa(null, estadoEmp.id);
+              }
+              if (!urlDividendos) {
+                urlDividendos = descobrirUrlDividendosEmpresa(null, estadoEmp.id);
               }
               if (urlTransferencia) {
                 try {
@@ -28445,13 +29321,32 @@ ${locMode}`;
             estadoEmp.locais = locais;
             estadoEmp.caixaEmpresa = caixaEmpresa;
             estadoEmp.ehPresidente = ehPresidente;
+            estadoEmp.presidenciaVerificada = true;
             estadoEmp.presidenteNome = presidente.nome || "";
             estadoEmp.urlTransferencia = urlTransferencia;
+            estadoEmp.urlInvestir = urlInvestir;
+            estadoEmp.urlDividendos = urlDividendos;
             estadoEmp.dadosTransfer = dadosTransfer;
+            estadoEmp.dadosInvestir = null;
+            estadoEmp.dadosDividendos = null;
             estadoEmp.carregado = true;
             elementosEmp.badgePresidente.style.display = ehPresidente ? "inline-flex" : "none";
             elementosEmp.badgeQtd.textContent = fmtUtils("{n} locais", "{n} locales", { n: locais.length });
             elementosEmp.valorCaixa.textContent = caixaEmpresa || tUtils("Sem informação", "No info");
+            if (Array.isArray(empresasConhecidas) && empresasConhecidas.length > 0) {
+              let alterouResumo = false;
+              empresasConhecidas = empresasConhecidas.map((e) => {
+                if (String(e.id) === String(estadoEmp.id)) {
+                  alterouResumo = true;
+                  return { ...e, nome: estadoEmp.nome, qtdLocais: locais.length, ehPresidente };
+                }
+                return e;
+              });
+              if (alterouResumo) {
+                const totalLocaisAtual = empresasConhecidas.reduce((acc, item) => acc + (Number(item.qtdLocais) || 0), 0);
+                salvarResumo(empresasConhecidas.length, totalLocaisAtual, empresasConhecidas);
+              }
+            }
             renderizarConteudoEmpresaExpandida(estadoEmp, elementosEmp);
           } catch (err) {
             elementosEmp.statusCia.textContent = fmtUtils("Erro ao carregar empresa: {msg}", "Error loading company: {msg}", { msg: err.message });
@@ -28507,12 +29402,14 @@ ${locMode}`;
               const mapaId = new Map(novoTransfer.linhas.map((l) => [l.id, l]));
               const mapaNome = new Map(novoTransfer.linhas.map((l) => [normalizarNomeComparacao(l.nome), l]));
               estadoEmp.locais.forEach((loc) => {
+                delete loc._valorTransferDigitado;
                 const upd = mapaId.get(loc.id) || mapaNome.get(normalizarNomeComparacao(loc.nome));
                 if (upd) {
                   if (upd.dinheiro) loc.dinheiro = upd.dinheiro;
                   if (upd.inputName) loc.inputName = upd.inputName;
                 }
               });
+              estadoEmp.rascunhoLote = "";
               renderizarConteudoEmpresaExpandida(estadoEmp, elementosEmp);
             } else {
               await carregarDetalhesEmpresa(estadoEmp, elementosEmp, true);
@@ -28537,11 +29434,349 @@ ${locMode}`;
             estadoEmp.transferindo = false;
           }
         }
+        async function carregarDadosCaixaEmpresa(estadoEmp, elementosEmp, tipo, forcar = false) {
+          if (!estadoEmp.ehPresidente) return null;
+          if (tipo === "investir") {
+            if (estadoEmp.dadosInvestir && !forcar) return estadoEmp.dadosInvestir;
+            const url2 = estadoEmp.urlInvestir || descobrirUrlInvestirEmpresa(null, estadoEmp.id);
+            estadoEmp.urlInvestir = url2;
+            const html2 = await buscarPaginaBackground(url2);
+            const doc2 = parseHTML(html2);
+            const dados2 = analisarPaginaInvestirEmpresa(doc2, url2);
+            estadoEmp.dadosInvestir = dados2;
+            if (dados2.dinheiroNaMao) {
+              estadoEmp.dinheiroNaMao = dados2.dinheiroNaMao;
+            }
+            return dados2;
+          }
+          if (estadoEmp.dadosDividendos && !forcar) return estadoEmp.dadosDividendos;
+          const url = estadoEmp.urlDividendos || descobrirUrlDividendosEmpresa(null, estadoEmp.id);
+          estadoEmp.urlDividendos = url;
+          const html = await buscarPaginaBackground(url);
+          const doc = parseHTML(html);
+          const dados = analisarPaginaDividendosEmpresa(doc, url);
+          estadoEmp.dadosDividendos = dados;
+          if (dados.caixaBanco) {
+            estadoEmp.caixaEmpresa = dados.caixaBanco;
+            elementosEmp.valorCaixa.textContent = dados.caixaBanco;
+          }
+          return dados;
+        }
+        async function executarAcaoCaixaEmpresa(estadoEmp, elementosEmp, tipo, valorStr) {
+          if (estadoEmp.enviandoCaixa) return false;
+          const dados = tipo === "investir" ? estadoEmp.dadosInvestir : estadoEmp.dadosDividendos;
+          if (!dados || !dados.valido || !dados.form || !dados.input || !dados.btnSubmit) {
+            return false;
+          }
+          estadoEmp.enviandoCaixa = true;
+          try {
+            const body = coletarDadosFormulario(dados.doc, dados.form, dados.btnSubmit);
+            const nomeCampo = dados.input.getAttribute("name") || dados.input.getAttribute("id");
+            if (!nomeCampo) {
+              throw new Error(tUtils("Campo de valor não encontrado no formulário.", "Amount input not found in form."));
+            }
+            body.set(nomeCampo, valorStr);
+            const urlPost = resolverActionFormulario(dados.form, dados.urlBase);
+            await sleep(COOLDOWN_MS);
+            const postHtml = await enviarFormularioBackground(urlPost, body);
+            const postDoc = parseHTML(postHtml);
+            const erroPost = extrairMensagemErro(postDoc);
+            const notifPost = extrairNotificacaoPagina(postDoc);
+            if (erroPost || notifPost.tipo === "erro") {
+              const msgErro = erroPost || notifPost.texto;
+              estadoEmp.statusCaixaMsg = { tipo: "erro", texto: msgErro };
+              definirStatusModal(msgErro, "erro");
+              registrarLog(`${estadoEmp.nome}: ${msgErro}`);
+              await carregarDadosCaixaEmpresa(estadoEmp, elementosEmp, tipo, true);
+              renderizarPainelCaixa(estadoEmp, elementosEmp);
+              return false;
+            }
+            if (tipo === "investir") {
+              const novoInv = analisarPaginaInvestirEmpresa(postDoc, urlPost);
+              if (novoInv.dinheiroNaMao) {
+                estadoEmp.dinheiroNaMao = novoInv.dinheiroNaMao;
+              }
+              estadoEmp.dadosInvestir = novoInv.form ? novoInv : null;
+              try {
+                await sleep(400);
+                const htmlComp = await buscarPaginaBackground(`/World/Popmundo.aspx/Company/${estadoEmp.id}`);
+                const docComp = parseHTML(htmlComp);
+                const novoCaixa = extrairCaixaEmpresaDoDocumento(docComp);
+                if (novoCaixa) {
+                  estadoEmp.caixaEmpresa = novoCaixa;
+                  elementosEmp.valorCaixa.textContent = novoCaixa;
+                }
+                if (!estadoEmp.dinheiroNaMao) {
+                  await carregarDadosCaixaEmpresa(estadoEmp, elementosEmp, "investir", true);
+                }
+              } catch (_) {
+              }
+              const msgOk = notifPost.texto || fmtUtils(
+                "{cia}: {v} M$ transferidos para a companhia!",
+                "{cia}: {v} M$ transferred to company!",
+                { cia: estadoEmp.nome, v: valorStr }
+              );
+              estadoEmp.statusCaixaMsg = { tipo: "ok", texto: msgOk };
+              definirStatusModal(msgOk, "ok");
+              statusBox.textContent = msgOk;
+              registrarLog(msgOk);
+            } else {
+              const novoDiv = analisarPaginaDividendosEmpresa(postDoc, urlPost);
+              if (novoDiv.caixaBanco) {
+                estadoEmp.caixaEmpresa = novoDiv.caixaBanco;
+                elementosEmp.valorCaixa.textContent = novoDiv.caixaBanco;
+              } else {
+                try {
+                  await sleep(400);
+                  const htmlComp = await buscarPaginaBackground(`/World/Popmundo.aspx/Company/${estadoEmp.id}`);
+                  const docComp = parseHTML(htmlComp);
+                  const novoCaixa = extrairCaixaEmpresaDoDocumento(docComp);
+                  if (novoCaixa) {
+                    estadoEmp.caixaEmpresa = novoCaixa;
+                    elementosEmp.valorCaixa.textContent = novoCaixa;
+                  }
+                } catch (_) {
+                }
+              }
+              estadoEmp.dadosDividendos = novoDiv.form ? novoDiv : null;
+              const msgOk = notifPost.texto || fmtUtils(
+                "{cia}: dividendos de {v} M$ pagos aos acionistas!",
+                "{cia}: dividends of {v} M$ paid to shareholders!",
+                { cia: estadoEmp.nome, v: valorStr }
+              );
+              estadoEmp.statusCaixaMsg = { tipo: "ok", texto: msgOk };
+              definirStatusModal(msgOk, "ok");
+              statusBox.textContent = msgOk;
+              registrarLog(msgOk);
+            }
+            renderizarPainelCaixa(estadoEmp, elementosEmp);
+            return true;
+          } catch (err) {
+            const msgErr = err && err.message ? err.message : tUtils("Falha ao processar ação.", "Failed to process action.");
+            estadoEmp.statusCaixaMsg = { tipo: "erro", texto: msgErr };
+            definirStatusModal(msgErr, "erro");
+            registrarLog(`${estadoEmp.nome}: ${msgErr}`);
+            renderizarPainelCaixa(estadoEmp, elementosEmp);
+            return false;
+          } finally {
+            estadoEmp.enviandoCaixa = false;
+          }
+        }
+        function renderizarPainelCaixa(estadoEmp, elementosEmp) {
+          const { painelCaixaCia, chevronCaixa } = elementosEmp;
+          if (!painelCaixaCia) return;
+          if (chevronCaixa) {
+            chevronCaixa.textContent = estadoEmp.caixaExpandida ? "▾" : "▸";
+          }
+          if (!estadoEmp.caixaExpandida) {
+            painelCaixaCia.style.display = "none";
+            return;
+          }
+          painelCaixaCia.style.display = "flex";
+          painelCaixaCia.innerHTML = "";
+          if (!estadoEmp.ehPresidente) {
+            const avisoPres = document.createElement("div");
+            avisoPres.className = "pmw-muted";
+            avisoPres.style.cssText = "font-size:11px;color:#cbd5e1;";
+            avisoPres.textContent = tUtils(
+              "Apenas o(a) presidente da companhia pode investir dinheiro ou pagar dividendos.",
+              "Only the company president can invest money or pay dividends."
+            );
+            painelCaixaCia.appendChild(avisoPres);
+            return;
+          }
+          const linhaBolso = document.createElement("div");
+          linhaBolso.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:8px;padding:5px 8px;background:rgba(30,41,59,0.55);border:1px solid #334155;border-radius:6px;font-size:11px;";
+          const lblBolso = document.createElement("span");
+          lblBolso.className = "pmw-muted";
+          lblBolso.textContent = tUtils("Dinheiro na mão (seu personagem):", "Cash on hand (your character):");
+          const valBolso = document.createElement("strong");
+          valBolso.setAttribute("data-char-cash-hand", estadoEmp.id);
+          valBolso.textContent = estadoEmp.dinheiroNaMao ? estadoEmp.dinheiroNaMao : estadoEmp.carregandoCaixa ? tUtils("Carregando...", "Loading...") : "—";
+          valBolso.style.cssText = "font-size:11.5px;font-weight:700;color:#93c5fd;";
+          linhaBolso.appendChild(lblBolso);
+          linhaBolso.appendChild(valBolso);
+          painelCaixaCia.appendChild(linhaBolso);
+          const abasWrap = document.createElement("div");
+          abasWrap.style.cssText = "display:flex;align-items:center;gap:6px;flex-wrap:wrap;";
+          const criarBotaoAba = (abaId, rotulo) => {
+            const ativo = estadoEmp.abaCaixa === abaId;
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.setAttribute("data-company-cash-tab", abaId);
+            btn.textContent = rotulo;
+            btn.style.cssText = ativo ? "flex:1;min-width:130px;padding:5px 9px;background:#1e3a5f;color:#e0f2fe;border:1px solid #38bdf8;border-radius:6px;font-size:11px;font-weight:700;cursor:pointer;" : "flex:1;min-width:130px;padding:5px 9px;background:#2b303d;color:#cbd5e1;border:1px solid #3c4459;border-radius:6px;font-size:11px;font-weight:600;cursor:pointer;";
+            btn.onclick = async () => {
+              estadoEmp.abaCaixa = abaId;
+              estadoEmp.statusCaixaMsg = null;
+              renderizarPainelCaixa(estadoEmp, elementosEmp);
+              if (abaId === "investir" && !estadoEmp.dadosInvestir || abaId === "dividendos" && !estadoEmp.dadosDividendos) {
+                estadoEmp.carregandoCaixa = true;
+                renderizarPainelCaixa(estadoEmp, elementosEmp);
+                try {
+                  await carregarDadosCaixaEmpresa(estadoEmp, elementosEmp, abaId, false);
+                } catch (err) {
+                  estadoEmp.statusCaixaMsg = { tipo: "erro", texto: err && err.message ? err.message : tUtils("Falha ao carregar opções.", "Failed to load options.") };
+                } finally {
+                  estadoEmp.carregandoCaixa = false;
+                  renderizarPainelCaixa(estadoEmp, elementosEmp);
+                }
+              }
+            };
+            return btn;
+          };
+          abasWrap.appendChild(criarBotaoAba("investir", tUtils("Transferir dinheiro", "Transfer money")));
+          abasWrap.appendChild(criarBotaoAba("dividendos", tUtils("Pagar dividendos", "Pay dividends")));
+          painelCaixaCia.appendChild(abasWrap);
+          if (estadoEmp.carregandoCaixa) {
+            const carregando = document.createElement("div");
+            carregando.className = "pmw-muted";
+            carregando.style.cssText = "font-size:11px;padding:2px 0;";
+            carregando.textContent = tUtils("Carregando formulário da companhia...", "Loading company form...");
+            painelCaixaCia.appendChild(carregando);
+          } else if (estadoEmp.abaCaixa === "investir") {
+            const dados = estadoEmp.dadosInvestir;
+            const tituloInv = document.createElement("div");
+            tituloInv.style.cssText = "font-size:11px;font-weight:700;";
+            tituloInv.textContent = tUtils("Quanto você quer dar?", "How much do you want to give?");
+            painelCaixaCia.appendChild(tituloInv);
+            const descInv = document.createElement("div");
+            descInv.className = "pmw-muted";
+            descInv.style.cssText = "font-size:10.5px;";
+            descInv.textContent = estadoEmp.dinheiroNaMao ? fmtUtils(
+              "Digite um número inteiro (sem decimais). Você tem {v} a seu dispor.",
+              "Enter a whole integer (no decimals). You have {v} at your disposal.",
+              { v: estadoEmp.dinheiroNaMao }
+            ) : tUtils(
+              "Digite um número inteiro (sem decimais) para transferir do seu bolso para a companhia.",
+              "Enter a whole integer (no decimals) to transfer from your pocket to the company."
+            );
+            painelCaixaCia.appendChild(descInv);
+            const rowInv = document.createElement("div");
+            rowInv.style.cssText = "display:flex;align-items:center;gap:6px;flex-wrap:wrap;";
+            const inpInv = document.createElement("input");
+            inpInv.type = "text";
+            inpInv.inputMode = "numeric";
+            inpInv.setAttribute("data-company-invest-input", estadoEmp.id);
+            inpInv.placeholder = tUtils("Valor inteiro (ex: 50000)", "Whole amount (e.g. 50000)");
+            inpInv.disabled = !(dados && dados.valido) || estadoEmp.enviandoCaixa;
+            inpInv.style.cssText = "flex:1;min-width:145px;padding:5px 7px;background:#12151d;color:#ffffff;border:1px solid #3c4459;border-radius:5px;font-size:11px;box-sizing:border-box;";
+            const btnInv = document.createElement("button");
+            btnInv.type = "button";
+            btnInv.className = "pmu-primary-action-btn";
+            btnInv.setAttribute("data-company-invest-btn", estadoEmp.id);
+            btnInv.textContent = fmtUtils("Transferir dinheiro para {cia}", "Transfer money to {cia}", { cia: estadoEmp.nome });
+            btnInv.disabled = !(dados && dados.valido) || estadoEmp.enviandoCaixa;
+            btnInv.style.cssText = `padding:5px 10px;background:#15803d;color:#f0fdf4;border:1px solid #22c55e;border-radius:5px;font-size:11px;font-weight:700;cursor:${btnInv.disabled ? "not-allowed" : "pointer"};${btnInv.disabled ? "opacity:0.5;" : ""}`;
+            btnInv.onclick = async () => {
+              const raw = String(inpInv.value || "").trim();
+              if (!/^\d+$/.test(raw) || Number(raw) <= 0) {
+                estadoEmp.statusCaixaMsg = {
+                  tipo: "erro",
+                  texto: tUtils("Digite um número inteiro positivo (sem decimais).", "Enter a positive whole integer (no decimals).")
+                };
+                renderizarPainelCaixa(estadoEmp, elementosEmp);
+                return;
+              }
+              btnInv.disabled = true;
+              await executarAcaoCaixaEmpresa(estadoEmp, elementosEmp, "investir", raw);
+            };
+            rowInv.appendChild(inpInv);
+            rowInv.appendChild(btnInv);
+            painelCaixaCia.appendChild(rowInv);
+            if (dados && !dados.valido && dados.erroMsg) {
+              const errBox = document.createElement("div");
+              errBox.style.cssText = "font-size:10.5px;color:#ef4444;font-weight:600;";
+              errBox.dataset.pmThemeSwatch = "1";
+              errBox.textContent = dados.erroMsg;
+              painelCaixaCia.appendChild(errBox);
+            }
+          } else {
+            const dados = estadoEmp.dadosDividendos;
+            const descDiv = document.createElement("div");
+            descDiv.className = "pmw-muted";
+            descDiv.style.cssText = "font-size:10.5px;";
+            descDiv.textContent = fmtUtils(
+              "{cia} tem {caixa} em caixa. Digite o valor total para distribuir igualmente entre os acionistas.",
+              "{cia} has {caixa} on hand. Enter the total amount to distribute equally among shareholders.",
+              { cia: estadoEmp.nome, caixa: estadoEmp.caixaEmpresa || "—" }
+            );
+            painelCaixaCia.appendChild(descDiv);
+            if (dados && dados.infoTaxa) {
+              const taxaEl = document.createElement("div");
+              taxaEl.className = "pmw-muted";
+              taxaEl.style.cssText = "font-size:10.5px;";
+              taxaEl.textContent = dados.infoTaxa;
+              painelCaixaCia.appendChild(taxaEl);
+            }
+            const avisoAnual = document.createElement("div");
+            avisoAnual.style.cssText = "font-size:10px;padding:4px 7px;border-radius:5px;background:rgba(245,158,11,0.14);border:1px solid rgba(245,158,11,0.45);color:#fcd34d;font-weight:600;";
+            avisoAnual.textContent = dados && dados.avisoImportante ? dados.avisoImportante : tUtils(
+              "Informação importante: dividendos podem ser pagos apenas uma vez por ano (ou a cada dois meses se a empresa não tiver locais).",
+              "Important: dividends can only be paid once per year (or every two months if the company has no locales)."
+            );
+            painelCaixaCia.appendChild(avisoAnual);
+            const rowDiv = document.createElement("div");
+            rowDiv.style.cssText = "display:flex;align-items:center;gap:6px;flex-wrap:wrap;";
+            const inpDiv = document.createElement("input");
+            inpDiv.type = "text";
+            inpDiv.inputMode = "numeric";
+            inpDiv.setAttribute("data-company-dividends-input", estadoEmp.id);
+            inpDiv.placeholder = tUtils("Valor inteiro p/ acionista/total (ex: 100000)", "Whole amount to distribute (e.g. 100000)");
+            inpDiv.disabled = !(dados && dados.valido) || estadoEmp.enviandoCaixa;
+            inpDiv.style.cssText = "flex:1;min-width:145px;padding:5px 7px;background:#12151d;color:#ffffff;border:1px solid #3c4459;border-radius:5px;font-size:11px;box-sizing:border-box;";
+            const btnDiv = document.createElement("button");
+            btnDiv.type = "button";
+            btnDiv.className = "pmu-primary-action-btn";
+            btnDiv.setAttribute("data-company-dividends-btn", estadoEmp.id);
+            btnDiv.textContent = tUtils("Pagar dividendos", "Pay dividends");
+            btnDiv.disabled = !(dados && dados.valido) || estadoEmp.enviandoCaixa;
+            btnDiv.style.cssText = `padding:5px 10px;background:#b45309;color:#fffbeb;border:1px solid #f59e0b;border-radius:5px;font-size:11px;font-weight:700;cursor:${btnDiv.disabled ? "not-allowed" : "pointer"};${btnDiv.disabled ? "opacity:0.5;" : ""}`;
+            btnDiv.onclick = async () => {
+              const raw = String(inpDiv.value || "").trim();
+              if (!/^\d+$/.test(raw) || Number(raw) <= 0) {
+                estadoEmp.statusCaixaMsg = {
+                  tipo: "erro",
+                  texto: tUtils("Digite um número inteiro positivo (sem decimais).", "Enter a positive whole integer (no decimals).")
+                };
+                renderizarPainelCaixa(estadoEmp, elementosEmp);
+                return;
+              }
+              btnDiv.disabled = true;
+              await executarAcaoCaixaEmpresa(estadoEmp, elementosEmp, "dividendos", raw);
+            };
+            rowDiv.appendChild(inpDiv);
+            rowDiv.appendChild(btnDiv);
+            painelCaixaCia.appendChild(rowDiv);
+            if (dados && !dados.valido) {
+              const bloq = document.createElement("div");
+              bloq.style.cssText = "font-size:10.5px;color:#ef4444;font-weight:600;";
+              bloq.dataset.pmThemeSwatch = "1";
+              bloq.textContent = dados.bloqueioMsg || tUtils(
+                "Pagamento de dividendos indisponível no momento para esta companhia.",
+                "Dividend payment is currently unavailable for this company."
+              );
+              painelCaixaCia.appendChild(bloq);
+            }
+          }
+          if (estadoEmp.statusCaixaMsg && estadoEmp.statusCaixaMsg.texto) {
+            const msgBox = document.createElement("div");
+            msgBox.setAttribute("data-company-cash-status", estadoEmp.id);
+            msgBox.style.cssText = `font-size:10.5px;font-weight:700;color:${estadoEmp.statusCaixaMsg.tipo === "erro" ? "#ef4444" : "#22c55e"};`;
+            msgBox.dataset.pmThemeSwatch = "1";
+            msgBox.textContent = estadoEmp.statusCaixaMsg.texto;
+            painelCaixaCia.appendChild(msgBox);
+          }
+        }
         function renderizarConteudoEmpresaExpandida(estadoEmp, elementosEmp) {
-          const { corpoCia, barraCaixa, valorCaixa, statusCia } = elementosEmp;
+          const { corpoCia, barraCaixa, painelCaixaCia, valorCaixa, statusCia } = elementosEmp;
           corpoCia.innerHTML = "";
           valorCaixa.textContent = estadoEmp.caixaEmpresa || tUtils("Sem informação", "No info");
           corpoCia.appendChild(barraCaixa);
+          if (painelCaixaCia) {
+            corpoCia.appendChild(painelCaixaCia);
+            renderizarPainelCaixa(estadoEmp, elementosEmp);
+          }
           const podeTransferir = Boolean(
             estadoEmp.ehPresidente && estadoEmp.dadosTransfer && estadoEmp.dadosTransfer.valido
           );
@@ -28553,7 +29788,11 @@ ${locMode}`;
           inputLoteCia.setAttribute("data-company-batch-input", estadoEmp.id);
           inputLoteCia.placeholder = tUtils("Valor igual p/ todos (ex: 5000 / -5000)", "Equal amount for all (e.g. 5000 / -5000)");
           inputLoteCia.disabled = !podeTransferir;
+          inputLoteCia.value = estadoEmp.rascunhoLote || "";
           inputLoteCia.style.cssText = "flex:1;min-width:155px;padding:4px 7px;background:#12151d;color:#ffffff;border:1px solid #3c4459;border-radius:5px;font-size:11px;box-sizing:border-box;";
+          inputLoteCia.addEventListener("input", () => {
+            estadoEmp.rascunhoLote = inputLoteCia.value;
+          });
           const btnAplicarCia = document.createElement("button");
           btnAplicarCia.type = "button";
           btnAplicarCia.setAttribute("data-company-apply-btn", estadoEmp.id);
@@ -28592,22 +29831,62 @@ ${locMode}`;
           const trHead = document.createElement("tr");
           trHead.style.cssText = "border-bottom:1px solid #394157;text-align:left;";
           [
-            tUtils("Local", "Locale"),
-            tUtils("Dinheiro", "Cash"),
-            tUtils("Qualidade", "Quality"),
-            tUtils("Condição", "Condition"),
-            tUtils("Transferir (M$)", "Transfer (M$)")
-          ].forEach((txt) => {
+            { rotulo: tUtils("Local", "Locale"), ordenavelDinheiro: false },
+            { rotulo: tUtils("Dinheiro", "Cash"), ordenavelDinheiro: true },
+            { rotulo: tUtils("Qualidade", "Quality"), ordenavelDinheiro: false },
+            { rotulo: tUtils("Condição", "Condition"), ordenavelDinheiro: false },
+            { rotulo: tUtils("Transferir (M$)", "Transfer (M$)"), ordenavelDinheiro: false }
+          ].forEach((col) => {
             const th = document.createElement("th");
-            th.textContent = txt;
-            th.style.cssText = "padding:5px 4px;font-size:10px;font-weight:700;color:#cbd5e1;white-space:nowrap;";
+            if (col.ordenavelDinheiro) {
+              th.setAttribute("data-sort-col", "dinheiro");
+              th.setAttribute("role", "button");
+              th.setAttribute("tabindex", "0");
+              th.title = estadoEmp.ordemDinheiro === "desc" ? tUtils("Ordenado: maior para menor. Clique para inverter (menor para maior).", "Sorted: highest to lowest. Click to reverse (lowest to highest).") : estadoEmp.ordemDinheiro === "asc" ? tUtils("Ordenado: menor para maior. Clique para inverter (maior para menor).", "Sorted: lowest to highest. Click to reverse (highest to lowest).") : tUtils("Clique para ordenar por dinheiro (maior para menor).", "Click to sort by cash (highest to lowest).");
+              th.style.cssText = "padding:5px 4px;font-size:10px;font-weight:700;color:#cbd5e1;white-space:nowrap;cursor:pointer;user-select:none;";
+              const spanTxt = document.createElement("span");
+              spanTxt.textContent = col.rotulo;
+              const spanSeta = document.createElement("span");
+              spanSeta.setAttribute("data-sort-arrow", "dinheiro");
+              spanSeta.textContent = estadoEmp.ordemDinheiro === "desc" ? " ▾" : estadoEmp.ordemDinheiro === "asc" ? " ▴" : " ⇅";
+              spanSeta.style.cssText = estadoEmp.ordemDinheiro ? "font-size:10px;font-weight:700;opacity:1;" : "font-size:10px;opacity:0.65;";
+              th.appendChild(spanTxt);
+              th.appendChild(spanSeta);
+              const alternarOrdenacaoDinheiro = () => {
+                estadoEmp.ordemDinheiro = estadoEmp.ordemDinheiro === "desc" ? "asc" : "desc";
+                renderizarConteudoEmpresaExpandida(estadoEmp, elementosEmp);
+              };
+              th.addEventListener("click", alternarOrdenacaoDinheiro);
+              th.addEventListener("keydown", (e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  alternarOrdenacaoDinheiro();
+                }
+              });
+            } else {
+              th.textContent = col.rotulo;
+              th.style.cssText = "padding:5px 4px;font-size:10px;font-weight:700;color:#cbd5e1;white-space:nowrap;";
+            }
             trHead.appendChild(th);
           });
           thead.appendChild(trHead);
           tabela.appendChild(thead);
           const tbody = document.createElement("tbody");
           const inputsPorLocal = [];
-          estadoEmp.locais.forEach((loc) => {
+          const locaisExibidos = [...estadoEmp.locais];
+          if (estadoEmp.ordemDinheiro === "desc" || estadoEmp.ordemDinheiro === "asc") {
+            locaisExibidos.sort((a, b) => {
+              const na = parseMoedaParaNumero(a.dinheiro);
+              const nb = parseMoedaParaNumero(b.dinheiro);
+              const validA = Number.isFinite(na);
+              const validB = Number.isFinite(nb);
+              if (!validA && !validB) return 0;
+              if (!validA) return 1;
+              if (!validB) return -1;
+              return estadoEmp.ordemDinheiro === "desc" ? nb - na : na - nb;
+            });
+          }
+          locaisExibidos.forEach((loc) => {
             const tr = document.createElement("tr");
             tr.style.cssText = "border-bottom:1px solid rgba(71, 85, 105, 0.35);";
             const tdNome = document.createElement("td");
@@ -28625,6 +29904,13 @@ ${locMode}`;
             tdDin.style.cssText = "padding:5px 4px;font-weight:600;white-space:nowrap;";
             const spanSaldoAtual = document.createElement("span");
             spanSaldoAtual.textContent = loc.dinheiro || "—";
+            const numSaldoAtual = parseMoedaParaNumero(loc.dinheiro);
+            if (Number.isFinite(numSaldoAtual) && numSaldoAtual <= 0) {
+              spanSaldoAtual.style.color = "#ef4444";
+              spanSaldoAtual.style.fontWeight = "700";
+              spanSaldoAtual.dataset.pmThemeSwatch = "1";
+              spanSaldoAtual.setAttribute("data-locale-cash-alert", "1");
+            }
             const spanPreviewDelta = document.createElement("span");
             spanPreviewDelta.setAttribute("data-locale-preview", loc.id);
             spanPreviewDelta.style.cssText = "font-size:10.5px;font-weight:700;margin-left:3px;";
@@ -28654,7 +29940,12 @@ ${locMode}`;
               "font-size:11px",
               "box-sizing:border-box"
             ].join(";");
+            if (loc._valorTransferDigitado) {
+              inp.value = loc._valorTransferDigitado;
+              atualizarPreviewLinha(inp.value, spanPreviewDelta);
+            }
             inp.addEventListener("input", () => {
+              loc._valorTransferDigitado = inp.value;
               atualizarPreviewLinha(inp.value, spanPreviewDelta);
             });
             if (loc.inputName) {
@@ -28682,9 +29973,10 @@ ${locMode}`;
               definirStatusModal(msgInv, "erro");
               return;
             }
-            inputsPorLocal.forEach(({ inp, spanPreviewDelta }) => {
+            inputsPorLocal.forEach(({ loc, inp, spanPreviewDelta }) => {
               if (!inp.disabled) {
                 inp.value = raw;
+                loc._valorTransferDigitado = raw;
                 atualizarPreviewLinha(raw, spanPreviewDelta);
               }
             });
@@ -28700,10 +29992,12 @@ ${locMode}`;
               if (inteiro >= 1) {
                 const valNeg = `-${inteiro}`;
                 inp.value = valNeg;
+                loc._valorTransferDigitado = valNeg;
                 atualizarPreviewLinha(valNeg, spanPreviewDelta);
                 preenchidosCount++;
               } else {
                 inp.value = "";
+                loc._valorTransferDigitado = "";
                 atualizarPreviewLinha("", spanPreviewDelta);
               }
             });
@@ -28769,6 +30063,7 @@ ${locMode}`;
           corpoCia.appendChild(rodapeAcao);
         }
         function criarAccordionEmpresa(empInicial) {
+          const presidenciaJaConhecida = typeof empInicial.ehPresidente === "boolean";
           const estadoEmp = {
             id: empInicial.id,
             nome: empInicial.nome,
@@ -28777,12 +30072,25 @@ ${locMode}`;
             carregado: false,
             carregando: false,
             transferindo: false,
-            ehPresidente: false,
+            caixaExpandida: false,
+            abaCaixa: "investir",
+            carregandoCaixa: false,
+            enviandoCaixa: false,
+            ehPresidente: presidenciaJaConhecida ? empInicial.ehPresidente : false,
+            presidenciaVerificada: presidenciaJaConhecida,
             presidenteNome: "",
+            ordemDinheiro: null,
+            rascunhoLote: "",
             locais: [],
             caixaEmpresa: "",
+            dinheiroNaMao: "",
             urlTransferencia: "",
-            dadosTransfer: null
+            urlInvestir: "",
+            urlDividendos: "",
+            dadosTransfer: null,
+            dadosInvestir: null,
+            dadosDividendos: null,
+            statusCaixaMsg: null
           };
           const card = document.createElement("div");
           card.className = "pmw-card";
@@ -28807,7 +30115,7 @@ ${locMode}`;
           const badgePresidente = document.createElement("span");
           badgePresidente.setAttribute("data-company-president-badge", estadoEmp.id);
           badgePresidente.textContent = tUtils("Você é o presidente!", "You are the president!");
-          badgePresidente.style.cssText = "display:none;font-size:10.5px;font-weight:700;color:#fdba74;background:rgba(249,115,22,0.20);border:1px solid rgba(251,146,60,0.55);border-radius:999px;padding:2px 8px;white-space:nowrap;";
+          badgePresidente.style.cssText = `display:${estadoEmp.ehPresidente ? "inline-flex" : "none"};font-size:10.5px;font-weight:700;color:#fdba74;background:rgba(249,115,22,0.20);border:1px solid rgba(251,146,60,0.55);border-radius:999px;padding:2px 8px;white-space:nowrap;`;
           const badgeQtd = document.createElement("span");
           badgeQtd.textContent = estadoEmp.qtdLocais !== null ? fmtUtils("{n} locais", "{n} locales", { n: estadoEmp.qtdLocais }) : tUtils("… locais", "… locales");
           badgeQtd.style.cssText = "font-size:10.5px;font-weight:700;color:#7dd3fc;background:rgba(12,74,110,0.35);border:1px solid rgba(56,189,248,0.4);border-radius:999px;padding:2px 8px;white-space:nowrap;";
@@ -28824,17 +30132,31 @@ ${locMode}`;
           const corpoCia = document.createElement("div");
           corpoCia.style.cssText = "display:none;padding:9px 10px;border-top:1px solid #2e3442;flex-direction:column;gap:7px;";
           const barraCaixa = document.createElement("div");
-          barraCaixa.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 9px;background:rgba(16,185,129,0.12);border:1px solid rgba(52,211,153,0.45);border-radius:7px;";
+          barraCaixa.setAttribute("role", "button");
+          barraCaixa.setAttribute("tabindex", "0");
+          barraCaixa.setAttribute("data-company-cash-toggle", estadoEmp.id);
+          barraCaixa.title = tUtils("Clique para investir dinheiro na companhia ou pagar dividendos", "Click to invest money in the company or pay dividends");
+          barraCaixa.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 9px;background:rgba(16,185,129,0.12);border:1px solid rgba(52,211,153,0.45);border-radius:7px;cursor:pointer;user-select:none;";
           const lblCaixa = document.createElement("span");
           lblCaixa.className = "pmw-stat-lbl";
           lblCaixa.textContent = tUtils("Dinheiro em caixa da empresa:", "Company cash on hand:");
           lblCaixa.style.cssText = "font-size:11px;font-weight:600;color:#cbd5e1;";
+          const dirCaixa = document.createElement("div");
+          dirCaixa.style.cssText = "display:flex;align-items:center;gap:6px;";
           const valorCaixa = document.createElement("strong");
           valorCaixa.className = "pmw-stat-val";
           valorCaixa.textContent = "…";
           valorCaixa.style.cssText = "font-size:13px;font-weight:700;color:#34d399;";
+          const chevronCaixa = document.createElement("span");
+          chevronCaixa.textContent = "▸";
+          chevronCaixa.style.cssText = "font-size:11px;font-weight:700;color:#34d399;";
+          dirCaixa.appendChild(valorCaixa);
+          dirCaixa.appendChild(chevronCaixa);
           barraCaixa.appendChild(lblCaixa);
-          barraCaixa.appendChild(valorCaixa);
+          barraCaixa.appendChild(dirCaixa);
+          const painelCaixaCia = document.createElement("div");
+          painelCaixaCia.setAttribute("data-company-cash-panel", estadoEmp.id);
+          painelCaixaCia.style.cssText = "display:none;flex-direction:column;gap:7px;padding:8px 9px;background:rgba(15,23,42,0.5);border:1px solid #334155;border-radius:7px;";
           const statusCia = document.createElement("div");
           statusCia.style.cssText = "font-size:11px;color:#cbd5e1;";
           const elementosEmp = {
@@ -28843,9 +30165,38 @@ ${locMode}`;
             badgeQtd,
             corpoCia,
             barraCaixa,
+            painelCaixaCia,
+            chevronCaixa,
             valorCaixa,
             statusCia
           };
+          const alternarCaixaEmpresa = async () => {
+            estadoEmp.caixaExpandida = !estadoEmp.caixaExpandida;
+            estadoEmp.statusCaixaMsg = null;
+            renderizarPainelCaixa(estadoEmp, elementosEmp);
+            if (estadoEmp.caixaExpandida && estadoEmp.ehPresidente && !estadoEmp.dadosInvestir) {
+              estadoEmp.carregandoCaixa = true;
+              renderizarPainelCaixa(estadoEmp, elementosEmp);
+              try {
+                await carregarDadosCaixaEmpresa(estadoEmp, elementosEmp, "investir", false);
+              } catch (err) {
+                estadoEmp.statusCaixaMsg = {
+                  tipo: "erro",
+                  texto: err && err.message ? err.message : tUtils("Falha ao carregar dados de transferência.", "Failed to load transfer details.")
+                };
+              } finally {
+                estadoEmp.carregandoCaixa = false;
+                renderizarPainelCaixa(estadoEmp, elementosEmp);
+              }
+            }
+          };
+          barraCaixa.addEventListener("click", alternarCaixaEmpresa);
+          barraCaixa.addEventListener("keydown", (e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              alternarCaixaEmpresa();
+            }
+          });
           const alternarExpansao = () => {
             estadoEmp.expandida = !estadoEmp.expandida;
             chevron.textContent = estadoEmp.expandida ? "▾" : "▸";
@@ -28899,6 +30250,73 @@ ${locMode}`;
             listaAcordeao.appendChild(item.card);
             return item;
           });
+          async function verificarPresidenciaInicialEmSegundoPlano() {
+            const pendentes = itensUi.filter((it) => !it.estadoEmp.presidenciaVerificada);
+            if (!pendentes.length) return;
+            let meuChar = { id: "", nome: "" };
+            try {
+              meuChar = await obterPersonagemJogandoAtual();
+            } catch (_) {
+            }
+            let houveAtualizacao = false;
+            for (let i = 0; i < pendentes.length; i++) {
+              if (!document.getElementById(ID_MODAL_LOCAIS)) break;
+              const { estadoEmp, elementosEmp } = pendentes[i];
+              if (estadoEmp.presidenciaVerificada || estadoEmp.carregado) continue;
+              if (i > 0) await sleep(650);
+              if (!document.getElementById(ID_MODAL_LOCAIS)) break;
+              if (estadoEmp.presidenciaVerificada || estadoEmp.carregado) continue;
+              try {
+                const urlComp = new URL(`/World/Popmundo.aspx/Company/${estadoEmp.id}`, window.location.origin).href;
+                const htmlComp = await buscarPaginaBackground(urlComp);
+                const docComp = parseHTML(htmlComp);
+                const nomeComp = extrairNomeCompanhiaDaPagina(docComp, "");
+                if (nomeComp) {
+                  estadoEmp.nome = nomeComp;
+                  elementosEmp.tituloCia.textContent = nomeComp;
+                }
+                const pres = extrairPresidenteDaPagina(docComp);
+                const urlTransferComp = descobrirUrlTransferenciaLocais(docComp, "");
+                let ehPres = false;
+                if (pres.id && meuChar.id) {
+                  ehPres = pres.id === meuChar.id;
+                } else if (pres.nome && meuChar.nome) {
+                  ehPres = normalizarNomeComparacao(pres.nome) === normalizarNomeComparacao(meuChar.nome);
+                } else if (urlTransferComp) {
+                  ehPres = true;
+                }
+                estadoEmp.ehPresidente = ehPres;
+                estadoEmp.presidenciaVerificada = true;
+                estadoEmp.presidenteNome = pres.nome || "";
+                if (!estadoEmp.caixaEmpresa) {
+                  const cx = extrairCaixaEmpresaDoDocumento(docComp);
+                  if (cx) estadoEmp.caixaEmpresa = cx;
+                }
+                if (!estadoEmp.urlTransferencia && urlTransferComp) {
+                  estadoEmp.urlTransferencia = urlTransferComp;
+                }
+                elementosEmp.badgePresidente.style.display = ehPres ? "inline-flex" : "none";
+                houveAtualizacao = true;
+              } catch (_) {
+              }
+            }
+            if (houveAtualizacao && Array.isArray(empresasConhecidas) && empresasConhecidas.length > 0) {
+              const porId = new Map(itensUi.map((it) => [String(it.estadoEmp.id), it.estadoEmp]));
+              empresasConhecidas = empresasConhecidas.map((e) => {
+                const st = porId.get(String(e.id));
+                if (!st) return e;
+                return {
+                  ...e,
+                  nome: st.nome || e.nome,
+                  qtdLocais: st.qtdLocais !== null ? st.qtdLocais : e.qtdLocais,
+                  ehPresidente: st.presidenciaVerificada ? st.ehPresidente : e.ehPresidente
+                };
+              });
+              const totalLoc = empresasConhecidas.reduce((acc, e) => acc + (Number(e.qtdLocais) || 0), 0);
+              salvarResumo(empresasConhecidas.length, totalLoc, empresasConhecidas);
+            }
+          }
+          verificarPresidenciaInicialEmSegundoPlano();
           let globalRodando = false;
           let globalParar = false;
           async function executarLoteGlobal(modo) {
@@ -29083,8 +30501,8 @@ ${locMode}`;
       },
       get descricao() {
         return tUtils(
-          "Percorre todas as companhias do personagem em segundo plano e repara automaticamente os locais que precisam de manutenção.",
-          "Iterates through all character companies in the background and automatically repairs locales that need maintenance."
+          "Percorre todas as companhias do personagem e repara automaticamente os locais que precisam de manutenção. Transferência de dinheiro dos locais e da cia.",
+          "Iterates through all character companies and automatically repairs locales that need maintenance. Locale and company money transfers."
         );
       },
       corDestaque: "#f59e0b",
@@ -30297,6 +31715,7 @@ ${locMode}`;
     let instanciaAtiva = null;
     let activeCleanup = null;
     let setLangHandler = null;
+    let refreshBackupUiHandler = null;
     function desmontar() {
       if (typeof activeCleanup === "function") {
         try {
@@ -30307,6 +31726,7 @@ ${locMode}`;
         activeCleanup = null;
       }
       setLangHandler = null;
+      refreshBackupUiHandler = null;
       instanciaAtiva = null;
     }
     function montar(opcoes = {}) {
@@ -41253,6 +42673,22 @@ ${locMode}`;
       setLangHandler = (lang) => {
         setLanguage(lang === "en" ? "en" : "pt");
       };
+      refreshBackupUiHandler = () => {
+        const newProfiles = readJson(KEYS.tourProfiles, []);
+        tourProfiles = (Array.isArray(newProfiles) ? newProfiles : []).map(normalizeProfile);
+        const newSources = readJson(KEYS.profileSources, []);
+        profileSources = Array.isArray(newSources) ? newSources : [];
+        const newRoutes = readJson(KEYS.savedRoutes, []);
+        savedRoutes = (Array.isArray(newRoutes) ? newRoutes : []).map(normalizeSavedRoute).filter((r) => r.name && r.entries.length);
+        const newQueue = readJson(KEYS.queue, []);
+        tourQueue = Array.isArray(newQueue) ? newQueue : [];
+        renderProfiles();
+        populateQuickProfiles();
+        renderSavedRoutes();
+        populateQuickSavedRoutes();
+        renderQueue();
+        updateQueueDock();
+      };
       activeCleanup = cleanupModuleDomAndListeners;
       setHidden(false);
       applyLanguage();
@@ -41284,8 +42720,8 @@ ${locMode}`;
       },
       get descricao() {
         return tUtils(
-          "Gerenciador completo de convites de turnê com rotas rápidas, perfis, Google Sheets, fila em lotes, verificação de datas e envio automatizado.",
-          "Full tour invitation manager with quick routes, profiles, Google Sheets, queued batches, date verification, and automated sending."
+          "Crie Perfis das bandas, salve Rotas de turnês, crie as rotas das bandas e envie convites individualmente ou em lotes automaticamente.",
+          "Create band Profiles, save tour Routes, build band routes, and automatically send invitations individually or in batches."
         );
       },
       corDestaque: "#38bdf8",
@@ -41295,6 +42731,37 @@ ${locMode}`;
         if (typeof setLangHandler === "function") {
           setLangHandler(novoIdioma);
         }
+      },
+      exportBackup() {
+        return {
+          tourProfiles: readJson(KEYS.tourProfiles, []),
+          profileSources: readJson(KEYS.profileSources, []),
+          selectedProfile: storageGetRaw(KEYS.selectedProfile, ""),
+          savedRoutes: readJson(KEYS.savedRoutes, []),
+          selectedSavedRoute: storageGetRaw(KEYS.selectedSavedRoute, ""),
+          prefixText: storageGetRaw(KEYS.prefixText, ""),
+          prefixState: storageGetRaw(KEYS.prefixState, ""),
+          queue: readJson(KEYS.queue, []),
+          queueSavedAt: storageGetRaw(KEYS.queueSavedAt, "")
+        };
+      },
+      importBackup(data) {
+        if (!data || typeof data !== "object") return false;
+        if (Array.isArray(data.tourProfiles)) writeJson(KEYS.tourProfiles, data.tourProfiles);
+        if (Array.isArray(data.profileSources)) writeJson(KEYS.profileSources, data.profileSources);
+        if (typeof data.selectedProfile === "string") storageSetRaw(KEYS.selectedProfile, data.selectedProfile);
+        if (Array.isArray(data.savedRoutes)) writeJson(KEYS.savedRoutes, data.savedRoutes);
+        if (typeof data.selectedSavedRoute === "string") storageSetRaw(KEYS.selectedSavedRoute, data.selectedSavedRoute);
+        if (typeof data.prefixText === "string") storageSetRaw(KEYS.prefixText, data.prefixText);
+        if (typeof data.prefixState === "string") storageSetRaw(KEYS.prefixState, data.prefixState);
+        if (Array.isArray(data.queue)) writeJson(KEYS.queue, data.queue);
+        if (data.queueSavedAt !== void 0 && data.queueSavedAt !== null) {
+          storageSetRaw(KEYS.queueSavedAt, String(data.queueSavedAt));
+        }
+        if (typeof refreshBackupUiHandler === "function") {
+          refreshBackupUiHandler();
+        }
+        return true;
       }
     };
   }
@@ -41393,6 +42860,45 @@ ${locMode}`;
       });
     }
     const onHostReady = () => registrarTodosNoHost();
+    const modColetor = modulosExtras.find((m) => m && m.id === "char-coletor-autografos");
+    const modBlog = modulosExtras.find((m) => m && m.id === "char-controle-blog");
+    const modInteracao = modulosExtras.find((m) => m && m.id === "char-interacao");
+    const modPichador = modulosExtras.find((m) => m && m.id === "char-pichador");
+    const modUsoItens = modulosExtras.find((m) => m && m.id === "char-uso-itens");
+    const modCiaConvites = modulosExtras.find((m) => m && m.id === "cia-convites-bandas");
+    registrarProvedorBackup("complementos", {
+      exportData() {
+        return {
+          charColetorAutografos: modColetor?.exportBackup ? modColetor.exportBackup() : null,
+          charControleBlog: modBlog?.exportBackup ? modBlog.exportBackup() : null,
+          charInteracao: modInteracao?.exportBackup ? modInteracao.exportBackup() : null,
+          charPichador: modPichador?.exportBackup ? modPichador.exportBackup() : null,
+          charUsoItens: modUsoItens?.exportBackup ? modUsoItens.exportBackup() : null,
+          ciaConvitesBandas: modCiaConvites?.exportBackup ? modCiaConvites.exportBackup() : null
+        };
+      },
+      importData(payload) {
+        if (!payload || typeof payload !== "object") return;
+        if (payload.charColetorAutografos && modColetor?.importBackup) {
+          modColetor.importBackup(payload.charColetorAutografos);
+        }
+        if (payload.charControleBlog && modBlog?.importBackup) {
+          modBlog.importBackup(payload.charControleBlog);
+        }
+        if (payload.charInteracao && modInteracao?.importBackup) {
+          modInteracao.importBackup(payload.charInteracao);
+        }
+        if (payload.charPichador && modPichador?.importBackup) {
+          modPichador.importBackup(payload.charPichador);
+        }
+        if (payload.charUsoItens && modUsoItens?.importBackup) {
+          modUsoItens.importBackup(payload.charUsoItens);
+        }
+        if (payload.ciaConvitesBandas && modCiaConvites?.importBackup) {
+          modCiaConvites.importBackup(payload.ciaConvitesBandas);
+        }
+      }
+    });
     const onLangChange = (ev) => {
       const novo = ev && ev.detail || host.__pmUtilsCurrentIdioma;
       if (novo === "pt" || novo === "en") {

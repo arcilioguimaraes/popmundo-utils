@@ -56,7 +56,8 @@ export function criarModuloManutencaoCompanhia() {
                 ? empresas.map(e => ({
                     id: String(e.id),
                     nome: String(e.nome || '').trim(),
-                    qtdLocais: typeof e.qtdLocais === 'number' ? e.qtdLocais : null
+                    qtdLocais: typeof e.qtdLocais === 'number' ? e.qtdLocais : null,
+                    ehPresidente: typeof e.ehPresidente === 'boolean' ? e.ehPresidente : null
                 }))
                 : null;
             const payload = {
@@ -243,6 +244,40 @@ export function criarModuloManutencaoCompanhia() {
         setupNotificationCompactor();
     }
 
+    function extrairNotificacaoPagina(doc) {
+        if (!doc) return { tipo: '', texto: '' };
+        const seletoresErroNotif = [
+            '.notification-error',
+            '.notificationError',
+            '#ppm-notifications .error',
+            '#ctl00_cphTopColumn_ctl00_divNotifications .error'
+        ];
+        for (const sel of seletoresErroNotif) {
+            const el = doc.querySelector(sel);
+            const txt = limparTextoLocal(el);
+            if (txt && txt.length > 1) return { tipo: 'erro', texto: txt };
+        }
+        const seletoresNotif = [
+            '.notification-success',
+            '.notificationSuccess',
+            '.notification-real',
+            '#ppm-notifications div',
+            '#ppm-notifications p',
+            '#ctl00_cphTopColumn_ctl00_divNotifications div',
+            '#ctl00_cphTopColumn_ctl00_divNotifications p'
+        ];
+        for (const sel of seletoresNotif) {
+            const els = Array.from(doc.querySelectorAll(sel));
+            for (const el of els) {
+                const txt = limparTextoLocal(el);
+                if (!txt || /nenhuma nova informa[çc][ãa]o|no new information/i.test(txt)) continue;
+                const ehErro = /erro|n[ãa]o pode|n[ãa]o tem dinheiro|insuficiente|cannot|not enough|failed|aguard|esperar|must wait/i.test(txt);
+                return { tipo: ehErro ? 'erro' : 'ok', texto: txt };
+            }
+        }
+        return { tipo: '', texto: '' };
+    }
+
     function extrairMensagemErro(doc) {
         if (!doc) return '';
         const seletoresErro = [
@@ -381,8 +416,8 @@ export function criarModuloManutencaoCompanhia() {
     }
 
     function extrairMoedaTexto(texto) {
-        const m = String(texto || '').match(/(-?[0-9]{1,3}(?:[.,][0-9]{3})*(?:,[0-9]{2}|\.[0-9]{2})?\s*(?:M\$|\$|€|£))/i);
-        return m && m[1] ? m[1].trim() : '';
+        const m = String(texto || '').match(/(-?\s*(?:[0-9]{1,3}(?:[.,][0-9]{3})*|[0-9]+)(?:,[0-9]{2}|\.[0-9]{2})?\s*(?:M\$|\$|€|£))/i);
+        return m && m[1] ? m[1].replace(/^-\s+/, '-').trim() : '';
     }
 
     function extrairCompanhias(doc) {
@@ -631,7 +666,7 @@ export function criarModuloManutencaoCompanhia() {
 
             const porHref = links.find(a => {
                 const href = String(a.getAttribute('href') || a.href || '');
-                return /\/Company\/[^/]*(?:Transfer|Money|Cash|LocaleMoney)/i.test(href) && !/\/Locales\//i.test(href);
+                return /\/Company\/[^/]*(?:Transfer|Money|Cash|LocaleMoney)/i.test(href) && !/\/Locales\/|Invest|Dividend|Donate|GiveMoney/i.test(href);
             });
             if (porHref) {
                 try {
@@ -643,6 +678,182 @@ export function criarModuloManutencaoCompanhia() {
             return new URL(`/World/Popmundo.aspx/Company/TransferMoney/${companyId}`, window.location.origin).href;
         }
         return '';
+    }
+
+    function descobrirUrlInvestirEmpresa(doc, companyId = '') {
+        if (doc && typeof doc.querySelectorAll === 'function') {
+            const links = Array.from(doc.querySelectorAll('#ppm-sidemenu a[href], #ctl00_cphRightColumn a[href], .sidemenu a[href], a[href]'));
+            const porTexto = links.find(a => {
+                const href = String(a.getAttribute('href') || a.href || '');
+                if (!/\/Company\//i.test(href)) return false;
+                const txt = limparTextoLocal(a);
+                return /investir\s+dinheiro\s+na\s+companhia|invest\s+(?:money\s+in|in)\s+company|give\s+money\s+to\s+company|transferir\s+dinheiro\s+para/i.test(txt);
+            });
+            if (porTexto) {
+                try {
+                    return new URL(porTexto.getAttribute('href') || porTexto.href, window.location.origin).href;
+                } catch (_) {}
+            }
+
+            const porHref = links.find(a => {
+                const href = String(a.getAttribute('href') || a.href || '');
+                return /\/Company\/[^/]*(?:InvestMoney|Invest|GiveMoney|DonateMoney|AddMoney)/i.test(href) && !/\/Locales\/|TransferMoney/i.test(href);
+            });
+            if (porHref) {
+                try {
+                    return new URL(porHref.getAttribute('href') || porHref.href, window.location.origin).href;
+                } catch (_) {}
+            }
+        }
+        if (companyId) {
+            return new URL(`/World/Popmundo.aspx/Company/InvestMoney/${companyId}`, window.location.origin).href;
+        }
+        return '';
+    }
+
+    function descobrirUrlDividendosEmpresa(doc, companyId = '') {
+        if (doc && typeof doc.querySelectorAll === 'function') {
+            const links = Array.from(doc.querySelectorAll('#ppm-sidemenu a[href], #ctl00_cphRightColumn a[href], .sidemenu a[href], a[href]'));
+            const porTexto = links.find(a => {
+                const href = String(a.getAttribute('href') || a.href || '');
+                if (!/\/Company\//i.test(href)) return false;
+                const txt = limparTextoLocal(a);
+                return /pagar\s+dividendos?|pay\s+dividends?/i.test(txt);
+            });
+            if (porTexto) {
+                try {
+                    return new URL(porTexto.getAttribute('href') || porTexto.href, window.location.origin).href;
+                } catch (_) {}
+            }
+
+            const porHref = links.find(a => {
+                const href = String(a.getAttribute('href') || a.href || '');
+                return /\/Company\/[^/]*(?:PayDividends|Dividends?)/i.test(href) && !/\/Locales\//i.test(href);
+            });
+            if (porHref) {
+                try {
+                    return new URL(porHref.getAttribute('href') || porHref.href, window.location.origin).href;
+                } catch (_) {}
+            }
+        }
+        if (companyId) {
+            return new URL(`/World/Popmundo.aspx/Company/PayDividends/${companyId}`, window.location.origin).href;
+        }
+        return '';
+    }
+
+    function analisarPaginaInvestirEmpresa(doc, urlBase = '') {
+        if (!doc) return { valido: false };
+        const escopo = doc.querySelector('#ctl00_cphLeftColumn, #ppm-content') || doc.body;
+        if (!escopo) return { valido: false };
+
+        let dinheiroNaMao = '';
+        const blocosTexto = Array.from(escopo.querySelectorAll('p, .box div, .box'));
+        for (const el of blocosTexto) {
+            const t = limparTextoLocal(el);
+            if (!t) continue;
+            if (/a\s+seu\s+dispor|at\s+your\s+disposal|voc[êe]\s+tem|you\s+(?:currently\s+)?have/i.test(t)) {
+                const m = extrairMoedaTexto(t);
+                if (m) {
+                    dinheiroNaMao = m;
+                    break;
+                }
+            }
+        }
+        if (!dinheiroNaMao) {
+            dinheiroNaMao = extrairMoedaTexto(limparTextoLocal(escopo));
+        }
+
+        const btnSubmit = Array.from(escopo.querySelectorAll('input[type="submit"], button[type="submit"], button:not([type])')).find(el =>
+            /transferir\s+dinheiro|transfer\s+money|invest/i.test(`${el.getAttribute('value') || ''} ${el.textContent || ''}`.trim())
+        ) || escopo.querySelector('form input[type="submit"], form button[type="submit"]') || null;
+
+        const form = (btnSubmit && btnSubmit.closest && btnSubmit.closest('form')) || escopo.querySelector('form') || doc.querySelector('form');
+        const input = form
+            ? Array.from(form.querySelectorAll('input')).find(el => {
+                const tipo = String(el.getAttribute('type') || 'text').toLowerCase();
+                return ['text', 'number', ''].includes(tipo);
+            }) || null
+            : null;
+
+        const erroMsg = extrairMensagemErro(doc);
+        const notif = extrairNotificacaoPagina(doc);
+        const btnRotulo = btnSubmit ? (btnSubmit.getAttribute('value') || limparTextoLocal(btnSubmit)) : '';
+
+        return {
+            valido: Boolean(form && input && btnSubmit && botaoDisponivel(btnSubmit)),
+            doc,
+            urlBase,
+            form,
+            input,
+            btnSubmit,
+            btnRotulo,
+            dinheiroNaMao,
+            erroMsg: erroMsg || (notif.tipo === 'erro' ? notif.texto : '')
+        };
+    }
+
+    function analisarPaginaDividendosEmpresa(doc, urlBase = '') {
+        if (!doc) return { valido: false };
+        const escopo = doc.querySelector('#ctl00_cphLeftColumn, #ppm-content') || doc.body;
+        if (!escopo) return { valido: false };
+
+        let caixaBanco = extrairCaixaEmpresaDoDocumento(doc);
+        let infoTaxa = '';
+        let avisoImportante = '';
+        let bloqueioMsg = extrairMensagemErro(doc);
+
+        const paragrafos = Array.from(escopo.querySelectorAll('p, .box div'));
+        for (const p of paragrafos) {
+            if (p.children && p.children.length > 6) continue;
+            const t = limparTextoLocal(p);
+            if (!t) continue;
+            if (!caixaBanco && /(?:no\s+banco|in\s+the\s+bank|tem\s+[0-9])/i.test(t)) {
+                const m = extrairMoedaTexto(t);
+                if (m) caixaBanco = m;
+            }
+            if (!infoTaxa && /taxar|tax\b|tribut/i.test(t)) {
+                infoTaxa = t;
+            }
+            if (!avisoImportante && /uma\s+vez\s+por\s+ano|once\s+(?:a|per)\s+year|dois\s+meses|two\s+months/i.test(t)) {
+                avisoImportante = t;
+            }
+            if (!bloqueioMsg && /j[áa]\s+(?:pagou|distribuiu)|already\s+(?:paid|distributed)|precisa\s+esperar|must\s+wait|apenas\s+uma\s+vez/i.test(t) && !/voc[êe]\s+s[óo]\s+pode\s+distribuir/i.test(t)) {
+                bloqueioMsg = t;
+            }
+        }
+
+        const btnSubmit = Array.from(escopo.querySelectorAll('input[type="submit"], button[type="submit"], button:not([type])')).find(el =>
+            /pagar\s+dividendos?|pay\s+dividends?/i.test(`${el.getAttribute('value') || ''} ${el.textContent || ''}`.trim())
+        ) || escopo.querySelector('form input[type="submit"], form button[type="submit"]') || null;
+
+        const form = (btnSubmit && btnSubmit.closest && btnSubmit.closest('form')) || escopo.querySelector('form') || doc.querySelector('form');
+        const input = form
+            ? Array.from(form.querySelectorAll('input')).find(el => {
+                const tipo = String(el.getAttribute('type') || 'text').toLowerCase();
+                return ['text', 'number', ''].includes(tipo);
+            }) || null
+            : null;
+
+        const notif = extrairNotificacaoPagina(doc);
+        if (!bloqueioMsg && notif.tipo === 'erro') {
+            bloqueioMsg = notif.texto;
+        }
+        const btnRotulo = btnSubmit ? (btnSubmit.getAttribute('value') || limparTextoLocal(btnSubmit)) : '';
+
+        return {
+            valido: Boolean(form && input && btnSubmit && botaoDisponivel(btnSubmit)),
+            doc,
+            urlBase,
+            form,
+            input,
+            btnSubmit,
+            btnRotulo,
+            caixaBanco,
+            infoTaxa,
+            avisoImportante,
+            bloqueioMsg
+        };
     }
 
     function extrairQualidadeCelula(td) {
@@ -1088,7 +1299,15 @@ export function criarModuloManutencaoCompanhia() {
             if (!empresas.length && /\/Company\/\d+/i.test(window.location.pathname)) {
                 empresas = extrairCompanhias(document);
             }
-            empresasConhecidas = empresas.map(e => ({ ...e, qtdLocais: null }));
+            const conhecidoPorId = new Map((empresasConhecidas || []).map(e => [String(e.id), e]));
+            empresasConhecidas = empresas.map(e => {
+                const ant = conhecidoPorId.get(String(e.id));
+                return {
+                    ...e,
+                    qtdLocais: ant && typeof ant.qtdLocais === 'number' ? ant.qtdLocais : null,
+                    ehPresidente: ant && typeof ant.ehPresidente === 'boolean' ? ant.ehPresidente : null
+                };
+            });
             return empresas;
         }
 
@@ -1109,6 +1328,7 @@ export function criarModuloManutencaoCompanhia() {
 
             try {
                 atualizarBaloes(null, null);
+                const meuChar = await obterPersonagemJogandoAtual();
                 const empresas = await obterListaCompanhiasDetalhada();
                 const ids = empresas.map(e => e.id);
                 atualizarBaloes(ids.length, null);
@@ -1122,13 +1342,34 @@ export function criarModuloManutencaoCompanhia() {
                     const emp = empresas[i];
                     const urlLocales = new URL(`/World/Popmundo.aspx/Company/Locales/${emp.id}`, window.location.origin).href;
                     let qtd = 0;
+                    let ehPresidente = null;
                     try {
                         const htmlLocales = await buscarPaginaBackground(urlLocales);
                         const docLocales = parseHTML(htmlLocales);
                         qtd = contarLocaisNaPagina(docLocales);
                         somaLocais += qtd;
+                        if (descobrirUrlTransferenciaLocais(docLocales, '')) {
+                            ehPresidente = true;
+                        } else {
+                            try {
+                                await sleep(600);
+                                const urlComp = new URL(`/World/Popmundo.aspx/Company/${emp.id}`, window.location.origin).href;
+                                const htmlComp = await buscarPaginaBackground(urlComp);
+                                const docComp = parseHTML(htmlComp);
+                                const pres = extrairPresidenteDaPagina(docComp);
+                                if (pres.id && meuChar.id) {
+                                    ehPresidente = pres.id === meuChar.id;
+                                } else if (pres.nome && meuChar.nome) {
+                                    ehPresidente = normalizarNomeComparacao(pres.nome) === normalizarNomeComparacao(meuChar.nome);
+                                } else if (descobrirUrlTransferenciaLocais(docComp, '')) {
+                                    ehPresidente = true;
+                                } else if (pres.id || pres.nome) {
+                                    ehPresidente = false;
+                                }
+                            } catch (_) {}
+                        }
                     } catch (_) {}
-                    resumoEmpresas.push({ id: emp.id, nome: emp.nome, qtdLocais: qtd });
+                    resumoEmpresas.push({ id: emp.id, nome: emp.nome, qtdLocais: qtd, ehPresidente });
                 }
 
                 empresasConhecidas = resumoEmpresas;
@@ -1148,27 +1389,28 @@ export function criarModuloManutencaoCompanhia() {
             const doc = parseHTML(html);
 
             const qtdLocais = contarLocaisNaPagina(doc);
+            const ehPresDetectado = Boolean(descobrirUrlTransferenciaLocais(doc, ''));
             const botao = encontrarBotaoRepararLocais(doc);
             if (!botao) {
                 registrarLog(fmtUtils('Companhia {id} ({qtd} local(is)): nenhum local precisa de reparo.', 'Company {id} ({qtd} locale(s)): no locale needs repair.', { id: companyId, qtd: qtdLocais }));
-                return { reparado: false, qtdLocais };
+                return { reparado: false, qtdLocais, ehPresidente: ehPresDetectado ? true : null };
             }
 
             if (!botaoDisponivel(botao)) {
                 registrarLog(fmtUtils('Companhia {id} ({qtd} local(is)): botão de reparo indisponível/desabilitado.', 'Company {id} ({qtd} locale(s)): repair button unavailable/disabled.', { id: companyId, qtd: qtdLocais }));
-                return { reparado: false, qtdLocais };
+                return { reparado: false, qtdLocais, ehPresidente: ehPresDetectado ? true : null };
             }
 
             const form = botao.closest('form') || doc.querySelector('form');
             if (!form) {
                 registrarLog(fmtUtils('Companhia {id}: formulário de reparo não encontrado.', 'Company {id}: repair form not found.', { id: companyId }));
-                return { reparado: false, qtdLocais };
+                return { reparado: false, qtdLocais, ehPresidente: ehPresDetectado ? true : null };
             }
 
             const nomeBotao = botao.getAttribute('name') || botao.getAttribute('id');
             if (!nomeBotao) {
                 registrarLog(fmtUtils('Companhia {id}: nome do botão de reparo ausente.', 'Company {id}: repair button name missing.', { id: companyId }));
-                return { reparado: false, qtdLocais };
+                return { reparado: false, qtdLocais, ehPresidente: ehPresDetectado ? true : null };
             }
 
             const body = coletarDadosFormulario(doc, form, botao);
@@ -1180,17 +1422,17 @@ export function criarModuloManutencaoCompanhia() {
             const erroPosPost = extrairMensagemErro(postDoc);
             if (erroPosPost) {
                 registrarLog(fmtUtils('Companhia {id}: aviso/erro após envio — {err}', 'Company {id}: warning/error after submit — {err}', { id: companyId, err: erroPosPost }));
-                return { reparado: false, qtdLocais };
+                return { reparado: false, qtdLocais, ehPresidente: ehPresDetectado ? true : null };
             }
 
             const botaoPosPost = encontrarBotaoRepararLocais(postDoc);
             if (botaoPosPost && botaoDisponivel(botaoPosPost)) {
                 registrarLog(fmtUtils('Companhia {id}: reparo pode não ter sido concluído.', 'Company {id}: repair may not have completed.', { id: companyId }));
-                return { reparado: false, qtdLocais };
+                return { reparado: false, qtdLocais, ehPresidente: ehPresDetectado ? true : null };
             }
 
             registrarLog(fmtUtils('Companhia {id}: todos os locais reparados!', 'Company {id}: all locales repaired!', { id: companyId }));
-            return { reparado: true, qtdLocais };
+            return { reparado: true, qtdLocais, ehPresidente: ehPresDetectado ? true : null };
         }
 
         btnReparar.onclick = async () => {
@@ -1245,13 +1487,23 @@ export function criarModuloManutencaoCompanhia() {
                         const resCia = await repararLocaisDaCompanhia(id);
                         const qtd = resCia.qtdLocais || 0;
                         totalLocaisAcumulado += qtd;
-                        resumoEmpresas.push({ id, nome: emp.nome, qtdLocais: qtd });
+                        const empConhecida = (empresasConhecidas || []).find(e => String(e.id) === String(id));
+                        const ehPresFinal = typeof resCia.ehPresidente === 'boolean'
+                            ? resCia.ehPresidente
+                            : (empConhecida && typeof empConhecida.ehPresidente === 'boolean' ? empConhecida.ehPresidente : null);
+                        resumoEmpresas.push({ id, nome: emp.nome, qtdLocais: qtd, ehPresidente: ehPresFinal });
                         atualizarBaloes(ids.length, totalLocaisAcumulado);
                         if (resCia.reparado) reparados++;
                         else ignoradosOuErros++;
                     } catch (err) {
                         ignoradosOuErros++;
-                        resumoEmpresas.push({ id, nome: emp.nome, qtdLocais: 0 });
+                        const empConhecida = (empresasConhecidas || []).find(e => String(e.id) === String(id));
+                        resumoEmpresas.push({
+                            id,
+                            nome: emp.nome,
+                            qtdLocais: 0,
+                            ehPresidente: empConhecida && typeof empConhecida.ehPresidente === 'boolean' ? empConhecida.ehPresidente : null
+                        });
                         registrarLog(fmtUtils('Erro na companhia {id}: {msg}', 'Error in company {id}: {msg}', { id, msg: err.message }));
                     }
                 }
@@ -1608,6 +1860,8 @@ export function criarModuloManutencaoCompanhia() {
 
                     const locais = extrairLocaisDetalhadosDaPagina(docLocales);
                     let urlTransferencia = descobrirUrlTransferenciaLocais(docLocales, '');
+                    let urlInvestir = descobrirUrlInvestirEmpresa(docLocales, '');
+                    let urlDividendos = descobrirUrlDividendosEmpresa(docLocales, '');
                     let caixaEmpresa = extrairCaixaEmpresaDoDocumento(docLocales);
                     let presidente = { id: '', nome: '' };
 
@@ -1624,6 +1878,8 @@ export function criarModuloManutencaoCompanhia() {
                         }
                         if (!caixaEmpresa) caixaEmpresa = extrairCaixaEmpresaDoDocumento(docComp);
                         if (!urlTransferencia) urlTransferencia = descobrirUrlTransferenciaLocais(docComp, '');
+                        if (!urlInvestir) urlInvestir = descobrirUrlInvestirEmpresa(docComp, '');
+                        if (!urlDividendos) urlDividendos = descobrirUrlDividendosEmpresa(docComp, '');
                         presidente = extrairPresidenteDaPagina(docComp);
                     } catch (_) {}
 
@@ -1641,6 +1897,12 @@ export function criarModuloManutencaoCompanhia() {
                     if (ehPresidente) {
                         if (!urlTransferencia) {
                             urlTransferencia = descobrirUrlTransferenciaLocais(null, estadoEmp.id);
+                        }
+                        if (!urlInvestir) {
+                            urlInvestir = descobrirUrlInvestirEmpresa(null, estadoEmp.id);
+                        }
+                        if (!urlDividendos) {
+                            urlDividendos = descobrirUrlDividendosEmpresa(null, estadoEmp.id);
                         }
                         if (urlTransferencia) {
                             try {
@@ -1685,14 +1947,33 @@ export function criarModuloManutencaoCompanhia() {
                     estadoEmp.locais = locais;
                     estadoEmp.caixaEmpresa = caixaEmpresa;
                     estadoEmp.ehPresidente = ehPresidente;
+                    estadoEmp.presidenciaVerificada = true;
                     estadoEmp.presidenteNome = presidente.nome || '';
                     estadoEmp.urlTransferencia = urlTransferencia;
+                    estadoEmp.urlInvestir = urlInvestir;
+                    estadoEmp.urlDividendos = urlDividendos;
                     estadoEmp.dadosTransfer = dadosTransfer;
+                    estadoEmp.dadosInvestir = null;
+                    estadoEmp.dadosDividendos = null;
                     estadoEmp.carregado = true;
 
                     elementosEmp.badgePresidente.style.display = ehPresidente ? 'inline-flex' : 'none';
                     elementosEmp.badgeQtd.textContent = fmtUtils('{n} locais', '{n} locales', { n: locais.length });
                     elementosEmp.valorCaixa.textContent = caixaEmpresa || tUtils('Sem informação', 'No info');
+                    if (Array.isArray(empresasConhecidas) && empresasConhecidas.length > 0) {
+                        let alterouResumo = false;
+                        empresasConhecidas = empresasConhecidas.map(e => {
+                            if (String(e.id) === String(estadoEmp.id)) {
+                                alterouResumo = true;
+                                return { ...e, nome: estadoEmp.nome, qtdLocais: locais.length, ehPresidente };
+                            }
+                            return e;
+                        });
+                        if (alterouResumo) {
+                            const totalLocaisAtual = empresasConhecidas.reduce((acc, item) => acc + (Number(item.qtdLocais) || 0), 0);
+                            salvarResumo(empresasConhecidas.length, totalLocaisAtual, empresasConhecidas);
+                        }
+                    }
                     renderizarConteudoEmpresaExpandida(estadoEmp, elementosEmp);
                 } catch (err) {
                     elementosEmp.statusCia.textContent = fmtUtils('Erro ao carregar empresa: {msg}', 'Error loading company: {msg}', { msg: err.message });
@@ -1755,12 +2036,14 @@ export function criarModuloManutencaoCompanhia() {
                         const mapaId = new Map(novoTransfer.linhas.map(l => [l.id, l]));
                         const mapaNome = new Map(novoTransfer.linhas.map(l => [normalizarNomeComparacao(l.nome), l]));
                         estadoEmp.locais.forEach(loc => {
+                            delete loc._valorTransferDigitado;
                             const upd = mapaId.get(loc.id) || mapaNome.get(normalizarNomeComparacao(loc.nome));
                             if (upd) {
                                 if (upd.dinheiro) loc.dinheiro = upd.dinheiro;
                                 if (upd.inputName) loc.inputName = upd.inputName;
                             }
                         });
+                        estadoEmp.rascunhoLote = '';
                         renderizarConteudoEmpresaExpandida(estadoEmp, elementosEmp);
                     } else {
                         await carregarDetalhesEmpresa(estadoEmp, elementosEmp, true);
@@ -1787,12 +2070,390 @@ export function criarModuloManutencaoCompanhia() {
                 }
             }
 
+            async function carregarDadosCaixaEmpresa(estadoEmp, elementosEmp, tipo, forcar = false) {
+                if (!estadoEmp.ehPresidente) return null;
+                if (tipo === 'investir') {
+                    if (estadoEmp.dadosInvestir && !forcar) return estadoEmp.dadosInvestir;
+                    const url = estadoEmp.urlInvestir || descobrirUrlInvestirEmpresa(null, estadoEmp.id);
+                    estadoEmp.urlInvestir = url;
+                    const html = await buscarPaginaBackground(url);
+                    const doc = parseHTML(html);
+                    const dados = analisarPaginaInvestirEmpresa(doc, url);
+                    estadoEmp.dadosInvestir = dados;
+                    if (dados.dinheiroNaMao) {
+                        estadoEmp.dinheiroNaMao = dados.dinheiroNaMao;
+                    }
+                    return dados;
+                }
+                if (estadoEmp.dadosDividendos && !forcar) return estadoEmp.dadosDividendos;
+                const url = estadoEmp.urlDividendos || descobrirUrlDividendosEmpresa(null, estadoEmp.id);
+                estadoEmp.urlDividendos = url;
+                const html = await buscarPaginaBackground(url);
+                const doc = parseHTML(html);
+                const dados = analisarPaginaDividendosEmpresa(doc, url);
+                estadoEmp.dadosDividendos = dados;
+                if (dados.caixaBanco) {
+                    estadoEmp.caixaEmpresa = dados.caixaBanco;
+                    elementosEmp.valorCaixa.textContent = dados.caixaBanco;
+                }
+                return dados;
+            }
+
+            async function executarAcaoCaixaEmpresa(estadoEmp, elementosEmp, tipo, valorStr) {
+                if (estadoEmp.enviandoCaixa) return false;
+                const dados = tipo === 'investir' ? estadoEmp.dadosInvestir : estadoEmp.dadosDividendos;
+                if (!dados || !dados.valido || !dados.form || !dados.input || !dados.btnSubmit) {
+                    return false;
+                }
+
+                estadoEmp.enviandoCaixa = true;
+                try {
+                    const body = coletarDadosFormulario(dados.doc, dados.form, dados.btnSubmit);
+                    const nomeCampo = dados.input.getAttribute('name') || dados.input.getAttribute('id');
+                    if (!nomeCampo) {
+                        throw new Error(tUtils('Campo de valor não encontrado no formulário.', 'Amount input not found in form.'));
+                    }
+                    body.set(nomeCampo, valorStr);
+
+                    const urlPost = resolverActionFormulario(dados.form, dados.urlBase);
+                    await sleep(COOLDOWN_MS);
+                    const postHtml = await enviarFormularioBackground(urlPost, body);
+                    const postDoc = parseHTML(postHtml);
+
+                    const erroPost = extrairMensagemErro(postDoc);
+                    const notifPost = extrairNotificacaoPagina(postDoc);
+                    if (erroPost || notifPost.tipo === 'erro') {
+                        const msgErro = erroPost || notifPost.texto;
+                        estadoEmp.statusCaixaMsg = { tipo: 'erro', texto: msgErro };
+                        definirStatusModal(msgErro, 'erro');
+                        registrarLog(`${estadoEmp.nome}: ${msgErro}`);
+                        await carregarDadosCaixaEmpresa(estadoEmp, elementosEmp, tipo, true);
+                        renderizarPainelCaixa(estadoEmp, elementosEmp);
+                        return false;
+                    }
+
+                    if (tipo === 'investir') {
+                        const novoInv = analisarPaginaInvestirEmpresa(postDoc, urlPost);
+                        if (novoInv.dinheiroNaMao) {
+                            estadoEmp.dinheiroNaMao = novoInv.dinheiroNaMao;
+                        }
+                        estadoEmp.dadosInvestir = novoInv.form ? novoInv : null;
+                        // Atualiza saldo da empresa buscando a página principal da cia ou dividendos
+                        try {
+                            await sleep(400);
+                            const htmlComp = await buscarPaginaBackground(`/World/Popmundo.aspx/Company/${estadoEmp.id}`);
+                            const docComp = parseHTML(htmlComp);
+                            const novoCaixa = extrairCaixaEmpresaDoDocumento(docComp);
+                            if (novoCaixa) {
+                                estadoEmp.caixaEmpresa = novoCaixa;
+                                elementosEmp.valorCaixa.textContent = novoCaixa;
+                            }
+                            if (!estadoEmp.dinheiroNaMao) {
+                                await carregarDadosCaixaEmpresa(estadoEmp, elementosEmp, 'investir', true);
+                            }
+                        } catch (_) {}
+                        const msgOk = notifPost.texto || fmtUtils(
+                            '{cia}: {v} M$ transferidos para a companhia!',
+                            '{cia}: {v} M$ transferred to company!',
+                            { cia: estadoEmp.nome, v: valorStr }
+                        );
+                        estadoEmp.statusCaixaMsg = { tipo: 'ok', texto: msgOk };
+                        definirStatusModal(msgOk, 'ok');
+                        statusBox.textContent = msgOk;
+                        registrarLog(msgOk);
+                    } else {
+                        const novoDiv = analisarPaginaDividendosEmpresa(postDoc, urlPost);
+                        if (novoDiv.caixaBanco) {
+                            estadoEmp.caixaEmpresa = novoDiv.caixaBanco;
+                            elementosEmp.valorCaixa.textContent = novoDiv.caixaBanco;
+                        } else {
+                            try {
+                                await sleep(400);
+                                const htmlComp = await buscarPaginaBackground(`/World/Popmundo.aspx/Company/${estadoEmp.id}`);
+                                const docComp = parseHTML(htmlComp);
+                                const novoCaixa = extrairCaixaEmpresaDoDocumento(docComp);
+                                if (novoCaixa) {
+                                    estadoEmp.caixaEmpresa = novoCaixa;
+                                    elementosEmp.valorCaixa.textContent = novoCaixa;
+                                }
+                            } catch (_) {}
+                        }
+                        estadoEmp.dadosDividendos = novoDiv.form ? novoDiv : null;
+                        const msgOk = notifPost.texto || fmtUtils(
+                            '{cia}: dividendos de {v} M$ pagos aos acionistas!',
+                            '{cia}: dividends of {v} M$ paid to shareholders!',
+                            { cia: estadoEmp.nome, v: valorStr }
+                        );
+                        estadoEmp.statusCaixaMsg = { tipo: 'ok', texto: msgOk };
+                        definirStatusModal(msgOk, 'ok');
+                        statusBox.textContent = msgOk;
+                        registrarLog(msgOk);
+                    }
+
+                    renderizarPainelCaixa(estadoEmp, elementosEmp);
+                    return true;
+                } catch (err) {
+                    const msgErr = err && err.message ? err.message : tUtils('Falha ao processar ação.', 'Failed to process action.');
+                    estadoEmp.statusCaixaMsg = { tipo: 'erro', texto: msgErr };
+                    definirStatusModal(msgErr, 'erro');
+                    registrarLog(`${estadoEmp.nome}: ${msgErr}`);
+                    renderizarPainelCaixa(estadoEmp, elementosEmp);
+                    return false;
+                } finally {
+                    estadoEmp.enviandoCaixa = false;
+                }
+            }
+
+            function renderizarPainelCaixa(estadoEmp, elementosEmp) {
+                const { painelCaixaCia, chevronCaixa } = elementosEmp;
+                if (!painelCaixaCia) return;
+                if (chevronCaixa) {
+                    chevronCaixa.textContent = estadoEmp.caixaExpandida ? '▾' : '▸';
+                }
+                if (!estadoEmp.caixaExpandida) {
+                    painelCaixaCia.style.display = 'none';
+                    return;
+                }
+
+                painelCaixaCia.style.display = 'flex';
+                painelCaixaCia.innerHTML = '';
+
+                if (!estadoEmp.ehPresidente) {
+                    const avisoPres = document.createElement('div');
+                    avisoPres.className = 'pmw-muted';
+                    avisoPres.style.cssText = 'font-size:11px;color:#cbd5e1;';
+                    avisoPres.textContent = tUtils(
+                        'Apenas o(a) presidente da companhia pode investir dinheiro ou pagar dividendos.',
+                        'Only the company president can invest money or pay dividends.'
+                    );
+                    painelCaixaCia.appendChild(avisoPres);
+                    return;
+                }
+
+                // Linha com dinheiro na mão do personagem (visível ao expandir o balão verde)
+                const linhaBolso = document.createElement('div');
+                linhaBolso.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:8px;padding:5px 8px;background:rgba(30,41,59,0.55);border:1px solid #334155;border-radius:6px;font-size:11px;';
+                const lblBolso = document.createElement('span');
+                lblBolso.className = 'pmw-muted';
+                lblBolso.textContent = tUtils('Dinheiro na mão (seu personagem):', 'Cash on hand (your character):');
+                const valBolso = document.createElement('strong');
+                valBolso.setAttribute('data-char-cash-hand', estadoEmp.id);
+                valBolso.textContent = estadoEmp.dinheiroNaMao
+                    ? estadoEmp.dinheiroNaMao
+                    : (estadoEmp.carregandoCaixa ? tUtils('Carregando...', 'Loading...') : '—');
+                valBolso.style.cssText = 'font-size:11.5px;font-weight:700;color:#93c5fd;';
+                linhaBolso.appendChild(lblBolso);
+                linhaBolso.appendChild(valBolso);
+                painelCaixaCia.appendChild(linhaBolso);
+
+                // Botões de opção: Transferir dinheiro | Pagar dividendos
+                const abasWrap = document.createElement('div');
+                abasWrap.style.cssText = 'display:flex;align-items:center;gap:6px;flex-wrap:wrap;';
+
+                const criarBotaoAba = (abaId, rotulo) => {
+                    const ativo = estadoEmp.abaCaixa === abaId;
+                    const btn = document.createElement('button');
+                    btn.type = 'button';
+                    btn.setAttribute('data-company-cash-tab', abaId);
+                    btn.textContent = rotulo;
+                    btn.style.cssText = ativo
+                        ? 'flex:1;min-width:130px;padding:5px 9px;background:#1e3a5f;color:#e0f2fe;border:1px solid #38bdf8;border-radius:6px;font-size:11px;font-weight:700;cursor:pointer;'
+                        : 'flex:1;min-width:130px;padding:5px 9px;background:#2b303d;color:#cbd5e1;border:1px solid #3c4459;border-radius:6px;font-size:11px;font-weight:600;cursor:pointer;';
+                    btn.onclick = async () => {
+                        estadoEmp.abaCaixa = abaId;
+                        estadoEmp.statusCaixaMsg = null;
+                        renderizarPainelCaixa(estadoEmp, elementosEmp);
+                        if ((abaId === 'investir' && !estadoEmp.dadosInvestir) || (abaId === 'dividendos' && !estadoEmp.dadosDividendos)) {
+                            estadoEmp.carregandoCaixa = true;
+                            renderizarPainelCaixa(estadoEmp, elementosEmp);
+                            try {
+                                await carregarDadosCaixaEmpresa(estadoEmp, elementosEmp, abaId, false);
+                            } catch (err) {
+                                estadoEmp.statusCaixaMsg = { tipo: 'erro', texto: err && err.message ? err.message : tUtils('Falha ao carregar opções.', 'Failed to load options.') };
+                            } finally {
+                                estadoEmp.carregandoCaixa = false;
+                                renderizarPainelCaixa(estadoEmp, elementosEmp);
+                            }
+                        }
+                    };
+                    return btn;
+                };
+
+                abasWrap.appendChild(criarBotaoAba('investir', tUtils('Transferir dinheiro', 'Transfer money')));
+                abasWrap.appendChild(criarBotaoAba('dividendos', tUtils('Pagar dividendos', 'Pay dividends')));
+                painelCaixaCia.appendChild(abasWrap);
+
+                if (estadoEmp.carregandoCaixa) {
+                    const carregando = document.createElement('div');
+                    carregando.className = 'pmw-muted';
+                    carregando.style.cssText = 'font-size:11px;padding:2px 0;';
+                    carregando.textContent = tUtils('Carregando formulário da companhia...', 'Loading company form...');
+                    painelCaixaCia.appendChild(carregando);
+                } else if (estadoEmp.abaCaixa === 'investir') {
+                    const dados = estadoEmp.dadosInvestir;
+                    const tituloInv = document.createElement('div');
+                    tituloInv.style.cssText = 'font-size:11px;font-weight:700;';
+                    tituloInv.textContent = tUtils('Quanto você quer dar?', 'How much do you want to give?');
+                    painelCaixaCia.appendChild(tituloInv);
+
+                    const descInv = document.createElement('div');
+                    descInv.className = 'pmw-muted';
+                    descInv.style.cssText = 'font-size:10.5px;';
+                    descInv.textContent = estadoEmp.dinheiroNaMao
+                        ? fmtUtils(
+                            'Digite um número inteiro (sem decimais). Você tem {v} a seu dispor.',
+                            'Enter a whole integer (no decimals). You have {v} at your disposal.',
+                            { v: estadoEmp.dinheiroNaMao }
+                        )
+                        : tUtils(
+                            'Digite um número inteiro (sem decimais) para transferir do seu bolso para a companhia.',
+                            'Enter a whole integer (no decimals) to transfer from your pocket to the company.'
+                        );
+                    painelCaixaCia.appendChild(descInv);
+
+                    const rowInv = document.createElement('div');
+                    rowInv.style.cssText = 'display:flex;align-items:center;gap:6px;flex-wrap:wrap;';
+
+                    const inpInv = document.createElement('input');
+                    inpInv.type = 'text';
+                    inpInv.inputMode = 'numeric';
+                    inpInv.setAttribute('data-company-invest-input', estadoEmp.id);
+                    inpInv.placeholder = tUtils('Valor inteiro (ex: 50000)', 'Whole amount (e.g. 50000)');
+                    inpInv.disabled = !(dados && dados.valido) || estadoEmp.enviandoCaixa;
+                    inpInv.style.cssText = 'flex:1;min-width:145px;padding:5px 7px;background:#12151d;color:#ffffff;border:1px solid #3c4459;border-radius:5px;font-size:11px;box-sizing:border-box;';
+
+                    const btnInv = document.createElement('button');
+                    btnInv.type = 'button';
+                    btnInv.className = 'pmu-primary-action-btn';
+                    btnInv.setAttribute('data-company-invest-btn', estadoEmp.id);
+                    btnInv.textContent = fmtUtils('Transferir dinheiro para {cia}', 'Transfer money to {cia}', { cia: estadoEmp.nome });
+                    btnInv.disabled = !(dados && dados.valido) || estadoEmp.enviandoCaixa;
+                    btnInv.style.cssText = `padding:5px 10px;background:#15803d;color:#f0fdf4;border:1px solid #22c55e;border-radius:5px;font-size:11px;font-weight:700;cursor:${btnInv.disabled ? 'not-allowed' : 'pointer'};${btnInv.disabled ? 'opacity:0.5;' : ''}`;
+
+                    btnInv.onclick = async () => {
+                        const raw = String(inpInv.value || '').trim();
+                        if (!/^\d+$/.test(raw) || Number(raw) <= 0) {
+                            estadoEmp.statusCaixaMsg = {
+                                tipo: 'erro',
+                                texto: tUtils('Digite um número inteiro positivo (sem decimais).', 'Enter a positive whole integer (no decimals).')
+                            };
+                            renderizarPainelCaixa(estadoEmp, elementosEmp);
+                            return;
+                        }
+                        btnInv.disabled = true;
+                        await executarAcaoCaixaEmpresa(estadoEmp, elementosEmp, 'investir', raw);
+                    };
+
+                    rowInv.appendChild(inpInv);
+                    rowInv.appendChild(btnInv);
+                    painelCaixaCia.appendChild(rowInv);
+
+                    if (dados && !dados.valido && dados.erroMsg) {
+                        const errBox = document.createElement('div');
+                        errBox.style.cssText = 'font-size:10.5px;color:#ef4444;font-weight:600;';
+                        errBox.dataset.pmThemeSwatch = '1';
+                        errBox.textContent = dados.erroMsg;
+                        painelCaixaCia.appendChild(errBox);
+                    }
+                } else {
+                    const dados = estadoEmp.dadosDividendos;
+                    const descDiv = document.createElement('div');
+                    descDiv.className = 'pmw-muted';
+                    descDiv.style.cssText = 'font-size:10.5px;';
+                    descDiv.textContent = fmtUtils(
+                        '{cia} tem {caixa} em caixa. Digite o valor total para distribuir igualmente entre os acionistas.',
+                        '{cia} has {caixa} on hand. Enter the total amount to distribute equally among shareholders.',
+                        { cia: estadoEmp.nome, caixa: estadoEmp.caixaEmpresa || '—' }
+                    );
+                    painelCaixaCia.appendChild(descDiv);
+
+                    if (dados && dados.infoTaxa) {
+                        const taxaEl = document.createElement('div');
+                        taxaEl.className = 'pmw-muted';
+                        taxaEl.style.cssText = 'font-size:10.5px;';
+                        taxaEl.textContent = dados.infoTaxa;
+                        painelCaixaCia.appendChild(taxaEl);
+                    }
+
+                    const avisoAnual = document.createElement('div');
+                    avisoAnual.style.cssText = 'font-size:10px;padding:4px 7px;border-radius:5px;background:rgba(245,158,11,0.14);border:1px solid rgba(245,158,11,0.45);color:#fcd34d;font-weight:600;';
+                    avisoAnual.textContent = (dados && dados.avisoImportante)
+                        ? dados.avisoImportante
+                        : tUtils(
+                            'Informação importante: dividendos podem ser pagos apenas uma vez por ano (ou a cada dois meses se a empresa não tiver locais).',
+                            'Important: dividends can only be paid once per year (or every two months if the company has no locales).'
+                        );
+                    painelCaixaCia.appendChild(avisoAnual);
+
+                    const rowDiv = document.createElement('div');
+                    rowDiv.style.cssText = 'display:flex;align-items:center;gap:6px;flex-wrap:wrap;';
+
+                    const inpDiv = document.createElement('input');
+                    inpDiv.type = 'text';
+                    inpDiv.inputMode = 'numeric';
+                    inpDiv.setAttribute('data-company-dividends-input', estadoEmp.id);
+                    inpDiv.placeholder = tUtils('Valor inteiro p/ acionista/total (ex: 100000)', 'Whole amount to distribute (e.g. 100000)');
+                    inpDiv.disabled = !(dados && dados.valido) || estadoEmp.enviandoCaixa;
+                    inpDiv.style.cssText = 'flex:1;min-width:145px;padding:5px 7px;background:#12151d;color:#ffffff;border:1px solid #3c4459;border-radius:5px;font-size:11px;box-sizing:border-box;';
+
+                    const btnDiv = document.createElement('button');
+                    btnDiv.type = 'button';
+                    btnDiv.className = 'pmu-primary-action-btn';
+                    btnDiv.setAttribute('data-company-dividends-btn', estadoEmp.id);
+                    btnDiv.textContent = tUtils('Pagar dividendos', 'Pay dividends');
+                    btnDiv.disabled = !(dados && dados.valido) || estadoEmp.enviandoCaixa;
+                    btnDiv.style.cssText = `padding:5px 10px;background:#b45309;color:#fffbeb;border:1px solid #f59e0b;border-radius:5px;font-size:11px;font-weight:700;cursor:${btnDiv.disabled ? 'not-allowed' : 'pointer'};${btnDiv.disabled ? 'opacity:0.5;' : ''}`;
+
+                    btnDiv.onclick = async () => {
+                        const raw = String(inpDiv.value || '').trim();
+                        if (!/^\d+$/.test(raw) || Number(raw) <= 0) {
+                            estadoEmp.statusCaixaMsg = {
+                                tipo: 'erro',
+                                texto: tUtils('Digite um número inteiro positivo (sem decimais).', 'Enter a positive whole integer (no decimals).')
+                            };
+                            renderizarPainelCaixa(estadoEmp, elementosEmp);
+                            return;
+                        }
+                        btnDiv.disabled = true;
+                        await executarAcaoCaixaEmpresa(estadoEmp, elementosEmp, 'dividendos', raw);
+                    };
+
+                    rowDiv.appendChild(inpDiv);
+                    rowDiv.appendChild(btnDiv);
+                    painelCaixaCia.appendChild(rowDiv);
+
+                    if (dados && !dados.valido) {
+                        const bloq = document.createElement('div');
+                        bloq.style.cssText = 'font-size:10.5px;color:#ef4444;font-weight:600;';
+                        bloq.dataset.pmThemeSwatch = '1';
+                        bloq.textContent = dados.bloqueioMsg || tUtils(
+                            'Pagamento de dividendos indisponível no momento para esta companhia.',
+                            'Dividend payment is currently unavailable for this company.'
+                        );
+                        painelCaixaCia.appendChild(bloq);
+                    }
+                }
+
+                if (estadoEmp.statusCaixaMsg && estadoEmp.statusCaixaMsg.texto) {
+                    const msgBox = document.createElement('div');
+                    msgBox.setAttribute('data-company-cash-status', estadoEmp.id);
+                    msgBox.style.cssText = `font-size:10.5px;font-weight:700;color:${estadoEmp.statusCaixaMsg.tipo === 'erro' ? '#ef4444' : '#22c55e'};`;
+                    msgBox.dataset.pmThemeSwatch = '1';
+                    msgBox.textContent = estadoEmp.statusCaixaMsg.texto;
+                    painelCaixaCia.appendChild(msgBox);
+                }
+            }
+
             function renderizarConteudoEmpresaExpandida(estadoEmp, elementosEmp) {
-                const { corpoCia, barraCaixa, valorCaixa, statusCia } = elementosEmp;
+                const { corpoCia, barraCaixa, painelCaixaCia, valorCaixa, statusCia } = elementosEmp;
                 corpoCia.innerHTML = '';
 
                 valorCaixa.textContent = estadoEmp.caixaEmpresa || tUtils('Sem informação', 'No info');
                 corpoCia.appendChild(barraCaixa);
+                if (painelCaixaCia) {
+                    corpoCia.appendChild(painelCaixaCia);
+                    renderizarPainelCaixa(estadoEmp, elementosEmp);
+                }
 
                 const podeTransferir = Boolean(
                     estadoEmp.ehPresidente &&
@@ -1810,7 +2471,11 @@ export function criarModuloManutencaoCompanhia() {
                 inputLoteCia.setAttribute('data-company-batch-input', estadoEmp.id);
                 inputLoteCia.placeholder = tUtils('Valor igual p/ todos (ex: 5000 / -5000)', 'Equal amount for all (e.g. 5000 / -5000)');
                 inputLoteCia.disabled = !podeTransferir;
+                inputLoteCia.value = estadoEmp.rascunhoLote || '';
                 inputLoteCia.style.cssText = 'flex:1;min-width:155px;padding:4px 7px;background:#12151d;color:#ffffff;border:1px solid #3c4459;border-radius:5px;font-size:11px;box-sizing:border-box;';
+                inputLoteCia.addEventListener('input', () => {
+                    estadoEmp.rascunhoLote = inputLoteCia.value;
+                });
 
                 const btnAplicarCia = document.createElement('button');
                 btnAplicarCia.type = 'button';
@@ -1856,15 +2521,53 @@ export function criarModuloManutencaoCompanhia() {
                 const trHead = document.createElement('tr');
                 trHead.style.cssText = 'border-bottom:1px solid #394157;text-align:left;';
                 [
-                    tUtils('Local', 'Locale'),
-                    tUtils('Dinheiro', 'Cash'),
-                    tUtils('Qualidade', 'Quality'),
-                    tUtils('Condição', 'Condition'),
-                    tUtils('Transferir (M$)', 'Transfer (M$)')
-                ].forEach(txt => {
+                    { rotulo: tUtils('Local', 'Locale'), ordenavelDinheiro: false },
+                    { rotulo: tUtils('Dinheiro', 'Cash'), ordenavelDinheiro: true },
+                    { rotulo: tUtils('Qualidade', 'Quality'), ordenavelDinheiro: false },
+                    { rotulo: tUtils('Condição', 'Condition'), ordenavelDinheiro: false },
+                    { rotulo: tUtils('Transferir (M$)', 'Transfer (M$)'), ordenavelDinheiro: false }
+                ].forEach(col => {
                     const th = document.createElement('th');
-                    th.textContent = txt;
-                    th.style.cssText = 'padding:5px 4px;font-size:10px;font-weight:700;color:#cbd5e1;white-space:nowrap;';
+                    if (col.ordenavelDinheiro) {
+                        th.setAttribute('data-sort-col', 'dinheiro');
+                        th.setAttribute('role', 'button');
+                        th.setAttribute('tabindex', '0');
+                        th.title = estadoEmp.ordemDinheiro === 'desc'
+                            ? tUtils('Ordenado: maior para menor. Clique para inverter (menor para maior).', 'Sorted: highest to lowest. Click to reverse (lowest to highest).')
+                            : (estadoEmp.ordemDinheiro === 'asc'
+                                ? tUtils('Ordenado: menor para maior. Clique para inverter (maior para menor).', 'Sorted: lowest to highest. Click to reverse (highest to lowest).')
+                                : tUtils('Clique para ordenar por dinheiro (maior para menor).', 'Click to sort by cash (highest to lowest).'));
+                        th.style.cssText = 'padding:5px 4px;font-size:10px;font-weight:700;color:#cbd5e1;white-space:nowrap;cursor:pointer;user-select:none;';
+
+                        const spanTxt = document.createElement('span');
+                        spanTxt.textContent = col.rotulo;
+                        const spanSeta = document.createElement('span');
+                        spanSeta.setAttribute('data-sort-arrow', 'dinheiro');
+                        spanSeta.textContent = estadoEmp.ordemDinheiro === 'desc'
+                            ? ' ▾'
+                            : (estadoEmp.ordemDinheiro === 'asc' ? ' ▴' : ' ⇅');
+                        spanSeta.style.cssText = estadoEmp.ordemDinheiro
+                            ? 'font-size:10px;font-weight:700;opacity:1;'
+                            : 'font-size:10px;opacity:0.65;';
+
+                        th.appendChild(spanTxt);
+                        th.appendChild(spanSeta);
+
+                        const alternarOrdenacaoDinheiro = () => {
+                            estadoEmp.ordemDinheiro = estadoEmp.ordemDinheiro === 'desc' ? 'asc' : 'desc';
+                            renderizarConteudoEmpresaExpandida(estadoEmp, elementosEmp);
+                        };
+                        th.addEventListener('click', alternarOrdenacaoDinheiro);
+                        th.addEventListener('keydown', (e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                                e.preventDefault();
+                                alternarOrdenacaoDinheiro();
+                            }
+                        });
+                    } else {
+                        th.textContent = col.rotulo;
+                        th.style.cssText = 'padding:5px 4px;font-size:10px;font-weight:700;color:#cbd5e1;white-space:nowrap;';
+                    }
                     trHead.appendChild(th);
                 });
                 thead.appendChild(trHead);
@@ -1873,7 +2576,21 @@ export function criarModuloManutencaoCompanhia() {
                 const tbody = document.createElement('tbody');
                 const inputsPorLocal = [];
 
-                estadoEmp.locais.forEach(loc => {
+                const locaisExibidos = [...estadoEmp.locais];
+                if (estadoEmp.ordemDinheiro === 'desc' || estadoEmp.ordemDinheiro === 'asc') {
+                    locaisExibidos.sort((a, b) => {
+                        const na = parseMoedaParaNumero(a.dinheiro);
+                        const nb = parseMoedaParaNumero(b.dinheiro);
+                        const validA = Number.isFinite(na);
+                        const validB = Number.isFinite(nb);
+                        if (!validA && !validB) return 0;
+                        if (!validA) return 1;
+                        if (!validB) return -1;
+                        return estadoEmp.ordemDinheiro === 'desc' ? (nb - na) : (na - nb);
+                    });
+                }
+
+                locaisExibidos.forEach(loc => {
                     const tr = document.createElement('tr');
                     tr.style.cssText = 'border-bottom:1px solid rgba(71, 85, 105, 0.35);';
 
@@ -1893,6 +2610,13 @@ export function criarModuloManutencaoCompanhia() {
                     tdDin.style.cssText = 'padding:5px 4px;font-weight:600;white-space:nowrap;';
                     const spanSaldoAtual = document.createElement('span');
                     spanSaldoAtual.textContent = loc.dinheiro || '—';
+                    const numSaldoAtual = parseMoedaParaNumero(loc.dinheiro);
+                    if (Number.isFinite(numSaldoAtual) && numSaldoAtual <= 0) {
+                        spanSaldoAtual.style.color = '#ef4444';
+                        spanSaldoAtual.style.fontWeight = '700';
+                        spanSaldoAtual.dataset.pmThemeSwatch = '1';
+                        spanSaldoAtual.setAttribute('data-locale-cash-alert', '1');
+                    }
                     const spanPreviewDelta = document.createElement('span');
                     spanPreviewDelta.setAttribute('data-locale-preview', loc.id);
                     spanPreviewDelta.style.cssText = 'font-size:10.5px;font-weight:700;margin-left:3px;';
@@ -1927,7 +2651,13 @@ export function criarModuloManutencaoCompanhia() {
                         'box-sizing:border-box'
                     ].join(';');
 
+                    if (loc._valorTransferDigitado) {
+                        inp.value = loc._valorTransferDigitado;
+                        atualizarPreviewLinha(inp.value, spanPreviewDelta);
+                    }
+
                     inp.addEventListener('input', () => {
+                        loc._valorTransferDigitado = inp.value;
                         atualizarPreviewLinha(inp.value, spanPreviewDelta);
                     });
 
@@ -1959,9 +2689,10 @@ export function criarModuloManutencaoCompanhia() {
                         definirStatusModal(msgInv, 'erro');
                         return;
                     }
-                    inputsPorLocal.forEach(({ inp, spanPreviewDelta }) => {
+                    inputsPorLocal.forEach(({ loc, inp, spanPreviewDelta }) => {
                         if (!inp.disabled) {
                             inp.value = raw;
+                            loc._valorTransferDigitado = raw;
                             atualizarPreviewLinha(raw, spanPreviewDelta);
                         }
                     });
@@ -1978,10 +2709,12 @@ export function criarModuloManutencaoCompanhia() {
                         if (inteiro >= 1) {
                             const valNeg = `-${inteiro}`;
                             inp.value = valNeg;
+                            loc._valorTransferDigitado = valNeg;
                             atualizarPreviewLinha(valNeg, spanPreviewDelta);
                             preenchidosCount++;
                         } else {
                             inp.value = '';
+                            loc._valorTransferDigitado = '';
                             atualizarPreviewLinha('', spanPreviewDelta);
                         }
                     });
@@ -2060,6 +2793,7 @@ export function criarModuloManutencaoCompanhia() {
             }
 
             function criarAccordionEmpresa(empInicial) {
+                const presidenciaJaConhecida = typeof empInicial.ehPresidente === 'boolean';
                 const estadoEmp = {
                     id: empInicial.id,
                     nome: empInicial.nome,
@@ -2068,12 +2802,25 @@ export function criarModuloManutencaoCompanhia() {
                     carregado: false,
                     carregando: false,
                     transferindo: false,
-                    ehPresidente: false,
+                    caixaExpandida: false,
+                    abaCaixa: 'investir',
+                    carregandoCaixa: false,
+                    enviandoCaixa: false,
+                    ehPresidente: presidenciaJaConhecida ? empInicial.ehPresidente : false,
+                    presidenciaVerificada: presidenciaJaConhecida,
                     presidenteNome: '',
+                    ordemDinheiro: null,
+                    rascunhoLote: '',
                     locais: [],
                     caixaEmpresa: '',
+                    dinheiroNaMao: '',
                     urlTransferencia: '',
-                    dadosTransfer: null
+                    urlInvestir: '',
+                    urlDividendos: '',
+                    dadosTransfer: null,
+                    dadosInvestir: null,
+                    dadosDividendos: null,
+                    statusCaixaMsg: null
                 };
 
                 const card = document.createElement('div');
@@ -2106,7 +2853,7 @@ export function criarModuloManutencaoCompanhia() {
                 const badgePresidente = document.createElement('span');
                 badgePresidente.setAttribute('data-company-president-badge', estadoEmp.id);
                 badgePresidente.textContent = tUtils('Você é o presidente!', 'You are the president!');
-                badgePresidente.style.cssText = 'display:none;font-size:10.5px;font-weight:700;color:#fdba74;background:rgba(249,115,22,0.20);border:1px solid rgba(251,146,60,0.55);border-radius:999px;padding:2px 8px;white-space:nowrap;';
+                badgePresidente.style.cssText = `display:${estadoEmp.ehPresidente ? 'inline-flex' : 'none'};font-size:10.5px;font-weight:700;color:#fdba74;background:rgba(249,115,22,0.20);border:1px solid rgba(251,146,60,0.55);border-radius:999px;padding:2px 8px;white-space:nowrap;`;
 
                 const badgeQtd = document.createElement('span');
                 badgeQtd.textContent = estadoEmp.qtdLocais !== null
@@ -2130,17 +2877,32 @@ export function criarModuloManutencaoCompanhia() {
                 corpoCia.style.cssText = 'display:none;padding:9px 10px;border-top:1px solid #2e3442;flex-direction:column;gap:7px;';
 
                 const barraCaixa = document.createElement('div');
-                barraCaixa.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 9px;background:rgba(16,185,129,0.12);border:1px solid rgba(52,211,153,0.45);border-radius:7px;';
+                barraCaixa.setAttribute('role', 'button');
+                barraCaixa.setAttribute('tabindex', '0');
+                barraCaixa.setAttribute('data-company-cash-toggle', estadoEmp.id);
+                barraCaixa.title = tUtils('Clique para investir dinheiro na companhia ou pagar dividendos', 'Click to invest money in the company or pay dividends');
+                barraCaixa.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 9px;background:rgba(16,185,129,0.12);border:1px solid rgba(52,211,153,0.45);border-radius:7px;cursor:pointer;user-select:none;';
                 const lblCaixa = document.createElement('span');
                 lblCaixa.className = 'pmw-stat-lbl';
                 lblCaixa.textContent = tUtils('Dinheiro em caixa da empresa:', 'Company cash on hand:');
                 lblCaixa.style.cssText = 'font-size:11px;font-weight:600;color:#cbd5e1;';
+                const dirCaixa = document.createElement('div');
+                dirCaixa.style.cssText = 'display:flex;align-items:center;gap:6px;';
                 const valorCaixa = document.createElement('strong');
                 valorCaixa.className = 'pmw-stat-val';
                 valorCaixa.textContent = '…';
                 valorCaixa.style.cssText = 'font-size:13px;font-weight:700;color:#34d399;';
+                const chevronCaixa = document.createElement('span');
+                chevronCaixa.textContent = '▸';
+                chevronCaixa.style.cssText = 'font-size:11px;font-weight:700;color:#34d399;';
+                dirCaixa.appendChild(valorCaixa);
+                dirCaixa.appendChild(chevronCaixa);
                 barraCaixa.appendChild(lblCaixa);
-                barraCaixa.appendChild(valorCaixa);
+                barraCaixa.appendChild(dirCaixa);
+
+                const painelCaixaCia = document.createElement('div');
+                painelCaixaCia.setAttribute('data-company-cash-panel', estadoEmp.id);
+                painelCaixaCia.style.cssText = 'display:none;flex-direction:column;gap:7px;padding:8px 9px;background:rgba(15,23,42,0.5);border:1px solid #334155;border-radius:7px;';
 
                 const statusCia = document.createElement('div');
                 statusCia.style.cssText = 'font-size:11px;color:#cbd5e1;';
@@ -2151,9 +2913,39 @@ export function criarModuloManutencaoCompanhia() {
                     badgeQtd,
                     corpoCia,
                     barraCaixa,
+                    painelCaixaCia,
+                    chevronCaixa,
                     valorCaixa,
                     statusCia
                 };
+
+                const alternarCaixaEmpresa = async () => {
+                    estadoEmp.caixaExpandida = !estadoEmp.caixaExpandida;
+                    estadoEmp.statusCaixaMsg = null;
+                    renderizarPainelCaixa(estadoEmp, elementosEmp);
+                    if (estadoEmp.caixaExpandida && estadoEmp.ehPresidente && !estadoEmp.dadosInvestir) {
+                        estadoEmp.carregandoCaixa = true;
+                        renderizarPainelCaixa(estadoEmp, elementosEmp);
+                        try {
+                            await carregarDadosCaixaEmpresa(estadoEmp, elementosEmp, 'investir', false);
+                        } catch (err) {
+                            estadoEmp.statusCaixaMsg = {
+                                tipo: 'erro',
+                                texto: err && err.message ? err.message : tUtils('Falha ao carregar dados de transferência.', 'Failed to load transfer details.')
+                            };
+                        } finally {
+                            estadoEmp.carregandoCaixa = false;
+                            renderizarPainelCaixa(estadoEmp, elementosEmp);
+                        }
+                    }
+                };
+                barraCaixa.addEventListener('click', alternarCaixaEmpresa);
+                barraCaixa.addEventListener('keydown', (e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        alternarCaixaEmpresa();
+                    }
+                });
 
                 const alternarExpansao = () => {
                     estadoEmp.expandida = !estadoEmp.expandida;
@@ -2217,6 +3009,76 @@ export function criarModuloManutencaoCompanhia() {
                     listaAcordeao.appendChild(item.card);
                     return item;
                 });
+
+                async function verificarPresidenciaInicialEmSegundoPlano() {
+                    const pendentes = itensUi.filter(it => !it.estadoEmp.presidenciaVerificada);
+                    if (!pendentes.length) return;
+                    let meuChar = { id: '', nome: '' };
+                    try {
+                        meuChar = await obterPersonagemJogandoAtual();
+                    } catch (_) {}
+
+                    let houveAtualizacao = false;
+                    for (let i = 0; i < pendentes.length; i++) {
+                        if (!document.getElementById(ID_MODAL_LOCAIS)) break;
+                        const { estadoEmp, elementosEmp } = pendentes[i];
+                        if (estadoEmp.presidenciaVerificada || estadoEmp.carregado) continue;
+                        if (i > 0) await sleep(650);
+                        if (!document.getElementById(ID_MODAL_LOCAIS)) break;
+                        if (estadoEmp.presidenciaVerificada || estadoEmp.carregado) continue;
+
+                        try {
+                            const urlComp = new URL(`/World/Popmundo.aspx/Company/${estadoEmp.id}`, window.location.origin).href;
+                            const htmlComp = await buscarPaginaBackground(urlComp);
+                            const docComp = parseHTML(htmlComp);
+                            const nomeComp = extrairNomeCompanhiaDaPagina(docComp, '');
+                            if (nomeComp) {
+                                estadoEmp.nome = nomeComp;
+                                elementosEmp.tituloCia.textContent = nomeComp;
+                            }
+                            const pres = extrairPresidenteDaPagina(docComp);
+                            const urlTransferComp = descobrirUrlTransferenciaLocais(docComp, '');
+                            let ehPres = false;
+                            if (pres.id && meuChar.id) {
+                                ehPres = pres.id === meuChar.id;
+                            } else if (pres.nome && meuChar.nome) {
+                                ehPres = normalizarNomeComparacao(pres.nome) === normalizarNomeComparacao(meuChar.nome);
+                            } else if (urlTransferComp) {
+                                ehPres = true;
+                            }
+
+                            estadoEmp.ehPresidente = ehPres;
+                            estadoEmp.presidenciaVerificada = true;
+                            estadoEmp.presidenteNome = pres.nome || '';
+                            if (!estadoEmp.caixaEmpresa) {
+                                const cx = extrairCaixaEmpresaDoDocumento(docComp);
+                                if (cx) estadoEmp.caixaEmpresa = cx;
+                            }
+                            if (!estadoEmp.urlTransferencia && urlTransferComp) {
+                                estadoEmp.urlTransferencia = urlTransferComp;
+                            }
+                            elementosEmp.badgePresidente.style.display = ehPres ? 'inline-flex' : 'none';
+                            houveAtualizacao = true;
+                        } catch (_) {}
+                    }
+
+                    if (houveAtualizacao && Array.isArray(empresasConhecidas) && empresasConhecidas.length > 0) {
+                        const porId = new Map(itensUi.map(it => [String(it.estadoEmp.id), it.estadoEmp]));
+                        empresasConhecidas = empresasConhecidas.map(e => {
+                            const st = porId.get(String(e.id));
+                            if (!st) return e;
+                            return {
+                                ...e,
+                                nome: st.nome || e.nome,
+                                qtdLocais: st.qtdLocais !== null ? st.qtdLocais : e.qtdLocais,
+                                ehPresidente: st.presidenciaVerificada ? st.ehPresidente : e.ehPresidente
+                            };
+                        });
+                        const totalLoc = empresasConhecidas.reduce((acc, e) => acc + (Number(e.qtdLocais) || 0), 0);
+                        salvarResumo(empresasConhecidas.length, totalLoc, empresasConhecidas);
+                    }
+                }
+                verificarPresidenciaInicialEmSegundoPlano();
 
                 let globalRodando = false;
                 let globalParar = false;
@@ -2422,8 +3284,8 @@ export function criarModuloManutencaoCompanhia() {
         },
         get descricao() {
             return tUtils(
-                'Percorre todas as companhias do personagem em segundo plano e repara automaticamente os locais que precisam de manutenção.',
-                'Iterates through all character companies in the background and automatically repairs locales that need maintenance.'
+                'Percorre todas as companhias do personagem e repara automaticamente os locais que precisam de manutenção. Transferência de dinheiro dos locais e da cia.',
+                'Iterates through all character companies and automatically repairs locales that need maintenance. Locale and company money transfers.'
             );
         },
         corDestaque: '#f59e0b',

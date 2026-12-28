@@ -2181,8 +2181,8 @@ export function criarModuloCharSkate() {
     },
     get descricao() {
       return getLang() === 'en'
-        ? 'Finds a Skate Park, uses Skateboard/Hoverboard (1x or auto every 4h02m), and tracks tricks and Basic Skateboarding level.'
-        : 'Vai até um parque com Pista de Skate, usa Skate/Skate Voador (1x ou auto a cada 4h02m) e mostra manobras e Básico de Skate.';
+        ? 'Finds a Skate Park, uses Skateboard/Hoverboard, and shows the tricks count and skill level.'
+        : 'Vai até um parque com Pista de Skate, usa Skate/Skate Voador e mostra a contagem de manobras e nível da habilidade.';
     },
     corDestaque: '#38bdf8',
     setIdioma,

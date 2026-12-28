@@ -8,6 +8,7 @@ export const ModuloTelegramQuests = (() => {
     const WIDGET_ID = 'ppm-utils-tg-quests-top';
     const STORAGE_WINDOW_KEY = 'ppm_utils_tg_quests_window_state_v1';
     const STORAGE_DATA_KEY = 'ppm_tg_quests_chars_progress_v1';
+    const STORAGE_GAME_CHAR_KEY = 'ppm_tg_last_synced_game_char_v1';
 
     const QUESTS = [
         { nome: 'A Letra Escarlate', nomeEn: 'The Scarlet Letter', slug: 'ppmaletraescarlate' },
@@ -40,14 +41,14 @@ export const ModuloTelegramQuests = (() => {
         '100 operações do GATE bem sucedidas': '100 successful GATE operations',
         '100 pichações minhas visíveis neste momento. Eu domino este mundo!': '100 of my tags currently visible. I own this town!',
         '100 produções sobrenaturais': '100 supernatural productions',
+        '2° lugar no Festival': '2nd place at the Festival',
         '200 artigos publicados': '200 published articles',
         '25 artigos publicados': '25 published articles',
-        '2° lugar no Festival': '2nd place at the Festival',
         '2º lugar no Big Bang!': '2nd place in Big Bang!',
         '2º melhor do gênero no Big Bang': '2nd best in genre at Big Bang',
+        '3° lugar no Festival': '3rd place at the Festival',
         '300 artigos publicados': '300 published articles',
         '320GB': '320GB',
-        '3° lugar no Festival': '3rd place at the Festival',
         '3º lugar no Big Bang!': '3rd place in Big Bang!',
         '3º melhor do gênero no Big Bang': '3rd best in genre at Big Bang',
         '400 artigos publicados': '400 published articles',
@@ -57,16 +58,23 @@ export const ModuloTelegramQuests = (() => {
         'A Conquista': 'The Achievement',
         'A erva-daninha flamejante': 'The Flaming Weed',
         'A estrela iridescente': 'The Iridescent Star',
+        'A Letra Escarlate': 'The Scarlet Letter',
+        'A Nevasca de 85': 'The Blizzard of 85',
+        'A nevasca de 91': 'The Blizzard of 91',
+        'A Nevasca de 98': 'The Blizzard of 98',
         'A Ordem dos Segredos': 'The Order of Secrets',
+        'À Procura dos Setes!': 'Searching for the Sevens!',
         'Aberração Alada': 'Winged Freak',
         'Acertei cinco números na loteria municipal': 'Matched five numbers in the city lottery',
         'Acertei o Vencedor do Festival!': 'Guessed the Festival Winner!',
         'Acertei quatro números na loteria municipal': 'Matched four numbers in the city lottery',
         'Acertei três números na loteria municipal': 'Matched three numbers in the city lottery',
         'Acertei três ou mais números na loteria municipal por 15 vezes': 'Matched three or more numbers in the city lottery 15 times',
-        'Alcancei a posição #2 na lista "Quem está no topo?"': 'Reached #2 on the "Who\'s on Top?" list',
-        'Alcancei a posição #3 na lista "Quem está no topo?"': 'Reached #3 on the "Who\'s on Top?" list',
-        'Alcancei a posição #5 na lista "Quem está no topo?"': 'Reached #5 on the "Who\'s on Top?" list',
+        'Ajudei em uma nova descoberta científica': 'Helped in a new scientific discovery',
+        'Álbum mais vendido': 'Best-selling album',
+        'Alcancei a posição #2 na lista "Quem está no topo?"': "Reached #2 on the \"Who's on Top?\" list",
+        'Alcancei a posição #3 na lista "Quem está no topo?"': "Reached #3 on the \"Who's on Top?\" list",
+        'Alcancei a posição #5 na lista "Quem está no topo?"': "Reached #5 on the \"Who's on Top?\" list",
         'Amém Kobe, Habemus Chave!': 'Amen Kobe, We Have the Key!',
         'Ao infinito e além': 'To Infinity and Beyond',
         'Apaguei 10 incêndios': 'Extinguished 10 fires',
@@ -86,11 +94,15 @@ export const ModuloTelegramQuests = (() => {
         'Bodas de Prata': 'Silver Anniversary',
         'Bodas de Vinho': 'Wine Anniversary',
         'Bon Voyage!': 'Bon Voyage!',
-        'Cachorro no Cio!': 'Dog in Heat!',
-        'Cara, Cadê Minha Conquista?': "Dude, Where's My Achievement?",
-        'Casei!': 'Got Married!',
         'Caçador de monstros': 'Monster Hunter',
         'Caçador de monstros lendário': 'Legendary Monster Hunter',
+        'Cacei 1 novo jogador': 'Hunted 1 new player',
+        'Cachorro no Cio!': 'Dog in Heat!',
+        'Cantus Cactus Viginti': 'Cantus Cactus Viginti',
+        'Cara, Cadê Minha Conquista?': "Dude, Where's My Achievement?",
+        'Casca grossa': 'Thick Skin',
+        'Casca Mole': 'Soft Shell',
+        'Casei!': 'Got Married!',
         'Celebrei 10 cerimônias de casamento': 'Officiated 10 wedding ceremonies',
         'Celebrei 100 cerimônias de casamento': 'Officiated 100 wedding ceremonies',
         'Celebrei minha primeira cerimônia de casamento': 'Officiated my first wedding ceremony',
@@ -102,6 +114,7 @@ export const ModuloTelegramQuests = (() => {
         'Coletei 2000 autógrafos': 'Collected 2000 autographs',
         'Coletei 500 autógrafos': 'Collected 500 autographs',
         'Coletei meu primeiro autógrafo': 'Collected my first autograph',
+        'Com o pé na cova': 'One Foot in the Grave',
         'Comecei uma companhia': 'Started a company',
         'Completei 10 assaltos': 'Completed 10 heists',
         'Completei 10 desafios': 'Completed 10 challenges',
@@ -116,22 +129,26 @@ export const ModuloTelegramQuests = (() => {
         'Completei meu primeiro desafio': 'Completed my first challenge',
         'Completei meu primeiro guia': 'Completed my first guide',
         'Completei os Desejos da Mamãe': "Completed Mama's Wishes",
+        'Completei um mandato como Chefe de Justiça': 'Completed a term as Chief Justice',
+        'Completei um mandato como Prefeito(a)': 'Completed a term as Mayor',
         'Completei uma turnê COLOSSAL': 'Completed a COLOSSAL tour',
         'Completei uma turnê excelente': 'Completed a great tour',
         'Completei uma Turnê Mundial': 'Completed a World Tour',
         'Completei uma turnê sobrenatural': 'Completed a supernatural tour',
         'Completei uma turnê SURREAL': 'Completed a SURREAL tour',
+        'Composição para iniciantes': 'Songwriting for beginners',
         'Compositor de um a-side mais vendido': 'Composer of a best-selling A-side',
         'Compositor de um b-side mais vendido': 'Composer of a best-selling B-side',
         'Compositor em um álbum mais vendido': 'Composer on a best-selling album',
-        'Composição para iniciantes': 'Songwriting for beginners',
         'Compus 10 grandes sucessos!': 'Wrote 10 big hits!',
         'Compus 25 grandes sucessos!': 'Wrote 25 big hits!',
         'Compus 5 grandes sucessos!': 'Wrote 5 big hits!',
         'Compus 50 grandes sucessos!': 'Wrote 50 big hits!',
         'Compus meu primeiro grande sucesso!': 'Wrote my first big hit!',
         'Conhecimento é poder': 'Knowledge is power',
+        'Conquista Pro Bono': 'Pro Bono Achievement',
         'Conteúdo especial publicado': 'Special content published',
+        'Coroa de Atlântida': 'Crown of Atlantis',
         'Covil de Zumbis': 'Zombie Lair',
         'Criei um clube social': 'Created a social club',
         'Crime Farmacêutico': 'Pharmaceutical Crime',
@@ -146,6 +163,7 @@ export const ModuloTelegramQuests = (() => {
         'Dei 25 festas de lançamento': 'Hosted 25 release parties',
         'Dei 50 festas de lançamento': 'Hosted 50 release parties',
         'Dei minha primeira festa de lançamento': 'Hosted my first release party',
+        'Delírio congelante de 144': 'Freezing Delirium of 144',
         'Descanse em paz': 'Rest in Peace',
         'Descobri 10 tesouros!': 'Discovered 10 treasures!',
         'Descobri 20 tesouros!': 'Discovered 20 treasures!',
@@ -179,10 +197,11 @@ export const ModuloTelegramQuests = (() => {
         'Encomenda Postal': 'Postal Parcel',
         'Encontrei a agulha!': 'Found the needle!',
         'Encontrei a Verdadeira Beleza': 'Found True Beauty',
+        'Encontrei o Amor Verdadeiro': 'Found True Love',
         'Enfrentei meus medos': 'Faced My Fears',
         "Entidade do Rock'n'Rolla": "Entity of Rock'n'Rolla",
         'Entrei em um Clube Social': 'Joined a Social Club',
-        'Entrei no TOP 10 na lista "Quem está no topo?"': 'Entered the TOP 10 on "Who\'s on Top?"',
+        'Entrei no TOP 10 na lista "Quem está no topo?"': "Entered the TOP 10 on \"Who's on Top?\"",
         'Entrei para o Mile High Club': 'Joined the Mile High Club',
         'Escalei a montanha': 'Climbed the mountain',
         'Escapei da prisão': 'Escaped from prison',
@@ -191,7 +210,11 @@ export const ModuloTelegramQuests = (() => {
         'Escapei do braço forte da lei pela 10ª vez': 'Escaped the long arm of the law 10 times',
         'Espionagem corporativa': 'Corporate Espionage',
         'Espírito natalino': 'Christmas Spirit',
+        'Espírito natalino II': 'Christmas Spirit II',
         'Espírito natalino III': 'Christmas Spirit III',
+        'Estrela do Natal 150': 'Christmas Star 150',
+        'Eu ajudo o jogo!': 'I help the game!',
+        'Eu não tenho medo de zumbis': "I Ain't Afraid of No Zombies",
         'Explorador de masmorras': 'Dungeon Explorer',
         'Figuras Históricas': 'Historical Figures',
         'Fiquem todos calmos, isto é um assalto!': 'Everybody stay cool, this is a robbery!',
@@ -210,14 +233,18 @@ export const ModuloTelegramQuests = (() => {
         'Fiz sexo grupal pela primeira vez': 'Had group sex for the first time',
         'Fiz todas as manobras do livro!': 'Landed every trick in the book!',
         'Foi por um triz... mas pelo menos eu previ um dos top 5 competidores!': 'Close call... at least I predicted a top 5 contender!',
+        'Free Bird': 'Free Bird',
+        'Fui a uma festa de lançamento': 'Went to a release party',
         'Ganhei o Big Bang!': 'Won the Big Bang!',
         'Grande Mestre!': 'Grandmaster!',
         'Gravei meu primeiro clipe': 'Recorded my first music video',
         'Gravei minha primeira música em estúdio': 'Recorded my first song in a studio',
+        'Guarde-o em segredo e a salvo!': 'Keep it secret, keep it safe!',
         'Guerreiro da estrada': 'Road Warrior',
         'Guerreiro lendário': 'Legendary Warrior',
         'Guerreiros Lendários de Fantasia': 'Legendary Fantasy Warriors',
         'Hall da Fama Popmundiano': 'Popmundo Hall of Fame',
+        'Hall Infame do The Great Heist': 'The Great Heist Infamous Hall',
         'Hang Ten em 10 praias': 'Hung Ten at 10 beaches',
         'Hang Ten em 20 praias': 'Hung Ten at 20 beaches',
         'Hang Ten em 30 praias': 'Hung Ten at 30 beaches',
@@ -226,27 +253,41 @@ export const ModuloTelegramQuests = (() => {
         'Heróis da Torre Infernal': 'Heroes of Infernal Tower',
         'High Maintenance': 'High Maintenance',
         'High Times': 'High Times',
+        'Hoje é festa lá no meu apê': 'Party at My Place',
         'Ignis Fatuus': 'Ignis Fatuus',
         'Inimigo público': 'Public Enemy',
         'Inimigo público #1': 'Public Enemy #1',
         'Inimigo público #2': 'Public Enemy #2',
         'Inimigo público #3': 'Public Enemy #3',
         'Invadi o Fort Melvin': 'Broke into Fort Melvin',
+        'Invadi uma festa de lançamento': 'Crashed a release party',
+        'Já vai tarde!': 'Good riddance!',
         'Jogador Nº 1': 'Player #1',
         'Jogos de Inverno - Ano 124': 'Winter Games - Year 124',
         'Joguei na loteria municipal': 'Played the city lottery',
-        'Já vai tarde!': 'Good riddance!',
+        'Julguei 100 casos': 'Judged 100 cases',
+        'Julguei 1000 casos': 'Judged 1000 cases',
+        'Julguei meu primeiro caso': 'Judged my first case',
+        'Lá e de volta outra vez': 'There and Back Again',
+        'Lá e de volta outra vez, de novo': 'There and Back Again, Again',
         'Ladino lendário': 'Legendary Rogue',
         'Ladinos Lendários de Fantasia': 'Legendary Fantasy Rogues',
+        'Lágrimas na Chuva': 'Tears in Rain',
         'Lancei meu primeiro disco': 'Released my first album',
         'Lancei meu primeiro single': 'Released my first single',
         'Legionários do Submundo': 'Legionnaires of the Underworld',
         'Lenda de Wasteland': 'Wasteland Legend',
         'Limite do baralho atingido': 'Deck limit reached',
-        'Lá e de volta outra vez': 'There and Back Again',
-        'Lá e de volta outra vez, de novo': 'There and Back Again, Again',
+        'Mãe, eu tô no "Altas Horas"': "Mom, I'm on \"Altas Horas\"",
+        'Mãe, eu tô no "Bom Dia"': "Mom, I'm on \"Bom Dia\"",
+        'Mãe, eu tô no "Cultura Livre"': "Mom, I'm on \"Cultura Livre\"",
+        'Mãe, eu tô no "Garotas Rebeldes"': "Mom, I'm on \"Garotas Rebeldes\"",
+        'Mãe, eu tô no "Popânico"': "Mom, I'm on \"Popânico\"",
+        'Mãe, eu tô no "Qual É a Música?"': "Mom, I'm on \"Qual É a Música?\"",
         'Mago lendário': 'Legendary Mage',
         'Magos Lendários de Fantasia': 'Legendary Fantasy Mages',
+        'Mais procurado pelo FBI': "FBI's Most Wanted",
+        'Maravilhas em mosaico': 'Mosaic Marvels',
         'Mate o Kraken!': 'Slay the Kraken!',
         'Matei 100 zumbis': 'Killed 100 zombies',
         'Matei 1000 zumbis': 'Killed 1,000 zombies',
@@ -265,6 +306,7 @@ export const ModuloTelegramQuests = (() => {
         'Medalha de prata de bravura': 'Silver Medal of Bravery',
         'Melhor do gênero no Big Bang!': 'Best in genre at Big Bang!',
         'Melhor Show do Ano': 'Best Show of the Year',
+        'Mergulhador Profano': 'Profane Diver',
         'Mestre do Kobe Sutra': 'Kobe Sutra Master',
         'Mestre do Kobe Sutra Avançado': 'Advanced Kobe Sutra Master',
         'Minha banda alcançou o #1 na parada de vídeos': 'My band reached #1 on the video chart',
@@ -276,21 +318,18 @@ export const ModuloTelegramQuests = (() => {
         'Minha bola de cristal não é tão cristalina': 'My crystal ball is not so crystal clear',
         'Minha primeira operação do GATE bem sucedida': 'My first successful GATE operation',
         'Minhas únicas fronteiras são as do coração': 'My only borders are those of the heart',
-        'Mãe, eu tô no "Altas Horas"': 'Mom, I\'m on "Altas Horas"',
-        'Mãe, eu tô no "Bom Dia"': 'Mom, I\'m on "Bom Dia"',
-        'Mãe, eu tô no "Cultura Livre"': 'Mom, I\'m on "Cultura Livre"',
-        'Mãe, eu tô no "Garotas Rebeldes"': 'Mom, I\'m on "Garotas Rebeldes"',
-        'Mãe, eu tô no "Popânico"': 'Mom, I\'m on "Popânico"',
-        'Mãe, eu tô no "Qual É a Música?"': 'Mom, I\'m on "Qual É a Música?"',
+        'Não passe pelo ponto de partida, não colete $200': 'Do Not Pass Go, Do Not Collect $200',
+        'Não poupei despesas!': 'Spared No Expense!',
+        'Nec Plus Ultra': 'Nec Plus Ultra',
         'Nota 1000 em xadrez': '1000 Chess Rating',
         'Nota 1500 em xadrez': '1500 Chess Rating',
         'Nota 2000 em xadrez': '2000 Chess Rating',
         'Nota 2500 em xadrez': '2500 Chess Rating',
-        'Não passe pelo ponto de partida, não colete $200': 'Do Not Pass Go, Do Not Collect $200',
-        'Não poupei despesas!': 'Spared No Expense!',
         'O Alquimista': 'The Alchemist',
+        'O Cacto Cantor': 'The Singing Cactus',
         'O Crime Perfeito': 'The Perfect Crime',
         'O Diabo foi para a Georgia': 'The Devil Went Down to Georgia',
+        'O Ladrão Natalino de 104': 'The Christmas Thief of 104',
         'O show tem que continuar!': 'The Show Must Go On!',
         'Oito Dias na Semana!': 'Eight Days a Week!',
         'Orgulho da Ma Baker': "Ma Baker's Pride",
@@ -299,9 +338,11 @@ export const ModuloTelegramQuests = (() => {
         'Participei de 25 atividades': 'Participated in 25 activities',
         'Participei de 5 atividades': 'Participated in 5 activities',
         'Participei no beta e tudo o que consegui foi essa conquista ridícula': 'I joined the beta and all I got was this lousy achievement',
+        'Pega fogo cabaré': 'Burn Baby Burn',
         'Perigo invisível': 'Invisible Danger',
         'Perigo invisível II': 'Invisible Danger II',
         'Perigo invisível III': 'Invisible Danger III',
+        'Pesadelo a 20.000 pés': 'Nightmare at 20,000 Feet',
         'Pierre Hotel é o próximo!': 'Pierre Hotel is next!',
         'Playlist perfeita': 'Perfect Playlist',
         "Pop'o'gheddon": "Pop'o'gheddon",
@@ -313,11 +354,11 @@ export const ModuloTelegramQuests = (() => {
         'Procurado em 20 cidades': 'Wanted in 20 cities',
         'Procurado em 40 cidades': 'Wanted in 40 cities',
         'Procurado em 5 cidades': 'Wanted in 5 cities',
+        'Produção sobrenatural': 'Supernatural production',
         'Produtor de um a-side mais vendido': 'Producer of a best-selling A-side',
         'Produtor de um b-side mais vendido': 'Producer of a best-selling B-side',
         'Produtor em um álbum mais vendido': 'Producer on a best-selling album',
         'Produzi minha primeira faixa': 'Produced my first track',
-        'Produção sobrenatural': 'Supernatural production',
         'Profissa do Zombie Dash': 'Zombie Dash Pro',
         'Propus um combate': 'Initiated combat',
         'Quase ganhei o Popopalooza': 'Almost won Popopalooza',
@@ -328,33 +369,41 @@ export const ModuloTelegramQuests = (() => {
         'Resgate Lunar': 'Lunar Rescue',
         'Resgatei um prisioneiro': 'Rescued a prisoner',
         'RESPEITO! Pichei minha primeira marca': 'RESPECT! Sprayed my first tag',
+        'Roubei um item': 'Stole an item',
         'Roubo ao arquivo do diabo': "Devil's Archive Heist",
         'Saiba quando descartá-las': 'Know When to Fold Them',
         'Saiba quando segurá-las': 'Know When to Hold Them',
         'Salve o Kraken!': 'Save the Kraken!',
+        'Segredos do fundo do mar': 'Secrets of the Deep',
         'Sete da Sorte!': 'Lucky Seven!',
         'Single de diamante - 6.000.000 de cópias vendidas': 'Diamond Single - 6,000,000 copies sold',
         'Single de ouro - 1.000.000 de cópias vendidas': 'Gold Single - 1,000,000 copies sold',
         'Single de platina - 2.000.000 de cópias vendidas': 'Platinum Single - 2,000,000 copies sold',
         'Single mais vendido': 'Best-selling single',
-        'Sobrevivi ao 720 Flip Voador!': 'Survived the Flying 720 Flip!',
+        'Sobrevivente do Whamageddon': 'Whamageddon Survivor',
         'Sobrevivi à quinta rodada do Popopalooza': 'Survived the 5th round of Popopalooza',
+        'Sobrevivi ao 720 Flip Voador!': 'Survived the Flying 720 Flip!',
+        'Soltei um coelho na natureza!': 'Set a rabbit free in the wild!',
         'Som Livre': 'Free Sound',
+        'Starchild': 'Starchild',
         'Suave na Nave': 'Smooth Sailing',
+        'Terror e Provação': 'Terror and Ordeal',
         'The Hoff': 'The Hoff',
         'The Office': 'The Office',
         'Thomas Crown vai ao museu': 'Thomas Crown Goes to the Museum',
+        'Time do Kraken': 'Team Kraken',
+        'Time do Nautilus': 'Team Nautilus',
         'Tomb Raider': 'Tomb Raider',
         'Top 10 num combate de espionagem corporativa': 'Top 10 in a corporate espionage fight',
         'Top 10 num combate de espionagem de escritório': 'Top 10 in an office espionage fight',
         'Top 10 num combate de roubo a banco': 'Top 10 in a bank heist fight',
         'Top 10 num combate de roubo a estúdio de gravação': 'Top 10 in a recording studio heist fight',
+        'Top 10 num combate de roubo à Hill Street': 'Top 10 in a Hill Street heist fight',
         'Top 10 num combate de roubo a hospital': 'Top 10 in a hospital heist fight',
         'Top 10 num combate de roubo a hotel': 'Top 10 in a hotel heist fight',
         'Top 10 num combate de roubo aos correios': 'Top 10 in a post office heist fight',
         'Top 10 num combate de roubo de obras de arte': 'Top 10 in an art heist fight',
         'Top 10 num combate de roubo de túmulos': 'Top 10 in a grave robbing fight',
-        'Top 10 num combate de roubo à Hill Street': 'Top 10 in a Hill Street heist fight',
         'Toquei em 10 cidades com minha banda': 'Played in 10 cities with my band',
         'Toquei em 100 shows': 'Played 100 shows',
         'Toquei em 1000 shows': 'Played 1,000 shows',
@@ -366,23 +415,26 @@ export const ModuloTelegramQuests = (() => {
         'Toquei em 5 cidades com minha banda': 'Played in 5 cities with my band',
         'Toquei em 500 shows': 'Played 500 shows',
         'Toquei no Festival': 'Played at the Festival',
+        'Tornei-me Chefe de Polícia': 'Became Chief of Police',
         'Tornei-me chefe de um Clube Social': 'Became leader of a Social Club',
         'Tornei-me o artista #1': 'Became the #1 artist',
         'Tornei-me VIP': 'Became VIP',
         'Três Setes!': 'Triple Sevens!',
         'Tríades do Popmundo #1': 'Popmundo Triads #1',
+        'Tríades do Popmundo #2': 'Popmundo Triads #2',
+        'Última banda a resistir': 'Last Band Standing',
         'Uma situação espinhosa': 'A Prickly Situation',
         'Usei a saída mais fácil': 'Took the Easy Way Out',
         'Vencedor num combate de espionagem corporativa': 'Winner in a corporate espionage fight',
         'Vencedor num combate de espionagem de escritório': 'Winner in an office espionage fight',
         'Vencedor num combate de roubo a banco': 'Winner in a bank heist fight',
         'Vencedor num combate de roubo a estúdio de gravação': 'Winner in a recording studio heist fight',
+        'Vencedor num combate de roubo à Hill Street': 'Winner in a Hill Street heist fight',
         'Vencedor num combate de roubo a hospital': 'Winner in a hospital heist fight',
         'Vencedor num combate de roubo a hotel': 'Winner in a hotel heist fight',
         'Vencedor num combate de roubo aos correios': 'Winner in a post office heist fight',
         'Vencedor num combate de roubo de obras de arte': 'Winner in an art heist fight',
         'Vencedor num combate de roubo de túmulos': 'Winner in a grave robbing fight',
-        'Vencedor num combate de roubo à Hill Street': 'Winner in a Hill Street heist fight',
         'Venci minha primeira partida de xadrez': 'Won my first chess match',
         'Venci o Festival': 'Won the Festival',
         'Vendi a alma há 1 ano': 'Sold my soul 1 year ago',
@@ -400,11 +452,11 @@ export const ModuloTelegramQuests = (() => {
         'Vendi a alma há 8 anos': 'Sold my soul 8 years ago',
         'Vida de pirata!': "A Pirate's Life!",
         'Vilões Infames #1': 'Infamous Villains #1',
+        'Visitei a Terra dos Mortos': 'Visited the Land of the Dead',
         'Visitei Antenora': 'Visited Antenora',
         'Visitei o Shifty Underground Club': 'Visited the Shifty Underground Club',
-        'À Procura dos Setes!': 'Searching for the Sevens!',
-        'Álbum mais vendido': 'Best-selling album',
-        'Última banda a resistir': 'Last Band Standing'
+        'Viva La Revolución!': 'Viva La Revolución!',
+        'Voadores do Polo Norte': 'North Pole Flyers'
     };
 
     function obterNomeConquista(chavePt) {
@@ -420,14 +472,14 @@ export const ModuloTelegramQuests = (() => {
         '100 operações do GATE bem sucedidas',
         '100 pichações minhas visíveis neste momento. Eu domino este mundo!',
         '100 produções sobrenaturais',
+        '2° lugar no Festival',
         '200 artigos publicados',
         '25 artigos publicados',
-        '2° lugar no Festival',
         '2º lugar no Big Bang!',
         '2º melhor do gênero no Big Bang',
+        '3° lugar no Festival',
         '300 artigos publicados',
         '320GB',
-        '3° lugar no Festival',
         '3º lugar no Big Bang!',
         '3º melhor do gênero no Big Bang',
         '400 artigos publicados',
@@ -437,13 +489,20 @@ export const ModuloTelegramQuests = (() => {
         'A Conquista',
         'A erva-daninha flamejante',
         'A estrela iridescente',
+        'A Letra Escarlate',
+        'A Nevasca de 85',
+        'A nevasca de 91',
+        'A Nevasca de 98',
         'A Ordem dos Segredos',
+        'À Procura dos Setes!',
         'Aberração Alada',
         'Acertei cinco números na loteria municipal',
         'Acertei o Vencedor do Festival!',
         'Acertei quatro números na loteria municipal',
         'Acertei três números na loteria municipal',
         'Acertei três ou mais números na loteria municipal por 15 vezes',
+        'Ajudei em uma nova descoberta científica',
+        'Álbum mais vendido',
         'Alcancei a posição #2 na lista "Quem está no topo?"',
         'Alcancei a posição #3 na lista "Quem está no topo?"',
         'Alcancei a posição #5 na lista "Quem está no topo?"',
@@ -466,11 +525,15 @@ export const ModuloTelegramQuests = (() => {
         'Bodas de Prata',
         'Bodas de Vinho',
         'Bon Voyage!',
-        'Cachorro no Cio!',
-        'Cara, Cadê Minha Conquista?',
-        'Casei!',
         'Caçador de monstros',
         'Caçador de monstros lendário',
+        'Cacei 1 novo jogador',
+        'Cachorro no Cio!',
+        'Cantus Cactus Viginti',
+        'Cara, Cadê Minha Conquista?',
+        'Casca grossa',
+        'Casca Mole',
+        'Casei!',
         'Celebrei 10 cerimônias de casamento',
         'Celebrei 100 cerimônias de casamento',
         'Celebrei minha primeira cerimônia de casamento',
@@ -482,6 +545,7 @@ export const ModuloTelegramQuests = (() => {
         'Coletei 2000 autógrafos',
         'Coletei 500 autógrafos',
         'Coletei meu primeiro autógrafo',
+        'Com o pé na cova',
         'Comecei uma companhia',
         'Completei 10 assaltos',
         'Completei 10 desafios',
@@ -496,22 +560,26 @@ export const ModuloTelegramQuests = (() => {
         'Completei meu primeiro desafio',
         'Completei meu primeiro guia',
         'Completei os Desejos da Mamãe',
+        'Completei um mandato como Chefe de Justiça',
+        'Completei um mandato como Prefeito(a)',
         'Completei uma turnê COLOSSAL',
         'Completei uma turnê excelente',
         'Completei uma Turnê Mundial',
         'Completei uma turnê sobrenatural',
         'Completei uma turnê SURREAL',
+        'Composição para iniciantes',
         'Compositor de um a-side mais vendido',
         'Compositor de um b-side mais vendido',
         'Compositor em um álbum mais vendido',
-        'Composição para iniciantes',
         'Compus 10 grandes sucessos!',
         'Compus 25 grandes sucessos!',
         'Compus 5 grandes sucessos!',
         'Compus 50 grandes sucessos!',
         'Compus meu primeiro grande sucesso!',
         'Conhecimento é poder',
+        'Conquista Pro Bono',
         'Conteúdo especial publicado',
+        'Coroa de Atlântida',
         'Covil de Zumbis',
         'Criei um clube social',
         'Crime Farmacêutico',
@@ -526,6 +594,7 @@ export const ModuloTelegramQuests = (() => {
         'Dei 25 festas de lançamento',
         'Dei 50 festas de lançamento',
         'Dei minha primeira festa de lançamento',
+        'Delírio congelante de 144',
         'Descanse em paz',
         'Descobri 10 tesouros!',
         'Descobri 20 tesouros!',
@@ -559,6 +628,7 @@ export const ModuloTelegramQuests = (() => {
         'Encomenda Postal',
         'Encontrei a agulha!',
         'Encontrei a Verdadeira Beleza',
+        'Encontrei o Amor Verdadeiro',
         'Enfrentei meus medos',
         "Entidade do Rock'n'Rolla",
         'Entrei em um Clube Social',
@@ -571,7 +641,11 @@ export const ModuloTelegramQuests = (() => {
         'Escapei do braço forte da lei pela 10ª vez',
         'Espionagem corporativa',
         'Espírito natalino',
+        'Espírito natalino II',
         'Espírito natalino III',
+        'Estrela do Natal 150',
+        'Eu ajudo o jogo!',
+        'Eu não tenho medo de zumbis',
         'Explorador de masmorras',
         'Figuras Históricas',
         'Fiquem todos calmos, isto é um assalto!',
@@ -590,14 +664,18 @@ export const ModuloTelegramQuests = (() => {
         'Fiz sexo grupal pela primeira vez',
         'Fiz todas as manobras do livro!',
         'Foi por um triz... mas pelo menos eu previ um dos top 5 competidores!',
+        'Free Bird',
+        'Fui a uma festa de lançamento',
         'Ganhei o Big Bang!',
         'Grande Mestre!',
         'Gravei meu primeiro clipe',
         'Gravei minha primeira música em estúdio',
+        'Guarde-o em segredo e a salvo!',
         'Guerreiro da estrada',
         'Guerreiro lendário',
         'Guerreiros Lendários de Fantasia',
         'Hall da Fama Popmundiano',
+        'Hall Infame do The Great Heist',
         'Hang Ten em 10 praias',
         'Hang Ten em 20 praias',
         'Hang Ten em 30 praias',
@@ -606,27 +684,41 @@ export const ModuloTelegramQuests = (() => {
         'Heróis da Torre Infernal',
         'High Maintenance',
         'High Times',
+        'Hoje é festa lá no meu apê',
         'Ignis Fatuus',
         'Inimigo público',
         'Inimigo público #1',
         'Inimigo público #2',
         'Inimigo público #3',
         'Invadi o Fort Melvin',
+        'Invadi uma festa de lançamento',
+        'Já vai tarde!',
         'Jogador Nº 1',
         'Jogos de Inverno - Ano 124',
         'Joguei na loteria municipal',
-        'Já vai tarde!',
+        'Julguei 100 casos',
+        'Julguei 1000 casos',
+        'Julguei meu primeiro caso',
+        'Lá e de volta outra vez',
+        'Lá e de volta outra vez, de novo',
         'Ladino lendário',
         'Ladinos Lendários de Fantasia',
+        'Lágrimas na Chuva',
         'Lancei meu primeiro disco',
         'Lancei meu primeiro single',
         'Legionários do Submundo',
         'Lenda de Wasteland',
         'Limite do baralho atingido',
-        'Lá e de volta outra vez',
-        'Lá e de volta outra vez, de novo',
+        'Mãe, eu tô no "Altas Horas"',
+        'Mãe, eu tô no "Bom Dia"',
+        'Mãe, eu tô no "Cultura Livre"',
+        'Mãe, eu tô no "Garotas Rebeldes"',
+        'Mãe, eu tô no "Popânico"',
+        'Mãe, eu tô no "Qual É a Música?"',
         'Mago lendário',
         'Magos Lendários de Fantasia',
+        'Mais procurado pelo FBI',
+        'Maravilhas em mosaico',
         'Mate o Kraken!',
         'Matei 100 zumbis',
         'Matei 1000 zumbis',
@@ -645,6 +737,7 @@ export const ModuloTelegramQuests = (() => {
         'Medalha de prata de bravura',
         'Melhor do gênero no Big Bang!',
         'Melhor Show do Ano',
+        'Mergulhador Profano',
         'Mestre do Kobe Sutra',
         'Mestre do Kobe Sutra Avançado',
         'Minha banda alcançou o #1 na parada de vídeos',
@@ -656,21 +749,18 @@ export const ModuloTelegramQuests = (() => {
         'Minha bola de cristal não é tão cristalina',
         'Minha primeira operação do GATE bem sucedida',
         'Minhas únicas fronteiras são as do coração',
-        'Mãe, eu tô no "Altas Horas"',
-        'Mãe, eu tô no "Bom Dia"',
-        'Mãe, eu tô no "Cultura Livre"',
-        'Mãe, eu tô no "Garotas Rebeldes"',
-        'Mãe, eu tô no "Popânico"',
-        'Mãe, eu tô no "Qual É a Música?"',
+        'Não passe pelo ponto de partida, não colete $200',
+        'Não poupei despesas!',
+        'Nec Plus Ultra',
         'Nota 1000 em xadrez',
         'Nota 1500 em xadrez',
         'Nota 2000 em xadrez',
         'Nota 2500 em xadrez',
-        'Não passe pelo ponto de partida, não colete $200',
-        'Não poupei despesas!',
         'O Alquimista',
+        'O Cacto Cantor',
         'O Crime Perfeito',
         'O Diabo foi para a Georgia',
+        'O Ladrão Natalino de 104',
         'O show tem que continuar!',
         'Oito Dias na Semana!',
         'Orgulho da Ma Baker',
@@ -679,9 +769,11 @@ export const ModuloTelegramQuests = (() => {
         'Participei de 25 atividades',
         'Participei de 5 atividades',
         'Participei no beta e tudo o que consegui foi essa conquista ridícula',
+        'Pega fogo cabaré',
         'Perigo invisível',
         'Perigo invisível II',
         'Perigo invisível III',
+        'Pesadelo a 20.000 pés',
         'Pierre Hotel é o próximo!',
         'Playlist perfeita',
         "Pop'o'gheddon",
@@ -693,11 +785,11 @@ export const ModuloTelegramQuests = (() => {
         'Procurado em 20 cidades',
         'Procurado em 40 cidades',
         'Procurado em 5 cidades',
+        'Produção sobrenatural',
         'Produtor de um a-side mais vendido',
         'Produtor de um b-side mais vendido',
         'Produtor em um álbum mais vendido',
         'Produzi minha primeira faixa',
-        'Produção sobrenatural',
         'Profissa do Zombie Dash',
         'Propus um combate',
         'Quase ganhei o Popopalooza',
@@ -708,33 +800,41 @@ export const ModuloTelegramQuests = (() => {
         'Resgate Lunar',
         'Resgatei um prisioneiro',
         'RESPEITO! Pichei minha primeira marca',
+        'Roubei um item',
         'Roubo ao arquivo do diabo',
         'Saiba quando descartá-las',
         'Saiba quando segurá-las',
         'Salve o Kraken!',
+        'Segredos do fundo do mar',
         'Sete da Sorte!',
         'Single de diamante - 6.000.000 de cópias vendidas',
         'Single de ouro - 1.000.000 de cópias vendidas',
         'Single de platina - 2.000.000 de cópias vendidas',
         'Single mais vendido',
-        'Sobrevivi ao 720 Flip Voador!',
+        'Sobrevivente do Whamageddon',
         'Sobrevivi à quinta rodada do Popopalooza',
+        'Sobrevivi ao 720 Flip Voador!',
+        'Soltei um coelho na natureza!',
         'Som Livre',
+        'Starchild',
         'Suave na Nave',
+        'Terror e Provação',
         'The Hoff',
         'The Office',
         'Thomas Crown vai ao museu',
+        'Time do Kraken',
+        'Time do Nautilus',
         'Tomb Raider',
         'Top 10 num combate de espionagem corporativa',
         'Top 10 num combate de espionagem de escritório',
         'Top 10 num combate de roubo a banco',
         'Top 10 num combate de roubo a estúdio de gravação',
+        'Top 10 num combate de roubo à Hill Street',
         'Top 10 num combate de roubo a hospital',
         'Top 10 num combate de roubo a hotel',
         'Top 10 num combate de roubo aos correios',
         'Top 10 num combate de roubo de obras de arte',
         'Top 10 num combate de roubo de túmulos',
-        'Top 10 num combate de roubo à Hill Street',
         'Toquei em 10 cidades com minha banda',
         'Toquei em 100 shows',
         'Toquei em 1000 shows',
@@ -746,23 +846,26 @@ export const ModuloTelegramQuests = (() => {
         'Toquei em 5 cidades com minha banda',
         'Toquei em 500 shows',
         'Toquei no Festival',
+        'Tornei-me Chefe de Polícia',
         'Tornei-me chefe de um Clube Social',
         'Tornei-me o artista #1',
         'Tornei-me VIP',
         'Três Setes!',
         'Tríades do Popmundo #1',
+        'Tríades do Popmundo #2',
+        'Última banda a resistir',
         'Uma situação espinhosa',
         'Usei a saída mais fácil',
         'Vencedor num combate de espionagem corporativa',
         'Vencedor num combate de espionagem de escritório',
         'Vencedor num combate de roubo a banco',
         'Vencedor num combate de roubo a estúdio de gravação',
+        'Vencedor num combate de roubo à Hill Street',
         'Vencedor num combate de roubo a hospital',
         'Vencedor num combate de roubo a hotel',
         'Vencedor num combate de roubo aos correios',
         'Vencedor num combate de roubo de obras de arte',
         'Vencedor num combate de roubo de túmulos',
-        'Vencedor num combate de roubo à Hill Street',
         'Venci minha primeira partida de xadrez',
         'Venci o Festival',
         'Vendi a alma há 1 ano',
@@ -780,11 +883,11 @@ export const ModuloTelegramQuests = (() => {
         'Vendi a alma há 8 anos',
         'Vida de pirata!',
         'Vilões Infames #1',
+        'Visitei a Terra dos Mortos',
         'Visitei Antenora',
         'Visitei o Shifty Underground Club',
-        'À Procura dos Setes!',
-        'Álbum mais vendido',
-        'Última banda a resistir'
+        'Viva La Revolución!',
+        'Voadores do Polo Norte'
     ].sort((a, b) => a.localeCompare(b, 'pt-BR'));
 
     const CONQUISTAS_POPMUNDO = [
@@ -796,14 +899,13 @@ export const ModuloTelegramQuests = (() => {
         '100 operações do GATE bem sucedidas',
         '100 pichações minhas visíveis neste momento. Eu domino este mundo!',
         '100 produções sobrenaturais',
+        '2° lugar no Festival',
         '200 artigos publicados',
         '25 artigos publicados',
-        '2° lugar no Festival',
         '2º lugar no Big Bang!',
         '2º melhor do gênero no Big Bang',
-        '300 artigos publicados',
-        '320GB',
         '3° lugar no Festival',
+        '300 artigos publicados',
         '3º lugar no Big Bang!',
         '3º melhor do gênero no Big Bang',
         '400 artigos publicados',
@@ -813,6 +915,10 @@ export const ModuloTelegramQuests = (() => {
         'A Conquista',
         'A erva-daninha flamejante',
         'A estrela iridescente',
+        'A Letra Escarlate',
+        'A Nevasca de 85',
+        'A nevasca de 91',
+        'A Nevasca de 98',
         'A Ordem dos Segredos',
         'Aberração Alada',
         'Acertei cinco números na loteria municipal',
@@ -820,6 +926,8 @@ export const ModuloTelegramQuests = (() => {
         'Acertei quatro números na loteria municipal',
         'Acertei três números na loteria municipal',
         'Acertei três ou mais números na loteria municipal por 15 vezes',
+        'Ajudei em uma nova descoberta científica',
+        'Álbum mais vendido',
         'Alcancei a posição #2 na lista "Quem está no topo?"',
         'Alcancei a posição #3 na lista "Quem está no topo?"',
         'Alcancei a posição #5 na lista "Quem está no topo?"',
@@ -831,6 +939,7 @@ export const ModuloTelegramQuests = (() => {
         'Atravessei a floresta',
         'Aventureiros Épicos #1',
         'Aventureiros Épicos #2',
+        'Banda de garagem',
         'Bardo lendário',
         'Bardos Lendários de Fantasia',
         'Bodas de Algodão',
@@ -840,11 +949,15 @@ export const ModuloTelegramQuests = (() => {
         'Bodas de Prata',
         'Bodas de Vinho',
         'Bon Voyage!',
-        'Cachorro no Cio!',
-        'Cara, Cadê Minha Conquista?',
-        'Casei!',
         'Caçador de monstros',
         'Caçador de monstros lendário',
+        'Cacei 1 novo jogador',
+        'Cachorro no Cio!',
+        'Cantus Cactus Viginti',
+        'Cara, Cadê Minha Conquista?',
+        'Casca grossa',
+        'Casca Mole',
+        'Casei!',
         'Celebrei 10 cerimônias de casamento',
         'Celebrei 100 cerimônias de casamento',
         'Celebrei minha primeira cerimônia de casamento',
@@ -856,6 +969,7 @@ export const ModuloTelegramQuests = (() => {
         'Coletei 2000 autógrafos',
         'Coletei 500 autógrafos',
         'Coletei meu primeiro autógrafo',
+        'Com o pé na cova',
         'Comecei uma companhia',
         'Completei 10 desafios',
         'Completei 100 desafios',
@@ -865,11 +979,14 @@ export const ModuloTelegramQuests = (() => {
         'Completei meu primeiro desafio',
         'Completei meu primeiro guia',
         'Completei os Desejos da Mamãe',
+        'Completei um mandato como Chefe de Justiça',
+        'Completei um mandato como Prefeito(a)',
         'Completei uma turnê COLOSSAL',
         'Completei uma turnê excelente',
         'Completei uma Turnê Mundial',
         'Completei uma turnê sobrenatural',
         'Completei uma turnê SURREAL',
+        'Composição para iniciantes',
         'Compositor de um a-side mais vendido',
         'Compositor de um b-side mais vendido',
         'Compositor em um álbum mais vendido',
@@ -879,7 +996,9 @@ export const ModuloTelegramQuests = (() => {
         'Compus 50 grandes sucessos!',
         'Compus meu primeiro grande sucesso!',
         'Conhecimento é poder',
+        'Conquista Pro Bono',
         'Conteúdo especial publicado',
+        'Coroa de Atlântida',
         'Covil de Zumbis',
         'Criei um clube social',
         'Cruzei o deserto',
@@ -892,6 +1011,7 @@ export const ModuloTelegramQuests = (() => {
         'Dei 25 festas de lançamento',
         'Dei 50 festas de lançamento',
         'Dei minha primeira festa de lançamento',
+        'Delírio congelante de 144',
         'Descanse em paz',
         'Descobri 10 tesouros!',
         'Descobri 20 tesouros!',
@@ -920,13 +1040,19 @@ export const ModuloTelegramQuests = (() => {
         'Emblema de Gratidão dos Desenvolvedores',
         'Encontrei a agulha!',
         'Encontrei a Verdadeira Beleza',
+        'Encontrei o Amor Verdadeiro',
         'Enfrentei meus medos',
+        'Entidade do Rock\'n\'Rolla',
         'Entrei em um Clube Social',
         'Entrei no TOP 10 na lista "Quem está no topo?"',
         'Entrei para o Mile High Club',
         'Escalei a montanha',
         'Espírito natalino',
+        'Espírito natalino II',
         'Espírito natalino III',
+        'Estrela do Natal 150',
+        'Eu ajudo o jogo!',
+        'Eu não tenho medo de zumbis',
         'Explorador de masmorras',
         'Figuras Históricas',
         'Fiz amor pela primeira vez com o amor da minha vida',
@@ -944,10 +1070,13 @@ export const ModuloTelegramQuests = (() => {
         'Fiz sexo grupal pela primeira vez',
         'Fiz todas as manobras do livro!',
         'Foi por um triz... mas pelo menos eu previ um dos top 5 competidores!',
+        'Free Bird',
+        'Fui a uma festa de lançamento',
         'Ganhei o Big Bang!',
         'Grande Mestre!',
         'Gravei meu primeiro clipe',
         'Gravei minha primeira música em estúdio',
+        'Guarde-o em segredo e a salvo!',
         'Guerreiro da estrada',
         'Guerreiro lendário',
         'Guerreiros Lendários de Fantasia',
@@ -960,21 +1089,34 @@ export const ModuloTelegramQuests = (() => {
         'Heróis da Torre Infernal',
         'High Maintenance',
         'High Times',
+        'Hoje é festa lá no meu apê',
         'Ignis Fatuus',
+        'Invadi uma festa de lançamento',
+        'Já vai tarde!',
         'Jogador Nº 1',
         'Jogos de Inverno - Ano 124',
         'Joguei na loteria municipal',
-        'Já vai tarde!',
+        'Julguei 100 casos',
+        'Julguei 1000 casos',
+        'Julguei meu primeiro caso',
+        'Lá e de volta outra vez',
+        'Lá e de volta outra vez, de novo',
         'Ladino lendário',
         'Ladinos Lendários de Fantasia',
+        'Lágrimas na Chuva',
         'Lancei meu primeiro disco',
         'Lancei meu primeiro single',
         'Legionários do Submundo',
         'Lenda de Wasteland',
-        'Lá e de volta outra vez',
-        'Lá e de volta outra vez, de novo',
+        'Mãe, eu tô no "Altas Horas"',
+        'Mãe, eu tô no "Bom Dia"',
+        'Mãe, eu tô no "Cultura Livre"',
+        'Mãe, eu tô no "Garotas Rebeldes"',
+        'Mãe, eu tô no "Popânico"',
+        'Mãe, eu tô no "Qual É a Música?"',
         'Mago lendário',
         'Magos Lendários de Fantasia',
+        'Maravilhas em mosaico',
         'Mate o Kraken!',
         'Matei 100 zumbis',
         'Matei 1000 zumbis',
@@ -993,6 +1135,7 @@ export const ModuloTelegramQuests = (() => {
         'Medalha de prata de bravura',
         'Melhor do gênero no Big Bang!',
         'Melhor Show do Ano',
+        'Mergulhador Profano',
         'Mestre do Kobe Sutra',
         'Mestre do Kobe Sutra Avançado',
         'Minha banda alcançou o #1 na parada de vídeos',
@@ -1004,35 +1147,36 @@ export const ModuloTelegramQuests = (() => {
         'Minha bola de cristal não é tão cristalina',
         'Minha primeira operação do GATE bem sucedida',
         'Minhas únicas fronteiras são as do coração',
-        'Mãe, eu tô no "Altas Horas"',
-        'Mãe, eu tô no "Bom Dia"',
-        'Mãe, eu tô no "Cultura Livre"',
-        'Mãe, eu tô no "Garotas Rebeldes"',
-        'Mãe, eu tô no "Popânico"',
-        'Mãe, eu tô no "Qual É a Música?"',
+        'Não poupei despesas!',
+        'Nec Plus Ultra',
         'Nota 1000 em xadrez',
         'Nota 1500 em xadrez',
         'Nota 2000 em xadrez',
         'Nota 2500 em xadrez',
-        'Não poupei despesas!',
         'O Alquimista',
+        'O Cacto Cantor',
+        'O Diabo foi para a Georgia',
+        'O Ladrão Natalino de 104',
+        'O show tem que continuar!',
         'Oito Dias na Semana!',
         'Paraíso Frustrado!',
         'Participei de 100 atividades',
         'Participei de 25 atividades',
         'Participei de 5 atividades',
         'Participei no beta e tudo o que consegui foi essa conquista ridícula',
+        'Pega fogo cabaré',
+        'Pesadelo a 20.000 pés',
         'Playlist perfeita',
-        "Pop'o'gheddon",
+        'Pop\'o\'gheddon',
         'Prendi 100 criminosos',
         'Prendi 1000 criminosos',
         'Prendi um criminoso',
         'Primeira fotografia publicada',
+        'Produção sobrenatural',
         'Produtor de um a-side mais vendido',
         'Produtor de um b-side mais vendido',
         'Produtor em um álbum mais vendido',
         'Produzi minha primeira faixa',
-        'Produção sobrenatural',
         'Profissa do Zombie Dash',
         'Quase ganhei o Popopalooza',
         'Quem poderá nos ajudar?',
@@ -1040,14 +1184,21 @@ export const ModuloTelegramQuests = (() => {
         'Resgate Lunar',
         'RESPEITO! Pichei minha primeira marca',
         'Salve o Kraken!',
+        'Segredos do fundo do mar',
         'Single de diamante - 6.000.000 de cópias vendidas',
         'Single de ouro - 1.000.000 de cópias vendidas',
         'Single de platina - 2.000.000 de cópias vendidas',
         'Single mais vendido',
-        'Sobrevivi ao 720 Flip Voador!',
+        'Sobrevivente do Whamageddon',
         'Sobrevivi à quinta rodada do Popopalooza',
+        'Sobrevivi ao 720 Flip Voador!',
+        'Soltei um coelho na natureza!',
+        'Starchild',
         'Suave na Nave',
+        'Terror e Provação',
         'The Hoff',
+        'Time do Kraken',
+        'Time do Nautilus',
         'Toquei em 10 cidades com minha banda',
         'Toquei em 100 shows',
         'Toquei em 1000 shows',
@@ -1059,10 +1210,13 @@ export const ModuloTelegramQuests = (() => {
         'Toquei em 5 cidades com minha banda',
         'Toquei em 500 shows',
         'Toquei no Festival',
+        'Tornei-me Chefe de Polícia',
         'Tornei-me chefe de um Clube Social',
         'Tornei-me o artista #1',
         'Tornei-me VIP',
         'Tríades do Popmundo #1',
+        'Tríades do Popmundo #2',
+        'Última banda a resistir',
         'Uma situação espinhosa',
         'Venci minha primeira partida de xadrez',
         'Venci o Festival',
@@ -1081,15 +1235,95 @@ export const ModuloTelegramQuests = (() => {
         'Vendi a alma há 8 anos',
         'Vida de pirata!',
         'Vilões Infames #1',
+        'Visitei a Terra dos Mortos',
         'Visitei Antenora',
-        'Álbum mais vendido',
-        'Última banda a resistir'
+        'Viva La Revolución!',
+        'Voadores do Polo Norte'
     ].sort((a, b) => a.localeCompare(b, 'pt-BR'));
 
-    const TODAS_CONQUISTAS_UNICAS = new Set([...CONQUISTAS_TODAS, ...CONQUISTAS_POPMUNDO]);
+    const CONQUISTAS_TGH = [
+        '320GB',
+        'À Procura dos Setes!',
+        'Assalto à Hill Street',
+        'Completei 10 assaltos',
+        'Completei 100 assaltos',
+        'Completei 1000 assaltos',
+        'Completei 500 assaltos',
+        'Completei meu primeiro assalto',
+        'Crime Farmacêutico',
+        'Criminoso procurado',
+        'Discente na Universidade Bubba',
+        'Dominei La Casa de Papel',
+        'Efeito dominó',
+        'Em Ma Baker confiamos',
+        'Encomenda Postal',
+        'Escapei da prisão',
+        'Escapei do braço forte da lei',
+        'Escapei do braço forte da lei pela 100ª vez',
+        'Escapei do braço forte da lei pela 10ª vez',
+        'Espionagem corporativa',
+        'Fiquem todos calmos, isto é um assalto!',
+        'Hall Infame do The Great Heist',
+        'Inimigo público',
+        'Inimigo público #1',
+        'Inimigo público #2',
+        'Inimigo público #3',
+        'Invadi o Fort Melvin',
+        'Limite do baralho atingido',
+        'Mais procurado pelo FBI',
+        'Não passe pelo ponto de partida, não colete $200',
+        'O Crime Perfeito',
+        'Orgulho da Ma Baker',
+        'Perigo invisível',
+        'Perigo invisível II',
+        'Perigo invisível III',
+        'Pierre Hotel é o próximo!',
+        'Procurado em 10 cidades',
+        'Procurado em 20 cidades',
+        'Procurado em 40 cidades',
+        'Procurado em 5 cidades',
+        'Propus um combate',
+        'Recibo em braile',
+        'Recibo Excelsior',
+        'Resgatei um prisioneiro',
+        'Roubei um item',
+        'Roubo ao arquivo do diabo',
+        'Saiba quando descartá-las',
+        'Saiba quando segurá-las',
+        'Sete da Sorte!',
+        'Som Livre',
+        'The Office',
+        'Thomas Crown vai ao museu',
+        'Tomb Raider',
+        'Top 10 num combate de espionagem corporativa',
+        'Top 10 num combate de espionagem de escritório',
+        'Top 10 num combate de roubo a banco',
+        'Top 10 num combate de roubo a estúdio de gravação',
+        'Top 10 num combate de roubo à Hill Street',
+        'Top 10 num combate de roubo a hospital',
+        'Top 10 num combate de roubo a hotel',
+        'Top 10 num combate de roubo aos correios',
+        'Top 10 num combate de roubo de obras de arte',
+        'Top 10 num combate de roubo de túmulos',
+        'Três Setes!',
+        'Usei a saída mais fácil',
+        'Vencedor num combate de espionagem corporativa',
+        'Vencedor num combate de espionagem de escritório',
+        'Vencedor num combate de roubo a banco',
+        'Vencedor num combate de roubo a estúdio de gravação',
+        'Vencedor num combate de roubo à Hill Street',
+        'Vencedor num combate de roubo a hospital',
+        'Vencedor num combate de roubo a hotel',
+        'Vencedor num combate de roubo aos correios',
+        'Vencedor num combate de roubo de obras de arte',
+        'Vencedor num combate de roubo de túmulos',
+        'Visitei o Shifty Underground Club'
+    ].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+
+    const TODAS_CONQUISTAS_UNICAS = new Set([...CONQUISTAS_TODAS, ...CONQUISTAS_POPMUNDO, ...CONQUISTAS_TGH]);
 
     // Telas: 'lista' | 'personagens' | 'progresso' | 'conquistas' | 'quest'
-    // abaConquistas: '' | 'popmundo' | 'todas'
+    // abaConquistas: '' | 'popmundo' | 'tgh' | 'todas'
     let telaAtual = 'lista';
     let abaConquistas = '';
     let questAtual = null;
@@ -1098,6 +1332,8 @@ export const ModuloTelegramQuests = (() => {
     let termoBuscaPersonagem = '';
     let detectandoPersonagens = false;
     let feedbackDeteccao = null; // { msg, ok }
+    let atualizandoConquistas = false;
+    let feedbackConquistasSync = null; // { charId, msg, tipo }
     let minimizado = false;
     let fechado = true;
     let scrollSalvoAtual = 0;
@@ -1709,14 +1945,17 @@ export const ModuloTelegramQuests = (() => {
             }
             .ppm-tg-ach-tabs {
                 display: flex;
-                gap: 6px;
+                gap: 5px;
                 flex-shrink: 0;
             }
             .ppm-tg-ach-tab-btn {
-                flex: 1;
-                padding: 6px 10px;
+                flex: 1 1 auto;
+                min-width: 0;
+                padding: 6px 6px;
+                font-size: 11px;
                 font-weight: bold;
                 text-align: center;
+                white-space: nowrap;
             }
             .ppm-tg-ach-header-box {
                 background: #20252e;
@@ -3023,6 +3262,7 @@ export const ModuloTelegramQuests = (() => {
         }
 
         salvarDadosApp();
+        sincronizarCharAtivoComJogoTg(document);
         return { totalConta: candidatos.length, adicionados, atualizados };
     }
 
@@ -3543,6 +3783,194 @@ export const ModuloTelegramQuests = (() => {
         aplicarScrollERegistrar(body, scrollAlvo);
     }
 
+    let MAPA_BUSCA_CONQUISTAS_CACHE = null;
+
+    function normalizarChaveConquistaTg(texto) {
+        return String(texto || '')
+            .normalize('NFD')
+            .replace(/[\u0300-\u036f]/g, '')
+            .replace(/[°º]/g, 'º')
+            .toLowerCase()
+            .replace(/\s+/g, ' ')
+            .trim();
+    }
+
+    function obterMapaBuscaConquistasTg() {
+        if (MAPA_BUSCA_CONQUISTAS_CACHE) return MAPA_BUSCA_CONQUISTAS_CACHE;
+        const exatas = new Map();
+        const norm = new Map();
+
+        TODAS_CONQUISTAS_UNICAS.forEach((ptKey) => {
+            exatas.set(ptKey, ptKey);
+            norm.set(normalizarChaveConquistaTg(ptKey), ptKey);
+            const enVal = CONQUISTAS_EN[ptKey];
+            if (enVal) {
+                exatas.set(enVal, ptKey);
+                norm.set(normalizarChaveConquistaTg(enVal), ptKey);
+            }
+        });
+
+        MAPA_BUSCA_CONQUISTAS_CACHE = { exatas, norm };
+        return MAPA_BUSCA_CONQUISTAS_CACHE;
+    }
+
+    function resolverConquistaParaChavePtTg(nomeBruto) {
+        const limpo = String(nomeBruto || '').replace(/\s+/g, ' ').trim();
+        if (!limpo) return '';
+        const { exatas, norm } = obterMapaBuscaConquistasTg();
+        if (exatas.has(limpo)) return exatas.get(limpo);
+        return norm.get(normalizarChaveConquistaTg(limpo)) || '';
+    }
+
+    function extrairConquistasDeDocTg(doc) {
+        if (!doc) return [];
+        const container = doc.querySelector('#ppm-content, #ctl00_cphLeftColumn') || doc.body || doc;
+        let tabelas = Array.from(container.querySelectorAll('table.data'));
+        if (!tabelas.length) {
+            tabelas = Array.from(container.querySelectorAll('table')).filter((tb) => {
+                if (tb.closest('#ppm-sidemenu, #ctl00_cphRightColumn, #ppm-utils-tg-quests-top')) return false;
+                return !tb.querySelector('table');
+            });
+        }
+
+        const nomes = [];
+        const vistos = new Set();
+
+        tabelas.forEach((tb) => {
+            if (tb.closest('#ppm-sidemenu, #ctl00_cphRightColumn, #ppm-utils-tg-quests-top')) return;
+            const rows = Array.from(tb.querySelectorAll('tr'));
+            rows.forEach((tr) => {
+                if (tr.closest('thead')) return;
+                const tds = Array.from(tr.children).filter((el) => el.tagName === 'TD');
+                if (tds.length < 4) return;
+
+                let textoNome = '';
+                const col2 = String(tds[2]?.textContent || '').replace(/\s+/g, ' ').trim();
+                const col1 = String(tds[1]?.textContent || '').replace(/\s+/g, ' ').trim();
+                const col0 = String(tds[0]?.textContent || '').replace(/\s+/g, ' ').trim();
+
+                if (tds.length >= 5 && (/^\d+$/.test(col2) || tds[0]?.querySelector('img') || !col0)) {
+                    textoNome = col1;
+                } else if (/^\d+$/.test(col1)) {
+                    textoNome = col0;
+                } else {
+                    textoNome = col1 || col0;
+                }
+
+                if (!textoNome || /^(?:conquista|achievement|pontos|points)$/i.test(textoNome)) return;
+                if (!vistos.has(textoNome)) {
+                    vistos.add(textoNome);
+                    nomes.push(textoNome);
+                }
+            });
+        });
+
+        return nomes;
+    }
+
+    function encontrarLinkConquistasNoMenuTg(doc, baseUrl, charId) {
+        if (!doc) return '';
+        const scopes = [
+            doc.getElementById?.('ppm-sidemenu') || doc.querySelector?.('#ppm-sidemenu'),
+            doc.getElementById?.('ctl00_cphRightColumn') || doc.querySelector?.('#ctl00_cphRightColumn'),
+            doc
+        ].filter(Boolean);
+
+        for (const scope of scopes) {
+            const links = Array.from(scope.querySelectorAll('a[href]'));
+            const linkHref = links.find((a) => /\/Character\/Achievements(?:\/|$|\?)/i.test(a.getAttribute('href') || ''))
+                || links.find((a) => /^(?:conquistas|achievements)$/i.test(String(a.textContent || '').replace(/\s+/g, ' ').trim()));
+            if (linkHref) {
+                const abs = new URL(linkHref.getAttribute('href'), baseUrl);
+                if (/\/World\/Popmundo\.aspx\/Character\/Achievements\/?$/i.test(abs.pathname) && charId) {
+                    const idDoc = lerIdCharAtivoEmDocTg(doc);
+                    if (idDoc && idDoc !== String(charId)) {
+                        abs.pathname = `/World/Popmundo.aspx/Character/Achievements/${encodeURIComponent(String(charId))}`;
+                    }
+                }
+                return abs.href;
+            }
+        }
+        return '';
+    }
+
+    function documentoEhPaginaConquistasTg(doc, resUrl) {
+        if (!doc) return false;
+        if (/\/Character\/Achievements/i.test(String(resUrl || ''))) {
+            if (extrairCardsEscolhaPersonagemTg(doc).length > 0 && !doc.querySelector('#ppm-content table.data, #ctl00_cphLeftColumn table.data')) {
+                return false;
+            }
+            return true;
+        }
+        const headings = Array.from(doc.querySelectorAll('#ppm-content h1, #ppm-content h2, #ctl00_cphLeftColumn h1, #ctl00_cphLeftColumn h2'));
+        return headings.some((h) => /^(?:conquistas|achievements)$/i.test(String(h.textContent || '').replace(/\s+/g, ' ').trim()));
+    }
+
+    async function atualizarConquistasDoPersonagemTg(activeChar) {
+        if (!activeChar || !activeChar.id) {
+            throw new Error(tUtils('Nenhum personagem selecionado.', 'No character selected.'));
+        }
+
+        const charId = String(activeChar.id).trim();
+        const urlChar = new URL(`/World/Popmundo.aspx/Character/${encodeURIComponent(charId)}`, location.origin).href;
+        const pagChar = await buscarDocFetchTg(urlChar);
+
+        let urlConquistas = encontrarLinkConquistasNoMenuTg(pagChar.doc, pagChar.url || urlChar, charId);
+        if (!urlConquistas) {
+            urlConquistas = new URL(`/World/Popmundo.aspx/Character/Achievements/${encodeURIComponent(charId)}`, location.origin).href;
+        }
+
+        let pagAch = await buscarDocFetchTg(urlConquistas);
+        const idAchDoc = lerIdCharAtivoEmDocTg(pagAch.doc);
+        if (idAchDoc && idAchDoc !== charId) {
+            const urlDireta = new URL(`/World/Popmundo.aspx/Character/Achievements/${encodeURIComponent(charId)}`, location.origin).href;
+            if (urlDireta !== urlConquistas) {
+                pagAch = await buscarDocFetchTg(urlDireta);
+            }
+        }
+
+        const idFinal = lerIdCharAtivoEmDocTg(pagAch.doc);
+        if (!documentoEhPaginaConquistasTg(pagAch.doc, pagAch.url) || (idFinal && idFinal !== charId)) {
+            throw new Error(tUtils('Não foi possível abrir a página de Conquistas deste personagem.', 'Could not open this character\'s Achievements page.'));
+        }
+
+        const nomesExtraidos = extrairConquistasDeDocTg(pagAch.doc);
+        const listaAtual = getCharAchievements(charId);
+        const setAtual = new Set(listaAtual);
+
+        let novasMarcadas = 0;
+        const encontradasNoGuia = new Set();
+        const foraDaLista = [];
+
+        nomesExtraidos.forEach((nomeJogo) => {
+            const chavePt = resolverConquistaParaChavePtTg(nomeJogo);
+            if (chavePt) {
+                encontradasNoGuia.add(chavePt);
+                if (!setAtual.has(chavePt)) {
+                    setAtual.add(chavePt);
+                    novasMarcadas += 1;
+                }
+            } else {
+                foraDaLista.push(nomeJogo);
+            }
+        });
+
+        appData.achievements[charId] = Array.from(setAtual);
+        salvarDadosApp();
+
+        if (foraDaLista.length > 0) {
+            console.info(`[Popmundo Utils - Guias] Conquistas não mapeadas para ${activeChar.nome} (${charId}):`, foraDaLista);
+        }
+
+        return {
+            charId,
+            totalExtraidas: nomesExtraidos.length,
+            totalNoGuia: encontradasNoGuia.size,
+            novasMarcadas,
+            foraDaLista: foraDaLista.length
+        };
+    }
+
     function renderizarTelaConquistas(scrollAlvo = 0) {
         telaAtual = 'conquistas';
         questAtual = null;
@@ -3563,12 +3991,14 @@ export const ModuloTelegramQuests = (() => {
             return;
         }
 
-        if (abaConquistas !== 'popmundo' && abaConquistas !== 'todas') {
+        if (abaConquistas !== 'popmundo' && abaConquistas !== 'tgh' && abaConquistas !== 'todas') {
             abaConquistas = 'popmundo';
         }
 
         const desbloqueadasSet = new Set(getCharAchievements(activeChar.id));
-        const listaBruta = abaConquistas === 'popmundo' ? CONQUISTAS_POPMUNDO : CONQUISTAS_TODAS;
+        const listaBruta = abaConquistas === 'popmundo'
+            ? CONQUISTAS_POPMUNDO
+            : (abaConquistas === 'tgh' ? CONQUISTAS_TGH : CONQUISTAS_TODAS);
         const loc = localeUtils();
         const listaBase = [...listaBruta].sort((a, b) => obterNomeConquista(a).localeCompare(obterNomeConquista(b), loc));
 
@@ -3577,14 +4007,23 @@ export const ModuloTelegramQuests = (() => {
         const pct = totalCategoria > 0 ? Math.round((totalDesbloqueadas / totalCategoria) * 100) : 0;
 
         const textoAlerta = abaConquistas === 'popmundo'
-            ? tUtils('Considerada apenas as conquistas que aparecem em Conquistas mais comuns nas Paradas.', 'Includes only achievements shown under Most Common Achievements in Charts.')
-            : tUtils('Considerada apenas as conquistas que aparecem em Conquistas mais comuns nas Paradas. Algumas conquistas pertencem ao The Great Heist.', 'Includes only achievements shown under Most Common Achievements in Charts. Some achievements belong to The Great Heist.');
+            ? tUtils('Considerada apenas as conquistas mais comuns do Popmundo. Se faltou alguma, nos comunique.', 'Includes only the most common Popmundo achievements. If any is missing, please let us know.')
+            : (abaConquistas === 'tgh'
+                ? tUtils('Mostrando apenas as conquistas exclusivas do The Great Heist.', 'Showing only achievements from The Great Heist.')
+                : tUtils('Considerada apenas as conquistas mais comuns do Popmundo e The Great Heist. Se faltou alguma, nos comunique.', 'Includes only the most common Popmundo and The Great Heist achievements. If any is missing, please let us know.'));
+
+        const feedbackAtual = feedbackConquistasSync && feedbackConquistasSync.charId === String(activeChar.id)
+            ? feedbackConquistasSync
+            : null;
 
         body.innerHTML = `
             <div class="ppm-tg-ach-tabs">
                 <button type="button" class="ppm-tg-btn ppm-tg-ach-tab-btn ${abaConquistas === 'popmundo' ? 'ppm-tg-btn-primary' : ''}" id="ppm-tg-tab-popmundo">Popmundo</button>
+                <button type="button" class="ppm-tg-btn ppm-tg-ach-tab-btn ${abaConquistas === 'tgh' ? 'ppm-tg-btn-primary' : ''}" id="ppm-tg-tab-tgh">The Great Heist</button>
                 <button type="button" class="ppm-tg-btn ppm-tg-ach-tab-btn ${abaConquistas === 'todas' ? 'ppm-tg-btn-primary' : ''}" id="ppm-tg-tab-todas">${tUtils('Todas', 'All')}</button>
             </div>
+            <button type="button" class="ppm-tg-btn ppm-tg-detect-btn" id="ppm-tg-ach-sync-btn" style="width:100%;padding:6px 10px;font-weight:bold;flex-shrink:0;" ${atualizandoConquistas ? 'disabled' : ''}>${atualizandoConquistas ? tUtils('⏳ Atualizando conquistas...', '⏳ Updating achievements...') : tUtils('🔄 Atualizar conquistas', '🔄 Update achievements')}</button>
+            ${feedbackAtual ? `<div class="ppm-tg-backup-feedback ${feedbackAtual.tipo}" id="ppm-tg-ach-sync-feedback" style="flex-shrink:0;">${escapeHtml(feedbackAtual.msg)}</div>` : '<div class="ppm-tg-backup-feedback" id="ppm-tg-ach-sync-feedback" style="flex-shrink:0;"></div>'}
             <div class="ppm-tg-ach-header-box">
                 <div class="ppm-tg-ach-summary">
                     <span id="ppm-tg-ach-counter">${fmtUtils('{n} conquistas de {tot}', '{n} of {tot} achievements', { n: totalDesbloqueadas, tot: totalCategoria })}</span>
@@ -3603,10 +4042,62 @@ export const ModuloTelegramQuests = (() => {
             renderizarTelaConquistas(0);
         });
 
+        body.querySelector('#ppm-tg-tab-tgh').addEventListener('click', () => {
+            abaConquistas = 'tgh';
+            renderizarTelaConquistas(0);
+        });
+
         body.querySelector('#ppm-tg-tab-todas').addEventListener('click', () => {
             abaConquistas = 'todas';
             renderizarTelaConquistas(0);
         });
+
+        const syncBtn = body.querySelector('#ppm-tg-ach-sync-btn');
+        if (syncBtn) {
+            syncBtn.addEventListener('click', async () => {
+                if (atualizandoConquistas) return;
+                atualizandoConquistas = true;
+                feedbackConquistasSync = {
+                    charId: String(activeChar.id),
+                    tipo: 'working',
+                    msg: fmtUtils('🔄 Lendo conquistas de {nome} no menu do personagem...', '🔄 Reading achievements for {nome} from character menu...', { nome: activeChar.nome })
+                };
+                renderizarTelaConquistas(body.scrollTop);
+
+                try {
+                    const res = await atualizarConquistasDoPersonagemTg(activeChar);
+                    let msg = '';
+                    if (res.totalExtraidas === 0) {
+                        msg = fmtUtils('ℹ️ Nenhuma conquista encontrada na página de {nome}.', 'ℹ️ No achievements found on {nome}\'s page.', { nome: activeChar.nome });
+                    } else {
+                        msg = fmtUtils('✅ Conquistas atualizadas: {tot} encontradas (+{novas} nova(s) marcada(s)).', '✅ Achievements updated: {tot} found (+{novas} newly checked).', {
+                            tot: res.totalNoGuia,
+                            novas: res.novasMarcadas
+                        });
+                        if (res.foraDaLista > 0) {
+                            msg += fmtUtils(' ({extra} fora da lista do guia)', ' ({extra} not in guide list)', { extra: res.foraDaLista });
+                        }
+                    }
+                    feedbackConquistasSync = {
+                        charId: String(activeChar.id),
+                        tipo: 'ok',
+                        msg
+                    };
+                } catch (err) {
+                    feedbackConquistasSync = {
+                        charId: String(activeChar.id),
+                        tipo: 'err',
+                        msg: fmtUtils('❌ Erro ao atualizar: {msg}', '❌ Update failed: {msg}', { msg: err?.message || String(err) })
+                    };
+                } finally {
+                    atualizandoConquistas = false;
+                    if (telaAtual === 'conquistas') {
+                        const curBody = document.querySelector(`#${WIDGET_ID} .ppm-tg-body`);
+                        renderizarTelaConquistas(curBody ? curBody.scrollTop : 0);
+                    }
+                }
+            });
+        }
 
         const listEl = body.querySelector('#ppm-tg-ach-list');
         const counterEl = body.querySelector('#ppm-tg-ach-counter');
@@ -3974,12 +4465,120 @@ export const ModuloTelegramQuests = (() => {
         panel.style.display = fechado ? 'none' : 'flex';
     }
 
+    function lerCharAtivoDoJogoEmDocTg(doc = document) {
+        if (!doc || !appData.chars.length) return null;
+        const ddl = doc.querySelector?.("select[id$='_ucCharacterBar_ddlCurrentCharacter'], select[id*='ddlCurrentCharacter']");
+        if (ddl && ddl.options && ddl.options.length) {
+            const ddlVal = String(ddl.value || '').trim();
+            const optAtiva = ddl.selectedIndex >= 0 ? ddl.options[ddl.selectedIndex] : null;
+            const nomeBarra = limparNomeCharContaTg(optAtiva?.text || optAtiva?.textContent || '');
+            if (nomeBarra && !ehOpcaoCharInvalidaTg(nomeBarra, ddlVal)) {
+                if (/^\d+$/.test(ddlVal)) {
+                    const porIdDdl = appData.chars.find(c => c.id === ddlVal);
+                    if (porIdDdl) return porIdDdl;
+                }
+                const normBarra = normalizarNomeComparacaoTg(nomeBarra);
+                const porNome = appData.chars.filter(c => normalizarNomeComparacaoTg(c.nome) === normBarra);
+                if (porNome.length === 1) return porNome[0];
+                if (porNome.length > 1) {
+                    const idDoc = lerIdCharAtivoEmDocTg(doc);
+                    return porNome.find(c => c.id === idDoc) || porNome[0];
+                }
+            }
+            return null;
+        }
+
+        const pathname = String(doc.location?.pathname || window.location?.pathname || '');
+        if (/\/Character\/?$/i.test(pathname)) {
+            const idDoc = lerIdCharAtivoEmDocTg(doc);
+            if (idDoc) {
+                return appData.chars.find(c => c.id === idDoc) || null;
+            }
+        }
+        return null;
+    }
+
+    function lerUltimoCharJogoSincronizadoTg() {
+        try {
+            const raw = JSON.parse(localStorage.getItem(STORAGE_GAME_CHAR_KEY) || 'null');
+            if (raw && typeof raw === 'object' && typeof raw.id === 'string') {
+                return raw;
+            }
+        } catch {
+            // ignora erro de parse
+        }
+        return null;
+    }
+
+    function salvarUltimoCharJogoSincronizadoTg(charObj) {
+        if (!charObj || !charObj.id) return;
+        try {
+            localStorage.setItem(STORAGE_GAME_CHAR_KEY, JSON.stringify({
+                id: String(charObj.id),
+                normNome: normalizarNomeComparacaoTg(charObj.nome || '')
+            }));
+        } catch {
+            // ignora erro de quota
+        }
+    }
+
+    function sincronizarCharAtivoComJogoTg(doc = document) {
+        const gameChar = lerCharAtivoDoJogoEmDocTg(doc);
+        if (!gameChar) return { changed: false, char: null };
+
+        const ultimo = lerUltimoCharJogoSincronizadoTg();
+        const normAtual = normalizarNomeComparacaoTg(gameChar.nome);
+        const jogoMudou = !ultimo || ultimo.id !== gameChar.id || (ultimo.normNome && ultimo.normNome !== normAtual);
+        let changed = false;
+
+        if (jogoMudou || !getActiveChar()) {
+            if (appData.activeCharId !== gameChar.id) {
+                appData.activeCharId = gameChar.id;
+                salvarDadosApp();
+                changed = true;
+            }
+            salvarUltimoCharJogoSincronizadoTg(gameChar);
+        }
+
+        return { changed, char: gameChar };
+    }
+
+    function reRenderTelaAtualTg() {
+        const panel = document.getElementById(WIDGET_ID);
+        if (!panel) return;
+        if (!telaInicializada) {
+            atualizarBarraChar();
+            return;
+        }
+        const body = panel.querySelector('.ppm-tg-body');
+        const scrollAtual = body ? body.scrollTop : 0;
+        if (telaAtual === 'personagens') {
+            renderizarTelaPersonagens(scrollAtual);
+        } else if (telaAtual === 'progresso') {
+            renderizarTelaProgresso(scrollAtual);
+        } else if (telaAtual === 'conquistas') {
+            renderizarTelaConquistas(scrollAtual);
+        } else if (telaAtual === 'quest' && questAtual) {
+            if (postsCache[questAtual.slug]) {
+                atualizarBarraChar();
+                atualizarCabecalho(`📖 ${obterNomeQuest(questAtual)}`, true, true, true, tUtils('Buscar palavra nesta quest...', 'Search word in this quest...'));
+                renderizarPosts(postsCache[questAtual.slug], scrollAtual);
+            } else {
+                abrirQuest(questAtual, false, scrollAtual);
+            }
+        } else {
+            renderizarListaQuests(scrollAtual);
+        }
+    }
+
     function abrirJanela() {
         if (!document.getElementById(WIDGET_ID)) {
             criarPainel();
         }
         const panel = document.getElementById(WIDGET_ID);
         if (!panel) return;
+
+        const syncRes = sincronizarCharAtivoComJogoTg(document);
 
         fechado = false;
         minimizado = false;
@@ -3990,6 +4589,8 @@ export const ModuloTelegramQuests = (() => {
         if (!telaInicializada) {
             telaInicializada = true;
             restaurarTelaSalva(carregarEstadoJanela());
+        } else if (syncRes.changed) {
+            reRenderTelaAtualTg();
         }
         salvarEstadoCompleto(panel);
     }
@@ -4132,6 +4733,17 @@ export const ModuloTelegramQuests = (() => {
         });
 
         window.addEventListener('beforeunload', () => salvarEstadoCompleto(panel));
+        window.addEventListener('storage', (ev) => {
+            if (ev.key !== STORAGE_DATA_KEY) return;
+            appData = carregarDadosApp();
+            if (!fechado && telaInicializada) {
+                reRenderTelaAtualTg();
+            } else {
+                atualizarBarraChar();
+            }
+        });
+
+        sincronizarCharAtivoComJogoTg(document);
 
         if (!fechado) {
             telaInicializada = true;
@@ -4154,7 +4766,7 @@ export const ModuloTelegramQuests = (() => {
         const minBtn = panel.querySelector('[data-action="minimize"]');
         const closeBtn = panel.querySelector('[data-action="close"]');
         const footer = panel.querySelector('.ppm-tg-footer');
-        const resizeHandle = panel.querySelector('.ppm-tg-resize-handle');
+        const resizeHandle = panel.querySelector('[data-action="resize"], .ppm-tg-resize-handle');
         const homeNotice = panel.querySelector('#ppm-tg-home-notice');
 
         if (homeNotice) homeNotice.textContent = tUtils('Você precisa selecionar um char em Personagens caso ainda não tenha selecionado um.', 'You need to select a character in Characters if you have not selected one yet.');
@@ -4173,25 +4785,7 @@ export const ModuloTelegramQuests = (() => {
             return;
         }
 
-        const body = panel.querySelector('.ppm-tg-body');
-        const scrollAtual = body ? body.scrollTop : 0;
-        if (telaAtual === 'personagens') {
-            renderizarTelaPersonagens(scrollAtual);
-        } else if (telaAtual === 'progresso') {
-            renderizarTelaProgresso(scrollAtual);
-        } else if (telaAtual === 'conquistas') {
-            renderizarTelaConquistas(scrollAtual);
-        } else if (telaAtual === 'quest' && questAtual) {
-            if (postsCache[questAtual.slug]) {
-                atualizarBarraChar();
-                atualizarCabecalho(`📖 ${obterNomeQuest(questAtual)}`, true, true, true, tUtils('Buscar palavra nesta quest...', 'Search word in this quest...'));
-                renderizarPosts(postsCache[questAtual.slug], scrollAtual);
-            } else {
-                abrirQuest(questAtual, false, scrollAtual);
-            }
-        } else {
-            renderizarListaQuests(scrollAtual);
-        }
+        reRenderTelaAtualTg();
     }
 
     function init() {

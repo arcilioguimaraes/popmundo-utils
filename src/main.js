@@ -1,6 +1,7 @@
 import { lerStorage, salvarStorage, lerModoVisualJogo, salvarModoVisualJogo } from './core/storage.js';
 import { lerIdiomaUtils, salvarIdiomaUtils, tUtils, localeUtils } from './core/i18n.js';
 import { TEMAS_PREDEFINIDOS, lerTemaUtils, salvarTemaUtils, obterTemaPadrao, aplicarCssGlobalTema, nomeTema, expandirTema } from './core/theme.js';
+import { gerarBackupGlobal, restaurarBackupGlobal } from './core/backup.js';
 import { ModuloTelegramQuests } from './background/telegram-quests.js';
 import { ModuloYouTubeMiniPlayer } from './background/youtube-mini-player.js';
 import { ModuloBestAppearance } from './background/best-appearance.js';
@@ -21,7 +22,7 @@ import { ModuloVeiculos } from './background/veiculos.js';
 import { ModuloEconomia } from './background/economia.js';
 import { ModuloMonitor } from './modules/monitor.js';
 
-const VERSAO_SCRIPT = '1.7.73';
+const VERSAO_SCRIPT = '1.7.91';
 const STORAGE_KEY_MODULO_ATIVO = 'popmundo_utils_modulo_ativo_v1';
 const STORAGE_KEY_PAINEL_MIN = 'popmundo_utils_painel_min_v1';
 const STORAGE_KEY_PAINEL_POS = 'popmundo_utils_painel_pos_v1';
@@ -761,7 +762,7 @@ function montarJanelaPrincipal() {
             renderizarConteudoModalConfig();
         }
         if (typeof sincronizarBarraTopoModoVisual === 'function') {
-            sincronizarBarraTopoModoVisual(modo);
+            sincronizarBarraTopoModoVisual(lerModoVisualJogo());
         }
     }
 
@@ -805,7 +806,7 @@ function montarJanelaPrincipal() {
             renderizarConteudoModalConfig();
         }
         if (typeof sincronizarBarraTopoModoVisual === 'function') {
-            sincronizarBarraTopoModoVisual(modo);
+            sincronizarBarraTopoModoVisual(lerModoVisualJogo());
         }
     }
 
@@ -926,7 +927,7 @@ function montarJanelaPrincipal() {
             renderizarConteudoModalConfig();
         }
         if (typeof sincronizarBarraTopoModoVisual === 'function') {
-            sincronizarBarraTopoModoVisual(modo);
+            sincronizarBarraTopoModoVisual(lerModoVisualJogo());
         }
     }
 
@@ -1040,6 +1041,16 @@ function montarJanelaPrincipal() {
             </div>
             <div style="font-size:10px;color:${tema.muted};">${tUtils('Aplica em todo o Popmundo Utils e seus módulos.', 'Applies to Popmundo Utils and all its modules.')}</div>
           </div>
+          <div style="background:${tema.card};border:1px solid ${tema.cardBorder};border-radius:8px;padding:8px 10px;display:flex;flex-direction:column;gap:6px;">
+            <div style="font-size:11px;font-weight:700;color:${tema.text};">📦 ${tUtils('Backup global:', 'Global Backup:')}</div>
+            <div style="font-size:10px;color:${tema.muted};line-height:1.35;">${tUtils('Salva ou restaura configurações do Utils e demais módulos.', 'Saves or restores settings for Utils and other modules.')}</div>
+            <div style="display:flex;gap:6px;">
+              <button type="button" id="pmu-cfg-export-backup" style="flex:1;padding:6px 8px;border-radius:6px;border:1px solid ${tema.accent};background:${tema.accentSoft};color:${tema.isLight ? tema.accent : '#ffffff'};font-size:11px;font-weight:700;cursor:pointer;">⬇ ${tUtils('Exportar backup', 'Export backup')}</button>
+              <button type="button" id="pmu-cfg-import-backup" style="flex:1;padding:6px 8px;border-radius:6px;border:1px solid ${tema.border};background:${tema.surface};color:${tema.text};font-size:11px;font-weight:700;cursor:pointer;">⬆ ${tUtils('Restaurar backup', 'Restore backup')}</button>
+            </div>
+            <input type="file" id="pmu-cfg-import-file" accept=".json,application/json" style="display:none;">
+            <div id="pmu-cfg-backup-status" style="font-size:10px;color:${tema.muted};min-height:13px;"></div>
+          </div>
         `;
 
         body.querySelectorAll('button[data-pmu-vis]').forEach(b => {
@@ -1075,6 +1086,95 @@ function montarJanelaPrincipal() {
         bindColor('pmu-color-accent', 'accent');
         bindColor('pmu-color-text', 'text');
         bindColor('pmu-color-btn', 'primaryBtn');
+
+        const backupStatusEl = body.querySelector('#pmu-cfg-backup-status');
+        const exportBackupBtn = body.querySelector('#pmu-cfg-export-backup');
+        const importBackupBtn = body.querySelector('#pmu-cfg-import-backup');
+        const importFileInput = body.querySelector('#pmu-cfg-import-file');
+
+        if (exportBackupBtn) {
+            exportBackupBtn.addEventListener('click', () => {
+                try {
+                    const backupObj = gerarBackupGlobal({
+                        lerVisual: lerModoVisualJogo,
+                        lerIdioma: lerIdiomaUtils,
+                        lerTema: () => temaAtualUtils || lerTemaUtils()
+                    });
+                    const jsonStr = JSON.stringify(backupObj, null, 2);
+                    const blob = new Blob([jsonStr], { type: 'application/json;charset=utf-8' });
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    const dataIso = new Date().toISOString().slice(0, 10);
+                    a.href = url;
+                    a.download = `popmundo-utils-backup-${dataIso}.json`;
+                    (document.body || document.documentElement).appendChild(a);
+                    a.click();
+                    a.remove();
+                    setTimeout(() => { try { URL.revokeObjectURL(url); } catch (_) {} }, 1500);
+                    if (backupStatusEl) {
+                        backupStatusEl.style.color = '#22c55e';
+                        backupStatusEl.dataset.pmThemeSwatch = '1';
+                        backupStatusEl.textContent = tUtils('Backup exportado com sucesso!', 'Backup exported successfully!');
+                    }
+                } catch (err) {
+                    if (backupStatusEl) {
+                        backupStatusEl.style.color = '#ef4444';
+                        backupStatusEl.dataset.pmThemeSwatch = '1';
+                        backupStatusEl.textContent = `${tUtils('Erro ao exportar:', 'Export failed:')} ${err?.message || err}`;
+                    }
+                }
+            });
+        }
+
+        if (importBackupBtn && importFileInput) {
+            importBackupBtn.addEventListener('click', () => {
+                importFileInput.value = '';
+                importFileInput.click();
+            });
+            importFileInput.addEventListener('change', async () => {
+                const file = importFileInput.files && importFileInput.files[0];
+                if (!file) return;
+                try {
+                    const texto = await file.text();
+                    const parsed = JSON.parse(texto);
+                    const confirmado = window.confirm(
+                        tUtils(
+                            'Restaurar este backup? As configurações e listas atuais dos módulos incluídos serão substituídas.',
+                            'Restore this backup? Current settings and lists for the included modules will be replaced.'
+                        )
+                    );
+                    if (!confirmado) return;
+                    const res = restaurarBackupGlobal(parsed, {
+                        aplicarVisual: (v) => alterarVisualJogo(v),
+                        aplicarIdioma: (l) => alterarIdiomaUtils(l),
+                        aplicarTema: (t) => alterarTemaUtils(t)
+                    });
+                    const statusPost = body.querySelector('#pmu-cfg-backup-status') || document.querySelector('#pmu-cfg-backup-status');
+                    if (statusPost) {
+                        statusPost.style.color = '#22c55e';
+                        statusPost.dataset.pmThemeSwatch = '1';
+                        statusPost.textContent = res.pendentes.length > 0
+                            ? tUtils(
+                                'Backup restaurado! Scripts não instalados no momento receberão os dados ao serem instalados.',
+                                'Backup restored! Uninstalled scripts will receive their data once installed.'
+                            )
+                            : tUtils(
+                                'Backup restaurado com sucesso!',
+                                'Backup restored successfully!'
+                            );
+                    }
+                } catch (err) {
+                    const statusPost = body.querySelector('#pmu-cfg-backup-status') || document.querySelector('#pmu-cfg-backup-status');
+                    if (statusPost) {
+                        statusPost.style.color = '#ef4444';
+                        statusPost.dataset.pmThemeSwatch = '1';
+                        statusPost.textContent = err?.message === 'INVALID_BACKUP_FORMAT'
+                            ? tUtils('Arquivo de backup inválido.', 'Invalid backup file.')
+                            : `${tUtils('Erro ao restaurar:', 'Restore failed:')} ${err?.message || err}`;
+                    }
+                }
+            });
+        }
     }
 
     let modalEscBound = false;

@@ -2240,8 +2240,8 @@ export function criarModuloCharItensTrade() {
         },
         get descricao() {
             return tUtils(
-                'Envia itens em lote via OfferItem, gerencia ofertas recebidas e retira ofertas enviadas em ItemsOffered em segundo plano.',
-                'Batch-sends items via OfferItem, manages received offers, and withdraws sent offers on ItemsOffered in the background.'
+                'Envia itens em lote, gerencia ofertas recebidas e retira ofertas enviadas.',
+                'Batch-sends items, manages received offers, and withdraws sent offers.'
             );
         },
         corDestaque: '#f472b6',

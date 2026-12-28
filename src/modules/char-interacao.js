@@ -23,6 +23,7 @@ const KEY_AUTO_RELACOES = 'popmundo_interacao_auto_relacoes_v1';
 const KEY_FORCAR_SHOW_100 = 'popmundo_interacao_forcar_100_v1';
 const KEY_RESUMO_RELACOES = 'popmundo_interacao_resumo_relacoes_v1';
 const KEY_COOLDOWN_INTERACAO = 'popmundo_interacao_cooldown_ms_v1';
+const KEY_CHAR_INDEX_INTERACAO = 'popmundo_interacao_char_index_v1';
 
 const INTERACOES_POPMUNDO = {
     friendly: [
@@ -505,12 +506,27 @@ function obterPreferenciaCharInteracao(targetUserId, charIdOverride) {
     return null;
 }
 
+function registrarCharNoIndiceInteracao(charId) {
+    const cid = String(charId || '').trim();
+    if (!cid) return;
+    try {
+        const raw = lerValor(KEY_CHAR_INDEX_INTERACAO, null) || localStorage.getItem(KEY_CHAR_INDEX_INTERACAO);
+        const lista = raw ? (typeof raw === 'string' ? JSON.parse(raw) : raw) : [];
+        const limpos = Array.isArray(lista) ? lista.map(String) : [];
+        if (!limpos.includes(cid)) {
+            limpos.push(cid);
+            gravarValor(KEY_CHAR_INDEX_INTERACAO, JSON.stringify(limpos));
+        }
+    } catch (_) {}
+}
+
 function gravarPreferenciaCharInteracao(targetUserId, valor, charIdOverride) {
     const normalizado = normalizarPrioridade(valor);
     if (!normalizado) return;
     const charId = String(charIdOverride || obterCharAtualInteracao() || 'default').trim();
     const uid = String(targetUserId).trim();
     const chave = `${charId}-interact-${uid}`;
+    registrarCharNoIndiceInteracao(charId);
     gravarValor(chave, normalizado);
     try {
         localStorage.setItem(chave, normalizado);
@@ -581,6 +597,7 @@ function lerProgressoInteracao() {
 
 function salvarResumoListaRelacoes(resumo, charIdOverride) {
     const cid = String(charIdOverride || (resumo && resumo.charId) || obterCharAtualInteracao() || 'default').trim();
+    registrarCharNoIndiceInteracao(cid);
     const payload = Object.assign({}, resumo, { charId: cid });
     const chave = chaveEscopoChar(KEY_RESUMO_RELACOES, cid);
     gravarValor(chave, JSON.stringify(payload));
@@ -2465,6 +2482,93 @@ function iniciar() {
         },
         corDestaque: '#f472b6',
         montar,
-        desmontar
+        desmontar,
+        exportBackup() {
+            const charIdsSet = new Set(['default']);
+            const ativo = obterCharAtualInteracao(document, window.location.href);
+            if (ativo) charIdsSet.add(String(ativo));
+            try {
+                const rawIdx = lerValor(KEY_CHAR_INDEX_INTERACAO, null) || localStorage.getItem(KEY_CHAR_INDEX_INTERACAO);
+                const idxList = rawIdx ? (typeof rawIdx === 'string' ? JSON.parse(rawIdx) : rawIdx) : [];
+                if (Array.isArray(idxList)) idxList.forEach(c => { if (c) charIdsSet.add(String(c)); });
+            } catch (_) {}
+
+            const priorities = {};
+            const resumosPorChar = {};
+            try {
+                for (let i = 0; i < localStorage.length; i++) {
+                    const k = localStorage.key(i);
+                    if (!k) continue;
+                    const mPref = k.match(/^(.+)-interact-(\d+)$/);
+                    if (mPref) {
+                        const norm = normalizarPrioridade(localStorage.getItem(k));
+                        if (norm) {
+                            priorities[k] = norm;
+                            charIdsSet.add(String(mPref[1]));
+                        }
+                        continue;
+                    }
+                    const prefixRes = `${KEY_RESUMO_RELACOES}_`;
+                    if (k.startsWith(prefixRes)) {
+                        const cid = k.slice(prefixRes.length);
+                        if (cid) charIdsSet.add(cid);
+                    }
+                }
+            } catch (_) {}
+
+            charIdsSet.forEach(cid => {
+                const res = lerResumoListaRelacoes(cid);
+                if (res && typeof res === 'object') {
+                    resumosPorChar[cid] = res;
+                    if (Array.isArray(res.idsChars)) {
+                        res.idsChars.forEach(uid => {
+                            const key = `${cid}-interact-${uid}`;
+                            const pVal = normalizarPrioridade(lerValor(key, null));
+                            if (pVal) priorities[key] = pVal;
+                        });
+                    }
+                }
+            });
+
+            return {
+                cooldownMs: lerCooldownInteracaoMs(),
+                resumosPorChar,
+                priorities
+            };
+        },
+        importBackup(data) {
+            if (!data || typeof data !== 'object') return false;
+            if (data.cooldownMs !== undefined && Number.isFinite(Number(data.cooldownMs))) {
+                const salvoMs = gravarCooldownInteracaoMs(data.cooldownMs);
+                const inp = document.getElementById('char-interacao-cooldown-input');
+                const lbl = document.getElementById('char-interacao-cooldown-atual');
+                if (inp) inp.value = String(salvoMs);
+                if (lbl) lbl.textContent = `${salvoMs} ms`;
+            }
+            if (data.priorities && typeof data.priorities === 'object') {
+                Object.entries(data.priorities).forEach(([key, val]) => {
+                    const m = key.match(/^(.+)-interact-(\d+)$/);
+                    if (!m) return;
+                    const cid = m[1];
+                    const uid = m[2];
+                    const norm = normalizarPrioridade(val);
+                    if (norm) {
+                        gravarPreferenciaCharInteracao(uid, norm, cid);
+                    }
+                });
+            }
+            if (data.resumosPorChar && typeof data.resumosPorChar === 'object') {
+                Object.entries(data.resumosPorChar).forEach(([cid, res]) => {
+                    if (!cid || !res || typeof res !== 'object') return;
+                    const ids = Array.isArray(res.idsChars) ? res.idsChars.map(Number).filter(Boolean) : [];
+                    const calc = ids.length > 0 ? calcularTotaisPorIds(ids, cid) : res;
+                    salvarResumoListaRelacoes(calc, cid);
+                });
+            }
+            if (document.getElementById('char-interacao-status-painel')) {
+                atualizarJanelaStatusInteracao();
+            }
+            return true;
+        }
     };
 }

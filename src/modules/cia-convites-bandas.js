@@ -1882,6 +1882,7 @@ export function criarModuloCiaConvitesBandas() {
   let instanciaAtiva = null;
   let activeCleanup = null;
   let setLangHandler = null;
+  let refreshBackupUiHandler = null;
 
   function desmontar() {
     if (typeof activeCleanup === 'function') {
@@ -1889,6 +1890,7 @@ export function criarModuloCiaConvitesBandas() {
       activeCleanup = null;
     }
     setLangHandler = null;
+    refreshBackupUiHandler = null;
     instanciaAtiva = null;
   }
 
@@ -17587,6 +17589,23 @@ export function criarModuloCiaConvitesBandas() {
     setLanguage(lang === "en" ? "en" : "pt");
   };
 
+  refreshBackupUiHandler = () => {
+    const newProfiles = readJson(KEYS.tourProfiles, []);
+    tourProfiles = (Array.isArray(newProfiles) ? newProfiles : []).map(normalizeProfile);
+    const newSources = readJson(KEYS.profileSources, []);
+    profileSources = Array.isArray(newSources) ? newSources : [];
+    const newRoutes = readJson(KEYS.savedRoutes, []);
+    savedRoutes = (Array.isArray(newRoutes) ? newRoutes : []).map(normalizeSavedRoute).filter(r => r.name && r.entries.length);
+    const newQueue = readJson(KEYS.queue, []);
+    tourQueue = Array.isArray(newQueue) ? newQueue : [];
+    renderProfiles();
+    populateQuickProfiles();
+    renderSavedRoutes();
+    populateQuickSavedRoutes();
+    renderQueue();
+    updateQueueDock();
+  };
+
   activeCleanup = cleanupModuleDomAndListeners;
 
   setHidden(false);
@@ -17624,8 +17643,8 @@ export function criarModuloCiaConvitesBandas() {
     },
     get descricao() {
       return tUtils(
-        'Gerenciador completo de convites de turnê com rotas rápidas, perfis, Google Sheets, fila em lotes, verificação de datas e envio automatizado.',
-        'Full tour invitation manager with quick routes, profiles, Google Sheets, queued batches, date verification, and automated sending.'
+        'Crie Perfis das bandas, salve Rotas de turnês, crie as rotas das bandas e envie convites individualmente ou em lotes automaticamente.',
+        'Create band Profiles, save tour Routes, build band routes, and automatically send invitations individually or in batches.'
       );
     },
     corDestaque: '#38bdf8',
@@ -17635,6 +17654,37 @@ export function criarModuloCiaConvitesBandas() {
       if (typeof setLangHandler === 'function') {
         setLangHandler(novoIdioma);
       }
+    },
+    exportBackup() {
+      return {
+        tourProfiles: readJson(KEYS.tourProfiles, []),
+        profileSources: readJson(KEYS.profileSources, []),
+        selectedProfile: storageGetRaw(KEYS.selectedProfile, ''),
+        savedRoutes: readJson(KEYS.savedRoutes, []),
+        selectedSavedRoute: storageGetRaw(KEYS.selectedSavedRoute, ''),
+        prefixText: storageGetRaw(KEYS.prefixText, ''),
+        prefixState: storageGetRaw(KEYS.prefixState, ''),
+        queue: readJson(KEYS.queue, []),
+        queueSavedAt: storageGetRaw(KEYS.queueSavedAt, '')
+      };
+    },
+    importBackup(data) {
+      if (!data || typeof data !== 'object') return false;
+      if (Array.isArray(data.tourProfiles)) writeJson(KEYS.tourProfiles, data.tourProfiles);
+      if (Array.isArray(data.profileSources)) writeJson(KEYS.profileSources, data.profileSources);
+      if (typeof data.selectedProfile === 'string') storageSetRaw(KEYS.selectedProfile, data.selectedProfile);
+      if (Array.isArray(data.savedRoutes)) writeJson(KEYS.savedRoutes, data.savedRoutes);
+      if (typeof data.selectedSavedRoute === 'string') storageSetRaw(KEYS.selectedSavedRoute, data.selectedSavedRoute);
+      if (typeof data.prefixText === 'string') storageSetRaw(KEYS.prefixText, data.prefixText);
+      if (typeof data.prefixState === 'string') storageSetRaw(KEYS.prefixState, data.prefixState);
+      if (Array.isArray(data.queue)) writeJson(KEYS.queue, data.queue);
+      if (data.queueSavedAt !== undefined && data.queueSavedAt !== null) {
+        storageSetRaw(KEYS.queueSavedAt, String(data.queueSavedAt));
+      }
+      if (typeof refreshBackupUiHandler === 'function') {
+        refreshBackupUiHandler();
+      }
+      return true;
     }
   };
 }

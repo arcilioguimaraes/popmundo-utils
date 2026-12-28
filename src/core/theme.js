@@ -542,6 +542,20 @@ function garantirObserverTema() {
 
         let precisaAdaptar = false;
         for (const m of mutations) {
+            if (m.type === 'childList' && m.addedNodes && m.addedNodes.length > 0) {
+                for (const added of m.addedNodes) {
+                    if (!added || added.nodeType !== 1) continue;
+                    if (
+                        (typeof added.matches === 'function' && added.matches(seletorEscopos)) ||
+                        (typeof added.closest === 'function' && added.closest(seletorEscopos)) ||
+                        (typeof added.querySelector === 'function' && added.querySelector(seletorEscopos))
+                    ) {
+                        precisaAdaptar = true;
+                        break;
+                    }
+                }
+                if (precisaAdaptar) break;
+            }
             const target = m.target;
             if (!target || target.nodeType !== 1) continue;
             const escopo = typeof target.closest === 'function' ? target.closest(seletorEscopos) : null;
@@ -631,7 +645,7 @@ export function aplicarCssGlobalTema(temaInput) {
         `${s} .pmw-stat-lbl, ${s} .pmw-sel-lbl, ${s} .pmw-acc-right, ${s} .pmw-muted, ${s} .pmw-footer, ${s} .pmp-sub, ${s} .pmp-lbl, ${s} .pmp-stat-label, ${s} .pmp-progress-line, ${s} .pmp-chevron, ${s} .pmp-footer, ${s} .jmap-lbl, ${s} .jmap-charbar, ${s} .jmap-last-sub, ${s} .jmap-steps span, ${s} .jmap-key span, ${s} .jmap-hempty, ${s} .jmap-hrow time, ${s} .jmap-help-toggle, ${s} .jmap-footer-credit, ${s} .jmap-posform label, ${s} .jmap-legend2, ${s} .pmui-small, ${s} .pmui-task-meta, ${s} .pmui-profile-item small, ${s} .pmui-verify-item-sub, ${s} .pmui-import-preview-meta, ${s} .pmui-help-body, ${s} .pmui-example-line, ${s} .pmui-muted, ${s} #pmui-queue-control-dock .pmui-dock-summary small, ${s} .pmbr-updates-meta, ${s} .pmbr-person-status, ${s} .pmbr-empty, ${s} .ppm-tg-quest-btn span.arrow, ${s} .ppm-tg-helper-note, ${s} .ppm-tg-post-meta, ${s} .ppm-tg-char-info span, ${s} .ppm-tg-status, ${s} .ppm-tg-footer, ${s} .ppm-tg-active-char`
     ).join(',\n');
     const textSelectors = escoposInternos.map(s =>
-        `${s} .pmw-stat-val, ${s} .pmw-rel-name, ${s} .pmw-sel-val, ${s} .pmw-acc > summary, ${s} .pmw-log-box, ${s} .pmw-log-entry, ${s} .pmp-val, ${s} .pmp-stat-val, ${s} .pmp-label, ${s} details.pmp-collapsible > summary, ${s} .pmp-cat-item, ${s} .pmp-log-box, ${s} .pmp-log-entry, ${s} .jmap-charbar b, ${s} .jmap-last-dir, ${s} .jmap-steps b, ${s} .jmap-hrow b, ${s} .jmap-help-body, ${s} .jmap-key kbd, ${s} .jmap-hrow kbd, ${s} .pmui-step-card > summary, ${s} .pmui-advanced > summary, ${s} .pmui-sheet-card > summary, ${s} .pmui-step-heading strong, ${s} .pmui-section-hero strong, ${s} .pmui-summary-main strong, ${s} .pmui-section-title, ${s} .pmui-task-name, ${s} .pmui-profile-item strong, ${s} .pmui-verify-item-title, ${s} .pmui-import-preview-name, ${s} .pmui-prefix-dropdown summary, ${s} .pmui-prefix-options label, ${s} .pmui-queue-help summary, ${s} #pmui-report td, ${s} #pmui-queue-control-dock .pmui-dock-summary strong, ${s} .pmbr-person-name, ${s} .pmbr-stat span, ${s} .ppm-tg-quest-btn, ${s} .ppm-tg-quest-btn span:not(.arrow), ${s} .ppm-tg-post-text, ${s} .ppm-tg-step-check-label, ${s} .ppm-tg-ach-summary, ${s} .ppm-tg-ach-item, ${s} .ppm-tg-ach-item span, ${s} .ppm-tg-char-info strong, ${s} .ppm-tg-prog-subtitle, ${s} .ppm-tg-quest-controls span, ${s} .ppm-tg-card, ${s} strong, ${s} label, ${s} h1, ${s} h2, ${s} h3, ${s} h4`
+        `${s} .pmw-modal-msg, ${s} .pmw-stat-val, ${s} .pmw-rel-name, ${s} .pmw-sel-val, ${s} .pmw-acc > summary, ${s} .pmw-log-box, ${s} .pmw-log-entry, ${s} .pmp-val, ${s} .pmp-stat-val, ${s} .pmp-label, ${s} details.pmp-collapsible > summary, ${s} .pmp-cat-item, ${s} .pmp-log-box, ${s} .pmp-log-entry, ${s} .jmap-charbar b, ${s} .jmap-last-dir, ${s} .jmap-steps b, ${s} .jmap-hrow b, ${s} .jmap-help-body, ${s} .jmap-key kbd, ${s} .jmap-hrow kbd, ${s} .pmui-step-card > summary, ${s} .pmui-advanced > summary, ${s} .pmui-sheet-card > summary, ${s} .pmui-step-heading strong, ${s} .pmui-section-hero strong, ${s} .pmui-summary-main strong, ${s} .pmui-section-title, ${s} .pmui-task-name, ${s} .pmui-profile-item strong, ${s} .pmui-verify-item-title, ${s} .pmui-import-preview-name, ${s} .pmui-prefix-dropdown summary, ${s} .pmui-prefix-options label, ${s} .pmui-queue-help summary, ${s} #pmui-report td, ${s} #pmui-queue-control-dock .pmui-dock-summary strong, ${s} .pmbr-person-name, ${s} .pmbr-stat span, ${s} .ppm-tg-quest-btn, ${s} .ppm-tg-quest-btn span:not(.arrow), ${s} .ppm-tg-post-text, ${s} .ppm-tg-step-check-label, ${s} .ppm-tg-ach-summary, ${s} .ppm-tg-ach-item, ${s} .ppm-tg-ach-item span, ${s} .ppm-tg-char-info strong, ${s} .ppm-tg-prog-subtitle, ${s} .ppm-tg-quest-controls span, ${s} .ppm-tg-card, ${s} strong, ${s} label, ${s} h1, ${s} h2, ${s} h3, ${s} h4`
     ).join(',\n');
     const secBtnSelectors = escoposInternos.map(s =>
         `${s} .pmw-btn-sec, ${s} .pmw-icon-btn, ${s} .pmp-btn, ${s} .pmp-btn-sec, ${s} .pmp-icon-btn, ${s} .pmp-mini-btn, ${s} .jmap-btn:not(.jmap-warn), ${s} .jmap-hbtn:not(.jmap-hclose):not(.is-on):not(.is-ajax), ${s} .jmap-mreset:not(.jmap-warn):not(.is-on), ${s} .pmui-btn, ${s} .pmui-btn-sec, ${s} .pmui-secondary, ${s} .pmui-tab:not(.active), ${s} .pmui-win-btn, ${s} .pmui-close:not(.pmui-close-btn), ${s} .pmui-language-switch button:not(.active), ${s} .pmui-dock-pause, ${s} .pmbr-tab:not(.active):not(.is-active), ${s} .pmbr-action, ${s} .ppm-tg-btn:not(.ppm-tg-btn-primary):not(.ppm-tg-btn-back):not(.ppm-tg-btn-success):not(.ppm-tg-btn-danger):not(.ppm-tg-detect-btn)`
@@ -709,6 +723,16 @@ export function aplicarCssGlobalTema(temaInput) {
       .pmbr-stat.pmbr-stat-oneway { background: #ffe4e6 !important; border-color: #f43f5e !important; }
       .pmbr-stat.pmbr-stat-oneway strong { color: #be123c !important; }
       .pmbr-stat.pmbr-stat-oneway span { color: #881337 !important; }
+      #popmundo-modulo-char-controle-blog .pmbr-diff-header { background: #e2e8f0 !important; border-color: #cbd5e1 !important; color: #1e293b !important; }
+      #popmundo-modulo-char-controle-blog .pmbr-diff-header.pmbr-diff-new-follower { background: #d1fae5 !important; border-color: #10b981 !important; color: #065f46 !important; }
+      #popmundo-modulo-char-controle-blog .pmbr-diff-header.pmbr-diff-new-follower span { color: #065f46 !important; }
+      #popmundo-modulo-char-controle-blog .pmbr-diff-header.pmbr-diff-unfollower { background: #ffe4e6 !important; border-color: #f43f5e !important; color: #9f1239 !important; }
+      #popmundo-modulo-char-controle-blog .pmbr-diff-header.pmbr-diff-unfollower span { color: #9f1239 !important; }
+      #popmundo-modulo-char-controle-blog .pmbr-diff-header.pmbr-diff-new-following { background: #dbeafe !important; border-color: #3b82f6 !important; color: #1e40af !important; }
+      #popmundo-modulo-char-controle-blog .pmbr-diff-header.pmbr-diff-new-following span { color: #1e40af !important; }
+      #popmundo-modulo-char-controle-blog .pmbr-diff-header.pmbr-diff-unfollowed { background: #fef3c7 !important; border-color: #f59e0b !important; color: #92400e !important; }
+      #popmundo-modulo-char-controle-blog .pmbr-diff-header.pmbr-diff-unfollowed span { color: #92400e !important; }
+      #popmundo-modulo-char-controle-blog .pmbr-diff-header .pmbr-diff-count { background: rgba(15, 23, 42, 0.10) !important; }
       #pm-char-casamentos-root .pmw-pill.is-sent, #pm-char-pichador-root .pmp-pill.is-ok, .jmap-hbtn.is-on, .jmap-compass-badge.is-ok {
         background: #d1fae5 !important; border-color: #10b981 !important; color: #047857 !important;
       }
@@ -1026,6 +1050,15 @@ export function aplicarCssGlobalTema(temaInput) {
       #ppm-utils-tg-quests-top .ppm-tg-post-text a,
       #ppm-utils-tg-quests-top .ppm-tg-post-meta a {
         color: ${tema.accent} !important;
+      }
+      #ppm-utils-tg-quests-top .ppm-tg-backup-feedback.ok {
+        color: ${tema.isLight ? '#15803d' : '#4ade80'} !important;
+      }
+      #ppm-utils-tg-quests-top .ppm-tg-backup-feedback.working {
+        color: ${tema.isLight ? '#1d4ed8' : '#93c5fd'} !important;
+      }
+      #ppm-utils-tg-quests-top .ppm-tg-backup-feedback.err {
+        color: ${tema.isLight ? '#b91c1c' : '#f87171'} !important;
       }
     `;
 

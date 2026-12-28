@@ -2131,6 +2131,19 @@ export function criarModuloCharColetorAutografos() {
         corDestaque: '#a78bfa',
         iniciarSegundoPlano,
         montar,
-        desmontar
+        desmontar,
+        exportBackup() {
+            return {
+                blockedChars: obterCharsBloqueados()
+            };
+        },
+        importBackup(data) {
+            if (!data || !Array.isArray(data.blockedChars)) return false;
+            const clean = Array.from(new Set(data.blockedChars.map(x => String(x || '').trim()).filter(Boolean)));
+            try {
+                localStorage.setItem(KEY_BLOCKED_CHARS, JSON.stringify(clean));
+            } catch (_) {}
+            return true;
+        }
     };
 }
