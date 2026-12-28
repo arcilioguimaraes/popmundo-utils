@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Popmundo Utils
 // @namespace    http://tampermonkey.net/
-// @version      1.7.91
+// @version      1.7.96
 // @description  Núcleo do Popmundo Utils (PT/EN), temas, visual adaptado, botão Guias, Monitor, BestAppearance, YouTube Mini Player e suporte a Popmundo Utils - Complementos.
 // @author       Arcilio Guimarães
 // @match        https://*.popmundo.com/*
@@ -1414,79 +1414,82 @@
       return [...QUESTS].sort((a, b) => obterNomeQuest(a).localeCompare(obterNomeQuest(b), loc));
     }
     const CONQUISTAS_EN = {
-      "10 fotografias publicadas": "10 published photographs",
-      "10 operações do GATE bem sucedidas": "10 successful GATE operations",
+      "10 fotografias publicadas": "10 Photographs published.",
+      "10 operações do GATE bem sucedidas": "Ten successful SWAT operations.",
       "10 pichações visíveis e contando!": "10 visible tags and counting!",
-      "100 artigos publicados": "100 published articles",
-      "100 fotografias publicadas": "100 published photographs",
-      "100 operações do GATE bem sucedidas": "100 successful GATE operations",
+      "100 artigos publicados": "100 articles published",
+      "100 fotografias publicadas": "100 Photographs published.",
+      "100 operações do GATE bem sucedidas": "100 successful SWAT operations.",
       "100 pichações minhas visíveis neste momento. Eu domino este mundo!": "100 of my tags currently visible. I own this town!",
-      "100 produções sobrenaturais": "100 supernatural productions",
-      "2° lugar no Festival": "2nd place at the Festival",
-      "200 artigos publicados": "200 published articles",
-      "25 artigos publicados": "25 published articles",
-      "2º lugar no Big Bang!": "2nd place in Big Bang!",
-      "2º melhor do gênero no Big Bang": "2nd best in genre at Big Bang",
-      "3° lugar no Festival": "3rd place at the Festival",
-      "300 artigos publicados": "300 published articles",
+      "100 produções sobrenaturais": "100 Perfect Productions",
+      "2° lugar no Festival": "2nd in the Festival",
+      "200 artigos publicados": "200 Articles Published",
+      "25 artigos publicados": "25 articles published",
+      "2º lugar no Big Bang!": "2nd in the Big Bang!",
+      "2º melhor do gênero no Big Bang": "2nd of Genre in the Big Bang",
+      "3° lugar no Festival": "3rd in the Festival",
+      "300 artigos publicados": "300 Articles Published",
       "320GB": "320GB",
-      "3º lugar no Big Bang!": "3rd place in Big Bang!",
-      "3º melhor do gênero no Big Bang": "3rd best in genre at Big Bang",
-      "400 artigos publicados": "400 published articles",
+      "3º lugar no Big Bang!": "3rd in the Big Bang!",
+      "3º melhor do gênero no Big Bang": "3rd of Genre in the Big Bang",
+      "400 artigos publicados": "400 Articles Published",
       "5 artigos publicados": "5 published articles",
-      "500 artigos publicados": "500 published articles",
+      "500 artigos publicados": "500 Articles Published",
       "5000 dias!": "5000 days!",
       "A Conquista": "The Achievement",
-      "A erva-daninha flamejante": "The Flaming Weed",
+      "A erva-daninha flamejante": "The Flaming Tumbleweed",
       "A estrela iridescente": "The Iridescent Star",
       "A Letra Escarlate": "The Scarlet Letter",
       "A Nevasca de 85": "The Blizzard of 85",
       "A nevasca de 91": "The Blizzard of 91",
       "A Nevasca de 98": "The Blizzard of 98",
       "A Ordem dos Segredos": "The Order of Secrets",
-      "À Procura dos Setes!": "Searching for the Sevens!",
-      "Aberração Alada": "Winged Freak",
-      "Acertei cinco números na loteria municipal": "Matched five numbers in the city lottery",
-      "Acertei o Vencedor do Festival!": "Guessed the Festival Winner!",
-      "Acertei quatro números na loteria municipal": "Matched four numbers in the city lottery",
+      "À Procura dos Setes!": "Looking for Sevens!",
+      "Aberração Alada": "Winged Monstrosity",
+      "Acertei cinco números na loteria municipal": "Five correct numbers in the city lottery",
+      "Acertei o Vencedor do Festival!": "Picked the Festival Winner!",
+      "Acertei quatro números na loteria municipal": "Four correct numbers in the city lottery",
       "Acertei três números na loteria municipal": "Matched three numbers in the city lottery",
-      "Acertei três ou mais números na loteria municipal por 15 vezes": "Matched three or more numbers in the city lottery 15 times",
-      "Ajudei em uma nova descoberta científica": "Helped in a new scientific discovery",
-      "Álbum mais vendido": "Best-selling album",
-      'Alcancei a posição #2 na lista "Quem está no topo?"': `Reached #2 on the "Who's on Top?" list`,
-      'Alcancei a posição #3 na lista "Quem está no topo?"': `Reached #3 on the "Who's on Top?" list`,
-      'Alcancei a posição #5 na lista "Quem está no topo?"': `Reached #5 on the "Who's on Top?" list`,
+      "Acertei três ou mais números na loteria municipal por 15 vezes": "Had three or more correct numbers the city lottery 15 times",
+      "Ajudei em uma nova descoberta científica": "Contributed to a scientific breakthrough.",
+      "Álbum mais vendido": "Best Selling Full Length Album",
+      'Alcancei a posição #2 na lista "Quem está no topo?"': "Was rated #2 on the Who Is Winning list",
+      'Alcancei a posição #3 na lista "Quem está no topo?"': "Was rated #3 on the Who Is Winning list",
+      'Alcancei a posição #5 na lista "Quem está no topo?"': "Was rated #5 on the Who Is Winning list",
       "Amém Kobe, Habemus Chave!": "Amen Kobe, We Have the Key!",
-      "Ao infinito e além": "To Infinity and Beyond",
-      "Apaguei 10 incêndios": "Extinguished 10 fires",
-      "Apaguei 100 incêndios": "Extinguished 100 fires",
-      "Apaguei meu primeiro incêndio": "Extinguished my first fire",
+      "Ao infinito e além": "Above and Beyond",
+      "Apaguei 10 incêndios": "Put out ten fires",
+      "Apaguei 100 incêndios": "Put out 100 fires",
+      "Apaguei meu primeiro incêndio": "Put out my first fire",
       "Assalto à Hill Street": "Hill Street Heist",
       "Atravessei a floresta": "Crossed the forest",
       "Aventureiros Épicos #1": "Epic Adventurers #1",
       "Aventureiros Épicos #2": "Epic Adventurers #2",
       "Banda de garagem": "Garage Band",
-      "Bardo lendário": "Legendary Bard",
-      "Bardos Lendários de Fantasia": "Legendary Fantasy Bards",
+      "Bardo lendário": "Fabled Bard",
+      "Bardos Lendários de Fantasia": "Fabled Bards of Fantasia",
       "Bodas de Algodão": "Cotton Anniversary",
       "Bodas de Estanho": "Tin Anniversary",
       "Bodas de Madeira": "Wood Anniversary",
-      "Bodas de Ouro": "Golden Anniversary",
-      "Bodas de Prata": "Silver Anniversary",
+      "Bodas de Ouro": "Gold Wedding Anniversary",
+      "Bodas de Platina": "Platinum Wedding Anniversary",
+      "Bodas de Prata": "Silver Wedding Anniversary",
+      "Bodas de Unobtanium": "Unobtanium Wedding Anniversary",
       "Bodas de Vinho": "Wine Anniversary",
       "Bon Voyage!": "Bon Voyage!",
       "Caçador de monstros": "Monster Hunter",
       "Caçador de monstros lendário": "Legendary Monster Hunter",
-      "Cacei 1 novo jogador": "Hunted 1 new player",
+      "Cacei 1 novo jogador": "Head hunted 1 new player",
+      "Cacei 10 novos jogadores": "Head hunted 10 new players",
       "Cachorro no Cio!": "Dog in Heat!",
       "Cantus Cactus Viginti": "Cantus Cactus Viginti",
       "Cara, Cadê Minha Conquista?": "Dude, Where's My Achievement?",
-      "Casca grossa": "Thick Skin",
+      "Casca grossa": "Hard Boiled",
       "Casca Mole": "Soft Shell",
       "Casei!": "Got Married!",
-      "Celebrei 10 cerimônias de casamento": "Officiated 10 wedding ceremonies",
-      "Celebrei 100 cerimônias de casamento": "Officiated 100 wedding ceremonies",
-      "Celebrei minha primeira cerimônia de casamento": "Officiated my first wedding ceremony",
+      "Celebrei 10 cerimônias de casamento": "Performed 10 marriage ceremonies",
+      "Celebrei 100 cerimônias de casamento": "Performed 100 marriage ceremonies",
+      "Celebrei minha primeira cerimônia de casamento": "Performed my first marriage ceremony",
       "Celebrei o Ano Novo": "Celebrated New Year",
       "Celebrei o Dia dos Namorados": "Celebrated Valentine's Day",
       "Celebrei o Halloween": "Celebrated Halloween",
@@ -1496,11 +1499,11 @@
       "Coletei 500 autógrafos": "Collected 500 autographs",
       "Coletei meu primeiro autógrafo": "Collected my first autograph",
       "Com o pé na cova": "One Foot in the Grave",
-      "Comecei uma companhia": "Started a company",
+      "Comecei uma companhia": "Started a company for the first time.",
       "Completei 10 assaltos": "Completed 10 heists",
       "Completei 10 desafios": "Completed 10 challenges",
       "Completei 100 assaltos": "Completed 100 heists",
-      "Completei 100 desafios": "Completed 100 challenges",
+      "Completei 100 desafios": "Turned in 100 challenges",
       "Completei 1000 assaltos": "Completed 1000 heists",
       "Completei 25 desafios": "Completed 25 challenges",
       "Completei 5 desafios": "Completed 5 challenges",
@@ -1510,47 +1513,47 @@
       "Completei meu primeiro desafio": "Completed my first challenge",
       "Completei meu primeiro guia": "Completed my first guide",
       "Completei os Desejos da Mamãe": "Completed Mama's Wishes",
-      "Completei um mandato como Chefe de Justiça": "Completed a term as Chief Justice",
-      "Completei um mandato como Prefeito(a)": "Completed a term as Mayor",
-      "Completei uma turnê COLOSSAL": "Completed a COLOSSAL tour",
+      "Completei um mandato como Chefe de Justiça": "Served an entire term as Chief Justice",
+      "Completei um mandato como Prefeito(a)": "Served an entire term as Mayor",
+      "Completei uma turnê COLOSSAL": "Completed a God Smacking World Tour",
       "Completei uma turnê excelente": "Completed a great tour",
       "Completei uma Turnê Mundial": "Completed a World Tour",
       "Completei uma turnê sobrenatural": "Completed a supernatural tour",
-      "Completei uma turnê SURREAL": "Completed a SURREAL tour",
+      "Completei uma turnê SURREAL": "Completed a GSG World Tour",
       "Composição para iniciantes": "Songwriting for beginners",
       "Compositor de um a-side mais vendido": "Composer of a best-selling A-side",
       "Compositor de um b-side mais vendido": "Composer of a best-selling B-side",
       "Compositor em um álbum mais vendido": "Composer on a best-selling album",
       "Compus 10 grandes sucessos!": "Wrote 10 big hits!",
-      "Compus 25 grandes sucessos!": "Wrote 25 big hits!",
+      "Compus 25 grandes sucessos!": "Composed 25 hits!",
       "Compus 5 grandes sucessos!": "Wrote 5 big hits!",
-      "Compus 50 grandes sucessos!": "Wrote 50 big hits!",
+      "Compus 50 grandes sucessos!": "Composed 50 hits!",
       "Compus meu primeiro grande sucesso!": "Wrote my first big hit!",
       "Conhecimento é poder": "Knowledge is power",
       "Conquista Pro Bono": "Pro Bono Achievement",
-      "Conteúdo especial publicado": "Special content published",
+      "Conteúdo especial publicado": "Special Content Contributor",
       "Coroa de Atlântida": "Crown of Atlantis",
       "Covil de Zumbis": "Zombie Lair",
       "Criei um clube social": "Created a social club",
-      "Crime Farmacêutico": "Pharmaceutical Crime",
+      "Crime Farmacêutico": "Pharmaceutical Felony",
       "Criminoso procurado": "Wanted criminal",
       "Cruzei o deserto": "Crossed the desert",
-      "Curei 100 pacientes": "Healed 100 patients",
-      "Curei 1000 pacientes": "Healed 1000 patients",
+      "Curei 100 pacientes": "Cured 100 patients",
+      "Curei 1000 pacientes": "Cured 1000 patients",
       "Curei meu primeiro paciente": "Healed my first patient",
       "Daqui até a eternidade": "From Here to Eternity",
-      "Decoração de ferro de bravura": "Iron Decoration of Bravery",
-      "Dei 10 festas de lançamento": "Hosted 10 release parties",
-      "Dei 25 festas de lançamento": "Hosted 25 release parties",
-      "Dei 50 festas de lançamento": "Hosted 50 release parties",
+      "Decoração de ferro de bravura": "Iron Decoration of Valor",
+      "Dei 10 festas de lançamento": "Threw 10 release parties",
+      "Dei 25 festas de lançamento": "Threw 25 release parties",
+      "Dei 50 festas de lançamento": "Threw 50 release parties",
       "Dei minha primeira festa de lançamento": "Hosted my first release party",
-      "Delírio congelante de 144": "Freezing Delirium of 144",
+      "Delírio congelante de 144": "Frostveil Madness of 144",
       "Descanse em paz": "Rest in Peace",
       "Descobri 10 tesouros!": "Discovered 10 treasures!",
       "Descobri 20 tesouros!": "Discovered 20 treasures!",
       "Descobri 5 tesouros!": "Discovered 5 treasures!",
       "Descobri meu primeiro tesouro!": "Discovered my first treasure!",
-      "Descobri uma variedade de doença antes desconhecida": "Discovered a previously unknown disease strain",
+      "Descobri uma variedade de doença antes desconhecida": "Discovered a previously unknown strain of disease",
       "Descobridor dos Sete Mares": "Discoverer of the Seven Seas",
       "Desfrutei de 10 prazeres diferentes do Kobe Sutra": "Enjoyed 10 different Kobe Sutra pleasures",
       "Desfrutei de 20 prazeres diferentes do Kobe Sutra": "Enjoyed 20 different Kobe Sutra pleasures",
@@ -1562,10 +1565,10 @@
       "Desvendei 5 mistérios!": "Solved 5 mysteries!",
       "Desvendei meu primeiro mistério!": "Solved my first mystery!",
       "Determinei o destino do Kraken": "Determined the fate of the Kraken",
-      "Discente na Universidade Bubba": "Student at Bubba University",
+      "Discente na Universidade Bubba": "Bubba University Alumni",
       "Disco de diamante - 2.500.000 discos vendidos": "Diamond Record - 2,500,000 albums sold",
       "Disco de ouro - 500.000 discos vendidos": "Gold Record - 500,000 albums sold",
-      "Disco de platina - 1.000.000 discos vendidos": "Platinum Record - 1,000,000 albums sold",
+      "Disco de platina - 1.000.000 discos vendidos": "Platinum Album - 1000000 records sold",
       "Doidão 420": "Stoner 420",
       "Dominei La Casa de Papel": "Mastered La Casa de Papel",
       "Dominei minha primeira manobra!": "Mastered my first trick!",
@@ -1574,31 +1577,31 @@
       "Efeito dominó": "Domino Effect",
       "Em Ma Baker confiamos": "In Ma Baker We Trust",
       "Embaixador do jogo": "Game Ambassador",
-      "Emblema de Gratidão dos Desenvolvedores": "Developers Gratitude Badge",
-      "Encomenda Postal": "Postal Parcel",
+      "Emblema de Gratidão dos Desenvolvedores": "Developer's Gear of Gratitude",
+      "Encomenda Postal": "Going Postal",
       "Encontrei a agulha!": "Found the needle!",
       "Encontrei a Verdadeira Beleza": "Found True Beauty",
       "Encontrei o Amor Verdadeiro": "Found True Love",
       "Enfrentei meus medos": "Faced My Fears",
-      "Entidade do Rock'n'Rolla": "Entity of Rock'n'Rolla",
+      "Entidade do Rock'n'Rolla": "The Ayatollah of Rock and Rolla",
       "Entrei em um Clube Social": "Joined a Social Club",
-      'Entrei no TOP 10 na lista "Quem está no topo?"': `Entered the TOP 10 on "Who's on Top?"`,
+      'Entrei no TOP 10 na lista "Quem está no topo?"': "Got into the TOP 10 Who Is Winning list",
       "Entrei para o Mile High Club": "Joined the Mile High Club",
       "Escalei a montanha": "Climbed the mountain",
-      "Escapei da prisão": "Escaped from prison",
+      "Escapei da prisão": "Broke out of jail",
       "Escapei do braço forte da lei": "Escaped the long arm of the law",
-      "Escapei do braço forte da lei pela 100ª vez": "Escaped the long arm of the law 100 times",
-      "Escapei do braço forte da lei pela 10ª vez": "Escaped the long arm of the law 10 times",
+      "Escapei do braço forte da lei pela 100ª vez": "Escaped the long arm of the law for the 100th time.",
+      "Escapei do braço forte da lei pela 10ª vez": "Escaped the long arm of the law for the tenth time.",
       "Espionagem corporativa": "Corporate Espionage",
       "Espírito natalino": "Christmas Spirit",
       "Espírito natalino II": "Christmas Spirit II",
-      "Espírito natalino III": "Christmas Spirit III",
+      "Espírito natalino III": "Spirit of Christmas III",
       "Estrela do Natal 150": "Christmas Star 150",
-      "Eu ajudo o jogo!": "I help the game!",
+      "Eu ajudo o jogo!": "I support the game!",
       "Eu não tenho medo de zumbis": "I Ain't Afraid of No Zombies",
       "Explorador de masmorras": "Dungeon Explorer",
       "Figuras Históricas": "Historical Figures",
-      "Fiquem todos calmos, isto é um assalto!": "Everybody stay cool, this is a robbery!",
+      "Fiquem todos calmos, isto é um assalto!": "Everybody be cool, this is a robbery!",
       "Fiz amor pela primeira vez com o amor da minha vida": "Made love for the first time with the love of my life",
       "Fiz Hang Ten em toda parte!": "Hung Ten Everywhere!",
       "Fiz meu primeiro show": "Played my first show",
@@ -1609,70 +1612,72 @@
       "Fiz meu primeiro show para mais de 1000 pessoas": "Played my first show for over 1,000 people",
       "Fiz meu primeiro show sobrenatural": "Played my first supernatural show",
       "Fiz meu primeiro show sublime": "Played my first sublime show",
-      "Fiz meu primeiro show SURREAL": "Played my first SURREAL show",
+      "Fiz meu primeiro show SURREAL": "Performed my first GOD SMACKINGLY GLORIOUS concert",
       "Fiz minha primeira manobra!": "Landed my first trick!",
       "Fiz sexo grupal pela primeira vez": "Had group sex for the first time",
       "Fiz todas as manobras do livro!": "Landed every trick in the book!",
-      "Foi por um triz... mas pelo menos eu previ um dos top 5 competidores!": "Close call... at least I predicted a top 5 contender!",
+      "Flawless Bank Job World Tour": "Flawless Bank Job World Tour",
+      "Foi por um triz... mas pelo menos eu previ um dos top 5 competidores!": "Close but no cigar... but at least I predicted a top 5 contender!",
       "Free Bird": "Free Bird",
       "Fui a uma festa de lançamento": "Went to a release party",
+      "Fui promovido(a) de Vice-Prefeito(a) a Prefeito(a)": "Was promoted from Vice Mayor to Mayor",
       "Ganhei o Big Bang!": "Won the Big Bang!",
-      "Grande Mestre!": "Grandmaster!",
+      "Grande Mestre!": "The Grand Master!",
       "Gravei meu primeiro clipe": "Recorded my first music video",
       "Gravei minha primeira música em estúdio": "Recorded my first song in a studio",
       "Guarde-o em segredo e a salvo!": "Keep it secret, keep it safe!",
       "Guerreiro da estrada": "Road Warrior",
-      "Guerreiro lendário": "Legendary Warrior",
+      "Guerreiro lendário": "Fabled Warrior",
       "Guerreiros Lendários de Fantasia": "Legendary Fantasy Warriors",
       "Hall da Fama Popmundiano": "Popmundo Hall of Fame",
-      "Hall Infame do The Great Heist": "The Great Heist Infamous Hall",
+      "Hall Infame do The Great Heist": "Great Heist Hall of Infamy",
       "Hang Ten em 10 praias": "Hung Ten at 10 beaches",
       "Hang Ten em 20 praias": "Hung Ten at 20 beaches",
       "Hang Ten em 30 praias": "Hung Ten at 30 beaches",
       "Hang Ten em 40 praias": "Hung Ten at 40 beaches",
       "Hang Ten!": "Hang Ten!",
-      "Heróis da Torre Infernal": "Heroes of Infernal Tower",
+      "Heróis da Torre Infernal": "Heroes of the Towering Inferno",
       "High Maintenance": "High Maintenance",
       "High Times": "High Times",
-      "Hoje é festa lá no meu apê": "Party at My Place",
-      "Ignis Fatuus": "Ignis Fatuus",
+      "Hoje é festa lá no meu apê": "It's my party and I'll cry if I want to",
+      "Ignis Fatuus": "The Will-o'-the-Wisp",
       "Inimigo público": "Public Enemy",
       "Inimigo público #1": "Public Enemy #1",
       "Inimigo público #2": "Public Enemy #2",
       "Inimigo público #3": "Public Enemy #3",
-      "Invadi o Fort Melvin": "Broke into Fort Melvin",
+      "Invadi o Fort Melvin": "Raided Fort Melvin",
       "Invadi uma festa de lançamento": "Crashed a release party",
       "Já vai tarde!": "Good riddance!",
       "Jogador Nº 1": "Player #1",
       "Jogos de Inverno - Ano 124": "Winter Games - Year 124",
       "Joguei na loteria municipal": "Played the city lottery",
-      "Julguei 100 casos": "Judged 100 cases",
-      "Julguei 1000 casos": "Judged 1000 cases",
-      "Julguei meu primeiro caso": "Judged my first case",
+      "Julguei 100 casos": "Judged 100 verdicts",
+      "Julguei 1000 casos": "Judged 1000 verdicts",
+      "Julguei meu primeiro caso": "Judged my first verdict.",
       "Lá e de volta outra vez": "There and Back Again",
       "Lá e de volta outra vez, de novo": "There and Back Again, Again",
-      "Ladino lendário": "Legendary Rogue",
+      "Ladino lendário": "Fabled Thief",
       "Ladinos Lendários de Fantasia": "Legendary Fantasy Rogues",
       "Lágrimas na Chuva": "Tears in Rain",
       "Lancei meu primeiro disco": "Released my first album",
       "Lancei meu primeiro single": "Released my first single",
-      "Legionários do Submundo": "Legionnaires of the Underworld",
+      "Legionários do Submundo": "Netherworld Legionnaires",
       "Lenda de Wasteland": "Wasteland Legend",
-      "Limite do baralho atingido": "Deck limit reached",
+      "Limite do baralho atingido": "Reached my Hand Limit.",
       'Mãe, eu tô no "Altas Horas"': `Mom, I'm on "Altas Horas"`,
       'Mãe, eu tô no "Bom Dia"': `Mom, I'm on "Bom Dia"`,
       'Mãe, eu tô no "Cultura Livre"': `Mom, I'm on "Cultura Livre"`,
       'Mãe, eu tô no "Garotas Rebeldes"': `Mom, I'm on "Garotas Rebeldes"`,
       'Mãe, eu tô no "Popânico"': `Mom, I'm on "Popânico"`,
       'Mãe, eu tô no "Qual É a Música?"': `Mom, I'm on "Qual É a Música?"`,
-      "Mago lendário": "Legendary Mage",
+      "Mago lendário": "Fabled Wizard",
       "Magos Lendários de Fantasia": "Legendary Fantasy Mages",
       "Mais procurado pelo FBI": "FBI's Most Wanted",
       "Maravilhas em mosaico": "Mosaic Marvels",
-      "Mate o Kraken!": "Slay the Kraken!",
+      "Mate o Kraken!": "Kill the Kraken!",
       "Matei 100 zumbis": "Killed 100 zombies",
       "Matei 1000 zumbis": "Killed 1,000 zombies",
-      "Matei 128000 zumbis": "Killed 128,000 zombies",
+      "Matei 128000 zumbis": "128000 zombies killed",
       "Matei 16000 zumbis": "Killed 16,000 zombies",
       "Matei 2000 zumbis": "Killed 2,000 zombies",
       "Matei 32000 zumbis": "Killed 32,000 zombies",
@@ -1682,30 +1687,30 @@
       "Matei 8000 zumbis": "Killed 8,000 zombies",
       "Matei meu primeiro zumbi": "Killed my first zombie",
       "Me tornei pai/mãe": "Became a parent",
-      "Medalha de bronze de bravura": "Bronze Medal of Bravery",
-      "Medalha de ouro de bravura": "Gold Medal of Bravery",
-      "Medalha de prata de bravura": "Silver Medal of Bravery",
-      "Melhor do gênero no Big Bang!": "Best in genre at Big Bang!",
+      "Medalha de bronze de bravura": "Bronze Medal of Valor",
+      "Medalha de ouro de bravura": "Gold Medal of Valor",
+      "Medalha de prata de bravura": "Silver Medal of Valor",
+      "Melhor do gênero no Big Bang!": "Best of Genre in the Big Bang!",
       "Melhor Show do Ano": "Best Show of the Year",
       "Mergulhador Profano": "Profane Diver",
       "Mestre do Kobe Sutra": "Kobe Sutra Master",
       "Mestre do Kobe Sutra Avançado": "Advanced Kobe Sutra Master",
       "Minha banda alcançou o #1 na parada de vídeos": "My band reached #1 on the video chart",
-      "Minha banda alcançou o #1 nas paradas das rádios": "My band reached #1 on the radio charts",
-      "Minha banda alcançou o Top-10 da parada de vídeos": "My band reached Top-10 on the video chart",
-      "Minha banda alcançou o Top-10 das paradas das rádios": "My band reached Top-10 on the radio charts",
-      "Minha banda alcançou o Top-40 da parada de vídeos": "My band reached Top-40 on the video chart",
+      "Minha banda alcançou o #1 nas paradas das rádios": "My band became #1 on the radio chart",
+      "Minha banda alcançou o Top-10 da parada de vídeos": "My band reached the Top 10 Video chart",
+      "Minha banda alcançou o Top-10 das paradas das rádios": "My band reached the Top 10 Radio chart",
+      "Minha banda alcançou o Top-40 da parada de vídeos": "My band reached the Top 40 Video chart",
       "Minha banda alcançou o Top-40 das paradas das rádios": "My band reached Top-40 on the radio charts",
-      "Minha bola de cristal não é tão cristalina": "My crystal ball is not so crystal clear",
-      "Minha primeira operação do GATE bem sucedida": "My first successful GATE operation",
-      "Minhas únicas fronteiras são as do coração": "My only borders are those of the heart",
+      "Minha bola de cristal não é tão cristalina": "My crystal ball ain't so crystal clear",
+      "Minha primeira operação do GATE bem sucedida": "My first successful SWAT operation.",
+      "Minhas únicas fronteiras são as do coração": "My land's only borders lie around my heart",
       "Não passe pelo ponto de partida, não colete $200": "Do Not Pass Go, Do Not Collect $200",
       "Não poupei despesas!": "Spared No Expense!",
       "Nec Plus Ultra": "Nec Plus Ultra",
-      "Nota 1000 em xadrez": "1000 Chess Rating",
-      "Nota 1500 em xadrez": "1500 Chess Rating",
-      "Nota 2000 em xadrez": "2000 Chess Rating",
-      "Nota 2500 em xadrez": "2500 Chess Rating",
+      "Nota 1000 em xadrez": "Reached a chess rating of 1000",
+      "Nota 1500 em xadrez": "Reached a chess rating of 1500",
+      "Nota 2000 em xadrez": "Reached a chess rating of 2000",
+      "Nota 2500 em xadrez": "Reached a chess rating of 2500",
       "O Alquimista": "The Alchemist",
       "O Cacto Cantor": "The Singing Cactus",
       "O Crime Perfeito": "The Perfect Crime",
@@ -1718,121 +1723,123 @@
       "Participei de 100 atividades": "Participated in 100 activities",
       "Participei de 25 atividades": "Participated in 25 activities",
       "Participei de 5 atividades": "Participated in 5 activities",
-      "Participei no beta e tudo o que consegui foi essa conquista ridícula": "I joined the beta and all I got was this lousy achievement",
+      "Participei no beta e tudo o que consegui foi essa conquista ridícula": "Participated in a beta and all I got was this lousy achievement",
       "Pega fogo cabaré": "Burn Baby Burn",
-      "Perigo invisível": "Invisible Danger",
-      "Perigo invisível II": "Invisible Danger II",
-      "Perigo invisível III": "Invisible Danger III",
+      "Perigo invisível": "Under the Radar",
+      "Perigo invisível II": "Under the Radar II",
+      "Perigo invisível III": "Under the Radar III",
       "Pesadelo a 20.000 pés": "Nightmare at 20,000 Feet",
-      "Pierre Hotel é o próximo!": "Pierre Hotel is next!",
+      "Pierre Hotel é o próximo!": "Let's do Pierre Hotel next!",
       "Playlist perfeita": "Perfect Playlist",
       "Pop'o'gheddon": "Pop'o'gheddon",
       "Prendi 100 criminosos": "Arrested 100 criminals",
-      "Prendi 1000 criminosos": "Arrested 1,000 criminals",
-      "Prendi um criminoso": "Arrested a criminal",
+      "Prendi 1000 criminosos": "Arrested 1000 criminals",
+      "Prendi um criminoso": "Arrested my first criminal.",
       "Primeira fotografia publicada": "First published photograph",
       "Procurado em 10 cidades": "Wanted in 10 cities",
       "Procurado em 20 cidades": "Wanted in 20 cities",
       "Procurado em 40 cidades": "Wanted in 40 cities",
       "Procurado em 5 cidades": "Wanted in 5 cities",
       "Produção sobrenatural": "Supernatural production",
-      "Produtor de um a-side mais vendido": "Producer of a best-selling A-side",
-      "Produtor de um b-side mais vendido": "Producer of a best-selling B-side",
+      "Produtor de um a-side mais vendido": "Producer on a Best Selling A-Side",
+      "Produtor de um b-side mais vendido": "Producer on a Best Selling B-Side",
       "Produtor em um álbum mais vendido": "Producer on a best-selling album",
       "Produzi minha primeira faixa": "Produced my first track",
       "Profissa do Zombie Dash": "Zombie Dash Pro",
-      "Propus um combate": "Initiated combat",
-      "Quase ganhei o Popopalooza": "Almost won Popopalooza",
+      "Propus um combate": "Threw Down the Gauntlet",
+      "Quase ganhei o Popopalooza": "Almost won the Popopalooza",
       "Quem poderá nos ajudar?": "Who Can Help Us?",
-      "Recebi a Tríade do Popmundo": "Received the Popmundo Triad",
+      "Recebi a Tríade do Popmundo": "Awarded the Popmundo Triad",
       "Recibo em braile": "Braille Receipt",
       "Recibo Excelsior": "Excelsior Receipt",
       "Resgate Lunar": "Lunar Rescue",
-      "Resgatei um prisioneiro": "Rescued a prisoner",
+      "Resgatei um prisioneiro": "Rescued a Jailbird",
       "RESPEITO! Pichei minha primeira marca": "RESPECT! Sprayed my first tag",
-      "Roubei um item": "Stole an item",
-      "Roubo ao arquivo do diabo": "Devil's Archive Heist",
-      "Saiba quando descartá-las": "Know When to Fold Them",
-      "Saiba quando segurá-las": "Know When to Hold Them",
+      "Roubei um item": "Stole an item for the first time.",
+      "Roubo ao arquivo do diabo": "Robbed the Devil's Archive",
+      "Saiba quando descartá-las": "Know when to fold 'em",
+      "Saiba quando segurá-las": "Know when to hold 'em",
       "Salve o Kraken!": "Save the Kraken!",
       "Segredos do fundo do mar": "Secrets of the Deep",
-      "Sete da Sorte!": "Lucky Seven!",
-      "Single de diamante - 6.000.000 de cópias vendidas": "Diamond Single - 6,000,000 copies sold",
+      "Sete da Sorte!": "Lucky Number Seven!",
+      "Single de diamante - 6.000.000 de cópias vendidas": "Diamond Single - 6000000 copies sold",
       "Single de ouro - 1.000.000 de cópias vendidas": "Gold Single - 1,000,000 copies sold",
       "Single de platina - 2.000.000 de cópias vendidas": "Platinum Single - 2,000,000 copies sold",
       "Single mais vendido": "Best-selling single",
       "Sobrevivente do Whamageddon": "Whamageddon Survivor",
-      "Sobrevivi à quinta rodada do Popopalooza": "Survived the 5th round of Popopalooza",
+      "Sobrevivi à quinta rodada do Popopalooza": "I survived round five of the Popopalooza",
       "Sobrevivi ao 720 Flip Voador!": "Survived the Flying 720 Flip!",
       "Soltei um coelho na natureza!": "Set a rabbit free in the wild!",
-      "Som Livre": "Free Sound",
+      "Som Livre": "His Master's Voice",
       "Starchild": "Starchild",
       "Suave na Nave": "Smooth Sailing",
       "Terror e Provação": "Terror and Ordeal",
+      "The Bank Job": "The Bank Job",
       "The Hoff": "The Hoff",
       "The Office": "The Office",
       "Thomas Crown vai ao museu": "Thomas Crown Goes to the Museum",
       "Time do Kraken": "Team Kraken",
       "Time do Nautilus": "Team Nautilus",
       "Tomb Raider": "Tomb Raider",
-      "Top 10 num combate de espionagem corporativa": "Top 10 in a corporate espionage fight",
-      "Top 10 num combate de espionagem de escritório": "Top 10 in an office espionage fight",
-      "Top 10 num combate de roubo a banco": "Top 10 in a bank heist fight",
-      "Top 10 num combate de roubo a estúdio de gravação": "Top 10 in a recording studio heist fight",
-      "Top 10 num combate de roubo à Hill Street": "Top 10 in a Hill Street heist fight",
-      "Top 10 num combate de roubo a hospital": "Top 10 in a hospital heist fight",
-      "Top 10 num combate de roubo a hotel": "Top 10 in a hotel heist fight",
-      "Top 10 num combate de roubo aos correios": "Top 10 in a post office heist fight",
-      "Top 10 num combate de roubo de obras de arte": "Top 10 in an art heist fight",
-      "Top 10 num combate de roubo de túmulos": "Top 10 in a grave robbing fight",
+      "Top 10 num combate de espionagem corporativa": "Top 10 Corporate Espionage Gauntlet Award",
+      "Top 10 num combate de espionagem de escritório": "Top 10 Office Espionage Gauntlet Award",
+      "Top 10 num combate de roubo a banco": "Top 10 Bank Job Gauntlet Award",
+      "Top 10 num combate de roubo a estúdio de gravação": "Top 10 Record Studio Gauntlet Award",
+      "Top 10 num combate de roubo à Hill Street": "Top 10 Hill Street Gauntlet Award",
+      "Top 10 num combate de roubo a hospital": "Top 10 Hospital Heist Gauntlet Award",
+      "Top 10 num combate de roubo a hotel": "Top 10 Hotel Robbery Gauntlet Award",
+      "Top 10 num combate de roubo aos correios": "Top 10 Mail Robbery Gauntlet Award",
+      "Top 10 num combate de roubo de obras de arte": "Top 10 Art Theft Gauntlet Award",
+      "Top 10 num combate de roubo de túmulos": "Top 10 Tomb Raider Gauntlet Award",
       "Toquei em 10 cidades com minha banda": "Played in 10 cities with my band",
       "Toquei em 100 shows": "Played 100 shows",
       "Toquei em 1000 shows": "Played 1,000 shows",
       "Toquei em 15 cidades com minha banda": "Played in 15 cities with my band",
-      "Toquei em 2000 shows": "Played 2,000 shows",
+      "Toquei em 2000 shows": "Performed 2000 Shows",
       "Toquei em 25 cidades com minha banda": "Played in 25 cities with my band",
-      "Toquei em 3000 shows": "Played 3,000 shows",
+      "Toquei em 3000 shows": "Performed 3000 Shows",
       "Toquei em 35 cidades com minha banda": "Played in 35 cities with my band",
       "Toquei em 5 cidades com minha banda": "Played in 5 cities with my band",
       "Toquei em 500 shows": "Played 500 shows",
-      "Toquei no Festival": "Played at the Festival",
+      "Toquei no Festival": "Played in the festival",
       "Tornei-me Chefe de Polícia": "Became Chief of Police",
       "Tornei-me chefe de um Clube Social": "Became leader of a Social Club",
       "Tornei-me o artista #1": "Became the #1 artist",
       "Tornei-me VIP": "Became VIP",
-      "Três Setes!": "Triple Sevens!",
+      "Três Setes!": "Three Sevens!",
       "Tríades do Popmundo #1": "Popmundo Triads #1",
-      "Tríades do Popmundo #2": "Popmundo Triads #2",
+      "Tríades do Popmundo #2": "Popmundo Triads Nr. 2",
       "Última banda a resistir": "Last Band Standing",
-      "Uma situação espinhosa": "A Prickly Situation",
+      "Uma situação espinhosa": "A Prickly Predicament",
       "Usei a saída mais fácil": "Took the Easy Way Out",
-      "Vencedor num combate de espionagem corporativa": "Winner in a corporate espionage fight",
-      "Vencedor num combate de espionagem de escritório": "Winner in an office espionage fight",
-      "Vencedor num combate de roubo a banco": "Winner in a bank heist fight",
-      "Vencedor num combate de roubo a estúdio de gravação": "Winner in a recording studio heist fight",
-      "Vencedor num combate de roubo à Hill Street": "Winner in a Hill Street heist fight",
-      "Vencedor num combate de roubo a hospital": "Winner in a hospital heist fight",
-      "Vencedor num combate de roubo a hotel": "Winner in a hotel heist fight",
-      "Vencedor num combate de roubo aos correios": "Winner in a post office heist fight",
-      "Vencedor num combate de roubo de obras de arte": "Winner in an art heist fight",
-      "Vencedor num combate de roubo de túmulos": "Winner in a grave robbing fight",
-      "Venci minha primeira partida de xadrez": "Won my first chess match",
+      "Vencedor num combate de espionagem corporativa": "Corporate Espionage Gauntlet Winner!",
+      "Vencedor num combate de espionagem de escritório": "Office Espionage Gauntlet Winner!",
+      "Vencedor num combate de roubo a banco": "Bank Job Gauntlet Winner!",
+      "Vencedor num combate de roubo a estúdio de gravação": "Record Studio Gauntlet Winner!",
+      "Vencedor num combate de roubo à Hill Street": "Hill Street Gauntlet Winner!",
+      "Vencedor num combate de roubo a hospital": "Hospital Heist Gauntlet Winner!",
+      "Vencedor num combate de roubo a hotel": "Hotel Robbery Gauntlet Winner!",
+      "Vencedor num combate de roubo aos correios": "Mail Robbery Gauntlet Winner!",
+      "Vencedor num combate de roubo de obras de arte": "Art Theft Gauntlet Winner!",
+      "Vencedor num combate de roubo de túmulos": "Tomb Raider Gauntlet Winner!",
+      "Venci minha primeira partida de xadrez": "Won my first ranked chess game",
       "Venci o Festival": "Won the Festival",
       "Vendi a alma há 1 ano": "Sold my soul 1 year ago",
       "Vendi a alma há 1 mês": "Sold my soul 1 month ago",
       "Vendi a alma há 1 semana": "Sold my soul 1 week ago",
-      "Vendi a alma há 10 anos!": "Sold my soul 10 years ago!",
-      "Vendi a alma há 12 anos!": "Sold my soul 12 years ago!",
-      "Vendi a alma há 14 anos!": "Sold my soul 14 years ago!",
-      "Vendi a alma há 16 anos!": "Sold my soul 16 years ago!",
-      "Vendi a alma há 18 anos!": "Sold my soul 18 years ago!",
+      "Vendi a alma há 10 anos!": "Played the game 10 years!",
+      "Vendi a alma há 12 anos!": "Played the game 12 years!",
+      "Vendi a alma há 14 anos!": "Played the game 14 years!",
+      "Vendi a alma há 16 anos!": "Played the game 16 years!",
+      "Vendi a alma há 18 anos!": "Played the game 18 years!",
       "Vendi a alma há 2 anos": "Sold my soul 2 years ago",
-      "Vendi a alma há 20 anos!": "Sold my soul 20 years ago!",
+      "Vendi a alma há 20 anos!": "Played the game 20 years!",
       "Vendi a alma há 4 anos": "Sold my soul 4 years ago",
       "Vendi a alma há 6 anos": "Sold my soul 6 years ago",
-      "Vendi a alma há 8 anos": "Sold my soul 8 years ago",
+      "Vendi a alma há 8 anos": "Played the game 8 years",
       "Vida de pirata!": "A Pirate's Life!",
       "Vilões Infames #1": "Infamous Villains #1",
+      "Vilões Infames #2": "Infamous Villains Nr. 2",
       "Visitei a Terra dos Mortos": "Visited the Land of the Dead",
       "Visitei Antenora": "Visited Antenora",
       "Visitei o Shifty Underground Club": "Visited the Shifty Underground Club",
@@ -1901,12 +1908,15 @@
       "Bodas de Estanho",
       "Bodas de Madeira",
       "Bodas de Ouro",
+      "Bodas de Platina",
       "Bodas de Prata",
+      "Bodas de Unobtanium",
       "Bodas de Vinho",
       "Bon Voyage!",
       "Caçador de monstros",
       "Caçador de monstros lendário",
       "Cacei 1 novo jogador",
+      "Cacei 10 novos jogadores",
       "Cachorro no Cio!",
       "Cantus Cactus Viginti",
       "Cara, Cadê Minha Conquista?",
@@ -2042,9 +2052,11 @@
       "Fiz minha primeira manobra!",
       "Fiz sexo grupal pela primeira vez",
       "Fiz todas as manobras do livro!",
+      "Flawless Bank Job World Tour",
       "Foi por um triz... mas pelo menos eu previ um dos top 5 competidores!",
       "Free Bird",
       "Fui a uma festa de lançamento",
+      "Fui promovido(a) de Vice-Prefeito(a) a Prefeito(a)",
       "Ganhei o Big Bang!",
       "Grande Mestre!",
       "Gravei meu primeiro clipe",
@@ -2198,6 +2210,7 @@
       "Starchild",
       "Suave na Nave",
       "Terror e Provação",
+      "The Bank Job",
       "The Hoff",
       "The Office",
       "Thomas Crown vai ao museu",
@@ -2262,6 +2275,7 @@
       "Vendi a alma há 8 anos",
       "Vida de pirata!",
       "Vilões Infames #1",
+      "Vilões Infames #2",
       "Visitei a Terra dos Mortos",
       "Visitei Antenora",
       "Visitei o Shifty Underground Club",
@@ -2324,12 +2338,15 @@
       "Bodas de Estanho",
       "Bodas de Madeira",
       "Bodas de Ouro",
+      "Bodas de Platina",
       "Bodas de Prata",
+      "Bodas de Unobtanium",
       "Bodas de Vinho",
       "Bon Voyage!",
       "Caçador de monstros",
       "Caçador de monstros lendário",
       "Cacei 1 novo jogador",
+      "Cacei 10 novos jogadores",
       "Cachorro no Cio!",
       "Cantus Cactus Viginti",
       "Cara, Cadê Minha Conquista?",
@@ -2450,6 +2467,7 @@
       "Foi por um triz... mas pelo menos eu previ um dos top 5 competidores!",
       "Free Bird",
       "Fui a uma festa de lançamento",
+      "Fui promovido(a) de Vice-Prefeito(a) a Prefeito(a)",
       "Ganhei o Big Bang!",
       "Grande Mestre!",
       "Gravei meu primeiro clipe",
@@ -2613,6 +2631,7 @@
       "Vendi a alma há 8 anos",
       "Vida de pirata!",
       "Vilões Infames #1",
+      "Vilões Infames #2",
       "Visitei a Terra dos Mortos",
       "Visitei Antenora",
       "Viva La Revolución!",
@@ -2640,6 +2659,7 @@
       "Escapei do braço forte da lei pela 10ª vez",
       "Espionagem corporativa",
       "Fiquem todos calmos, isto é um assalto!",
+      "Flawless Bank Job World Tour",
       "Hall Infame do The Great Heist",
       "Inimigo público",
       "Inimigo público #1",
@@ -2669,6 +2689,7 @@
       "Saiba quando segurá-las",
       "Sete da Sorte!",
       "Som Livre",
+      "The Bank Job",
       "The Office",
       "Thomas Crown vai ao museu",
       "Tomb Raider",
@@ -28393,13 +28414,19 @@
   var STORAGE_KEY_MONITOR_ABERTO = "pm_utils_monitor_aberto_v1";
   var STORAGE_KEY_MONITOR_SNAPSHOT = "pm_utils_monitor_snapshot_v1";
   var STORAGE_KEY_MONITOR_SONGS_CACHE = "pm_utils_monitor_songs_cache_v1";
+  var STORAGE_KEY_MONITOR_CALENDAR = "pm_utils_monitor_calendar_v1";
+  var STORAGE_KEY_MONITOR_CALENDAR_DISMISSED = "pm_utils_monitor_calendar_dismissed_v1";
   var MONITOR_STYLES_ID = "pm-utils-monitor-styles";
+  var CALENDAR_BANNER_ID = "pm-monitor-calendar-ingame-alert";
   var HEALTH_MOOD_THRESHOLD = 80;
   var BH_COOLDOWN_DAYS = 60;
   var MAX_DIARY_PAGES = 2;
   var MAX_SONGS_UNCACHED_PER_CHAR = 15;
   var SAFE_REQ_MIN_MS = 950;
   var SAFE_REQ_MAX_MS = 1300;
+  var CALENDAR_CACHE_TTL_MS = 6 * 60 * 60 * 1e3;
+  var FRANK_DAY_NUMBER = 27;
+  var CALENDAR_GAME_URL = "/World/Popmundo.aspx/City/Calendar";
   var RE_DIARY_BORED = /saco\s*\.{0,3}\s*focar\s+no\s+mesmo\s+objetivo\s+de\s+carreira\s+todo\s+o\s+tempo\s+[eé]\s+realmente\s+chato|sigh\s*\.{0,3}\s*focusing\s+on\s+the\s+same\s+career\s+goal\s+all\s+the\s+time\s+is\s+really\s+boring/i;
   var RE_DIARY_COMPOSITION_PT = /acho\s+que\s+n[ãa]o\s+tenho\s+mais\s+o\s+que\s+acrescentar\s+a\s+(.+?)\.?$/i;
   var RE_DIARY_COMPOSITION_EN = /i\s+don['’]?t\s+think\s+(?:there\s+is\s+anything\s+left\s+(?:for\s+me\s+)?to\s+add|i\s+can\s+add\s+anything\s+(?:more|else))\s+to\s+(.+?)\.?$/i;
@@ -29013,6 +29040,479 @@
     }
     return lista;
   }
+  function parseDateToIsoMonitor(str) {
+    const txt = limparTexto(str);
+    let m = /(\d{2})\/(\d{2})\/(\d{4})/.exec(txt);
+    if (m) {
+      return {
+        dateIso: `${m[3]}-${m[2]}-${m[1]}`,
+        dateStr: `${m[1]}/${m[2]}/${m[3]}`
+      };
+    }
+    m = /(\d{4})-(\d{2})-(\d{2})/.exec(txt);
+    if (m) {
+      return {
+        dateIso: `${m[1]}-${m[2]}-${m[3]}`,
+        dateStr: `${m[3]}/${m[2]}/${m[1]}`
+      };
+    }
+    return null;
+  }
+  function extrairIndiceDiaSemanaMonitor(texto) {
+    const t = limparTexto(texto);
+    if (/^(?:domingo|sunday)\b/i.test(t)) return 0;
+    if (/^(?:segunda(?:-feira)?|monday)\b/i.test(t)) return 1;
+    if (/^(?:ter[çc]a(?:-feira)?|tuesday)\b/i.test(t)) return 2;
+    if (/^(?:quarta(?:-feira)?|wednesday)\b/i.test(t)) return 3;
+    if (/^(?:quinta(?:-feira)?|thursday)\b/i.test(t)) return 4;
+    if (/^(?:sexta(?:-feira)?|friday)\b/i.test(t)) return 5;
+    if (/^(?:s[áa]bado|saturday)\b/i.test(t)) return 6;
+    return -1;
+  }
+  function formatarDataHoraStockholmAgora(nowMs = Date.now()) {
+    try {
+      const parts = new Intl.DateTimeFormat("en-CA", {
+        timeZone: "Europe/Stockholm",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit",
+        hour12: false
+      }).formatToParts(new Date(nowMs));
+      const map = {};
+      parts.forEach((p) => {
+        map[p.type] = p.value;
+      });
+      const hhNum = map.hour === "24" ? 0 : parseInt(map.hour || "0", 10);
+      const hh2 = String(hhNum).padStart(2, "0");
+      const mm2 = String(map.minute || "00").padStart(2, "0");
+      const ss = String(map.second || "00").padStart(2, "0");
+      if (map.year && map.month && map.day) {
+        return {
+          dateIso: `${map.year}-${map.month}-${map.day}`,
+          dateStr: `${map.day}/${map.month}/${map.year}`,
+          timeStr: `${hh2}:${mm2}`,
+          year: parseInt(map.year, 10),
+          month: parseInt(map.month, 10),
+          day: parseInt(map.day, 10),
+          hour: hhNum,
+          minute: parseInt(mm2, 10),
+          second: parseInt(ss, 10)
+        };
+      }
+    } catch (_) {
+    }
+    const agora = new Date(nowMs);
+    const y = agora.getUTCFullYear();
+    const m = String(agora.getUTCMonth() + 1).padStart(2, "0");
+    const d = String(agora.getUTCDate()).padStart(2, "0");
+    const hh = String(agora.getUTCHours()).padStart(2, "0");
+    const mm = String(agora.getUTCMinutes()).padStart(2, "0");
+    return {
+      dateIso: `${y}-${m}-${d}`,
+      dateStr: `${d}/${m}/${y}`,
+      timeStr: `${hh}:${mm}`,
+      year: y,
+      month: agora.getUTCMonth() + 1,
+      day: agora.getUTCDate(),
+      hour: agora.getUTCHours(),
+      minute: agora.getUTCMinutes(),
+      second: agora.getUTCSeconds()
+    };
+  }
+  function obterIntervaloDiaStockholmUtcMs(dateIso) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(dateIso || "").trim());
+    if (!m) return null;
+    const yy = parseInt(m[1], 10);
+    const mm = parseInt(m[2], 10);
+    const dd = parseInt(m[3], 10);
+    const stockholmMidnightUtc = (y, mo, d) => {
+      let guess = Date.UTC(y, mo - 1, d, 0, 0, 0);
+      const target = Date.UTC(y, mo - 1, d, 0, 0, 0);
+      for (let i = 0; i < 3; i++) {
+        const p = formatarDataHoraStockholmAgora(guess);
+        const got = Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second || 0);
+        const diff = target - got;
+        if (diff === 0) break;
+        guess += diff;
+      }
+      return guess;
+    };
+    const startMs = stockholmMidnightUtc(yy, mm, dd);
+    const nextDay = new Date(Date.UTC(yy, mm - 1, dd + 1));
+    const endMs = stockholmMidnightUtc(nextDay.getUTCFullYear(), nextDay.getUTCMonth() + 1, nextDay.getUTCDate());
+    return { startMs, endMs };
+  }
+  function formatarDataHoraLocalCurta(ms) {
+    const d = new Date(ms);
+    const dd = String(d.getDate()).padStart(2, "0");
+    const mm = String(d.getMonth() + 1).padStart(2, "0");
+    const hh = String(d.getHours()).padStart(2, "0");
+    const mi = String(d.getMinutes()).padStart(2, "0");
+    return `${dd}/${mm} ${hh}:${mi}`;
+  }
+  function formatarDuracaoCurta(ms) {
+    const totalMin = Math.max(0, Math.floor(ms / 6e4));
+    const dias = Math.floor(totalMin / 1440);
+    const horas = Math.floor(totalMin % 1440 / 60);
+    const mins = totalMin % 60;
+    if (dias > 0) return `${dias}d ${horas}h`;
+    if (horas > 0) return `${horas}h ${String(mins).padStart(2, "0")}m`;
+    return `${mins}min`;
+  }
+  function descreverJanelaStockholmMonitor(dateIso, dateStr = "", nowMs = Date.now()) {
+    const intervalo = obterIntervaloDiaStockholmUtcMs(dateIso);
+    const stAgora = formatarDataHoraStockholmAgora(nowMs);
+    if (!intervalo) return "";
+    const iniLocal = formatarDataHoraLocalCurta(intervalo.startMs);
+    const fimLocal = formatarDataHoraLocalCurta(intervalo.endMs);
+    const dataSt = dateStr || `${dateIso.slice(8, 10)}/${dateIso.slice(5, 7)}/${dateIso.slice(0, 4)}`;
+    if (nowMs >= intervalo.startMs && nowMs < intervalo.endMs) {
+      const rem = formatarDuracaoCurta(intervalo.endMs - nowMs);
+      return fmtUtils(
+        "Estocolmo agora: {horaSt} · Ativo de 00:00 às 23:59 lá (seu horário: {ini} até {fim} · falta {rem})",
+        "Stockholm now: {horaSt} · Active 00:00–23:59 there (local: {ini} to {fim} · {rem} left)",
+        { horaSt: stAgora.timeStr, ini: iniLocal, fim: fimLocal, rem }
+      );
+    }
+    if (nowMs < intervalo.startMs) {
+      const cd = formatarDuracaoCurta(intervalo.startMs - nowMs);
+      return fmtUtils(
+        "Inicia em Estocolmo às 00:00 de {dataSt} (seu horário: {ini} · falta {cd})",
+        "Starts in Stockholm at 00:00 on {dataSt} (local: {ini} · in {cd})",
+        { dataSt, ini: iniLocal, cd }
+      );
+    }
+    return fmtUtils(
+      "Janela em Estocolmo: {dataSt} 00:00–23:59 (seu horário: {ini} até {fim})",
+      "Stockholm window: {dataSt} 00:00–23:59 (local: {ini} to {fim})",
+      { dataSt, ini: iniLocal, fim: fimLocal }
+    );
+  }
+  function obterInfoRelogioPopmundoAtual(doc = null, nowMs = Date.now()) {
+    const root = doc || (typeof document !== "undefined" ? document : null);
+    const stAgora = formatarDataHoraStockholmAgora(nowMs);
+    const stockholmIso = stAgora.dateIso;
+    const agora = new Date(nowMs);
+    const yLoc = agora.getFullYear();
+    const mLoc = String(agora.getMonth() + 1).padStart(2, "0");
+    const dLoc = String(agora.getDate()).padStart(2, "0");
+    let cityTodayIso = `${yLoc}-${mLoc}-${dLoc}`;
+    let domGameDay = 0;
+    let domGameYear = 0;
+    if (root) {
+      const adaptedL1 = root.querySelector?.(".pm-cr-clock-l1");
+      if (adaptedL1) {
+        const mL1 = /(?:dia|day)\s+(\d{1,2})\s*[·•-]\s*(?:ano|year)\s+(\d+)/i.exec(limparTexto(adaptedL1.textContent));
+        if (mL1) {
+          domGameDay = parseInt(mL1[1], 10) || 0;
+          domGameYear = parseInt(mL1[2], 10) || 0;
+        }
+      }
+      const adaptedL2 = root.querySelector?.(".pm-cr-clock-l2");
+      const textoDiaSemana = adaptedL2 ? limparTexto(adaptedL2.textContent) : "";
+      let wd = extrairIndiceDiaSemanaMonitor(textoDiaSemana);
+      if (wd < 0) {
+        const topEl = Array.from(root.querySelectorAll?.("#ppm-wrapper div, #ppm-wrapper span, #ppm-wrapper a, #ppm-wrapper p") || []).find((el) => {
+          if (el.closest?.("#ppm-content, #ppm-sidemenu, #ppm-footer, .box, select")) return false;
+          const t = limparTexto(el.textContent);
+          return /^(?:domingo|segunda(?:-feira)?|ter[çc]a(?:-feira)?|quarta(?:-feira)?|quinta(?:-feira)?|sexta(?:-feira)?|s[áa]bado|sunday|monday|tuesday|wednesday|thursday|friday|saturday)\s+\d{1,2}:\d{2}$/i.test(t);
+        });
+        if (topEl) wd = extrairIndiceDiaSemanaMonitor(limparTexto(topEl.textContent));
+      }
+      if (wd >= 0) {
+        const cands = [-1, 0, 1].map((offset) => new Date(Date.UTC(
+          agora.getUTCFullYear(),
+          agora.getUTCMonth(),
+          agora.getUTCDate() + offset
+        )));
+        const match = cands.find((dt) => dt.getUTCDay() === wd);
+        if (match) {
+          const y = match.getUTCFullYear();
+          const m = String(match.getUTCMonth() + 1).padStart(2, "0");
+          const d = String(match.getUTCDate()).padStart(2, "0");
+          cityTodayIso = `${y}-${m}-${d}`;
+        }
+      }
+    }
+    return {
+      todayIso: cityTodayIso,
+      cityTodayIso,
+      stockholmIso,
+      stockholmDateStr: stAgora.dateStr,
+      stockholmTimeStr: stAgora.timeStr,
+      domGameDay,
+      domGameYear
+    };
+  }
+  function extrairDatasImportantesCelulaCalendario(td) {
+    if (!td) return [];
+    let rawText = "";
+    if (typeof td.cloneNode === "function") {
+      const clone = td.cloneNode(true);
+      clone.querySelectorAll?.("a, img, script, style").forEach?.((el) => {
+        if (typeof el.remove === "function") el.remove();
+        else if (el.parentNode?.removeChild) el.parentNode.removeChild(el);
+      });
+      rawText = String(clone.textContent || "");
+    } else {
+      rawText = String(td.textContent || "");
+    }
+    const vistos = /* @__PURE__ */ new Set();
+    const saida = [];
+    rawText.split(/[,;\r\n]+/).forEach((part) => {
+      const clean = limparTexto(part);
+      if (!clean || !/[a-z0-9\u00C0-\u024F]/i.test(clean)) return;
+      const norm = normalizarComparacao(clean);
+      if (!norm || vistos.has(norm)) return;
+      vistos.add(norm);
+      saida.push(clean);
+    });
+    return saida;
+  }
+  function obterNomeItemCalendario(item) {
+    if (!item) return "";
+    if (item.isFrankDay) {
+      return tUtils("Dia de Frank", "Frank's Day");
+    }
+    return String(item.name || "");
+  }
+  var REGRAS_DICAS_CALENDARIO = [
+    {
+      id: "frank",
+      match: (item) => Boolean(item?.isFrankDay) || /dia\s+de\s+frank|frank'?s\s+day/i.test(String(item?.name || "")),
+      icon: "🏛️",
+      pt: "Vá para Estocolmo, entre no cemitério da cidade e use o monólito para ganhar 3 XP!",
+      en: "Travel to Stockholm, go to the city cemetery and use the monolith to gain 3 XP!"
+    },
+    {
+      id: "new_years_eve",
+      match: (item) => /\bv[ée]spera\s+de\s+ano\s+novo\b|\bnew\s+year'?s\s+eve\b/i.test(normalizarComparacao(item?.name || "") + " " + String(item?.name || "")),
+      icon: "🎆",
+      pt: "Use o Pequeno Kit de Fogos de Artifício para ganhar bônus de humor e a conquista Celebrei o Ano Novo. Se estiver em NY pode usar os Fogos de Artifício da Estátua da Liberdade.",
+      en: "Use the Small Fireworks Kit to gain a mood bonus and the Celebrated New Year achievement. If you are in NY, you can use the Statue of Liberty Fireworks."
+    },
+    {
+      id: "new_years_day",
+      match: (item) => /\bdia\s+d[eo]\s+ano\s+novo\b|\bnew\s+year'?s\s+day\b/i.test(normalizarComparacao(item?.name || "") + " " + String(item?.name || "")),
+      icon: "🥂",
+      pt: "Feliz Ano Novo! As inscrições para o The Big Bang iniciam hoje.",
+      en: "Happy New Year! Registrations for The Big Bang open today."
+    },
+    {
+      id: "big_bang",
+      match: (item) => /\bbig\s+bang\b/i.test(normalizarComparacao(item?.name || "")),
+      icon: "🎸",
+      pt: "Hoje é dia de Rock bebê!",
+      en: "Today is Rock day, baby!"
+    },
+    {
+      id: "valentines",
+      match: (item) => /\bdia\s+dos\s+namorados\b|\bvalentine/i.test(normalizarComparacao(item?.name || "")),
+      icon: "💘",
+      pt: "Você pode comprar um Cartão de Dia dos Namorados e dar para a pessoa amada para ganhar a conquista Celebrei o Dia dos Namorados. Usar a Caixa de Bombons em Formato de Coração dá bônus de humor.",
+      en: "Buy a Valentine's Card and give it to your loved one to earn the Celebrated Valentine's Day achievement. Using a Heart-Shaped Box of Chocolates gives a mood bonus."
+    },
+    {
+      id: "popopalooza",
+      match: (item) => /\bpopopalooza\b/i.test(normalizarComparacao(item?.name || "")),
+      icon: "🎪",
+      pt: "Hoje é dia de sobreviver!",
+      en: "Today is survival day!"
+    },
+    {
+      id: "kraken",
+      match: (item) => /\bkraken\b/i.test(normalizarComparacao(item?.name || "")),
+      icon: "🐙",
+      pt: "Compre a sua placa de protesto, use e escolha o seu lado. Você ainda pode ir nos Sete Mares e ajudar na causa.",
+      en: "Buy your protest sign, use it and choose your side. You can also visit the Seven Seas and help the cause."
+    },
+    {
+      id: "day_of_dead",
+      match: (item) => /\bdia\s+dos\s+mortos\b|\bday\s+of\s+the\s+dead\b/i.test(normalizarComparacao(item?.name || "")),
+      icon: "💀",
+      pt: "É considerado o Dia Z! Você pode ir no cemitério de qualquer cidade, usar o quadro de avisos e ganhar um bilhete de passagem para a cripta. É um dia usado para caçar também — pegue o seu bilhete e vá caçar.",
+      en: "Considered Z-Day! Go to any city cemetery, use the notice board and get a crypt passage ticket. It is also a hunting day — grab your ticket and go hunt."
+    },
+    {
+      id: "st_kobe",
+      match: (item) => /\bsanta\s+kobe\b|\bsa?int?\s+kobe/i.test(normalizarComparacao(item?.name || "")),
+      icon: "🛕",
+      pt: "Escolha uma das quatro cidades, vá no templo delas e usar a Estátua da Beleza Celestial para fazer a quest e ganhar a conquista dela e 1 estrela em alguma habilidade de gênero musical ou criminal se for TGH.",
+      en: "Choose one of the four cities, go to its temple and use the Statue of Heavenly Beauty to do the quest, earn its achievement and 1 star in a music genre skill (or criminal skill for TGH)."
+    },
+    {
+      id: "halloween",
+      match: (item) => /\bhalloween\b|\bdia\s+das\s+bruxas\b/i.test(normalizarComparacao(item?.name || "")),
+      icon: "🎃",
+      pt: "Você pode colocar sua Máscara de Monstro para Halloween ou Fantasia de Homem-peixe horripilante para aumentar o humor e ganhar a conquista do Halloween. Crianças podem usar a Lanterna de abóbora para ganhar 1 XP. É um bom dia para caçar e usar os itens na cripta.",
+      en: "Put on your Monster Halloween Mask or Creepy Fishman Costume to boost mood and earn the Halloween achievement. Kids can use a Pumpkin Lantern to gain 1 XP. Great day to hunt and use items in the crypt."
+    },
+    {
+      id: "christmas",
+      match: (item) => /\bnatal\b|\bchristmas\b/i.test(normalizarComparacao(item?.name || "")),
+      icon: "🎄",
+      pt: "Você pode usar a Gemada para comemorar o Natal, além de poder usar a Árvore de Natal ou Estátua gigante de Papai Noel para aumentar o humor. O Valioso Presente de Natal recupera a saúde, humor e dá pontos de XP.",
+      en: "Use Eggnog to celebrate Christmas, or use a Christmas Tree or Giant Santa Statue to boost mood. The Valuable Christmas Present restores health, mood and gives XP."
+    },
+    {
+      id: "liberation",
+      match: (item) => /\bdia\s+da\s+libertacao\b|\bliberation\s+day\b/i.test(normalizarComparacao(item?.name || "")),
+      icon: "✊",
+      pt: "Você pode usar a Camiseta (Melvin Vive!) para ganhar 1 XP ou incitar as massas para tentar a conquista Viva La Revolución.",
+      en: "You can use the Melvin Lives! T-Shirt to gain 1 XP or incite the masses to try for the Viva La Revolución achievement."
+    }
+  ];
+  function obterDicasEventosDiaCalendario(ev) {
+    if (!ev || !Array.isArray(ev.items)) return [];
+    const vistos = /* @__PURE__ */ new Set();
+    const dicas = [];
+    for (const item of ev.items) {
+      for (const regra of REGRAS_DICAS_CALENDARIO) {
+        if (!vistos.has(regra.id) && regra.match(item)) {
+          vistos.add(regra.id);
+          dicas.push({
+            id: regra.id,
+            icon: regra.icon,
+            text: tUtils(regra.pt, regra.en)
+          });
+        }
+      }
+    }
+    return dicas;
+  }
+  function parsearCalendarioJogoDoc(doc) {
+    if (!doc) return null;
+    const scope = doc.getElementById?.("ppm-content") || doc.querySelector?.("#ctl00_cphLeftColumn") || doc.body || doc;
+    if (!scope) return null;
+    let todayIso = "";
+    let todayStr = "";
+    let gameYear = 0;
+    let gameDay = 0;
+    const todasTabelas = Array.from(scope.querySelectorAll?.("table") || []);
+    for (const tbl of todasTabelas) {
+      if (tbl.id === "tablecalendar") continue;
+      const trs = Array.from(tbl.querySelectorAll?.("tr") || []).filter((tr) => !tr.querySelector?.("table"));
+      if (trs.length !== 3) continue;
+      const vals = trs.map((tr) => {
+        const tds = Array.from(tr.children || []).filter((c) => c.tagName === "TD");
+        return tds.length >= 2 ? limparTexto(tds[1].textContent) : "";
+      });
+      const pData = parseDateToIsoMonitor(vals[0]);
+      const ano = parseInt(vals[1].replace(/[^\d]/g, ""), 10);
+      const dia = parseInt(vals[2].replace(/[^\d]/g, ""), 10);
+      if (pData && Number.isInteger(ano) && ano > 0 && Number.isInteger(dia) && dia > 0) {
+        todayIso = pData.dateIso;
+        todayStr = pData.dateStr;
+        gameYear = ano;
+        gameDay = dia;
+        break;
+      }
+    }
+    const calTable = doc.getElementById?.("tablecalendar") || scope.querySelector?.("#tablecalendar") || todasTabelas.find((tbl) => {
+      const trs = Array.from(tbl.querySelectorAll?.("tr") || []);
+      return trs.length >= 20;
+    });
+    if (!calTable) return null;
+    const days = [];
+    const diasVistos = /* @__PURE__ */ new Set();
+    const linhas = Array.from(calTable.querySelectorAll?.("tr") || []);
+    linhas.forEach((tr) => {
+      if (tr.querySelector?.("table")) return;
+      const tds = Array.from(tr.children || []).filter((c) => c.tagName === "TD");
+      if (tds.length < 4) return;
+      const diaTxt = limparTexto(tds[0].textContent);
+      if (!/^\d{1,2}$/.test(diaTxt)) return;
+      const day = parseInt(diaTxt, 10);
+      if (day < 1 || day > 56 || diasVistos.has(day)) return;
+      const pData = parseDateToIsoMonitor(tds[1].textContent);
+      if (!pData) return;
+      diasVistos.add(day);
+      const weekday = limparTexto(tds[2].textContent).replace(/^\d+\s*/, "");
+      const nomesPretos = extrairDatasImportantesCelulaCalendario(tds[3]);
+      const items = nomesPretos.map((name) => ({ name, isFrankDay: false }));
+      if (day === FRANK_DAY_NUMBER) {
+        const jaTemFrank = items.some((it) => /dia\s+de\s+frank|frank'?s\s+day/i.test(it.name));
+        if (!jaTemFrank) {
+          items.push({ name: "Dia de Frank", isFrankDay: true });
+        }
+      }
+      days.push({
+        day,
+        dateIso: pData.dateIso,
+        dateStr: pData.dateStr,
+        weekday,
+        items
+      });
+    });
+    if (!days.length) return null;
+    days.sort((a, b) => a.day - b.day);
+    const importantDays = days.filter((d) => Array.isArray(d.items) && d.items.length > 0);
+    return {
+      gameYear,
+      gameDay,
+      todayIso,
+      todayStr,
+      fetchedAtMs: Date.now(),
+      days,
+      importantDays
+    };
+  }
+  function obterEventoHojeCalendario(calendarData, domDoc = null, nowMs = Date.now()) {
+    const info = obterInfoRelogioPopmundoAtual(domDoc, nowMs);
+    const { cityTodayIso, stockholmIso, stockholmDateStr, stockholmTimeStr, domGameDay, domGameYear } = info;
+    if (!calendarData || !Array.isArray(calendarData.days)) {
+      return {
+        todayIso: cityTodayIso,
+        cityTodayIso,
+        stockholmIso,
+        stockholmDateStr,
+        stockholmTimeStr,
+        domGameDay,
+        domGameYear,
+        currentDayEntry: null,
+        todayEvent: null,
+        nextImportantDay: null
+      };
+    }
+    const importantDays = Array.isArray(calendarData.importantDays) ? calendarData.importantDays : calendarData.days.filter((d) => Array.isArray(d.items) && d.items.length > 0);
+    const cacheCobreCidade = calendarData.days.some((d) => d.dateIso === cityTodayIso);
+    let currentDayEntry = calendarData.days.find((d) => d.dateIso === cityTodayIso) || null;
+    if (!currentDayEntry && !cacheCobreCidade && domGameDay > 0 && (!calendarData.gameYear || !domGameYear || calendarData.gameYear === domGameYear)) {
+      currentDayEntry = calendarData.days.find((d) => d.day === domGameDay) || null;
+    }
+    const frankEntry = importantDays.find((d) => d.dateIso === stockholmIso && Array.isArray(d.items) && d.items.some((it) => it.isFrankDay)) || null;
+    const frankItems = frankEntry ? frankEntry.items.filter((it) => it.isFrankDay) : [];
+    let regularEntry = importantDays.find((d) => d.dateIso === cityTodayIso && Array.isArray(d.items) && d.items.some((it) => !it.isFrankDay)) || null;
+    if (!regularEntry && !cacheCobreCidade && domGameDay > 0 && (!calendarData.gameYear || !domGameYear || calendarData.gameYear === domGameYear)) {
+      regularEntry = importantDays.find((d) => d.day === domGameDay && Array.isArray(d.items) && d.items.some((it) => !it.isFrankDay)) || null;
+    }
+    const regularItems = regularEntry ? regularEntry.items.filter((it) => !it.isFrankDay) : [];
+    let todayEvent = null;
+    if (frankItems.length || regularItems.length) {
+      const base = frankEntry || regularEntry;
+      todayEvent = {
+        ...base,
+        items: [...frankItems, ...regularItems]
+      };
+    }
+    const refIso = currentDayEntry?.dateIso || cityTodayIso;
+    const nextImportantDay = importantDays.find((d) => d.dateIso > refIso) || null;
+    return {
+      todayIso: refIso,
+      cityTodayIso,
+      stockholmIso,
+      stockholmDateStr,
+      stockholmTimeStr,
+      domGameDay: currentDayEntry?.day || domGameDay || calendarData.gameDay || 0,
+      domGameYear: calendarData.gameYear || domGameYear || 0,
+      currentDayEntry,
+      todayEvent,
+      nextImportantDay
+    };
+  }
   var ModuloMonitor = /* @__PURE__ */ (() => {
     let temaAtual = null;
     let emVarredura = false;
@@ -29022,6 +29522,12 @@
     let erroTexto = "";
     let filtroAtivo = "all";
     let snapshotAtual = null;
+    let calendarCache = null;
+    let calendarLoading = false;
+    let calendarError = "";
+    let calendarFetchPromise = null;
+    let calendarLastAttemptMs = 0;
+    let calendarHooksInstalled = false;
     let dragPos = null;
     let estaMinimizado = false;
     let ultimaRequisicaoMs = 0;
@@ -29079,6 +29585,181 @@
     function salvarSnapshot(snap) {
       snapshotAtual = snap;
       salvarStorage(STORAGE_KEY_MONITOR_SNAPSHOT, snap);
+    }
+    function carregarCalendarioCache() {
+      if (calendarCache && Array.isArray(calendarCache.days)) return calendarCache;
+      const salvo = lerStorage(STORAGE_KEY_MONITOR_CALENDAR, null);
+      if (salvo && typeof salvo === "object" && Array.isArray(salvo.days) && salvo.days.length > 0) {
+        calendarCache = salvo;
+      }
+      return calendarCache;
+    }
+    function salvarCalendarioCache(dados) {
+      calendarCache = dados;
+      salvarStorage(STORAGE_KEY_MONITOR_CALENDAR, dados);
+    }
+    function calendarioPrecisaAtualizar(cache, force = false) {
+      if (force || !cache || !Array.isArray(cache.days) || !cache.days.length) return true;
+      const { todayIso } = obterInfoRelogioPopmundoAtual(document);
+      if (todayIso && !cache.days.some((d) => d.dateIso === todayIso)) return true;
+      if (!cache.fetchedAtMs || Date.now() - cache.fetchedAtMs > CALENDAR_CACHE_TTL_MS) return true;
+      return false;
+    }
+    async function descobrirEBuscarCalendario(forcar = false) {
+      if (calendarFetchPromise) return calendarFetchPromise;
+      const atual = carregarCalendarioCache();
+      if (!calendarioPrecisaAtualizar(atual, forcar)) {
+        return atual;
+      }
+      if (/^\/World\/Popmundo\.aspx\/City\/Calendar(?:\/\d+)?(?:\/)?$/i.test(location.pathname || "")) {
+        const localParsed = parsearCalendarioJogoDoc(document);
+        if (localParsed) {
+          calendarError = "";
+          salvarCalendarioCache(localParsed);
+          renderizarAvisoCalendarioNoJogo();
+          if (estaAberto()) renderizarMonitor();
+          return localParsed;
+        }
+      }
+      const agora = Date.now();
+      if (typeof fetch !== "function") return atual;
+      if (!forcar && agora - calendarLastAttemptMs < 6e4) {
+        return atual;
+      }
+      calendarLastAttemptMs = agora;
+      calendarLoading = true;
+      if (forcar) calendarError = "";
+      if (estaAberto() && filtroAtivo === "calendar") renderizarMonitor();
+      calendarFetchPromise = (async () => {
+        try {
+          const urlCal = new URL(CALENDAR_GAME_URL, location.origin).href;
+          let pag = await buscarDocFetch(urlCal);
+          let parsed = parsearCalendarioJogoDoc(pag.doc);
+          if (!parsed) {
+            const urlCidade = new URL("/World/Popmundo.aspx/City", location.origin).href;
+            const pagCidade = await buscarDocFetch(urlCidade);
+            const linksMenu = Array.from(pagCidade.doc.querySelectorAll?.("#ppm-sidemenu a[href], #ctl00_cphRightColumn a[href]") || []);
+            const linkCal = linksMenu.find((a) => /\/City\/Calendar/i.test(a.getAttribute("href") || "")) || linksMenu.find((a) => /^(?:calend[áa]rio|calendar)$/i.test(limparTexto(a.textContent)));
+            if (linkCal) {
+              const href = new URL(linkCal.getAttribute("href"), pagCidade.url).href;
+              pag = await buscarDocFetch(href);
+              parsed = parsearCalendarioJogoDoc(pag.doc);
+            }
+          }
+          if (!parsed) {
+            throw new Error(tUtils("Tabela do calendário não encontrada.", "Calendar table not found."));
+          }
+          calendarError = "";
+          salvarCalendarioCache(parsed);
+          renderizarAvisoCalendarioNoJogo();
+          return parsed;
+        } catch (err) {
+          calendarError = err?.message || tUtils("Erro ao carregar calendário.", "Error loading calendar.");
+          return atual;
+        } finally {
+          calendarLoading = false;
+          calendarFetchPromise = null;
+          if (estaAberto()) renderizarMonitor();
+        }
+      })();
+      return calendarFetchPromise;
+    }
+    function renderizarAvisoCalendarioNoJogo() {
+      const antigo = document.getElementById(CALENDAR_BANNER_ID);
+      if (antigo && antigo.parentNode) {
+        antigo.parentNode.removeChild(antigo);
+      }
+      if (typeof document === "undefined" || !document.body) return;
+      const cal = carregarCalendarioCache();
+      if (!cal) return;
+      const { todayIso, todayEvent } = obterEventoHojeCalendario(cal, document);
+      if (!todayEvent || !Array.isArray(todayEvent.items) || !todayEvent.items.length) return;
+      const dismissedIso = String(lerStorage(STORAGE_KEY_MONITOR_CALENDAR_DISMISSED, "") || "");
+      if (dismissedIso && dismissedIso === todayEvent.dateIso) return;
+      const tema = obterTema();
+      const temFrank = todayEvent.items.some((it) => it.isFrankDay);
+      const nomesStr = todayEvent.items.map(obterNomeItemCalendario).join(", ");
+      const isLight = Boolean(tema.isLight);
+      const bg = temFrank ? isLight ? "#fef3c7" : "rgba(120, 53, 15, 0.92)" : isLight ? "#e0f2fe" : "rgba(12, 74, 110, 0.92)";
+      const border = temFrank ? isLight ? "#f59e0b" : "#fbbf24" : isLight ? "#0284c7" : "#38bdf8";
+      const txtColor = temFrank ? isLight ? "#78350f" : "#fef3c7" : isLight ? "#0c4a6e" : "#e0f2fe";
+      const pillBg = temFrank ? isLight ? "#fde68a" : "rgba(245, 158, 11, 0.25)" : isLight ? "#bae6fd" : "rgba(56, 189, 248, 0.22)";
+      const banner = document.createElement("div");
+      banner.id = CALENDAR_BANNER_ID;
+      banner.setAttribute("data-date-iso", todayEvent.dateIso || todayIso);
+      banner.style.cssText = [
+        "display:flex",
+        "align-items:center",
+        "justify-content:space-between",
+        "gap:10px",
+        "flex-wrap:wrap",
+        "padding:8px 12px",
+        "margin:0 0 8px 0",
+        "border-radius:8px",
+        `background:${bg}`,
+        `border:1px solid ${border}`,
+        `border-left:4px solid ${border}`,
+        `color:${txtColor}`,
+        'font-family:"Segoe UI",system-ui,-apple-system,Arial,sans-serif',
+        "font-size:12px",
+        "line-height:1.4",
+        "box-sizing:border-box",
+        "box-shadow:0 3px 10px rgba(0,0,0,0.16)"
+      ].join(";");
+      const janelaStockholmTexto = temFrank ? descreverJanelaStockholmMonitor(todayEvent.dateIso || todayIso, todayEvent.dateStr) : "";
+      const dicasHoje = obterDicasEventosDiaCalendario(todayEvent);
+      const dicasHtml = dicasHoje.map(
+        (d) => `<div style="margin-top:3px;font-size:11.5px;">${d.icon} ${escaparHtml(d.text)}</div>`
+      ).join("");
+      banner.innerHTML = `
+            <div style="flex:1;min-width:220px;">
+                <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                    <span style="padding:1px 7px;border-radius:999px;font-size:10.5px;font-weight:700;background:${pillBg};border:1px solid ${border};">${temFrank ? "🏛️" : "📅"} ${escaparHtml(fmtUtils("Calendário · Dia {d} ({data})", "Calendar · Day {d} ({data})", { d: todayEvent.day, data: todayEvent.dateStr }))}</span>
+                    <strong style="font-size:12.5px;">${escaparHtml(nomesStr)}</strong>
+                </div>
+                ${janelaStockholmTexto ? `<div style="margin-top:2px;font-size:10.5px;opacity:0.92;">🕐 ${escaparHtml(janelaStockholmTexto)}</div>` : ""}
+                ${dicasHtml}
+            </div>
+            <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
+                <button type="button" id="pm-cal-alert-open" style="padding:4px 9px;border-radius:6px;font-size:11px;font-weight:700;cursor:pointer;background:${pillBg};color:${txtColor};border:1px solid ${border};">📅 ${escaparHtml(tUtils("Calendário", "Calendar"))}</button>
+                <button type="button" id="pm-cal-alert-dismiss" title="${escaparHtml(tUtils("Dispensar aviso hoje", "Dismiss today"))}" style="padding:4px 8px;border-radius:6px;font-size:11px;font-weight:700;cursor:pointer;background:transparent;color:${txtColor};border:1px solid ${border};">✕</button>
+            </div>
+        `;
+      const notifEl = document.getElementById("ppm-notifications");
+      const contentEl = document.getElementById("ppm-content") || document.querySelector?.("#ctl00_cphLeftColumn");
+      if (contentEl && typeof contentEl.insertBefore === "function" && contentEl.children?.length) {
+        contentEl.insertBefore(banner, contentEl.children[0]);
+      } else if (notifEl && notifEl.parentNode && typeof notifEl.parentNode.insertBefore === "function") {
+        notifEl.parentNode.insertBefore(banner, notifEl);
+      } else if (contentEl && typeof contentEl.appendChild === "function") {
+        contentEl.appendChild(banner);
+      } else {
+        banner.style.position = "fixed";
+        banner.style.top = "10px";
+        banner.style.left = "50%";
+        banner.style.transform = "translateX(-50%)";
+        banner.style.zIndex = "2147483640";
+        banner.style.maxWidth = "640px";
+        document.body.appendChild(banner);
+      }
+      const btnOpen = banner.querySelector("#pm-cal-alert-open");
+      if (btnOpen) {
+        btnOpen.onclick = () => {
+          filtroAtivo = "calendar";
+          abrir({ tema: obterTema() });
+          if (estaAberto()) {
+            filtroAtivo = "calendar";
+            renderizarMonitor();
+          }
+        };
+      }
+      const btnDismiss = banner.querySelector("#pm-cal-alert-dismiss");
+      if (btnDismiss) {
+        btnDismiss.onclick = () => {
+          salvarStorage(STORAGE_KEY_MONITOR_CALENDAR_DISMISSED, todayEvent.dateIso || todayIso);
+          if (banner.parentNode) banner.parentNode.removeChild(banner);
+        };
+      }
     }
     function injetarEstilosMonitor() {
       if (document.getElementById(MONITOR_STYLES_ID)) return;
@@ -30093,11 +30774,6 @@
                         <span>${escaparHtml(desc.text)}</span>
                     </div>`;
         }).join("") : `<div style="margin-top:4px;font-size:10.5px;color:${tema.isLight ? "#15803d" : "#86efac"};font-weight:600;">✓ ${tUtils("Nenhum alerta ativo", "No active alerts")}</div>`;
-        const bhInfoSubtle = !sub16 && c.bhStatus && c.bhStatus.status === "cooldown" ? `<div style="margin-top:3px;font-size:10px;color:${tema.muted};">🎼 ${escaparHtml(fmtUtils(
-          "Última BH: {nome} ({data} — há {dias}d, faltam {faltam}d)",
-          "Last BH: {nome} ({data} — {dias}d ago, {faltam}d left)",
-          { nome: c.bhStatus.songName, data: c.bhStatus.writtenDate, dias: c.bhStatus.daysSince, faltam: c.bhStatus.daysRemaining }
-        ))}</div>` : "";
         const focoLinha = c.focusCareer ? `<div style="margin-top:3px;font-size:10.5px;color:${tema.muted};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="${escaparHtml(c.focusCareer)}">🎯 ${escaparHtml(tUtils("Foco:", "Focus:"))} <span style="color:${tema.text};font-weight:600;">${escaparHtml(c.focusCareer)}</span></div>` : "";
         return `<div style="padding:8px 9px;border-radius:8px;background:${tema.card};border:1px solid ${cardBorder};">
                 <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">
@@ -30113,7 +30789,6 @@
                 </div>
                 ${focoLinha}
                 ${alertasHtml}
-                ${bhInfoSubtle}
             </div>`;
       }).join("");
       const corpoVazio = !chars.length && !emVarredura ? `<div style="padding:14px 10px;text-align:center;border-radius:8px;background:${tema.card};border:1px dashed ${tema.cardBorder};color:${tema.muted};font-size:11.5px;line-height:1.45;">
@@ -30124,6 +30799,87 @@
             </div>` : !listaExibir.length && filtroAtivo === "alerts" ? `<div style="padding:12px 10px;text-align:center;border-radius:8px;background:${tema.card};border:1px solid ${tema.cardBorder};color:${tema.muted};font-size:11.5px;">
                     ${tUtils("Nenhum personagem com alertas no momento.", "No characters with alerts right now.")}
                 </div>` : "";
+      const calCache = carregarCalendarioCache();
+      const calResumo = calCache ? obterEventoHojeCalendario(calCache, document) : null;
+      let conteudoScrollHtml = cardsHtml || corpoVazio;
+      if (filtroAtivo === "calendar") {
+        if (!calCache && !calendarLoading && !calendarFetchPromise) {
+          descobrirEBuscarCalendario(false);
+        }
+        const escapaLinhaDiaAtual = (res) => {
+          const dtTxt = res.currentDayEntry?.dateStr ? ` (${res.currentDayEntry.dateStr})` : "";
+          const baseTxt = fmtUtils("Dia atual no jogo: Dia {d}{dt}", "Current game day: Day {d}{dt}", { d: res.domGameDay, dt: dtTxt });
+          if (calCache?.fetchedAtMs) {
+            return `${escaparHtml(baseTxt)} · ${escaparHtml(fmtUtils("Sincronizado às {hora}", "Synced at {hora}", { hora: formatarHoraLocal(calCache.fetchedAtMs) }))}`;
+          }
+          return escaparHtml(baseTxt);
+        };
+        const importantDays = Array.isArray(calCache?.importantDays) ? calCache.importantDays : [];
+        const headerCalHtml = `
+                <div style="padding:8px 9px;border-radius:8px;background:${tema.card};border:1px solid ${tema.cardBorder};display:flex;flex-direction:column;gap:5px;">
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">
+                        <div style="font-size:11.5px;font-weight:700;color:${tema.text};">
+                            📅 ${escaparHtml(tUtils("Datas Importantes do Jogo", "Important Game Dates"))}
+                            ${calResumo?.domGameYear ? `<span style="color:${tema.accent};">· ${escaparHtml(fmtUtils("Ano {y}", "Year {y}", { y: calResumo.domGameYear }))}</span>` : ""}
+                        </div>
+                        <button id="pm-monitor-cal-refresh" type="button" style="padding:3px 8px;border-radius:6px;font-size:10.5px;font-weight:700;cursor:pointer;${btnSecCss}" ${calendarLoading ? "disabled" : ""}>
+                            ${calendarLoading ? `⏳ ${tUtils("Buscando...", "Fetching...")}` : `🔄 ${tUtils("Atualizar calendário", "Refresh calendar")}`}
+                        </button>
+                    </div>
+                    <div style="font-size:10.5px;color:${tema.muted};">
+                        ${calResumo?.domGameDay ? escapaLinhaDiaAtual(calResumo) : calCache?.fetchedAtMs ? fmtUtils("Sincronizado às {hora}", "Synced at {hora}", { hora: formatarHoraLocal(calCache.fetchedAtMs) }) : tUtils("Clique em Atualizar calendário para buscar as datas da cidade.", "Click Refresh calendar to fetch city dates.")}
+                    </div>
+                    ${calendarError ? `<div style="padding:4px 7px;border-radius:6px;background:${tema.isLight ? "#fee2e2" : "rgba(239,68,68,0.16)"};border:1px solid ${tema.isLight ? "#f87171" : "rgba(248,113,113,0.45)"};color:${tema.isLight ? "#b91c1c" : "#fca5a5"};font-size:10.5px;">${escaparHtml(calendarError)}</div>` : ""}
+                </div>
+            `;
+        const calItemsHtml = importantDays.length ? importantDays.map((ev) => {
+          const hasFrank = ev.items.some((it) => it.isFrankDay);
+          const refDateCard = hasFrank ? calResumo?.stockholmIso || calResumo?.todayIso : calResumo?.todayIso;
+          const isToday = Boolean(calResumo && (hasFrank ? ev.dateIso === calResumo.stockholmIso : ev.dateIso === calResumo.todayIso || calResumo.domGameDay && ev.day === calResumo.domGameDay && (!calCache?.gameYear || !calResumo.domGameYear || calCache.gameYear === calResumo.domGameYear)));
+          const isPast = Boolean(!isToday && refDateCard && ev.dateIso < refDateCard);
+          const weekdayClean = String(ev.weekday || "").replace(/^\d+\s*/, "");
+          const nomesStr = ev.items.map(obterNomeItemCalendario).join(", ");
+          const borderCard = isToday ? hasFrank ? tema.isLight ? "#f59e0b" : "#fbbf24" : tema.isLight ? "#0284c7" : "#38bdf8" : tema.cardBorder;
+          const bgCard = isToday ? hasFrank ? tema.isLight ? "#fef3c7" : "rgba(120, 53, 15, 0.35)" : tema.isLight ? "#e0f2fe" : "rgba(12, 74, 110, 0.35)" : tema.card;
+          const statusBadge = isToday ? `<span style="padding:1px 6px;border-radius:999px;font-size:9.5px;font-weight:700;background:${tema.isLight ? "#dcfce7" : "rgba(34,197,94,0.2)"};color:${tema.isLight ? "#15803d" : "#86efac"};border:1px solid ${tema.isLight ? "#4ade80" : "rgba(74,222,128,0.45)"};">${tUtils("HOJE", "TODAY")}</span>` : isPast ? `<span style="padding:1px 6px;border-radius:999px;font-size:9.5px;font-weight:600;background:${tema.surface};color:${tema.muted};border:1px solid ${tema.cardBorder};">${tUtils("Passou", "Past")}</span>` : `<span style="padding:1px 6px;border-radius:999px;font-size:9.5px;font-weight:600;background:${tema.accentSoft};color:${tema.accent};border:1px solid ${tema.accent};">${tUtils("Em breve", "Upcoming")}</span>`;
+          const janelaTexto = hasFrank ? descreverJanelaStockholmMonitor(ev.dateIso, ev.dateStr) : "";
+          const dicasHojeCard = isToday ? obterDicasEventosDiaCalendario(ev) : [];
+          const dicasCardHtml = dicasHojeCard.map(
+            (d) => `<div style="margin-top:4px;padding:4px 7px;border-radius:6px;background:${tema.isLight ? hasFrank ? "#fffbeb" : "#f0f9ff" : hasFrank ? "rgba(245,158,11,0.14)" : "rgba(56,189,248,0.14)"};border:1px solid ${tema.isLight ? hasFrank ? "#fbbf24" : "#38bdf8" : hasFrank ? "rgba(251,191,36,0.38)" : "rgba(56,189,248,0.38)"};color:${tema.isLight ? hasFrank ? "#78350f" : "#0c4a6e" : hasFrank ? "#fde68a" : "#bae6fd"};font-size:10.5px;line-height:1.35;">${d.icon} ${escaparHtml(d.text)}</div>`
+          ).join("");
+          return `<div style="padding:7px 9px;border-radius:8px;background:${bgCard};border:1px solid ${borderCard};opacity:${isPast ? "0.72" : "1"};">
+                        <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">
+                            <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
+                                <span style="padding:1px 6px;border-radius:5px;font-size:10px;font-weight:700;background:${tema.surface};color:${tema.text};border:1px solid ${tema.cardBorder};">${escaparHtml(fmtUtils("Dia {d}", "Day {d}", { d: ev.day }))}</span>
+                                <span style="font-size:10.5px;font-weight:600;color:${tema.muted};">${escaparHtml(ev.dateStr)}${weekdayClean ? ` · ${escaparHtml(weekdayClean)}` : ""}</span>
+                            </div>
+                            ${statusBadge}
+                        </div>
+                        <div style="margin-top:4px;font-size:11.5px;font-weight:700;color:${tema.text};">
+                            ${hasFrank ? "🏛️ " : "🎉 "}${escaparHtml(nomesStr)}
+                        </div>
+                        ${janelaTexto ? `<div style="margin-top:2px;font-size:10px;color:${tema.muted};">🕐 ${escaparHtml(janelaTexto)}</div>` : ""}
+                        ${dicasCardHtml}
+                    </div>`;
+        }).join("") : `<div style="padding:12px 10px;text-align:center;border-radius:8px;background:${tema.card};border:1px dashed ${tema.cardBorder};color:${tema.muted};font-size:11px;">
+                    ${calendarLoading ? tUtils("⏳ Carregando datas importantes do calendário...", "⏳ Loading important calendar dates...") : tUtils("Nenhuma data importante carregada ainda. Clique em Atualizar calendário.", "No important dates loaded yet. Click Refresh calendar.")}
+                </div>`;
+        conteudoScrollHtml = `${headerCalHtml}${calItemsHtml}<div style="font-size:10px;color:${tema.muted};text-align:center;padding:2px 4px;">${escaparHtml(tUtils("Somente datas importantes em preto no calendário + Dia de Frank (dia 27).", "Only black important calendar dates + Frank's Day (day 27)."))}</div>`;
+      }
+      const todayBannerMonitorHtml = filtroAtivo !== "calendar" && calResumo?.todayEvent?.items?.length ? (() => {
+        const ev = calResumo.todayEvent;
+        const temF = ev.items.some((it) => it.isFrankDay);
+        const estCal = corAlerta(temF ? "warn" : "info", tema.isLight);
+        const titulo = ev.items.map(obterNomeItemCalendario).join(", ");
+        const janela = temF ? descreverJanelaStockholmMonitor(ev.dateIso, ev.dateStr) : "";
+        const dicasHojeMon = obterDicasEventosDiaCalendario(ev);
+        const dicasMonHtml = dicasHojeMon.map((d) => `<div>${d.icon} ${escaparHtml(d.text)}</div>`).join("");
+        return `<div style="padding:5px 8px;border-radius:6px;background:${estCal.bg};border:1px solid ${estCal.border};color:${estCal.color};font-size:10.5px;line-height:1.35;">
+                    <strong>${temF ? "🏛️" : "📅"} ${escaparHtml(fmtUtils("Hoje (Dia {d}): {titulo}", "Today (Day {d}): {titulo}", { d: ev.day, titulo }))}</strong>
+                    ${janela ? `<div style="font-size:10px;opacity:0.92;">🕐 ${escaparHtml(janela)}</div>` : ""}
+                    ${dicasMonHtml}
+                </div>`;
+      })() : "";
       body.innerHTML = `
             <div style="padding:8px 10px;border-radius:8px;background:${tema.card};border:1px solid ${tema.cardBorder};display:flex;flex-direction:column;gap:6px;">
                 <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
@@ -30142,22 +30898,39 @@
                 </div>
                 ${emVarredura && progressoTexto ? `<div style="font-size:10.5px;font-weight:600;color:${tema.accent};">${escaparHtml(progressoTexto)}</div>` : ""}
                 ${erroTexto ? `<div style="padding:5px 7px;border-radius:6px;background:${tema.isLight ? "#fee2e2" : "rgba(239,68,68,0.16)"};border:1px solid ${tema.isLight ? "#f87171" : "rgba(248,113,113,0.45)"};color:${tema.isLight ? "#b91c1c" : "#fca5a5"};font-size:11px;">${escaparHtml(erroTexto)}</div>` : ""}
-                ${chars.length ? `<div style="display:flex;gap:5px;">
-                    <button id="pm-monitor-flt-all" type="button" style="flex:1;padding:4px 7px;border-radius:6px;font-size:10.5px;font-weight:700;cursor:pointer;${filtroAtivo === "all" ? btnPrimaryCss : btnSecCss}">
-                        ${tUtils("Todos", "All")} (${chars.length})
+                ${todayBannerMonitorHtml}
+                <div style="display:flex;gap:4px;">
+                    <button id="pm-monitor-flt-all" type="button" style="flex:1;padding:4px 5px;border-radius:6px;font-size:10px;font-weight:700;cursor:pointer;white-space:nowrap;${filtroAtivo === "all" ? btnPrimaryCss : btnSecCss}">
+                        ${tUtils("Todos", "All")}${chars.length ? ` (${chars.length})` : ""}
                     </button>
-                    <button id="pm-monitor-flt-alerts" type="button" style="flex:1;padding:4px 7px;border-radius:6px;font-size:10.5px;font-weight:700;cursor:pointer;${filtroAtivo === "alerts" ? btnPrimaryCss : btnSecCss}">
-                        ${tUtils("Com alertas", "With alerts")} (${comAlertas.length})
+                    <button id="pm-monitor-flt-alerts" type="button" style="flex:1;padding:4px 5px;border-radius:6px;font-size:10px;font-weight:700;cursor:pointer;white-space:nowrap;${filtroAtivo === "alerts" ? btnPrimaryCss : btnSecCss}">
+                        ${tUtils("Com alertas", "Alerts")}${chars.length ? ` (${comAlertas.length})` : ""}
                     </button>
-                    <button id="pm-monitor-flt-bh" type="button" style="padding:4px 10px;border-radius:6px;font-size:10.5px;font-weight:700;cursor:pointer;flex-shrink:0;${filtroAtivo === "bh" ? btnPrimaryCss : btnSecCss}">
+                    <button id="pm-monitor-flt-bh" type="button" style="padding:4px 8px;border-radius:6px;font-size:10px;font-weight:700;cursor:pointer;flex-shrink:0;white-space:nowrap;${filtroAtivo === "bh" ? btnPrimaryCss : btnSecCss}">
                         BH
                     </button>
-                </div>` : ""}
+                    <button id="pm-monitor-flt-calendar" type="button" style="padding:4px 8px;border-radius:6px;font-size:10px;font-weight:700;cursor:pointer;flex-shrink:0;white-space:nowrap;${filtroAtivo === "calendar" ? btnPrimaryCss : btnSecCss}">
+                        📅 ${tUtils("Calendário", "Calendar")}
+                    </button>
+                </div>
             </div>
             <div class="pmm-scroll" style="display:flex;flex-direction:column;gap:6px;overflow-y:auto;max-height:55vh;padding-right:2px;">
-                ${cardsHtml || corpoVazio}
+                ${conteudoScrollHtml}
             </div>
         `;
+      const btnCalRefresh = body.querySelector("#pm-monitor-cal-refresh");
+      if (btnCalRefresh) {
+        btnCalRefresh.onclick = () => {
+          descobrirEBuscarCalendario(true);
+        };
+      }
+      const btnCalendar = body.querySelector("#pm-monitor-flt-calendar");
+      if (btnCalendar) {
+        btnCalendar.onclick = () => {
+          filtroAtivo = "calendar";
+          renderizarMonitor();
+        };
+      }
       const btnRefresh = body.querySelector("#pm-monitor-btn-refresh");
       if (btnRefresh) {
         btnRefresh.onclick = () => {
@@ -30384,13 +31157,43 @@
     }
     function setTema(tema) {
       if (tema) temaAtual = tema;
+      if (document.getElementById(CALENDAR_BANNER_ID)) renderizarAvisoCalendarioNoJogo();
       if (estaAberto()) renderizarMonitor();
     }
     function setIdioma() {
+      if (document.getElementById(CALENDAR_BANNER_ID)) renderizarAvisoCalendarioNoJogo();
       if (estaAberto()) renderizarMonitor();
+    }
+    function atualizarCalendarioAoMudarDia() {
+      const cal = carregarCalendarioCache();
+      if (cal) {
+        renderizarAvisoCalendarioNoJogo();
+        if (estaAberto() && filtroAtivo === "calendar") {
+          renderizarMonitor();
+        }
+      }
+      descobrirEBuscarCalendario(false);
     }
     function init() {
       restaurarSeAberto({ tema: obterTema() });
+      renderizarAvisoCalendarioNoJogo();
+      descobrirEBuscarCalendario(false);
+      if (!calendarHooksInstalled && typeof document !== "undefined") {
+        calendarHooksInstalled = true;
+        if (typeof document.addEventListener === "function") {
+          document.addEventListener("visibilitychange", () => {
+            if (!document.hidden) atualizarCalendarioAoMudarDia();
+          });
+        }
+        if (typeof setInterval === "function" && typeof fetch === "function") {
+          const t = setInterval(() => {
+            if (typeof document !== "undefined" && document.body) {
+              atualizarCalendarioAoMudarDia();
+            }
+          }, 6e4);
+          if (t && typeof t.unref === "function") t.unref();
+        }
+      }
     }
     return {
       id: MONITOR_WINDOW_ID,
@@ -30407,7 +31210,7 @@
   })();
 
   // src/main.js
-  var VERSAO_SCRIPT = "1.7.91";
+  var VERSAO_SCRIPT = "1.7.96";
   var STORAGE_KEY_MODULO_ATIVO = "popmundo_utils_modulo_ativo_v1";
   var STORAGE_KEY_PAINEL_MIN = "popmundo_utils_painel_min_v1";
   var STORAGE_KEY_PAINEL_POS = "popmundo_utils_painel_pos_v1";

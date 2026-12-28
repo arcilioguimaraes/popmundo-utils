@@ -7,14 +7,20 @@ export const MONITOR_WINDOW_ID = 'popmundo-modulo-monitor';
 export const STORAGE_KEY_MONITOR_ABERTO = 'pm_utils_monitor_aberto_v1';
 export const STORAGE_KEY_MONITOR_SNAPSHOT = 'pm_utils_monitor_snapshot_v1';
 export const STORAGE_KEY_MONITOR_SONGS_CACHE = 'pm_utils_monitor_songs_cache_v1';
+export const STORAGE_KEY_MONITOR_CALENDAR = 'pm_utils_monitor_calendar_v1';
+export const STORAGE_KEY_MONITOR_CALENDAR_DISMISSED = 'pm_utils_monitor_calendar_dismissed_v1';
 
 const MONITOR_STYLES_ID = 'pm-utils-monitor-styles';
+const CALENDAR_BANNER_ID = 'pm-monitor-calendar-ingame-alert';
 const HEALTH_MOOD_THRESHOLD = 80;
 const BH_COOLDOWN_DAYS = 60;
 const MAX_DIARY_PAGES = 2;
 const MAX_SONGS_UNCACHED_PER_CHAR = 15;
 const SAFE_REQ_MIN_MS = 950;
 const SAFE_REQ_MAX_MS = 1300;
+const CALENDAR_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
+const FRANK_DAY_NUMBER = 27;
+const CALENDAR_GAME_URL = '/World/Popmundo.aspx/City/Calendar';
 
 const RE_DIARY_BORED = /saco\s*\.{0,3}\s*focar\s+no\s+mesmo\s+objetivo\s+de\s+carreira\s+todo\s+o\s+tempo\s+[eé]\s+realmente\s+chato|sigh\s*\.{0,3}\s*focusing\s+on\s+the\s+same\s+career\s+goal\s+all\s+the\s+time\s+is\s+really\s+boring/i;
 const RE_DIARY_COMPOSITION_PT = /acho\s+que\s+n[ãa]o\s+tenho\s+mais\s+o\s+que\s+acrescentar\s+a\s+(.+?)\.?$/i;
@@ -736,6 +742,538 @@ export function montarAlertasCompletosPersonagem(charInfo, diaryAnalysis, bhStat
     return lista;
 }
 
+/**
+ * Converte data DD/MM/YYYY ou YYYY-MM-DD para { dateIso, dateStr }.
+ */
+export function parseDateToIsoMonitor(str) {
+    const txt = limparTexto(str);
+    let m = /(\d{2})\/(\d{2})\/(\d{4})/.exec(txt);
+    if (m) {
+        return {
+            dateIso: `${m[3]}-${m[2]}-${m[1]}`,
+            dateStr: `${m[1]}/${m[2]}/${m[3]}`
+        };
+    }
+    m = /(\d{4})-(\d{2})-(\d{2})/.exec(txt);
+    if (m) {
+        return {
+            dateIso: `${m[1]}-${m[2]}-${m[3]}`,
+            dateStr: `${m[3]}/${m[2]}/${m[1]}`
+        };
+    }
+    return null;
+}
+
+function extrairIndiceDiaSemanaMonitor(texto) {
+    const t = limparTexto(texto);
+    if (/^(?:domingo|sunday)\b/i.test(t)) return 0;
+    if (/^(?:segunda(?:-feira)?|monday)\b/i.test(t)) return 1;
+    if (/^(?:ter[çc]a(?:-feira)?|tuesday)\b/i.test(t)) return 2;
+    if (/^(?:quarta(?:-feira)?|wednesday)\b/i.test(t)) return 3;
+    if (/^(?:quinta(?:-feira)?|thursday)\b/i.test(t)) return 4;
+    if (/^(?:sexta(?:-feira)?|friday)\b/i.test(t)) return 5;
+    if (/^(?:s[áa]bado|saturday)\b/i.test(t)) return 6;
+    return -1;
+}
+
+function formatarDataHoraStockholmAgora(nowMs = Date.now()) {
+    try {
+        const parts = new Intl.DateTimeFormat('en-CA', {
+            timeZone: 'Europe/Stockholm',
+            year: 'numeric',
+            month: '2-digit',
+            day: '2-digit',
+            hour: '2-digit',
+            minute: '2-digit',
+            second: '2-digit',
+            hour12: false
+        }).formatToParts(new Date(nowMs));
+        const map = {};
+        parts.forEach(p => { map[p.type] = p.value; });
+        const hhNum = map.hour === '24' ? 0 : parseInt(map.hour || '0', 10);
+        const hh = String(hhNum).padStart(2, '0');
+        const mm = String(map.minute || '00').padStart(2, '0');
+        const ss = String(map.second || '00').padStart(2, '0');
+        if (map.year && map.month && map.day) {
+            return {
+                dateIso: `${map.year}-${map.month}-${map.day}`,
+                dateStr: `${map.day}/${map.month}/${map.year}`,
+                timeStr: `${hh}:${mm}`,
+                year: parseInt(map.year, 10),
+                month: parseInt(map.month, 10),
+                day: parseInt(map.day, 10),
+                hour: hhNum,
+                minute: parseInt(mm, 10),
+                second: parseInt(ss, 10)
+            };
+        }
+    } catch (_) { /* ignore */ }
+    const agora = new Date(nowMs);
+    const y = agora.getUTCFullYear();
+    const m = String(agora.getUTCMonth() + 1).padStart(2, '0');
+    const d = String(agora.getUTCDate()).padStart(2, '0');
+    const hh = String(agora.getUTCHours()).padStart(2, '0');
+    const mm = String(agora.getUTCMinutes()).padStart(2, '0');
+    return {
+        dateIso: `${y}-${m}-${d}`,
+        dateStr: `${d}/${m}/${y}`,
+        timeStr: `${hh}:${mm}`,
+        year: y,
+        month: agora.getUTCMonth() + 1,
+        day: agora.getUTCDate(),
+        hour: agora.getUTCHours(),
+        minute: agora.getUTCMinutes(),
+        second: agora.getUTCSeconds()
+    };
+}
+
+/**
+ * Retorna os timestamps UTC de início (00:00) e fim (00:00 do dia seguinte) de uma data em Europe/Stockholm.
+ */
+export function obterIntervaloDiaStockholmUtcMs(dateIso) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(dateIso || '').trim());
+    if (!m) return null;
+    const yy = parseInt(m[1], 10);
+    const mm = parseInt(m[2], 10);
+    const dd = parseInt(m[3], 10);
+
+    const stockholmMidnightUtc = (y, mo, d) => {
+        let guess = Date.UTC(y, mo - 1, d, 0, 0, 0);
+        const target = Date.UTC(y, mo - 1, d, 0, 0, 0);
+        for (let i = 0; i < 3; i++) {
+            const p = formatarDataHoraStockholmAgora(guess);
+            const got = Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second || 0);
+            const diff = target - got;
+            if (diff === 0) break;
+            guess += diff;
+        }
+        return guess;
+    };
+
+    const startMs = stockholmMidnightUtc(yy, mm, dd);
+    const nextDay = new Date(Date.UTC(yy, mm - 1, dd + 1));
+    const endMs = stockholmMidnightUtc(nextDay.getUTCFullYear(), nextDay.getUTCMonth() + 1, nextDay.getUTCDate());
+    return { startMs, endMs };
+}
+
+function formatarDataHoraLocalCurta(ms) {
+    const d = new Date(ms);
+    const dd = String(d.getDate()).padStart(2, '0');
+    const mm = String(d.getMonth() + 1).padStart(2, '0');
+    const hh = String(d.getHours()).padStart(2, '0');
+    const mi = String(d.getMinutes()).padStart(2, '0');
+    return `${dd}/${mm} ${hh}:${mi}`;
+}
+
+function formatarDuracaoCurta(ms) {
+    const totalMin = Math.max(0, Math.floor(ms / 60000));
+    const dias = Math.floor(totalMin / 1440);
+    const horas = Math.floor((totalMin % 1440) / 60);
+    const mins = totalMin % 60;
+    if (dias > 0) return `${dias}d ${horas}h`;
+    if (horas > 0) return `${horas}h ${String(mins).padStart(2, '0')}m`;
+    return `${mins}min`;
+}
+
+export function descreverJanelaStockholmMonitor(dateIso, dateStr = '', nowMs = Date.now()) {
+    const intervalo = obterIntervaloDiaStockholmUtcMs(dateIso);
+    const stAgora = formatarDataHoraStockholmAgora(nowMs);
+    if (!intervalo) return '';
+
+    const iniLocal = formatarDataHoraLocalCurta(intervalo.startMs);
+    const fimLocal = formatarDataHoraLocalCurta(intervalo.endMs);
+    const dataSt = dateStr || `${dateIso.slice(8, 10)}/${dateIso.slice(5, 7)}/${dateIso.slice(0, 4)}`;
+
+    if (nowMs >= intervalo.startMs && nowMs < intervalo.endMs) {
+        const rem = formatarDuracaoCurta(intervalo.endMs - nowMs);
+        return fmtUtils(
+            'Estocolmo agora: {horaSt} · Ativo de 00:00 às 23:59 lá (seu horário: {ini} até {fim} · falta {rem})',
+            'Stockholm now: {horaSt} · Active 00:00–23:59 there (local: {ini} to {fim} · {rem} left)',
+            { horaSt: stAgora.timeStr, ini: iniLocal, fim: fimLocal, rem }
+        );
+    }
+    if (nowMs < intervalo.startMs) {
+        const cd = formatarDuracaoCurta(intervalo.startMs - nowMs);
+        return fmtUtils(
+            'Inicia em Estocolmo às 00:00 de {dataSt} (seu horário: {ini} · falta {cd})',
+            'Starts in Stockholm at 00:00 on {dataSt} (local: {ini} · in {cd})',
+            { dataSt, ini: iniLocal, cd }
+        );
+    }
+    return fmtUtils(
+        'Janela em Estocolmo: {dataSt} 00:00–23:59 (seu horário: {ini} até {fim})',
+        'Stockholm window: {dataSt} 00:00–23:59 (local: {ini} to {fim})',
+        { dataSt, ini: iniLocal, fim: fimLocal }
+    );
+}
+
+export function obterInfoRelogioPopmundoAtual(doc = null, nowMs = Date.now()) {
+    const root = doc || (typeof document !== 'undefined' ? document : null);
+    const stAgora = formatarDataHoraStockholmAgora(nowMs);
+    const stockholmIso = stAgora.dateIso;
+
+    const agora = new Date(nowMs);
+    const yLoc = agora.getFullYear();
+    const mLoc = String(agora.getMonth() + 1).padStart(2, '0');
+    const dLoc = String(agora.getDate()).padStart(2, '0');
+    let cityTodayIso = `${yLoc}-${mLoc}-${dLoc}`;
+    let domGameDay = 0;
+    let domGameYear = 0;
+
+    if (root) {
+        const adaptedL1 = root.querySelector?.('.pm-cr-clock-l1');
+        if (adaptedL1) {
+            const mL1 = /(?:dia|day)\s+(\d{1,2})\s*[·•-]\s*(?:ano|year)\s+(\d+)/i.exec(limparTexto(adaptedL1.textContent));
+            if (mL1) {
+                domGameDay = parseInt(mL1[1], 10) || 0;
+                domGameYear = parseInt(mL1[2], 10) || 0;
+            }
+        }
+        const adaptedL2 = root.querySelector?.('.pm-cr-clock-l2');
+        const textoDiaSemana = adaptedL2 ? limparTexto(adaptedL2.textContent) : '';
+        let wd = extrairIndiceDiaSemanaMonitor(textoDiaSemana);
+
+        if (wd < 0) {
+            const topEl = Array.from(root.querySelectorAll?.('#ppm-wrapper div, #ppm-wrapper span, #ppm-wrapper a, #ppm-wrapper p') || []).find(el => {
+                if (el.closest?.('#ppm-content, #ppm-sidemenu, #ppm-footer, .box, select')) return false;
+                const t = limparTexto(el.textContent);
+                return /^(?:domingo|segunda(?:-feira)?|ter[çc]a(?:-feira)?|quarta(?:-feira)?|quinta(?:-feira)?|sexta(?:-feira)?|s[áa]bado|sunday|monday|tuesday|wednesday|thursday|friday|saturday)\s+\d{1,2}:\d{2}$/i.test(t);
+            });
+            if (topEl) wd = extrairIndiceDiaSemanaMonitor(limparTexto(topEl.textContent));
+        }
+
+        if (wd >= 0) {
+            const cands = [-1, 0, 1].map(offset => new Date(Date.UTC(
+                agora.getUTCFullYear(),
+                agora.getUTCMonth(),
+                agora.getUTCDate() + offset
+            )));
+            const match = cands.find(dt => dt.getUTCDay() === wd);
+            if (match) {
+                const y = match.getUTCFullYear();
+                const m = String(match.getUTCMonth() + 1).padStart(2, '0');
+                const d = String(match.getUTCDate()).padStart(2, '0');
+                cityTodayIso = `${y}-${m}-${d}`;
+            }
+        }
+    }
+
+    return {
+        todayIso: cityTodayIso,
+        cityTodayIso,
+        stockholmIso,
+        stockholmDateStr: stAgora.dateStr,
+        stockholmTimeStr: stAgora.timeStr,
+        domGameDay,
+        domGameYear
+    };
+}
+
+/**
+ * Extrai apenas os nomes de feriados/datas importantes (em preto, fora de links <a>) da célula Feriado.
+ */
+export function extrairDatasImportantesCelulaCalendario(td) {
+    if (!td) return [];
+    let rawText = '';
+    if (typeof td.cloneNode === 'function') {
+        const clone = td.cloneNode(true);
+        clone.querySelectorAll?.('a, img, script, style').forEach?.(el => {
+            if (typeof el.remove === 'function') el.remove();
+            else if (el.parentNode?.removeChild) el.parentNode.removeChild(el);
+        });
+        rawText = String(clone.textContent || '');
+    } else {
+        rawText = String(td.textContent || '');
+    }
+
+    const vistos = new Set();
+    const saida = [];
+    rawText.split(/[,;\r\n]+/).forEach(part => {
+        const clean = limparTexto(part);
+        if (!clean || !/[a-z0-9\u00C0-\u024F]/i.test(clean)) return;
+        const norm = normalizarComparacao(clean);
+        if (!norm || vistos.has(norm)) return;
+        vistos.add(norm);
+        saida.push(clean);
+    });
+    return saida;
+}
+
+function obterNomeItemCalendario(item) {
+    if (!item) return '';
+    if (item.isFrankDay) {
+        return tUtils('Dia de Frank', "Frank's Day");
+    }
+    return String(item.name || '');
+}
+
+const REGRAS_DICAS_CALENDARIO = [
+    {
+        id: 'frank',
+        match: (item) => Boolean(item?.isFrankDay) || /dia\s+de\s+frank|frank'?s\s+day/i.test(String(item?.name || '')),
+        icon: '🏛️',
+        pt: 'Vá para Estocolmo, entre no cemitério da cidade e use o monólito para ganhar 3 XP!',
+        en: 'Travel to Stockholm, go to the city cemetery and use the monolith to gain 3 XP!'
+    },
+    {
+        id: 'new_years_eve',
+        match: (item) => /\bv[ée]spera\s+de\s+ano\s+novo\b|\bnew\s+year'?s\s+eve\b/i.test(normalizarComparacao(item?.name || '') + ' ' + String(item?.name || '')),
+        icon: '🎆',
+        pt: 'Use o Pequeno Kit de Fogos de Artifício para ganhar bônus de humor e a conquista Celebrei o Ano Novo. Se estiver em NY pode usar os Fogos de Artifício da Estátua da Liberdade.',
+        en: 'Use the Small Fireworks Kit to gain a mood bonus and the Celebrated New Year achievement. If you are in NY, you can use the Statue of Liberty Fireworks.'
+    },
+    {
+        id: 'new_years_day',
+        match: (item) => /\bdia\s+d[eo]\s+ano\s+novo\b|\bnew\s+year'?s\s+day\b/i.test(normalizarComparacao(item?.name || '') + ' ' + String(item?.name || '')),
+        icon: '🥂',
+        pt: 'Feliz Ano Novo! As inscrições para o The Big Bang iniciam hoje.',
+        en: 'Happy New Year! Registrations for The Big Bang open today.'
+    },
+    {
+        id: 'big_bang',
+        match: (item) => /\bbig\s+bang\b/i.test(normalizarComparacao(item?.name || '')),
+        icon: '🎸',
+        pt: 'Hoje é dia de Rock bebê!',
+        en: 'Today is Rock day, baby!'
+    },
+    {
+        id: 'valentines',
+        match: (item) => /\bdia\s+dos\s+namorados\b|\bvalentine/i.test(normalizarComparacao(item?.name || '')),
+        icon: '💘',
+        pt: 'Você pode comprar um Cartão de Dia dos Namorados e dar para a pessoa amada para ganhar a conquista Celebrei o Dia dos Namorados. Usar a Caixa de Bombons em Formato de Coração dá bônus de humor.',
+        en: 'Buy a Valentine\'s Card and give it to your loved one to earn the Celebrated Valentine\'s Day achievement. Using a Heart-Shaped Box of Chocolates gives a mood bonus.'
+    },
+    {
+        id: 'popopalooza',
+        match: (item) => /\bpopopalooza\b/i.test(normalizarComparacao(item?.name || '')),
+        icon: '🎪',
+        pt: 'Hoje é dia de sobreviver!',
+        en: 'Today is survival day!'
+    },
+    {
+        id: 'kraken',
+        match: (item) => /\bkraken\b/i.test(normalizarComparacao(item?.name || '')),
+        icon: '🐙',
+        pt: 'Compre a sua placa de protesto, use e escolha o seu lado. Você ainda pode ir nos Sete Mares e ajudar na causa.',
+        en: 'Buy your protest sign, use it and choose your side. You can also visit the Seven Seas and help the cause.'
+    },
+    {
+        id: 'day_of_dead',
+        match: (item) => /\bdia\s+dos\s+mortos\b|\bday\s+of\s+the\s+dead\b/i.test(normalizarComparacao(item?.name || '')),
+        icon: '💀',
+        pt: 'É considerado o Dia Z! Você pode ir no cemitério de qualquer cidade, usar o quadro de avisos e ganhar um bilhete de passagem para a cripta. É um dia usado para caçar também — pegue o seu bilhete e vá caçar.',
+        en: 'Considered Z-Day! Go to any city cemetery, use the notice board and get a crypt passage ticket. It is also a hunting day — grab your ticket and go hunt.'
+    },
+    {
+        id: 'st_kobe',
+        match: (item) => /\bsanta\s+kobe\b|\bsa?int?\s+kobe/i.test(normalizarComparacao(item?.name || '')),
+        icon: '🛕',
+        pt: 'Escolha uma das quatro cidades, vá no templo delas e usar a Estátua da Beleza Celestial para fazer a quest e ganhar a conquista dela e 1 estrela em alguma habilidade de gênero musical ou criminal se for TGH.',
+        en: 'Choose one of the four cities, go to its temple and use the Statue of Heavenly Beauty to do the quest, earn its achievement and 1 star in a music genre skill (or criminal skill for TGH).'
+    },
+    {
+        id: 'halloween',
+        match: (item) => /\bhalloween\b|\bdia\s+das\s+bruxas\b/i.test(normalizarComparacao(item?.name || '')),
+        icon: '🎃',
+        pt: 'Você pode colocar sua Máscara de Monstro para Halloween ou Fantasia de Homem-peixe horripilante para aumentar o humor e ganhar a conquista do Halloween. Crianças podem usar a Lanterna de abóbora para ganhar 1 XP. É um bom dia para caçar e usar os itens na cripta.',
+        en: 'Put on your Monster Halloween Mask or Creepy Fishman Costume to boost mood and earn the Halloween achievement. Kids can use a Pumpkin Lantern to gain 1 XP. Great day to hunt and use items in the crypt.'
+    },
+    {
+        id: 'christmas',
+        match: (item) => /\bnatal\b|\bchristmas\b/i.test(normalizarComparacao(item?.name || '')),
+        icon: '🎄',
+        pt: 'Você pode usar a Gemada para comemorar o Natal, além de poder usar a Árvore de Natal ou Estátua gigante de Papai Noel para aumentar o humor. O Valioso Presente de Natal recupera a saúde, humor e dá pontos de XP.',
+        en: 'Use Eggnog to celebrate Christmas, or use a Christmas Tree or Giant Santa Statue to boost mood. The Valuable Christmas Present restores health, mood and gives XP.'
+    },
+    {
+        id: 'liberation',
+        match: (item) => /\bdia\s+da\s+libertacao\b|\bliberation\s+day\b/i.test(normalizarComparacao(item?.name || '')),
+        icon: '✊',
+        pt: 'Você pode usar a Camiseta (Melvin Vive!) para ganhar 1 XP ou incitar as massas para tentar a conquista Viva La Revolución.',
+        en: 'You can use the Melvin Lives! T-Shirt to gain 1 XP or incite the masses to try for the Viva La Revolución achievement.'
+    }
+];
+
+export function obterDicasEventosDiaCalendario(ev) {
+    if (!ev || !Array.isArray(ev.items)) return [];
+    const vistos = new Set();
+    const dicas = [];
+    for (const item of ev.items) {
+        for (const regra of REGRAS_DICAS_CALENDARIO) {
+            if (!vistos.has(regra.id) && regra.match(item)) {
+                vistos.add(regra.id);
+                dicas.push({
+                    id: regra.id,
+                    icon: regra.icon,
+                    text: tUtils(regra.pt, regra.en)
+                });
+            }
+        }
+    }
+    return dicas;
+}
+
+/**
+ * Faz o parse completo da página /World/Popmundo.aspx/City/Calendar (datas importantes + Dia 27 Dia de Frank).
+ */
+export function parsearCalendarioJogoDoc(doc) {
+    if (!doc) return null;
+    const scope = doc.getElementById?.('ppm-content') || doc.querySelector?.('#ctl00_cphLeftColumn') || doc.body || doc;
+    if (!scope) return null;
+
+    let todayIso = '';
+    let todayStr = '';
+    let gameYear = 0;
+    let gameDay = 0;
+
+    const todasTabelas = Array.from(scope.querySelectorAll?.('table') || []);
+    for (const tbl of todasTabelas) {
+        if (tbl.id === 'tablecalendar') continue;
+        const trs = Array.from(tbl.querySelectorAll?.('tr') || []).filter(tr => !tr.querySelector?.('table'));
+        if (trs.length !== 3) continue;
+        const vals = trs.map(tr => {
+            const tds = Array.from(tr.children || []).filter(c => c.tagName === 'TD');
+            return tds.length >= 2 ? limparTexto(tds[1].textContent) : '';
+        });
+        const pData = parseDateToIsoMonitor(vals[0]);
+        const ano = parseInt(vals[1].replace(/[^\d]/g, ''), 10);
+        const dia = parseInt(vals[2].replace(/[^\d]/g, ''), 10);
+        if (pData && Number.isInteger(ano) && ano > 0 && Number.isInteger(dia) && dia > 0) {
+            todayIso = pData.dateIso;
+            todayStr = pData.dateStr;
+            gameYear = ano;
+            gameDay = dia;
+            break;
+        }
+    }
+
+    const calTable = doc.getElementById?.('tablecalendar') ||
+        scope.querySelector?.('#tablecalendar') ||
+        todasTabelas.find(tbl => {
+            const trs = Array.from(tbl.querySelectorAll?.('tr') || []);
+            return trs.length >= 20;
+        });
+
+    if (!calTable) return null;
+
+    const days = [];
+    const diasVistos = new Set();
+    const linhas = Array.from(calTable.querySelectorAll?.('tr') || []);
+
+    linhas.forEach(tr => {
+        if (tr.querySelector?.('table')) return;
+        const tds = Array.from(tr.children || []).filter(c => c.tagName === 'TD');
+        if (tds.length < 4) return;
+
+        const diaTxt = limparTexto(tds[0].textContent);
+        if (!/^\d{1,2}$/.test(diaTxt)) return;
+        const day = parseInt(diaTxt, 10);
+        if (day < 1 || day > 56 || diasVistos.has(day)) return;
+
+        const pData = parseDateToIsoMonitor(tds[1].textContent);
+        if (!pData) return;
+
+        diasVistos.add(day);
+        const weekday = limparTexto(tds[2].textContent).replace(/^\d+\s*/, '');
+        const nomesPretos = extrairDatasImportantesCelulaCalendario(tds[3]);
+        const items = nomesPretos.map(name => ({ name, isFrankDay: false }));
+
+        if (day === FRANK_DAY_NUMBER) {
+            const jaTemFrank = items.some(it => /dia\s+de\s+frank|frank'?s\s+day/i.test(it.name));
+            if (!jaTemFrank) {
+                items.push({ name: 'Dia de Frank', isFrankDay: true });
+            }
+        }
+
+        days.push({
+            day,
+            dateIso: pData.dateIso,
+            dateStr: pData.dateStr,
+            weekday,
+            items
+        });
+    });
+
+    if (!days.length) return null;
+    days.sort((a, b) => a.day - b.day);
+
+    const importantDays = days.filter(d => Array.isArray(d.items) && d.items.length > 0);
+    return {
+        gameYear,
+        gameDay,
+        todayIso,
+        todayStr,
+        fetchedAtMs: Date.now(),
+        days,
+        importantDays
+    };
+}
+
+export function obterEventoHojeCalendario(calendarData, domDoc = null, nowMs = Date.now()) {
+    const info = obterInfoRelogioPopmundoAtual(domDoc, nowMs);
+    const { cityTodayIso, stockholmIso, stockholmDateStr, stockholmTimeStr, domGameDay, domGameYear } = info;
+    if (!calendarData || !Array.isArray(calendarData.days)) {
+        return {
+            todayIso: cityTodayIso,
+            cityTodayIso,
+            stockholmIso,
+            stockholmDateStr,
+            stockholmTimeStr,
+            domGameDay,
+            domGameYear,
+            currentDayEntry: null,
+            todayEvent: null,
+            nextImportantDay: null
+        };
+    }
+
+    const importantDays = Array.isArray(calendarData.importantDays)
+        ? calendarData.importantDays
+        : calendarData.days.filter(d => Array.isArray(d.items) && d.items.length > 0);
+
+    const cacheCobreCidade = calendarData.days.some(d => d.dateIso === cityTodayIso);
+    let currentDayEntry = calendarData.days.find(d => d.dateIso === cityTodayIso) || null;
+    if (!currentDayEntry && !cacheCobreCidade && domGameDay > 0 && (!calendarData.gameYear || !domGameYear || calendarData.gameYear === domGameYear)) {
+        currentDayEntry = calendarData.days.find(d => d.day === domGameDay) || null;
+    }
+
+    // Dia de Frank segue estritamente o fuso horário de Estocolmo (00:00–23:59 CET/CEST)
+    const frankEntry = importantDays.find(d => d.dateIso === stockholmIso && Array.isArray(d.items) && d.items.some(it => it.isFrankDay)) || null;
+    const frankItems = frankEntry ? frankEntry.items.filter(it => it.isFrankDay) : [];
+
+    // Demais datas seguem o dia atual da cidade do personagem
+    let regularEntry = importantDays.find(d => d.dateIso === cityTodayIso && Array.isArray(d.items) && d.items.some(it => !it.isFrankDay)) || null;
+    if (!regularEntry && !cacheCobreCidade && domGameDay > 0 && (!calendarData.gameYear || !domGameYear || calendarData.gameYear === domGameYear)) {
+        regularEntry = importantDays.find(d => d.day === domGameDay && Array.isArray(d.items) && d.items.some(it => !it.isFrankDay)) || null;
+    }
+    const regularItems = regularEntry ? regularEntry.items.filter(it => !it.isFrankDay) : [];
+
+    let todayEvent = null;
+    if (frankItems.length || regularItems.length) {
+        const base = frankEntry || regularEntry;
+        todayEvent = {
+            ...base,
+            items: [...frankItems, ...regularItems]
+        };
+    }
+
+    const refIso = currentDayEntry?.dateIso || cityTodayIso;
+    const nextImportantDay = importantDays.find(d => d.dateIso > refIso) || null;
+
+    return {
+        todayIso: refIso,
+        cityTodayIso,
+        stockholmIso,
+        stockholmDateStr,
+        stockholmTimeStr,
+        domGameDay: currentDayEntry?.day || domGameDay || calendarData.gameDay || 0,
+        domGameYear: calendarData.gameYear || domGameYear || 0,
+        currentDayEntry,
+        todayEvent,
+        nextImportantDay
+    };
+}
+
 export const ModuloMonitor = (() => {
     let temaAtual = null;
     let emVarredura = false;
@@ -743,8 +1281,14 @@ export const ModuloMonitor = (() => {
     let cancelarSolicitado = false;
     let progressoTexto = '';
     let erroTexto = '';
-    let filtroAtivo = 'all'; // 'all' | 'alerts'
+    let filtroAtivo = 'all'; // 'all' | 'alerts' | 'bh' | 'calendar'
     let snapshotAtual = null;
+    let calendarCache = null;
+    let calendarLoading = false;
+    let calendarError = '';
+    let calendarFetchPromise = null;
+    let calendarLastAttemptMs = 0;
+    let calendarHooksInstalled = false;
     let dragPos = null; // { top, left } quando arrastado pelo usuário
     let estaMinimizado = false;
     let ultimaRequisicaoMs = 0;
@@ -809,6 +1353,215 @@ export const ModuloMonitor = (() => {
     function salvarSnapshot(snap) {
         snapshotAtual = snap;
         salvarStorage(STORAGE_KEY_MONITOR_SNAPSHOT, snap);
+    }
+
+    function carregarCalendarioCache() {
+        if (calendarCache && Array.isArray(calendarCache.days)) return calendarCache;
+        const salvo = lerStorage(STORAGE_KEY_MONITOR_CALENDAR, null);
+        if (salvo && typeof salvo === 'object' && Array.isArray(salvo.days) && salvo.days.length > 0) {
+            calendarCache = salvo;
+        }
+        return calendarCache;
+    }
+
+    function salvarCalendarioCache(dados) {
+        calendarCache = dados;
+        salvarStorage(STORAGE_KEY_MONITOR_CALENDAR, dados);
+    }
+
+    function calendarioPrecisaAtualizar(cache, force = false) {
+        if (force || !cache || !Array.isArray(cache.days) || !cache.days.length) return true;
+        const { todayIso } = obterInfoRelogioPopmundoAtual(document);
+        if (todayIso && !cache.days.some(d => d.dateIso === todayIso)) return true;
+        if (!cache.fetchedAtMs || Date.now() - cache.fetchedAtMs > CALENDAR_CACHE_TTL_MS) return true;
+        return false;
+    }
+
+    async function descobrirEBuscarCalendario(forcar = false) {
+        if (calendarFetchPromise) return calendarFetchPromise;
+        const atual = carregarCalendarioCache();
+        if (!calendarioPrecisaAtualizar(atual, forcar)) {
+            return atual;
+        }
+
+        if (/^\/World\/Popmundo\.aspx\/City\/Calendar(?:\/\d+)?(?:\/)?$/i.test(location.pathname || '')) {
+            const localParsed = parsearCalendarioJogoDoc(document);
+            if (localParsed) {
+                calendarError = '';
+                salvarCalendarioCache(localParsed);
+                renderizarAvisoCalendarioNoJogo();
+                if (estaAberto()) renderizarMonitor();
+                return localParsed;
+            }
+        }
+
+        const agora = Date.now();
+        if (typeof fetch !== 'function') return atual;
+        if (!forcar && agora - calendarLastAttemptMs < 60000) {
+            return atual;
+        }
+        calendarLastAttemptMs = agora;
+        calendarLoading = true;
+        if (forcar) calendarError = '';
+        if (estaAberto() && filtroAtivo === 'calendar') renderizarMonitor();
+
+        calendarFetchPromise = (async () => {
+            try {
+                const urlCal = new URL(CALENDAR_GAME_URL, location.origin).href;
+                let pag = await buscarDocFetch(urlCal);
+                let parsed = parsearCalendarioJogoDoc(pag.doc);
+
+                // Fallback caso precise descobrir o link "Calendário" no menu direito da página Cidade
+                if (!parsed) {
+                    const urlCidade = new URL('/World/Popmundo.aspx/City', location.origin).href;
+                    const pagCidade = await buscarDocFetch(urlCidade);
+                    const linksMenu = Array.from(pagCidade.doc.querySelectorAll?.('#ppm-sidemenu a[href], #ctl00_cphRightColumn a[href]') || []);
+                    const linkCal = linksMenu.find(a => /\/City\/Calendar/i.test(a.getAttribute('href') || '')) ||
+                        linksMenu.find(a => /^(?:calend[áa]rio|calendar)$/i.test(limparTexto(a.textContent)));
+                    if (linkCal) {
+                        const href = new URL(linkCal.getAttribute('href'), pagCidade.url).href;
+                        pag = await buscarDocFetch(href);
+                        parsed = parsearCalendarioJogoDoc(pag.doc);
+                    }
+                }
+
+                if (!parsed) {
+                    throw new Error(tUtils('Tabela do calendário não encontrada.', 'Calendar table not found.'));
+                }
+
+                calendarError = '';
+                salvarCalendarioCache(parsed);
+                renderizarAvisoCalendarioNoJogo();
+                return parsed;
+            } catch (err) {
+                calendarError = err?.message || tUtils('Erro ao carregar calendário.', 'Error loading calendar.');
+                return atual;
+            } finally {
+                calendarLoading = false;
+                calendarFetchPromise = null;
+                if (estaAberto()) renderizarMonitor();
+            }
+        })();
+
+        return calendarFetchPromise;
+    }
+
+    function renderizarAvisoCalendarioNoJogo() {
+        const antigo = document.getElementById(CALENDAR_BANNER_ID);
+        if (antigo && antigo.parentNode) {
+            antigo.parentNode.removeChild(antigo);
+        }
+
+        if (typeof document === 'undefined' || !document.body) return;
+        const cal = carregarCalendarioCache();
+        if (!cal) return;
+
+        const { todayIso, todayEvent } = obterEventoHojeCalendario(cal, document);
+        if (!todayEvent || !Array.isArray(todayEvent.items) || !todayEvent.items.length) return;
+
+        const dismissedIso = String(lerStorage(STORAGE_KEY_MONITOR_CALENDAR_DISMISSED, '') || '');
+        if (dismissedIso && dismissedIso === todayEvent.dateIso) return;
+
+        const tema = obterTema();
+        const temFrank = todayEvent.items.some(it => it.isFrankDay);
+        const nomesStr = todayEvent.items.map(obterNomeItemCalendario).join(', ');
+        const isLight = Boolean(tema.isLight);
+
+        const bg = temFrank
+            ? (isLight ? '#fef3c7' : 'rgba(120, 53, 15, 0.92)')
+            : (isLight ? '#e0f2fe' : 'rgba(12, 74, 110, 0.92)');
+        const border = temFrank
+            ? (isLight ? '#f59e0b' : '#fbbf24')
+            : (isLight ? '#0284c7' : '#38bdf8');
+        const txtColor = temFrank
+            ? (isLight ? '#78350f' : '#fef3c7')
+            : (isLight ? '#0c4a6e' : '#e0f2fe');
+        const pillBg = temFrank
+            ? (isLight ? '#fde68a' : 'rgba(245, 158, 11, 0.25)')
+            : (isLight ? '#bae6fd' : 'rgba(56, 189, 248, 0.22)');
+
+        const banner = document.createElement('div');
+        banner.id = CALENDAR_BANNER_ID;
+        banner.setAttribute('data-date-iso', todayEvent.dateIso || todayIso);
+        banner.style.cssText = [
+            'display:flex',
+            'align-items:center',
+            'justify-content:space-between',
+            'gap:10px',
+            'flex-wrap:wrap',
+            'padding:8px 12px',
+            'margin:0 0 8px 0',
+            'border-radius:8px',
+            `background:${bg}`,
+            `border:1px solid ${border}`,
+            `border-left:4px solid ${border}`,
+            `color:${txtColor}`,
+            'font-family:"Segoe UI",system-ui,-apple-system,Arial,sans-serif',
+            'font-size:12px',
+            'line-height:1.4',
+            'box-sizing:border-box',
+            'box-shadow:0 3px 10px rgba(0,0,0,0.16)'
+        ].join(';');
+
+        const janelaStockholmTexto = temFrank
+            ? descreverJanelaStockholmMonitor(todayEvent.dateIso || todayIso, todayEvent.dateStr)
+            : '';
+        const dicasHoje = obterDicasEventosDiaCalendario(todayEvent);
+        const dicasHtml = dicasHoje.map(d =>
+            `<div style="margin-top:3px;font-size:11.5px;">${d.icon} ${escaparHtml(d.text)}</div>`
+        ).join('');
+
+        banner.innerHTML = `
+            <div style="flex:1;min-width:220px;">
+                <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                    <span style="padding:1px 7px;border-radius:999px;font-size:10.5px;font-weight:700;background:${pillBg};border:1px solid ${border};">${temFrank ? '🏛️' : '📅'} ${escaparHtml(fmtUtils('Calendário · Dia {d} ({data})', 'Calendar · Day {d} ({data})', { d: todayEvent.day, data: todayEvent.dateStr }))}</span>
+                    <strong style="font-size:12.5px;">${escaparHtml(nomesStr)}</strong>
+                </div>
+                ${janelaStockholmTexto ? `<div style="margin-top:2px;font-size:10.5px;opacity:0.92;">🕐 ${escaparHtml(janelaStockholmTexto)}</div>` : ''}
+                ${dicasHtml}
+            </div>
+            <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
+                <button type="button" id="pm-cal-alert-open" style="padding:4px 9px;border-radius:6px;font-size:11px;font-weight:700;cursor:pointer;background:${pillBg};color:${txtColor};border:1px solid ${border};">📅 ${escaparHtml(tUtils('Calendário', 'Calendar'))}</button>
+                <button type="button" id="pm-cal-alert-dismiss" title="${escaparHtml(tUtils('Dispensar aviso hoje', 'Dismiss today'))}" style="padding:4px 8px;border-radius:6px;font-size:11px;font-weight:700;cursor:pointer;background:transparent;color:${txtColor};border:1px solid ${border};">✕</button>
+            </div>
+        `;
+
+        const notifEl = document.getElementById('ppm-notifications');
+        const contentEl = document.getElementById('ppm-content') || document.querySelector?.('#ctl00_cphLeftColumn');
+        if (contentEl && typeof contentEl.insertBefore === 'function' && contentEl.children?.length) {
+            contentEl.insertBefore(banner, contentEl.children[0]);
+        } else if (notifEl && notifEl.parentNode && typeof notifEl.parentNode.insertBefore === 'function') {
+            notifEl.parentNode.insertBefore(banner, notifEl);
+        } else if (contentEl && typeof contentEl.appendChild === 'function') {
+            contentEl.appendChild(banner);
+        } else {
+            banner.style.position = 'fixed';
+            banner.style.top = '10px';
+            banner.style.left = '50%';
+            banner.style.transform = 'translateX(-50%)';
+            banner.style.zIndex = '2147483640';
+            banner.style.maxWidth = '640px';
+            document.body.appendChild(banner);
+        }
+
+        const btnOpen = banner.querySelector('#pm-cal-alert-open');
+        if (btnOpen) {
+            btnOpen.onclick = () => {
+                filtroAtivo = 'calendar';
+                abrir({ tema: obterTema() });
+                if (estaAberto()) {
+                    filtroAtivo = 'calendar';
+                    renderizarMonitor();
+                }
+            };
+        }
+        const btnDismiss = banner.querySelector('#pm-cal-alert-dismiss');
+        if (btnDismiss) {
+            btnDismiss.onclick = () => {
+                salvarStorage(STORAGE_KEY_MONITOR_CALENDAR_DISMISSED, todayEvent.dateIso || todayIso);
+                if (banner.parentNode) banner.parentNode.removeChild(banner);
+            };
+        }
     }
 
     function injetarEstilosMonitor() {
@@ -1993,14 +2746,6 @@ export const ModuloMonitor = (() => {
                 }).join('')
                 : `<div style="margin-top:4px;font-size:10.5px;color:${tema.isLight ? '#15803d' : '#86efac'};font-weight:600;">✓ ${tUtils('Nenhum alerta ativo', 'No active alerts')}</div>`;
 
-            const bhInfoSubtle = (!sub16 && c.bhStatus && c.bhStatus.status === 'cooldown')
-                ? `<div style="margin-top:3px;font-size:10px;color:${tema.muted};">🎼 ${escaparHtml(fmtUtils(
-                    'Última BH: {nome} ({data} — há {dias}d, faltam {faltam}d)',
-                    'Last BH: {nome} ({data} — {dias}d ago, {faltam}d left)',
-                    { nome: c.bhStatus.songName, data: c.bhStatus.writtenDate, dias: c.bhStatus.daysSince, faltam: c.bhStatus.daysRemaining }
-                ))}</div>`
-                : '';
-
             const focoLinha = c.focusCareer
                 ? `<div style="margin-top:3px;font-size:10.5px;color:${tema.muted};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="${escaparHtml(c.focusCareer)}">🎯 ${escaparHtml(tUtils('Foco:', 'Focus:'))} <span style="color:${tema.text};font-weight:600;">${escaparHtml(c.focusCareer)}</span></div>`
                 : '';
@@ -2019,7 +2764,6 @@ export const ModuloMonitor = (() => {
                 </div>
                 ${focoLinha}
                 ${alertasHtml}
-                ${bhInfoSubtle}
             </div>`;
         }).join('');
 
@@ -2035,6 +2779,117 @@ export const ModuloMonitor = (() => {
                     ${tUtils('Nenhum personagem com alertas no momento.', 'No characters with alerts right now.')}
                 </div>`
                 : '');
+
+        const calCache = carregarCalendarioCache();
+        const calResumo = calCache ? obterEventoHojeCalendario(calCache, document) : null;
+
+        let conteudoScrollHtml = cardsHtml || corpoVazio;
+        if (filtroAtivo === 'calendar') {
+            if (!calCache && !calendarLoading && !calendarFetchPromise) {
+                descobrirEBuscarCalendario(false);
+            }
+
+            const escapaLinhaDiaAtual = (res) => {
+                const dtTxt = res.currentDayEntry?.dateStr ? ` (${res.currentDayEntry.dateStr})` : '';
+                const baseTxt = fmtUtils('Dia atual no jogo: Dia {d}{dt}', 'Current game day: Day {d}{dt}', { d: res.domGameDay, dt: dtTxt });
+                if (calCache?.fetchedAtMs) {
+                    return `${escaparHtml(baseTxt)} · ${escaparHtml(fmtUtils('Sincronizado às {hora}', 'Synced at {hora}', { hora: formatarHoraLocal(calCache.fetchedAtMs) }))}`;
+                }
+                return escaparHtml(baseTxt);
+            };
+
+            const importantDays = Array.isArray(calCache?.importantDays) ? calCache.importantDays : [];
+            const headerCalHtml = `
+                <div style="padding:8px 9px;border-radius:8px;background:${tema.card};border:1px solid ${tema.cardBorder};display:flex;flex-direction:column;gap:5px;">
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">
+                        <div style="font-size:11.5px;font-weight:700;color:${tema.text};">
+                            📅 ${escaparHtml(tUtils('Datas Importantes do Jogo', 'Important Game Dates'))}
+                            ${calResumo?.domGameYear ? `<span style="color:${tema.accent};">· ${escaparHtml(fmtUtils('Ano {y}', 'Year {y}', { y: calResumo.domGameYear }))}</span>` : ''}
+                        </div>
+                        <button id="pm-monitor-cal-refresh" type="button" style="padding:3px 8px;border-radius:6px;font-size:10.5px;font-weight:700;cursor:pointer;${btnSecCss}" ${calendarLoading ? 'disabled' : ''}>
+                            ${calendarLoading ? `⏳ ${tUtils('Buscando...', 'Fetching...')}` : `🔄 ${tUtils('Atualizar calendário', 'Refresh calendar')}`}
+                        </button>
+                    </div>
+                    <div style="font-size:10.5px;color:${tema.muted};">
+                        ${calResumo?.domGameDay
+                            ? escapaLinhaDiaAtual(calResumo)
+                            : (calCache?.fetchedAtMs ? fmtUtils('Sincronizado às {hora}', 'Synced at {hora}', { hora: formatarHoraLocal(calCache.fetchedAtMs) }) : tUtils('Clique em Atualizar calendário para buscar as datas da cidade.', 'Click Refresh calendar to fetch city dates.'))}
+                    </div>
+                    ${calendarError ? `<div style="padding:4px 7px;border-radius:6px;background:${tema.isLight ? '#fee2e2' : 'rgba(239,68,68,0.16)'};border:1px solid ${tema.isLight ? '#f87171' : 'rgba(248,113,113,0.45)'};color:${tema.isLight ? '#b91c1c' : '#fca5a5'};font-size:10.5px;">${escaparHtml(calendarError)}</div>` : ''}
+                </div>
+            `;
+
+            const calItemsHtml = importantDays.length
+                ? importantDays.map(ev => {
+                    const hasFrank = ev.items.some(it => it.isFrankDay);
+                    const refDateCard = hasFrank ? (calResumo?.stockholmIso || calResumo?.todayIso) : calResumo?.todayIso;
+                    const isToday = Boolean(calResumo && (
+                        hasFrank
+                            ? ev.dateIso === calResumo.stockholmIso
+                            : (ev.dateIso === calResumo.todayIso || (calResumo.domGameDay && ev.day === calResumo.domGameDay && (!calCache?.gameYear || !calResumo.domGameYear || calCache.gameYear === calResumo.domGameYear)))
+                    ));
+                    const isPast = Boolean(!isToday && refDateCard && ev.dateIso < refDateCard);
+                    const weekdayClean = String(ev.weekday || '').replace(/^\d+\s*/, '');
+                    const nomesStr = ev.items.map(obterNomeItemCalendario).join(', ');
+                    const borderCard = isToday
+                        ? (hasFrank ? (tema.isLight ? '#f59e0b' : '#fbbf24') : (tema.isLight ? '#0284c7' : '#38bdf8'))
+                        : tema.cardBorder;
+                    const bgCard = isToday
+                        ? (hasFrank
+                            ? (tema.isLight ? '#fef3c7' : 'rgba(120, 53, 15, 0.35)')
+                            : (tema.isLight ? '#e0f2fe' : 'rgba(12, 74, 110, 0.35)'))
+                        : tema.card;
+                    const statusBadge = isToday
+                        ? `<span style="padding:1px 6px;border-radius:999px;font-size:9.5px;font-weight:700;background:${tema.isLight ? '#dcfce7' : 'rgba(34,197,94,0.2)'};color:${tema.isLight ? '#15803d' : '#86efac'};border:1px solid ${tema.isLight ? '#4ade80' : 'rgba(74,222,128,0.45)'};">${tUtils('HOJE', 'TODAY')}</span>`
+                        : (isPast
+                            ? `<span style="padding:1px 6px;border-radius:999px;font-size:9.5px;font-weight:600;background:${tema.surface};color:${tema.muted};border:1px solid ${tema.cardBorder};">${tUtils('Passou', 'Past')}</span>`
+                            : `<span style="padding:1px 6px;border-radius:999px;font-size:9.5px;font-weight:600;background:${tema.accentSoft};color:${tema.accent};border:1px solid ${tema.accent};">${tUtils('Em breve', 'Upcoming')}</span>`);
+                    const janelaTexto = hasFrank ? descreverJanelaStockholmMonitor(ev.dateIso, ev.dateStr) : '';
+                    const dicasHojeCard = isToday ? obterDicasEventosDiaCalendario(ev) : [];
+                    const dicasCardHtml = dicasHojeCard.map(d =>
+                        `<div style="margin-top:4px;padding:4px 7px;border-radius:6px;background:${tema.isLight ? (hasFrank ? '#fffbeb' : '#f0f9ff') : (hasFrank ? 'rgba(245,158,11,0.14)' : 'rgba(56,189,248,0.14)')};border:1px solid ${tema.isLight ? (hasFrank ? '#fbbf24' : '#38bdf8') : (hasFrank ? 'rgba(251,191,36,0.38)' : 'rgba(56,189,248,0.38)')};color:${tema.isLight ? (hasFrank ? '#78350f' : '#0c4a6e') : (hasFrank ? '#fde68a' : '#bae6fd')};font-size:10.5px;line-height:1.35;">${d.icon} ${escaparHtml(d.text)}</div>`
+                    ).join('');
+
+                    return `<div style="padding:7px 9px;border-radius:8px;background:${bgCard};border:1px solid ${borderCard};opacity:${isPast ? '0.72' : '1'};">
+                        <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">
+                            <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
+                                <span style="padding:1px 6px;border-radius:5px;font-size:10px;font-weight:700;background:${tema.surface};color:${tema.text};border:1px solid ${tema.cardBorder};">${escaparHtml(fmtUtils('Dia {d}', 'Day {d}', { d: ev.day }))}</span>
+                                <span style="font-size:10.5px;font-weight:600;color:${tema.muted};">${escaparHtml(ev.dateStr)}${weekdayClean ? ` · ${escaparHtml(weekdayClean)}` : ''}</span>
+                            </div>
+                            ${statusBadge}
+                        </div>
+                        <div style="margin-top:4px;font-size:11.5px;font-weight:700;color:${tema.text};">
+                            ${hasFrank ? '🏛️ ' : '🎉 '}${escaparHtml(nomesStr)}
+                        </div>
+                        ${janelaTexto ? `<div style="margin-top:2px;font-size:10px;color:${tema.muted};">🕐 ${escaparHtml(janelaTexto)}</div>` : ''}
+                        ${dicasCardHtml}
+                    </div>`;
+                }).join('')
+                : `<div style="padding:12px 10px;text-align:center;border-radius:8px;background:${tema.card};border:1px dashed ${tema.cardBorder};color:${tema.muted};font-size:11px;">
+                    ${calendarLoading
+                        ? tUtils('⏳ Carregando datas importantes do calendário...', '⏳ Loading important calendar dates...')
+                        : tUtils('Nenhuma data importante carregada ainda. Clique em Atualizar calendário.', 'No important dates loaded yet. Click Refresh calendar.')}
+                </div>`;
+
+            conteudoScrollHtml = `${headerCalHtml}${calItemsHtml}<div style="font-size:10px;color:${tema.muted};text-align:center;padding:2px 4px;">${escaparHtml(tUtils('Somente datas importantes em preto no calendário + Dia de Frank (dia 27).', 'Only black important calendar dates + Frank\'s Day (day 27).'))}</div>`;
+        }
+
+        const todayBannerMonitorHtml = (filtroAtivo !== 'calendar' && calResumo?.todayEvent?.items?.length)
+            ? (() => {
+                const ev = calResumo.todayEvent;
+                const temF = ev.items.some(it => it.isFrankDay);
+                const estCal = corAlerta(temF ? 'warn' : 'info', tema.isLight);
+                const titulo = ev.items.map(obterNomeItemCalendario).join(', ');
+                const janela = temF ? descreverJanelaStockholmMonitor(ev.dateIso, ev.dateStr) : '';
+                const dicasHojeMon = obterDicasEventosDiaCalendario(ev);
+                const dicasMonHtml = dicasHojeMon.map(d => `<div>${d.icon} ${escaparHtml(d.text)}</div>`).join('');
+                return `<div style="padding:5px 8px;border-radius:6px;background:${estCal.bg};border:1px solid ${estCal.border};color:${estCal.color};font-size:10.5px;line-height:1.35;">
+                    <strong>${temF ? '🏛️' : '📅'} ${escaparHtml(fmtUtils('Hoje (Dia {d}): {titulo}', 'Today (Day {d}): {titulo}', { d: ev.day, titulo }))}</strong>
+                    ${janela ? `<div style="font-size:10px;opacity:0.92;">🕐 ${escaparHtml(janela)}</div>` : ''}
+                    ${dicasMonHtml}
+                </div>`;
+            })()
+            : '';
 
         body.innerHTML = `
             <div style="padding:8px 10px;border-radius:8px;background:${tema.card};border:1px solid ${tema.cardBorder};display:flex;flex-direction:column;gap:6px;">
@@ -2056,22 +2911,40 @@ export const ModuloMonitor = (() => {
                 </div>
                 ${emVarredura && progressoTexto ? `<div style="font-size:10.5px;font-weight:600;color:${tema.accent};">${escaparHtml(progressoTexto)}</div>` : ''}
                 ${erroTexto ? `<div style="padding:5px 7px;border-radius:6px;background:${tema.isLight ? '#fee2e2' : 'rgba(239,68,68,0.16)'};border:1px solid ${tema.isLight ? '#f87171' : 'rgba(248,113,113,0.45)'};color:${tema.isLight ? '#b91c1c' : '#fca5a5'};font-size:11px;">${escaparHtml(erroTexto)}</div>` : ''}
-                ${chars.length ? `<div style="display:flex;gap:5px;">
-                    <button id="pm-monitor-flt-all" type="button" style="flex:1;padding:4px 7px;border-radius:6px;font-size:10.5px;font-weight:700;cursor:pointer;${filtroAtivo === 'all' ? btnPrimaryCss : btnSecCss}">
-                        ${tUtils('Todos', 'All')} (${chars.length})
+                ${todayBannerMonitorHtml}
+                <div style="display:flex;gap:4px;">
+                    <button id="pm-monitor-flt-all" type="button" style="flex:1;padding:4px 5px;border-radius:6px;font-size:10px;font-weight:700;cursor:pointer;white-space:nowrap;${filtroAtivo === 'all' ? btnPrimaryCss : btnSecCss}">
+                        ${tUtils('Todos', 'All')}${chars.length ? ` (${chars.length})` : ''}
                     </button>
-                    <button id="pm-monitor-flt-alerts" type="button" style="flex:1;padding:4px 7px;border-radius:6px;font-size:10.5px;font-weight:700;cursor:pointer;${filtroAtivo === 'alerts' ? btnPrimaryCss : btnSecCss}">
-                        ${tUtils('Com alertas', 'With alerts')} (${comAlertas.length})
+                    <button id="pm-monitor-flt-alerts" type="button" style="flex:1;padding:4px 5px;border-radius:6px;font-size:10px;font-weight:700;cursor:pointer;white-space:nowrap;${filtroAtivo === 'alerts' ? btnPrimaryCss : btnSecCss}">
+                        ${tUtils('Com alertas', 'Alerts')}${chars.length ? ` (${comAlertas.length})` : ''}
                     </button>
-                    <button id="pm-monitor-flt-bh" type="button" style="padding:4px 10px;border-radius:6px;font-size:10.5px;font-weight:700;cursor:pointer;flex-shrink:0;${filtroAtivo === 'bh' ? btnPrimaryCss : btnSecCss}">
+                    <button id="pm-monitor-flt-bh" type="button" style="padding:4px 8px;border-radius:6px;font-size:10px;font-weight:700;cursor:pointer;flex-shrink:0;white-space:nowrap;${filtroAtivo === 'bh' ? btnPrimaryCss : btnSecCss}">
                         BH
                     </button>
-                </div>` : ''}
+                    <button id="pm-monitor-flt-calendar" type="button" style="padding:4px 8px;border-radius:6px;font-size:10px;font-weight:700;cursor:pointer;flex-shrink:0;white-space:nowrap;${filtroAtivo === 'calendar' ? btnPrimaryCss : btnSecCss}">
+                        📅 ${tUtils('Calendário', 'Calendar')}
+                    </button>
+                </div>
             </div>
             <div class="pmm-scroll" style="display:flex;flex-direction:column;gap:6px;overflow-y:auto;max-height:55vh;padding-right:2px;">
-                ${cardsHtml || corpoVazio}
+                ${conteudoScrollHtml}
             </div>
         `;
+
+        const btnCalRefresh = body.querySelector('#pm-monitor-cal-refresh');
+        if (btnCalRefresh) {
+            btnCalRefresh.onclick = () => {
+                descobrirEBuscarCalendario(true);
+            };
+        }
+        const btnCalendar = body.querySelector('#pm-monitor-flt-calendar');
+        if (btnCalendar) {
+            btnCalendar.onclick = () => {
+                filtroAtivo = 'calendar';
+                renderizarMonitor();
+            };
+        }
 
         const btnRefresh = body.querySelector('#pm-monitor-btn-refresh');
         if (btnRefresh) {
@@ -2325,15 +3198,46 @@ export const ModuloMonitor = (() => {
 
     function setTema(tema) {
         if (tema) temaAtual = tema;
+        if (document.getElementById(CALENDAR_BANNER_ID)) renderizarAvisoCalendarioNoJogo();
         if (estaAberto()) renderizarMonitor();
     }
 
     function setIdioma() {
+        if (document.getElementById(CALENDAR_BANNER_ID)) renderizarAvisoCalendarioNoJogo();
         if (estaAberto()) renderizarMonitor();
+    }
+
+    function atualizarCalendarioAoMudarDia() {
+        const cal = carregarCalendarioCache();
+        if (cal) {
+            renderizarAvisoCalendarioNoJogo();
+            if (estaAberto() && filtroAtivo === 'calendar') {
+                renderizarMonitor();
+            }
+        }
+        descobrirEBuscarCalendario(false);
     }
 
     function init() {
         restaurarSeAberto({ tema: obterTema() });
+        renderizarAvisoCalendarioNoJogo();
+        descobrirEBuscarCalendario(false);
+        if (!calendarHooksInstalled && typeof document !== 'undefined') {
+            calendarHooksInstalled = true;
+            if (typeof document.addEventListener === 'function') {
+                document.addEventListener('visibilitychange', () => {
+                    if (!document.hidden) atualizarCalendarioAoMudarDia();
+                });
+            }
+            if (typeof setInterval === 'function' && typeof fetch === 'function') {
+                const t = setInterval(() => {
+                    if (typeof document !== 'undefined' && document.body) {
+                        atualizarCalendarioAoMudarDia();
+                    }
+                }, 60000);
+                if (t && typeof t.unref === 'function') t.unref();
+            }
+        }
     }
 
     return {
