@@ -23,7 +23,7 @@ import { ModuloEconomia } from './background/economia.js';
 import { ModuloTempoAtividade } from './background/tempo-atividade.js';
 import { ModuloMonitor } from './modules/monitor.js';
 
-const VERSAO_SCRIPT = '1.7.111';
+const VERSAO_SCRIPT = '1.7.112';
 const STORAGE_KEY_MODULO_ATIVO = 'popmundo_utils_modulo_ativo_v1';
 const STORAGE_KEY_PAINEL_MIN = 'popmundo_utils_painel_min_v1';
 const STORAGE_KEY_PAINEL_POS = 'popmundo_utils_painel_pos_v1';

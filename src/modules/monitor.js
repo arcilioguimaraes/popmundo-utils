@@ -843,7 +843,8 @@ export function extrairNotificacoesDeMenuWebService(rawData, maxCount = null) {
                 }
                 const combined = strVals.join(' ');
                 if (!combined && !hrefVals.length) continue;
-                const isMsg = REGEX_NOTIF_MSG_ITEM.test(combined)
+                const isMsg = item.Type === 56
+                    || REGEX_NOTIF_MSG_ITEM.test(combined)
                     || strVals.some(sv => REGEX_NOTIF_MSG_ITEM.test(sv))
                     || hrefVals.some(hv => REGEX_NOTIF_MSG_HREF.test(hv));
                 if (isMsg) messagesCount += 1;
@@ -3569,7 +3570,7 @@ export const ModuloMonitor = (() => {
                     'Content-Type': 'application/json; charset=utf-8',
                     'X-Requested-With': 'XMLHttpRequest'
                 },
-                body: '{}'
+                body: JSON.stringify({ ts: String(Date.now()) })
             });
             if (!resp.ok) return null;
             const txt = await resp.text();
@@ -3584,9 +3585,9 @@ export const ModuloMonitor = (() => {
         return null;
     }
 
-    async function resolverSplitNotificacoesPersonagem(overview) {
+    async function resolverSplitNotificacoesPersonagem(overview, forcarWs = false) {
         if (!overview) return overview;
-        if (typeof overview.messagesCount === 'number' && typeof overview.notificationsCount === 'number') {
+        if (!forcarWs && typeof overview.messagesCount === 'number' && typeof overview.notificationsCount === 'number') {
             return overview;
         }
         const capCount = (typeof overview.badgeTotal === 'number' && overview.badgeTotal > 0) ? overview.badgeTotal : null;
@@ -3630,7 +3631,11 @@ export const ModuloMonitor = (() => {
 
     async function coletarRegistroCompleto(docOverview, overview, nomeFallback, isCurrent) {
         const diario = await coletarDiarioEAnalisar(docOverview);
-        const ovComNotif = await resolverSplitNotificacoesPersonagem({ ...overview, name: overview?.name || nomeFallback });
+        const temPopupPopulado = Boolean(docOverview?.querySelector?.('#top-menu-notifications-list .notification-item'));
+        const ovComNotif = await resolverSplitNotificacoesPersonagem(
+            { ...overview, name: overview?.name || nomeFallback },
+            !temPopupPopulado
+        );
         const ovComNome = ovComNotif;
         let bhStatus = null;
         try {
@@ -4962,8 +4967,9 @@ export const ModuloMonitor = (() => {
                             });
                             salvarSnapshot({ ...snap, chars: updated });
                             renderizarMonitor();
-                            if (ov.messagesCount === null) {
-                                resolverSplitNotificacoesPersonagem(ov).then(ovSplit => {
+                            const temPopupPopuladoLive = Boolean(document.querySelector('#top-menu-notifications-list .notification-item'));
+                            if (ov.messagesCount === null || !temPopupPopuladoLive) {
+                                resolverSplitNotificacoesPersonagem(ov, !temPopupPopuladoLive).then(ovSplit => {
                                     if (typeof ovSplit.messagesCount !== 'number') return;
                                     const s2 = carregarSnapshot();
                                     if (!s2 || !Array.isArray(s2.chars)) return;
@@ -5001,10 +5007,11 @@ export const ModuloMonitor = (() => {
         const sincronizarNotifAoVivo = () => {
             if (!estaAberto() || emVarredura) return;
             const live = extrairNotificacoesTopoMonitor(document);
-            if (typeof live.messagesCount === 'number' && typeof live.notificationsCount === 'number') {
+            const temPopupPopuladoLive = Boolean(document.querySelector('#top-menu-notifications-list .notification-item'));
+            if ((temPopupPopuladoLive || live.badgeTotal === 0) && typeof live.messagesCount === 'number' && typeof live.notificationsCount === 'number') {
                 aplicarSplitAtual(live.messagesCount, live.notificationsCount);
             } else {
-                resolverSplitNotificacoesPersonagem(live).then(ovSplit => {
+                resolverSplitNotificacoesPersonagem(live, true).then(ovSplit => {
                     aplicarSplitAtual(ovSplit?.messagesCount, ovSplit?.notificationsCount);
                 }).catch(() => {});
             }
