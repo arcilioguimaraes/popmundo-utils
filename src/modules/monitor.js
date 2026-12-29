@@ -9,6 +9,7 @@ export const STORAGE_KEY_MONITOR_SNAPSHOT = 'pm_utils_monitor_snapshot_v1';
 export const STORAGE_KEY_MONITOR_SONGS_CACHE = 'pm_utils_monitor_songs_cache_v1';
 export const STORAGE_KEY_MONITOR_CALENDAR = 'pm_utils_monitor_calendar_v1';
 export const STORAGE_KEY_MONITOR_CALENDAR_DISMISSED = 'pm_utils_monitor_calendar_dismissed_v1';
+export const STORAGE_KEY_MONITOR_SPOUSE_CACHE = 'pm_utils_monitor_spouse_cache_v1';
 
 const MONITOR_STYLES_ID = 'pm-utils-monitor-styles';
 const CALENDAR_BANNER_ID = 'pm-monitor-calendar-ingame-alert';
@@ -19,6 +20,8 @@ const MAX_SONGS_UNCACHED_PER_CHAR = 15;
 const SAFE_REQ_MIN_MS = 950;
 const SAFE_REQ_MAX_MS = 1300;
 const CALENDAR_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
+const SPOUSE_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+const SPOUSE_CACHE_SCHEMA_VERSION = 4;
 const FRANK_DAY_NUMBER = 27;
 const CALENDAR_GAME_URL = '/World/Popmundo.aspx/City/Calendar';
 
@@ -142,7 +145,7 @@ export function extrairDadosOverviewMonitor(doc) {
     if (sidemenu) {
         const links = Array.from(sidemenu.querySelectorAll('a[href*="/Character/"]'));
         for (const a of links) {
-            const m = (a.getAttribute?.('href') || '').match(/\/Character\/(?:Items|Diary|Blog|Relations)?\/?(\d+)(?:[/?#]|$)/i);
+            const m = (a.getAttribute?.('href') || '').match(/\/Character\/(?:(?:Family|FamilyTree|FamilyRelations|History|Items|Diary|Blog|Relations)\/)?(\d+)(?:[/?#]|$)/i);
             if (m && m[1]) {
                 id = String(m[1]);
                 break;
@@ -192,21 +195,88 @@ export function extrairDadosOverviewMonitor(doc) {
         }
     }
 
-    let focusFree = '';
-    let focusCareer = '';
-    let age = null;
-    const ps = Array.from(scope.querySelectorAll?.('.charPresBox p, .characterPresentation p, p') || []);
-    for (const pEl of ps) {
-        const txtP = limparTexto(pEl.textContent);
-        const mAge = /\btem\s+(\d{1,3})\s+anos\b|\bis\s+(\d{1,3})\s+years\s+old\b/i.exec(txtP);
-        if (mAge) {
-            const valAge = parseInt(mAge[1] || mAge[2], 10);
-            if (Number.isFinite(valAge) && valAge >= 0 && valAge < 200) {
-                age = valAge;
+    // Dinheiro em mãos
+    let cash = '';
+    const cashImg = scope.querySelector?.('img[src*="TinyIcon_Cash"]');
+    if (cashImg) {
+        const trCash = cashImg.closest?.('tr');
+        if (trCash) {
+            const tds = Array.from(trCash.children || []).filter(c => c.tagName === 'TD');
+            const tdVal = tds[tds.length - 1];
+            if (tdVal) {
+                const cloneTd = tdVal.cloneNode ? tdVal.cloneNode(true) : tdVal;
+                cloneTd.querySelectorAll?.('img, script, style').forEach?.(n => n.remove());
+                cash = limparTexto(cloneTd.textContent);
+            }
+        }
+    }
+    if (!cash) {
+        const cashAdapted = scope.querySelector?.('.pm-cr-cash-card');
+        if (cashAdapted) {
+            cash = limparTexto(cashAdapted.textContent);
+        }
+    }
+
+    // XP disponível no menu lateral ("Aprimorar personagem (56 xp)")
+    let xp = null;
+    const sidemenuEl = doc.querySelector?.('#ppm-sidemenu, #ctl00_cphRightColumn') || doc;
+    let improveLink = sidemenuEl.querySelector?.('a[href*="/Character/ImproveCharacter"], a[href*="/Character/Improve"]');
+    if (!improveLink) {
+        improveLink = Array.from(sidemenuEl.querySelectorAll?.('a') || []).find(a =>
+            /improve|aprimorar/i.test(String(a.getAttribute?.('href') || '')) ||
+            /aprimorar\s+personagem|improve\s+character/i.test(limparTexto(a.textContent))
+        ) || null;
+    }
+    if (improveLink) {
+        const sibTxt = limparTexto(improveLink.nextSibling?.textContent);
+        const candTexts = [
+            sibTxt,
+            limparTexto(improveLink.parentElement?.textContent),
+            limparTexto(improveLink.closest?.('li, td, tr, div, p')?.textContent),
+            limparTexto(improveLink.textContent)
+        ].filter(Boolean);
+        for (const txt of candTexts) {
+            const mXp = /\(\s*(\d+)\s*(?:xp|pontos?\s+de\s+experi[êe]ncia|experience\s+points)\s*\)/i.exec(txt)
+                || /\b(\d+)\s*(?:xp|pontos?\s+de\s+experi[êe]ncia|experience\s+points)\b/i.exec(txt);
+            if (mXp && mXp[1]) {
+                xp = Math.max(0, parseInt(mXp[1], 10) || 0);
                 break;
             }
         }
     }
+
+    // Cidade atual na caixa de apresentação + Foco + Idade
+    let focusFree = '';
+    let focusCareer = '';
+    let age = null;
+    let city = '';
+    const ps = Array.from(scope.querySelectorAll?.('.charPresBox p, .characterPresentation p, p') || []);
+    for (const pEl of ps) {
+        const txtP = limparTexto(pEl.textContent);
+        const mAge = /\btem\s+(\d{1,3})\s+anos\b|\bis\s+(\d{1,3})\s+years\s+old\b/i.exec(txtP);
+        if (mAge && age === null) {
+            const valAge = parseInt(mAge[1] || mAge[2], 10);
+            if (Number.isFinite(valAge) && valAge >= 0 && valAge < 200) {
+                age = valAge;
+            }
+        }
+        if (!city) {
+            const cityLinks = Array.from(pEl.querySelectorAll?.('a[href*="/City/"]') || []);
+            if (cityLinks.length === 1) {
+                city = limparTexto(cityLinks[0].textContent);
+            } else if (cityLinks.length > 1) {
+                const orig = limparTexto(cityLinks[0].textContent);
+                const dest = limparTexto(cityLinks[cityLinks.length - 1].textContent);
+                const viajando = /viajando|travell?ing|voando|flying|heading\s+to|indo\s+para/i.test(txtP);
+                city = viajando && orig && dest && orig !== dest ? `${orig} → ${dest}` : (dest || orig);
+            }
+        }
+    }
+    if (!city) {
+        const fallbackCity = scope.querySelector?.('.charPresBox a[href*="/City/"], .characterPresentation a[href*="/City/"]');
+        if (fallbackCity) city = limparTexto(fallbackCity.textContent);
+    }
+
     const pFocus = ps.find(p => {
         const t = normalizarComparacao(p.textContent || '');
         return (t.includes('tempo livre') && t.includes('carreira')) ||
@@ -225,7 +295,582 @@ export function extrairDadosOverviewMonitor(doc) {
         }
     }
 
-    return { id, name, age, mood, health, focusFree, focusCareer };
+    const notifInfo = extrairNotificacoesTopoMonitor(doc);
+
+    return {
+        id,
+        name,
+        age,
+        mood,
+        health,
+        focusFree,
+        focusCareer,
+        xp,
+        city,
+        cash,
+        badgeTotal: notifInfo.badgeTotal,
+        notifPageHref: notifInfo.notifPageHref || '',
+        messagesCount: notifInfo.messagesCount,
+        notificationsCount: notifInfo.notificationsCount
+    };
+}
+
+const REGEX_NOTIF_MSG_ITEM = /(?:^|\b)(?:mensagem\s+(?:de|para|from)|message\s+(?:from|to)|nova\s+mensagem|new\s+message)\b/i;
+const REGEX_NOTIF_MSG_HREF = /\/(?:Conversations|Messages|ReadMessage|SendMessage)\b/i;
+
+/**
+ * Extrai contagem de Mensagens e Notificações de uma página de /Notifications.
+ */
+export function extrairContagemPaginaNotificacoes(docNotif, maxCount = null) {
+    if (!docNotif || typeof docNotif.querySelectorAll !== 'function') {
+        return { messagesCount: null, notificationsCount: null };
+    }
+    const scope = docNotif.querySelector?.('#ppm-content, #ctl00_cphLeftColumn') || docNotif.body || docNotif;
+    const ignorar = /^(?:data|date|evento|event|notifica[çc][õo]es|notifications|limpar\s+tudo|clear\s+all|ir\s+[àa]\s+p[áa]gina|go\s+to\s+page|ver\s+todas|view\s+all|pr[óo]xim[ao]|next|anterior|previous|carregar\s+mais|load\s+more|p[áa]gina\s+\d+|page\s+\d+|nenhuma|none|reply|close|clear|delete|responder|fechar|excluir)$/i;
+
+    const ehLinhaIndiv = (el) => {
+        if (!el || el.querySelector?.('th') || el.closest?.('#ppm-sidemenu')) return false;
+        if (el.querySelector?.('table')) return false;
+        const tag = String(el.tagName || '').toUpperCase();
+        if (tag === 'TD' || tag === 'TH' || tag === 'SPAN' || tag === 'A') return false;
+        const txt = limparTexto(el.textContent).replace(/\bschedule\s*(?=\d{1,2}[:/.-])/gi, '');
+        if (!txt || txt.length < 4 || ignorar.test(txt)) return false;
+        if (/^(?:notifica[çc][õo]es|notifications)\b/i.test(txt) && txt.length < 25) return false;
+        if (/^(?:voc[êe]\s+n[ãa]o\s+tem\s+notifica[çc][õo]es\s+pendentes|you\s+have\s+no\s+pending\s+notifications|no\s+pending\s+notifications)/i.test(txt)) return false;
+        const links = Array.from(el.querySelectorAll?.('a') || []).filter(a => {
+            const at = limparTexto(a.textContent);
+            return at.length >= 3 && !ignorar.test(at);
+        });
+        return links.length > 0 || /\b\d{1,2}:\d{2}\b/.test(txt);
+    };
+
+    const explicitNotifItems = Array.from(scope.querySelectorAll?.('.notification-item') || [])
+        .filter(el => !el.closest?.('#ppm-sidemenu'));
+
+    const seen = new Set();
+    const itens = [];
+    const candTrs = explicitNotifItems.length > 0
+        ? explicitNotifItems
+        : Array.from(scope.querySelectorAll?.('table tr, ul li, .box p, .box div') || []).filter(el => {
+            if (!ehLinhaIndiv(el)) return false;
+            const tag = String(el.tagName || '').toUpperCase();
+            if (tag === 'TR' || tag === 'LI') return true;
+            const childHasRow = Array.from(el.children || []).some(ch => ehLinhaIndiv(ch));
+            return !childHasRow;
+        });
+
+    for (const el of candTrs) {
+        const cl = el.cloneNode ? el.cloneNode(true) : el;
+        cl.querySelectorAll?.('.material-icons, .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, script, style, svg, img').forEach?.(n => n.remove());
+        const txt = limparTexto(cl.textContent)
+            .replace(/\bschedule\s*(?=\d{1,2}[:/.-])/gi, '')
+            .replace(/(\d{1,2}:\d{2})(?=[A-Za-zÀ-ÿ])/g, '$1 ');
+        if (!txt || ignorar.test(txt) || seen.has(txt)) continue;
+        seen.add(txt);
+        const anchorEls = Array.from(el.querySelectorAll?.('a') || []);
+        const hrefs = anchorEls.map(a => String(a.getAttribute?.('href') || ''));
+        const linkTexts = anchorEls.map(a => limparTexto(a.textContent)).filter(Boolean);
+        itens.push({ txt, hrefs, linkTexts });
+        if (typeof maxCount === 'number' && maxCount > 0 && itens.length >= maxCount) break;
+    }
+
+    if (!itens.length) {
+        const scopeTxt = limparTexto(scope.textContent || '');
+        if (/(?:voc[êe]\s+n[ãa]o\s+tem\s+notifica[çc][õo]es\s+pendentes|you\s+have\s+no\s+pending\s+notifications|no\s+pending\s+notifications|nenhuma\s+notifica[çc][õo]o\s+pendente|nenhuma\s+notifica[çc][ãa]o\s+pendente)/i.test(scopeTxt)) {
+            return { messagesCount: 0, notificationsCount: 0 };
+        }
+        return { messagesCount: null, notificationsCount: null };
+    }
+
+    let messagesCount = 0;
+    let notificationsCount = 0;
+    for (const it of itens) {
+        if (
+            REGEX_NOTIF_MSG_ITEM.test(it.txt) ||
+            it.linkTexts.some(lt => REGEX_NOTIF_MSG_ITEM.test(lt)) ||
+            it.hrefs.some(h => REGEX_NOTIF_MSG_HREF.test(h))
+        ) {
+            messagesCount += 1;
+        } else {
+            notificationsCount += 1;
+        }
+    }
+    return { messagesCount, notificationsCount };
+}
+
+/**
+ * Extrai contagem de Mensagens e Notificações no ícone [!] / popup superior do Popmundo.
+ */
+export function extrairNotificacoesTopoMonitor(doc) {
+    if (!doc || typeof doc.querySelectorAll !== 'function') {
+        return { badgeTotal: null, messagesCount: null, notificationsCount: null, notifPageHref: '' };
+    }
+
+    const dentroUiIgnorada = (el) => {
+        if (!el?.closest) return false;
+        if (el.closest('#ppm-content, #ppm-sidemenu, #ppm-footer, #popmundo-utils-janela-principal, #popmundo-utils-modal-config, #pm-utils-shortcuts-popover, #pm-utils-menubar-item, #popmundo-modulo-monitor, #pm-char-cacador-root, #pm-monitor-calendar-ingame-alert, #ppm-utils-tg-quests-top, [data-pm-utils-window="1"], [id^="popmundo-utils-"], [id^="pm-utils-"], [id^="pm-monitor-"], [id^="pm-char-"]')) {
+            return true;
+        }
+        if (el.closest('#ppm-main #notifications, #ppm-main #ppm-notifications, #ppm-main .notification, #ppm-main .notification-success, #ppm-main .notification-error')) {
+            return true;
+        }
+        return false;
+    };
+
+    const reTituloNotif = /(?:notifica[çc][õo]es|notifications)/i;
+    const reAcaoPopup = /(?:limpar\s+tudo|clear\s+all|ir\s+[àa]\s+p[áa]gina|go\s+to\s+page)/i;
+    const reVazioPopup = /(?:voc[êe]\s+n[ãa]o\s+tem\s+notifica[çc][õo]es\s+pendentes|you\s+have\s+no\s+pending\s+notifications|no\s+pending\s+notifications|sem\s+notifica[çc][õo]es\s+pendentes|nenhuma\s+notifica[çc][ãa]o\s+pendente)/i;
+
+    const ehPopupNotif = (el) => {
+        if (!el || dentroUiIgnorada(el) || el.querySelector?.('#ppm-content, #ppm-main')) return false;
+        const txt = String(el.textContent || '');
+        return reTituloNotif.test(txt) && (reAcaoPopup.test(txt) || reVazioPopup.test(txt));
+    };
+
+    let popupEl = doc.querySelector?.('#top-menu-notifications-list') || null;
+    if (popupEl && (dentroUiIgnorada(popupEl) || popupEl.querySelector?.('#ppm-content, #ppm-main'))) {
+        popupEl = null;
+    }
+    if (!popupEl) {
+        const candPopups = Array.from(doc.querySelectorAll('div, ul, section, aside') || []).filter(el => {
+            if (!ehPopupNotif(el)) return false;
+            const filhoMatch = Array.from(el.children || []).some(c => ehPopupNotif(c));
+            return !filhoMatch;
+        });
+        if (candPopups.length > 0) popupEl = candPopups[0];
+    }
+
+    let notifPageHref = '';
+    if (popupEl) {
+        const goPageLink = Array.from(popupEl.querySelectorAll?.('a[href]') || []).find(a =>
+            /ir\s+[àa]\s+p[áa]gina|go\s+to\s+page|notif/i.test(`${limparTexto(a.textContent)} ${a.getAttribute?.('href') || ''}`)
+        );
+        if (goPageLink) notifPageHref = String(goPageLink.getAttribute?.('href') || '');
+    }
+
+    // Localiza a faixa do menu superior próxima a "Bem-vindo" (onde ficam o ícone [!] e as abas principais)
+    let menuBarScope = null;
+    let bemVindoAnchorRef = null;
+    const reBemVindo = /^(?:bem[\s-]?vindo|welcome|start|home|in[íi]cio|hem|v[äa]lkommen|bienvenido|benvenuto|bienvenue)$/i;
+    const reOutrasAbas = /^(?:cidade|city|local|locale|personagem|character|artista|artist|companhia|company|guia|guides?|paradas|charts|social|loja|shop)$/i;
+    const linksBv = Array.from(doc.querySelectorAll('a') || []).filter(a => !dentroUiIgnorada(a) && reBemVindo.test(limparTexto(a.textContent)));
+    for (const bv of linksBv) {
+        const directLi = bv.closest?.('li');
+        const cands = [directLi?.parentElement, bv.closest?.('ul, ol, nav'), bv.parentElement].filter(Boolean);
+        for (const cont of cands) {
+            const abasCount = Array.from(cont.querySelectorAll?.('a') || []).filter(a => a !== bv && reOutrasAbas.test(limparTexto(a.textContent))).length;
+            if (abasCount >= 2) {
+                let barra = cont;
+                for (let up = 0; up < 3 && barra.parentElement; up++) {
+                    const pai = barra.parentElement;
+                    if (pai.tagName === 'BODY' || pai.querySelector?.('#ppm-content, #ppm-main')) break;
+                    barra = pai;
+                }
+                menuBarScope = barra;
+                bemVindoAnchorRef = directLi || bv;
+                break;
+            }
+        }
+        if (menuBarScope) break;
+    }
+
+    let badgeTotal = null;
+    const numElExato = doc.querySelector?.('#top-menu-notifications-num');
+    if (numElExato && !dentroUiIgnorada(numElExato)) {
+        const stNumAttr = String(numElExato.getAttribute?.('style') || '');
+        const ocultoNum = Boolean(
+            numElExato.hidden === true ||
+            (typeof numElExato.hasAttribute === 'function' && numElExato.hasAttribute('hidden')) ||
+            /display\s*:\s*none|visibility\s*:\s*hidden/i.test(stNumAttr) ||
+            numElExato.style?.display === 'none' ||
+            numElExato.style?.visibility === 'hidden'
+        );
+        if (ocultoNum) {
+            badgeTotal = 0;
+        } else {
+            const numTxt = limparTexto(numElExato.textContent);
+            if (/^\d{1,3}$/.test(numTxt)) badgeTotal = parseInt(numTxt, 10);
+            else if (!/\d/.test(numTxt)) badgeTotal = 0;
+        }
+    }
+
+    const explicitTopMenuBtn = badgeTotal === null
+        ? doc.querySelector?.('#top-menu-notifications, #top-menu-notification, [id^="top-menu-notification"]:not(#top-menu-notifications-list)')
+        : null;
+    if (explicitTopMenuBtn && !dentroUiIgnorada(explicitTopMenuBtn)) {
+        const expHref = explicitTopMenuBtn.tagName === 'A' ? String(explicitTopMenuBtn.getAttribute?.('href') || '') : '';
+        if (!notifPageHref && /notif/i.test(expHref)) notifPageHref = expHref;
+        const numSpan = Array.from(explicitTopMenuBtn.querySelectorAll?.('span, sup, b, strong, div, small, em') || [])
+            .map(c => limparTexto(c.textContent))
+            .find(t => /^\d{1,3}$/.test(t));
+        const expTxt = limparTexto(explicitTopMenuBtn.textContent);
+        if (numSpan) badgeTotal = parseInt(numSpan, 10);
+        else if (/^!?\s*(\d{1,3})$/.test(expTxt)) badgeTotal = parseInt(expTxt.match(/^!?\s*(\d{1,3})$/)[1], 10);
+        else if (!/\d/.test(expTxt)) badgeTotal = 0;
+    }
+
+    // Busca na área superior o botão [!] de notificações e seu badge numérico (fallback genérico)
+    const rawTopoEls = badgeTotal === null ? Array.from(doc.querySelectorAll('a, button, div, span, li') || []) : [];
+    const scoredBadgeRoots = [];
+
+    for (const el of rawTopoEls) {
+        if (dentroUiIgnorada(el) || el.closest?.('#top-menu-notifications-list')) continue;
+        if (el.querySelector?.('#ppm-content, #ppm-main, table, form, select')) continue;
+        const im = el.querySelector?.('img');
+        const imMeta = im ? `${im.getAttribute?.('src') || ''} ${im.getAttribute?.('alt') || ''} ${im.getAttribute?.('title') || ''}` : '';
+        const meta = `${el.id || ''} ${el.className || ''} ${el.getAttribute?.('title') || ''} ${el.getAttribute?.('aria-label') || ''} ${el.getAttribute?.('onclick') || ''} ${el.getAttribute?.('href') || ''} ${imMeta}`;
+        if (/calend[áa]rio|calendar|clock|relogio|tempo|timer|\blogo\b|logoff|logout|signout|\bsair\b|idioma|language/i.test(meta)) continue;
+        const txt = limparTexto(el.textContent);
+        if (txt.length > 20 || /\d:\d/.test(txt) || /%/.test(txt)) continue;
+        if (/\b(?:dia|day|ano|year)\s+\d/i.test(txt)) continue;
+        if (popupEl && (popupEl === el || (popupEl.contains(el) && reTituloNotif.test(txt)))) continue;
+
+        const temImgNotif = /(?:notif|exclam|warning|alert|bell|priority_high)/i.test(imMeta);
+        const temMetaNotif = /(?:notif|exclam|priority_high|bell|warning|alert)/i.test(meta);
+        const ehLiteralExclam = /^!\s*\d{0,3}$/.test(txt);
+        const naMenuBar = Boolean(menuBarScope && menuBarScope.contains(el));
+        const antesBemVindo = Boolean(
+            naMenuBar &&
+            bemVindoAnchorRef &&
+            typeof el.compareDocumentPosition === 'function' &&
+            (el.compareDocumentPosition(bemVindoAnchorRef) & 4) !== 0 &&
+            !reOutrasAbas.test(txt) &&
+            !reBemVindo.test(txt)
+        );
+        const temVisualTrigger = el.tagName === 'A' || el.tagName === 'BUTTON' || Boolean(el.querySelector?.('a, img, i, svg, .material-icons, .material-symbols-outlined, [class*="badge" i], [class*="count" i]'));
+
+        if (!ehLiteralExclam && !temImgNotif && !temMetaNotif && !(antesBemVindo && temVisualTrigger && (/^!/.test(txt) || /\d{1,3}/.test(txt) || txt === ''))) {
+            continue;
+        }
+
+        let numEncontrado = null;
+        const numChild = Array.from(el.querySelectorAll?.('span, sup, b, strong, div, small, em') || [])
+            .map(c => limparTexto(c.textContent))
+            .find(t => /^\d{1,3}$/.test(t));
+        if (numChild) {
+            numEncontrado = parseInt(numChild, 10);
+        } else {
+            const mExcl = txt.match(/^!\s*(\d{1,3})$/);
+            const mOnly = (temMetaNotif || temImgNotif) && /^\d{1,3}$/.test(txt) ? [null, txt] : null;
+            const mInline = mExcl || mOnly;
+            if (mInline && mInline[1]) {
+                numEncontrado = parseInt(mInline[1], 10);
+            } else if (el.tagName === 'A' || el.tagName === 'BUTTON' || el.querySelector?.('img') || temMetaNotif) {
+                const par = el.parentElement;
+                const sibBadge = par && par !== menuBarScope && (par.children?.length || 0) <= 3
+                    ? Array.from(par.children || [])
+                        .filter(ch => ch !== el && !dentroUiIgnorada(ch))
+                        .map(ch => limparTexto(ch.textContent))
+                        .find(t => /^\d{1,3}$/.test(t))
+                    : null;
+                if (sibBadge) {
+                    numEncontrado = parseInt(sibBadge, 10);
+                } else if ((ehLiteralExclam || temImgNotif || temMetaNotif) && !/\d/.test(txt)) {
+                    numEncontrado = 0;
+                }
+            }
+        }
+
+        if (numEncontrado === null && !notifPageHref && el.tagName === 'A' && /notif/i.test(String(el.getAttribute?.('href') || ''))) {
+            notifPageHref = String(el.getAttribute?.('href') || '');
+        }
+        if (typeof numEncontrado === 'number') {
+            const score = (numEncontrado > 0 ? 100 : 10)
+                + (temMetaNotif || temImgNotif ? 20 : 0)
+                + (ehLiteralExclam ? 15 : 0)
+                + (naMenuBar ? 10 : 0)
+                + (el.tagName === 'A' || el.tagName === 'BUTTON' ? 5 : 0);
+            scoredBadgeRoots.push({ el, numEncontrado, score });
+        }
+    }
+
+    if (scoredBadgeRoots.length > 0) {
+        scoredBadgeRoots.sort((a, b) => b.score - a.score);
+        for (const item of scoredBadgeRoots) {
+            if (!notifPageHref && item.el.tagName === 'A' && /notif/i.test(String(item.el.getAttribute?.('href') || ''))) {
+                notifPageHref = String(item.el.getAttribute?.('href') || '');
+            }
+        }
+        badgeTotal = scoredBadgeRoots[0].numEncontrado;
+    }
+
+    if (!popupEl) {
+        if (typeof badgeTotal === 'number') {
+            return {
+                badgeTotal,
+                notifPageHref,
+                messagesCount: badgeTotal === 0 ? 0 : null,
+                notificationsCount: badgeTotal === 0 ? 0 : badgeTotal
+            };
+        }
+        return { badgeTotal: null, notifPageHref, messagesCount: null, notificationsCount: null };
+    }
+
+    const limparTextoPopup = (el) => {
+        const cl = el.cloneNode ? el.cloneNode(true) : el;
+        cl.querySelectorAll?.('.material-icons, .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, script, style, svg, img').forEach?.(n => n.remove());
+        return limparTexto(cl.textContent)
+            .replace(/\bschedule\s*(?=\d{1,2}:\d{2})/gi, '')
+            .replace(/(\d{1,2}:\d{2})(?=[A-Za-zÀ-ÿ])/g, '$1 ');
+    };
+
+    const ehOcultoPopup = (el) => {
+        if (!el || el === popupEl) return false;
+        if (el.hidden === true || (typeof el.hasAttribute === 'function' && el.hasAttribute('hidden'))) return true;
+        const stAttr = String(el.getAttribute?.('style') || '');
+        if (/display\s*:\s*none|visibility\s*:\s*hidden/i.test(stAttr)) return true;
+        if (el.style?.display === 'none' || el.style?.visibility === 'hidden') return true;
+        const win = el.ownerDocument?.defaultView;
+        if (win && typeof win.getComputedStyle === 'function') {
+            try {
+                const cs = win.getComputedStyle(el);
+                if (cs && (cs.display === 'none' || cs.visibility === 'hidden')) return true;
+            } catch (_) {}
+        }
+        return false;
+    };
+
+    const ignorarTextoItem = /^(?:notifica[çc][õo]es|notifications|(?:\d{1,2}\/\d{1,2}\/\d{2,4}\s*)?(?:limpar\s+tudo|clear\s+all)(?:\s*\d{1,2}\/\d{1,2}\/\d{2,4})?|(?:ir\s+[àa]\s+p[áa]gina|go\s+to\s+page)(?:\s+(?:limpar\s+tudo|clear\s+all))?|carregando\.{0,3}|loading\.{0,3}|reply|close|clear|delete|responder|fechar|excluir|×|✕|↩|\d{1,2}\/\d{1,2}\/\d{2,4})$/i;
+
+    const ehItemPopup = (el, exigirHora = false) => {
+        if (!el || el === popupEl || ehOcultoPopup(el)) return false;
+        const tag = String(el.tagName || '').toUpperCase();
+        if (tag === 'TD' || tag === 'TH' || tag === 'SPAN' || tag === 'A') return false;
+        const txt = limparTextoPopup(el);
+        if (!txt || txt.length < 4 || ignorarTextoItem.test(txt)) return false;
+        if (/^(?:notifica[çc][õo]es|notifications)\b/i.test(txt) && /(?:limpar\s+tudo|ir\s+[àa]\s+p[áa]gina|clear\s+all|go\s+to\s+page)/i.test(txt)) return false;
+        if (reVazioPopup.test(txt)) return false;
+        const temHora = /\b\d{1,2}:\d{2}\b/.test(txt);
+        const temLinkConteudo = Array.from(el.querySelectorAll?.('a') || []).some(a => {
+            if (ehOcultoPopup(a)) return false;
+            const at = limparTextoPopup(a);
+            return at.length >= 3 && !ignorarTextoItem.test(at);
+        });
+        if (exigirHora) return temHora && temLinkConteudo;
+        return temHora || temLinkConteudo;
+    };
+
+    const filtrarFolhasPopup = (exigirHora) => {
+        const allCands = Array.from(popupEl.querySelectorAll('li, tr, div, p') || []);
+        return allCands.filter(el => {
+            if (!ehItemPopup(el, exigirHora)) return false;
+            const descItem = Array.from(el.querySelectorAll?.('li, tr, div, p') || []).some(ch => ch !== el && ehItemPopup(ch, exigirHora));
+            return !descItem;
+        });
+    };
+
+    const timedCands = filtrarFolhasPopup(true);
+    const explicitPopupItems = Array.from(popupEl.querySelectorAll?.('.notification-item') || [])
+        .filter(el => !ehOcultoPopup(el));
+    let rowCands = explicitPopupItems.length > 0 ? explicitPopupItems : timedCands;
+    if (rowCands.length === 0) {
+        const horaSemLink = Array.from(popupEl.querySelectorAll('li, tr, div, p') || []).filter(el => {
+            if (!el || el === popupEl || ehOcultoPopup(el)) return false;
+            const tag = String(el.tagName || '').toUpperCase();
+            if (tag === 'TD' || tag === 'TH' || tag === 'SPAN' || tag === 'A') return false;
+            const txt = limparTextoPopup(el);
+            return Boolean(txt && txt.length >= 8 && !ignorarTextoItem.test(txt) && !reVazioPopup.test(txt) && /\b\d{1,2}:\d{2}\b/.test(txt));
+        });
+        rowCands = horaSemLink.length > 0 ? horaSemLink : filtrarFolhasPopup(false);
+    }
+
+    const seen = new Set();
+    const itensPopup = [];
+
+    if (rowCands.length > 0) {
+        for (const row of rowCands) {
+            const txt = limparTextoPopup(row);
+            if (!txt || seen.has(txt)) continue;
+            seen.add(txt);
+            const anchorEls = Array.from(row.querySelectorAll?.('a') || []);
+            const hrefs = anchorEls.map(a => String(a.getAttribute?.('href') || ''));
+            const linkTexts = anchorEls.map(a => limparTextoPopup(a)).filter(Boolean);
+            itensPopup.push({ txt, hrefs, linkTexts });
+        }
+    } else {
+        const links = Array.from(popupEl.querySelectorAll?.('a') || []).filter(a => {
+            if (ehOcultoPopup(a)) return false;
+            const txt = limparTextoPopup(a);
+            return txt.length >= 3 && !ignorarTextoItem.test(txt);
+        });
+        for (const a of links) {
+            const txt = limparTextoPopup(a);
+            if (seen.has(txt)) continue;
+            seen.add(txt);
+            const href = String(a.getAttribute?.('href') || '');
+            itensPopup.push({ txt, hrefs: [href], linkTexts: [txt] });
+        }
+    }
+
+    const itensFinais = (typeof badgeTotal === 'number' && badgeTotal >= 0 && itensPopup.length > badgeTotal)
+        ? itensPopup.slice(0, badgeTotal)
+        : itensPopup;
+
+    let messagesCount = 0;
+    let notificationsCount = 0;
+    for (const it of itensFinais) {
+        if (
+            REGEX_NOTIF_MSG_ITEM.test(it.txt) ||
+            (Array.isArray(it.linkTexts) && it.linkTexts.some(lt => REGEX_NOTIF_MSG_ITEM.test(lt))) ||
+            it.hrefs.some(h => REGEX_NOTIF_MSG_HREF.test(h))
+        ) {
+            messagesCount += 1;
+        } else {
+            notificationsCount += 1;
+        }
+    }
+
+    const totalParsed = messagesCount + notificationsCount;
+    if (totalParsed === 0) {
+        const popupTxt = limparTextoPopup(popupEl);
+        if (reVazioPopup.test(popupTxt)) {
+            return {
+                badgeTotal: typeof badgeTotal === 'number' ? badgeTotal : 0,
+                notifPageHref,
+                messagesCount: 0,
+                notificationsCount: 0
+            };
+        }
+        if (typeof badgeTotal === 'number' && badgeTotal > 0) {
+            return { badgeTotal, notifPageHref, messagesCount: null, notificationsCount: badgeTotal };
+        }
+    }
+    return {
+        badgeTotal: typeof badgeTotal === 'number' ? badgeTotal : totalParsed,
+        notifPageHref,
+        messagesCount,
+        notificationsCount
+    };
+}
+
+/**
+ * Interpreta a resposta de /WebServices/A/Open.asmx/GetMenuNotifications (HTML em JSON `.d`, array ou objeto).
+ */
+export function extrairNotificacoesDeMenuWebService(rawData, maxCount = null) {
+    if (rawData === null || rawData === undefined) return { messagesCount: null, notificationsCount: null };
+
+    const reVazioWs = /(?:voc[êe]\s+n[ãa]o\s+tem\s+notifica[çc][õo]es\s+pendentes|you\s+have\s+no\s+pending\s+notifications|no\s+pending\s+notifications|sem\s+notifica[çc][õo]es\s+pendentes|nenhuma\s+notifica[çc][ãa]o\s+pendente)/i;
+    const stripTags = (s) => limparTexto(String(s || '').replace(/<[^>]*>/g, ' '))
+        .replace(/\bschedule\s*(?=\d{1,2}[:/.-])/gi, '')
+        .replace(/(\d{1,2}:\d{2})(?=[A-Za-zÀ-ÿ])/g, '$1 ');
+
+    const unwrap = (val) => {
+        let cur = val;
+        for (let depth = 0; depth < 3; depth++) {
+            if (cur && typeof cur === 'object' && !Array.isArray(cur) && Object.prototype.hasOwnProperty.call(cur, 'd')) {
+                cur = cur.d;
+                continue;
+            }
+            if (typeof cur === 'string') {
+                const t = cur.trim();
+                if ((t.startsWith('{') && t.endsWith('}')) || (t.startsWith('[') && t.endsWith(']'))) {
+                    try {
+                        cur = JSON.parse(t);
+                        continue;
+                    } catch (_) {}
+                }
+            }
+            break;
+        }
+        return cur;
+    };
+
+    const payload = unwrap(rawData);
+    if (payload === null || payload === undefined) return { messagesCount: null, notificationsCount: null };
+
+    if (typeof payload === 'string') {
+        const htmlStr = payload.trim();
+        if (!htmlStr || reVazioWs.test(stripTags(htmlStr))) {
+            return { messagesCount: 0, notificationsCount: 0 };
+        }
+        if (/<[a-z][\s\S]*>/i.test(htmlStr) && typeof DOMParser !== 'undefined') {
+            const parsedDoc = new DOMParser().parseFromString(`<div id="top-menu-notifications-list">${htmlStr}</div>`, 'text/html');
+            const resTopo = extrairNotificacoesTopoMonitor(parsedDoc);
+            if (typeof resTopo.messagesCount === 'number' && typeof resTopo.notificationsCount === 'number') {
+                const total = resTopo.messagesCount + resTopo.notificationsCount;
+                if (typeof maxCount === 'number' && maxCount > 0 && total > maxCount) {
+                    const itens = Array.from(parsedDoc.querySelectorAll('.notification-item')).slice(0, maxCount);
+                    let m = 0;
+                    let n = 0;
+                    for (const it of itens) {
+                        const cl = it.cloneNode(true);
+                        cl.querySelectorAll('.material-icons, .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, script, style, svg, img').forEach(x => x.remove());
+                        const tx = stripTags(cl.textContent);
+                        const anchors = Array.from(it.querySelectorAll('a'));
+                        const isMsg = REGEX_NOTIF_MSG_ITEM.test(tx)
+                            || anchors.some(a => REGEX_NOTIF_MSG_ITEM.test(stripTags(a.textContent)))
+                            || anchors.some(a => REGEX_NOTIF_MSG_HREF.test(String(a.getAttribute('href') || '')));
+                        if (isMsg) m += 1;
+                        else n += 1;
+                    }
+                    return { messagesCount: m, notificationsCount: n };
+                }
+                return { messagesCount: resTopo.messagesCount, notificationsCount: resTopo.notificationsCount };
+            }
+            const resPag = extrairContagemPaginaNotificacoes(parsedDoc, maxCount);
+            if (typeof resPag.messagesCount === 'number' && typeof resPag.notificationsCount === 'number') {
+                return resPag;
+            }
+        }
+        return { messagesCount: null, notificationsCount: null };
+    }
+
+    if (Array.isArray(payload)) {
+        const list = (typeof maxCount === 'number' && maxCount > 0) ? payload.slice(0, maxCount) : payload;
+        let messagesCount = 0;
+        let notificationsCount = 0;
+        for (const item of list) {
+            if (item === null || item === undefined) continue;
+            if (typeof item === 'string') {
+                const tx = stripTags(item);
+                if (!tx || reVazioWs.test(tx)) continue;
+                if (REGEX_NOTIF_MSG_ITEM.test(tx)) messagesCount += 1;
+                else notificationsCount += 1;
+                continue;
+            }
+            if (typeof item === 'object') {
+                const strVals = [];
+                const hrefVals = [];
+                for (const [k, v] of Object.entries(item)) {
+                    if (typeof v !== 'string') continue;
+                    const tv = v.trim();
+                    if (!tv) continue;
+                    if (/^(?:url|href|link|actionurl|targeturl)$/i.test(k) || /^\/|^https?:/i.test(tv)) {
+                        hrefVals.push(tv);
+                    } else if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(tv)) {
+                        strVals.push(stripTags(tv));
+                    }
+                }
+                const combined = strVals.join(' ');
+                if (!combined && !hrefVals.length) continue;
+                const isMsg = REGEX_NOTIF_MSG_ITEM.test(combined)
+                    || strVals.some(sv => REGEX_NOTIF_MSG_ITEM.test(sv))
+                    || hrefVals.some(hv => REGEX_NOTIF_MSG_HREF.test(hv));
+                if (isMsg) messagesCount += 1;
+                else notificationsCount += 1;
+            }
+        }
+        return { messagesCount, notificationsCount };
+    }
+
+    if (typeof payload === 'object') {
+        for (const key of ['Html', 'html', 'HTML', 'Content', 'content', 'Markup', 'markup', 'ListHtml', 'listHtml', 'NotificationsHtml']) {
+            if (typeof payload[key] === 'string') {
+                const res = extrairNotificacoesDeMenuWebService(payload[key], maxCount);
+                if (typeof res.messagesCount === 'number' && typeof res.notificationsCount === 'number') return res;
+            }
+        }
+        for (const key of ['Items', 'items', 'Notifications', 'notifications', 'List', 'list', 'Data', 'data', 'Results', 'results', 'Messages', 'messages']) {
+            if (Array.isArray(payload[key])) {
+                return extrairNotificacoesDeMenuWebService(payload[key], maxCount);
+            }
+        }
+        for (const key of ['Count', 'count', 'Total', 'total', 'UnreadCount', 'unreadCount']) {
+            if (payload[key] === 0) return { messagesCount: 0, notificationsCount: 0 };
+        }
+    }
+
+    return { messagesCount: null, notificationsCount: null };
 }
 
 /**
@@ -703,10 +1348,34 @@ export function avaliarBhPersonagem(bhSong, nowOpt = null, age = null) {
     };
 }
 
+export function normalizarListaConjuges(spouseInfo) {
+    if (!spouseInfo || typeof spouseInfo !== 'object') return [];
+    const lista = [];
+    const vistos = new Set();
+    const pushItem = (raw) => {
+        const sid = String(raw?.spouseId || '').trim();
+        if (!sid || vistos.has(sid)) return;
+        vistos.add(sid);
+        lista.push({
+            spouseId: sid,
+            spouseName: String(raw?.spouseName || '').trim(),
+            nextBirthdayIso: String(raw?.nextBirthdayIso || '').trim(),
+            nextBirthdayStr: String(raw?.nextBirthdayStr || '').trim()
+        });
+    };
+    if (Array.isArray(spouseInfo.spouses)) {
+        spouseInfo.spouses.forEach(pushItem);
+    }
+    if (spouseInfo.spouseId) {
+        pushItem(spouseInfo);
+    }
+    return lista;
+}
+
 /**
- * Combina os alertas de Humor/Saúde (< 80%), Diário e Cooldown de BH (60+ dias) do personagem.
+ * Combina os alertas de Humor/Saúde (< 80%), Diário, Cooldown de BH (60+ dias) e aniversário do(s) cônjuge(s).
  */
-export function montarAlertasCompletosPersonagem(charInfo, diaryAnalysis, bhStatus = null) {
+export function montarAlertasCompletosPersonagem(charInfo, diaryAnalysis, bhStatus = null, spouseInfo = null, nowMs = Date.now()) {
     const lista = [];
     if (typeof charInfo?.health === 'number' && charInfo.health < HEALTH_MOOD_THRESHOLD) {
         lista.push({
@@ -737,6 +1406,20 @@ export function montarAlertasCompletosPersonagem(charInfo, diaryAnalysis, bhStat
             date: bhStatus.writtenDate || '',
             time: '',
             daysSince: bhStatus.daysSince
+        });
+    }
+    const conjugesLista = normalizarListaConjuges(spouseInfo);
+    if (conjugesLista.length > 0) {
+        const infoRelogio = obterInfoRelogioPopmundoAtual(null, nowMs);
+        conjugesLista.forEach(sp => {
+            if (sp.spouseId && sp.nextBirthdayIso && sp.nextBirthdayIso === infoRelogio.cityTodayIso) {
+                lista.push({
+                    type: 'spouse_birthday',
+                    target: sp.spouseName || '',
+                    date: sp.nextBirthdayStr || '',
+                    time: ''
+                });
+            }
         });
     }
     return lista;
@@ -1091,6 +1774,16 @@ const REGRAS_DICAS_CALENDARIO = [
         icon: '✊',
         pt: 'Você pode usar a Camiseta (Melvin Vive!) para ganhar 1 XP ou incitar as massas para tentar a conquista Viva La Revolución.',
         en: 'You can use the Melvin Lives! T-Shirt to gain 1 XP or incite the masses to try for the Viva La Revolución achievement.'
+    },
+    {
+        id: 'spouse_birthday',
+        match: (item) => Boolean(item?.isSpouseBirthday),
+        icon: '🎂',
+        getText: (item) => fmtUtils(
+            'Hoje é aniversário do(a) seu cônjuge {nome}! Dê um bolo de aniversário para a pessoa amada e um cartão de aniversário.',
+            "Today is your spouse {nome}'s birthday! Give a birthday cake and a birthday card to your loved one.",
+            { nome: item?.spouseName || '' }
+        )
     }
 ];
 
@@ -1100,17 +1793,390 @@ export function obterDicasEventosDiaCalendario(ev) {
     const dicas = [];
     for (const item of ev.items) {
         for (const regra of REGRAS_DICAS_CALENDARIO) {
-            if (!vistos.has(regra.id) && regra.match(item)) {
-                vistos.add(regra.id);
+            const chave = regra.id === 'spouse_birthday'
+                ? `spouse:${item?.spouseId || item?.spouseName || ''}`
+                : regra.id;
+            if (!vistos.has(chave) && regra.match(item)) {
+                vistos.add(chave);
                 dicas.push({
                     id: regra.id,
                     icon: regra.icon,
-                    text: tUtils(regra.pt, regra.en)
+                    text: typeof regra.getText === 'function' ? regra.getText(item) : tUtils(regra.pt, regra.en)
                 });
             }
         }
     }
     return dicas;
+}
+
+function extrairCharIdDeHrefMonitor(href) {
+    const s = String(href || '').trim();
+    if (!s) return '';
+    const m = /\/Character\/(?:(?:Family|FamilyTree|FamilyRelations|Relations|History|Diary|Blog|Items|Overview)\/)*(\d+)(?:[/?#]|$)/i.exec(s);
+    if (m && m[1]) return String(m[1]);
+    const q = /[?&](?:CharacterID|charId|id)=(\d+)/i.exec(s);
+    return q?.[1] ? String(q[1]) : '';
+}
+
+/**
+ * Extrai TODOS os cônjuges com casamento ativo ("Casados desde: ...") da página /World/Popmundo.aspx/Character/Family.
+ * Ignora casamentos "Encerrado", "Divorciados" e noivados ("Noivos" / "Engaged").
+ */
+export function extrairConjugesAtivosDeFamiliaDoc(doc, excludeCharId = '') {
+    if (!doc) return [];
+    const scope = doc.getElementById?.('ppm-content') || doc.querySelector?.('#ctl00_cphLeftColumn') || doc.body || doc;
+    if (!scope) return [];
+    const excludeStr = String(excludeCharId || '').trim();
+
+    const identificarSecao = (txt) => {
+        const clean = limparTexto(txt).replace(/\s*\(\d+\)\s*$/, '').replace(/:$/, '').trim();
+        if (!clean || clean.length > 60) return '';
+        if (/^(?:pais|parents)$/i.test(clean)) return 'pais';
+        if (/^(?:irm[ãa]os(?:\(?[ãa]s?\)?)?|siblings|brothers\s+and\s+sisters)$/i.test(clean)) return 'irmaos';
+        if (/^(?:c[ôo]njuges(?:\(?s\)?)?|c[ôo]njuge\(s\)|spouses?(?:\(?s\)?)?|partners?|noiv[oa]s?(?:\(?as?\)?)?|engaged)$/i.test(clean)) return 'conjuges';
+        if (/^(?:filhos?(?:\(?as?\)?)?|children)$/i.test(clean)) return 'filhos';
+        if (/^(?:av[óo]s|grandparents|netos?(?:\(?as?\)?)?|grandchildren|primos?(?:\(?as?\)?)?|cousins|tios?(?:\(?as?\)?)?|sobrinhos?(?:\(?as?\)?)?|outros\s+familiares|other\s+relatives)$/i.test(clean)) return 'outros';
+        return '';
+    };
+
+    const ehIgnorado = (el) => Boolean(el?.closest?.('#ppm-sidemenu, #ctl00_cphRightColumn, nav, header, footer, .pm-ba-ignore'));
+
+    const avaliarStatusCardCasamento = (cardTxtRaw) => {
+        const txt = limparTexto(cardTxtRaw);
+        const encerradoOuDivorcio = /\b(?:encerrad[oa]s?|finalizad[oa]s?|ended|terminated|divorciad[oa]s?|divorced|vi[úu]v[oa]s?|widowed|anulad[oa]s?|annulled|noiv[oa]s?(?:\(?as?\)?)?|noivado|engaged|fianc[ée]e?)\b/i.test(txt);
+        const temCasadosDesde = /\bcasad[oa]s?\s+desde\b|\bmarried\s+since\b/i.test(txt);
+        const temCasadoFechadoSemDesde = !temCasadosDesde && /\bcasad[oa]s?\s*:\s*\d{1,2}\//i.test(txt);
+        const ativo = !encerradoOuDivorcio && !temCasadoFechadoSemDesde;
+        return { ativo, temCasadosDesde };
+    };
+
+    const limparTextoCardSemIdHolder = (cardEl) => {
+        if (!cardEl) return '';
+        if (typeof cardEl.cloneNode === 'function' && typeof cardEl.querySelectorAll === 'function') {
+            try {
+                const clone = cardEl.cloneNode(true);
+                clone.querySelectorAll?.('.idHolder, script, style').forEach?.(n => n.remove?.());
+                return limparTexto(clone.textContent);
+            } catch (_) { /* ignore */ }
+        }
+        return limparTexto(cardEl.textContent);
+    };
+
+    const allBoxes = Array.from(scope.querySelectorAll?.('.box') || []).filter(b => !ehIgnorado(b));
+    const raizesOrdenadas = [];
+    const seenRaizes = new Set();
+    const pushRaiz = (el) => {
+        if (el && !seenRaizes.has(el)) {
+            seenRaizes.add(el);
+            raizesOrdenadas.push(el);
+        }
+    };
+
+    // 1. Box exata "Familiares próximos" / "Close relatives"
+    allBoxes.filter(b => {
+        const h2 = b.querySelector?.('h2');
+        return /^(?:familiares\s+pr[óo]ximos|close\s+relatives|immediate\s+family|family\s+members)$/i.test(limparTexto(h2?.textContent));
+    }).forEach(pushRaiz);
+
+    // 2. Qualquer box não-sidebar que contenha cabeçalho de Cônjuges/Spouses
+    allBoxes.filter(b => {
+        const heads = Array.from(b.querySelectorAll?.('h2, h3, h4, h5, dt, th, legend, strong, b, p, div') || []);
+        return heads.some(h => !ehIgnorado(h) && !h.querySelector?.('a, table') && identificarSecao(h.textContent) === 'conjuges');
+    }).forEach(pushRaiz);
+
+    // 3. Outras boxes com menção a família/parentes no H2 e por fim o escopo inteiro
+    allBoxes.filter(b => {
+        const h2 = b.querySelector?.('h2');
+        return /familiares|relatives|fam[íi]lia|family/i.test(limparTexto(h2?.textContent));
+    }).forEach(pushRaiz);
+    pushRaiz(scope);
+
+    for (const raiz of raizesOrdenadas) {
+        const candidatos = [];
+        const vistosId = new Set();
+
+        // Estratégia principal no DOM do navegador: compareDocumentPosition (idêntica ao ModuloFamiliaArvore)
+        const h2Raiz = raiz.querySelector?.(':scope > h2, h2');
+        const headers = [];
+        Array.from(raiz.querySelectorAll?.('h2, h3, h4, h5, dt, th, legend, strong, b, p, div') || []).forEach(el => {
+            if (ehIgnorado(el)) return;
+            if (h2Raiz && (el === h2Raiz || h2Raiz.contains?.(el))) return;
+            if (el.querySelector?.('a, table, h2, h3, h4, h5')) return;
+            const sec = identificarSecao(el.textContent);
+            if (!sec) return;
+            if (headers.some(h => h.el.contains?.(el) || el.contains?.(h.el))) return;
+            headers.push({ chave: sec, el });
+        });
+
+        const temComparePos = headers.length > 0 && typeof headers[0].el?.compareDocumentPosition === 'function';
+        if (temComparePos) {
+            const secaoNoPontoDom = (el) => {
+                let encontrada = '';
+                for (const h of headers) {
+                    const pos = h.el.compareDocumentPosition(el);
+                    if (pos & 4) { // DOCUMENT_POSITION_FOLLOWING
+                        encontrada = h.chave;
+                    }
+                }
+                return encontrada;
+            };
+
+            const cardsVistos = new Set();
+            const links = Array.from(raiz.querySelectorAll?.('a[href*="/Character/"]') || [])
+                .filter(a => !ehIgnorado(a) && !a.closest?.('h2'));
+
+            for (const link of links) {
+                let atual = link.parentNode;
+                let cardEl = null;
+                while (atual && atual !== raiz && atual.tagName !== 'BODY') {
+                    const idsNoBloco = new Set(
+                        Array.from(atual.querySelectorAll?.('a[href*="/Character/"]') || [])
+                            .map(a => extrairCharIdDeHrefMonitor(a.getAttribute?.('href') || ''))
+                            .filter(id => id && id !== excludeStr)
+                    );
+                    const contemHeader = headers.some(h => atual === h.el || atual.contains?.(h.el));
+                    if (idsNoBloco.size === 1 && !contemHeader) {
+                        cardEl = atual;
+                        atual = atual.parentNode;
+                    } else {
+                        break;
+                    }
+                }
+                cardEl = cardEl || link.parentNode || link;
+                if (cardsVistos.has(cardEl)) continue;
+                cardsVistos.add(cardEl);
+
+                if (secaoNoPontoDom(cardEl) !== 'conjuges') continue;
+
+                const linksTexto = Array.from(cardEl.querySelectorAll?.('a[href*="/Character/"]') || []);
+                const linkNome = linksTexto.find(a => limparNomeChar(a.textContent)) || link;
+                const spouseId = extrairCharIdDeHrefMonitor(linkNome.getAttribute?.('href') || '');
+                if (!spouseId) continue;
+                if (excludeStr && spouseId === excludeStr) continue;
+                const spouseName = limparNomeChar(linkNome.textContent);
+                if (!spouseName || vistosId.has(spouseId)) continue;
+
+                const statusInfo = avaliarStatusCardCasamento(limparTextoCardSemIdHolder(cardEl));
+                if (!statusInfo.ativo) continue;
+
+                vistosId.add(spouseId);
+                candidatos.push({ spouseId, spouseName, temCasadosDesde: statusInfo.temCasadosDesde });
+            }
+        } else {
+            // Fallback em DOM simplificado (mock de testes sem compareDocumentPosition)
+            let secaoAtual = '';
+            const visitar = (node) => {
+                if (!node || node.nodeType !== 1) return;
+                if (ehIgnorado(node)) return;
+                const tag = String(node.tagName || '').toUpperCase();
+
+                if (/^(?:H2|H3|H4|H5|DT|TH|LEGEND|STRONG|B|P|DIV)$/.test(tag)) {
+                    const hasLinkOrTable = Boolean(node.querySelector?.('a, table, h2, h3, h4, h5'));
+                    if (!hasLinkOrTable) {
+                        const sec = identificarSecao(node.textContent);
+                        if (sec) {
+                            secaoAtual = sec;
+                            return;
+                        }
+                    }
+                }
+
+                if (secaoAtual === 'conjuges' && tag === 'A') {
+                    if (node.closest?.('h2')) return;
+                    const spouseId = extrairCharIdDeHrefMonitor(node.getAttribute?.('href') || '');
+                    if (spouseId) {
+                        if (excludeStr && spouseId === excludeStr) return;
+                        const spouseName = limparNomeChar(node.textContent);
+                        if (spouseName && !vistosId.has(spouseId)) {
+                            let container = node.parentNode || node;
+                            while (container && container !== raiz && container.tagName !== 'BODY') {
+                                const charLinksNoContainer = new Set(
+                                    Array.from(container.querySelectorAll?.('a[href*="/Character/"]') || [])
+                                        .map(a => extrairCharIdDeHrefMonitor(a.getAttribute?.('href') || ''))
+                                        .filter(id => id && id !== excludeStr)
+                                );
+                                const temSecaoCab = Array.from(container.querySelectorAll?.('h2, h3, h4, h5, dt, th, legend, strong, b, p, div') || [])
+                                    .some(el => !el.querySelector?.('a, table') && Boolean(identificarSecao(el.textContent)));
+                                if (charLinksNoContainer.size === 1 && !temSecaoCab && container.parentNode && container.parentNode !== raiz) {
+                                    const nextParent = container.parentNode;
+                                    const linksParent = new Set(
+                                        Array.from(nextParent.querySelectorAll?.('a[href*="/Character/"]') || [])
+                                            .map(a => extrairCharIdDeHrefMonitor(a.getAttribute?.('href') || ''))
+                                            .filter(id => id && id !== excludeStr)
+                                    );
+                                    const parentTemCab = Array.from(nextParent.querySelectorAll?.('h2, h3, h4, h5, dt, th, legend, strong, b, p, div') || [])
+                                        .some(el => !el.querySelector?.('a, table') && Boolean(identificarSecao(el.textContent)));
+                                    if (linksParent.size === 1 && !parentTemCab) {
+                                        container = nextParent;
+                                        continue;
+                                    }
+                                }
+                                break;
+                            }
+                            const statusInfo = avaliarStatusCardCasamento(limparTextoCardSemIdHolder(container));
+                            if (statusInfo.ativo) {
+                                vistosId.add(spouseId);
+                                candidatos.push({ spouseId, spouseName, temCasadosDesde: statusInfo.temCasadosDesde });
+                            }
+                        }
+                    }
+                    return;
+                }
+
+                for (const ch of (node.children || [])) {
+                    visitar(ch);
+                }
+            };
+            visitar(raiz);
+        }
+
+        if (candidatos.length > 0) {
+            const comCasadosDesde = candidatos.filter(c => c.temCasadosDesde);
+            const escolhidos = comCasadosDesde.length > 0 ? comCasadosDesde : candidatos;
+            return escolhidos.map(({ spouseId, spouseName }) => ({ spouseId, spouseName }));
+        }
+    }
+
+    // Fallback: linha/bloco explícito indicando casamento ativo dentro da página de família
+    const linhas = Array.from(scope.querySelectorAll?.('tr, p, li, div') || []);
+    const ativosFallback = [];
+    const vistosFb = new Set();
+    for (const el of linhas) {
+        if (ehIgnorado(el)) continue;
+        if (el.querySelector?.('table, h2')) continue;
+        const txt = limparTexto(el.textContent);
+        if (!txt || txt.length > 260) continue;
+        if (!/casad[oa]s?\s+(?:com|desde)|married\s+(?:to|since)|c[ôo]njuge\s*:|spouse\s*:/i.test(txt)) continue;
+        if (/\b(?:encerrad[oa]s?|finalizad[oa]s?|ended|ex[-\s]?c[ôo]njuge|ex[-\s]?spouse|divorciad[oa]s?|divorced|noiv[oa]s?(?:\(?as?\)?)?|engaged)\b/i.test(txt)) continue;
+        const links = Array.from(el.querySelectorAll?.('a[href*="/Character/"]') || [])
+            .map(a => {
+                const cidLink = extrairCharIdDeHrefMonitor(a.getAttribute?.('href') || '');
+                return cidLink ? { id: cidLink, name: limparNomeChar(a.textContent) } : null;
+            })
+            .filter(item => item && item.name && (!excludeStr || item.id !== excludeStr));
+        const uniqueIds = new Set(links.map(l => l.id));
+        if (uniqueIds.size === 1 && !vistosFb.has(links[0].id)) {
+            vistosFb.add(links[0].id);
+            ativosFallback.push({ spouseId: links[0].id, spouseName: links[0].name });
+        }
+    }
+
+    return ativosFallback;
+}
+
+/**
+ * Compatibilidade: retorna o primeiro cônjuge ativo encontrado em /Character/Family.
+ */
+export function extrairConjugeDeFamiliaDoc(doc, excludeCharId = '') {
+    const lista = extrairConjugesAtivosDeFamiliaDoc(doc, excludeCharId);
+    return lista[0] || null;
+}
+
+/**
+ * Fallback para extrair cônjuge(s) casado(s) na página /World/Popmundo.aspx/Character/Relations/{id}.
+ */
+export function extrairConjugesDeRelacionamentosDoc(doc, excludeCharId = '') {
+    if (!doc) return [];
+    const scope = doc.getElementById?.('ppm-content') || doc.querySelector?.('#ctl00_cphLeftColumn') || doc.body || doc;
+    if (!scope) return [];
+    const excludeStr = String(excludeCharId || '').trim();
+    const ehIgnorado = (el) => Boolean(el?.closest?.('#ppm-sidemenu, #ctl00_cphRightColumn, nav, header, footer, h2'));
+
+    const blocos = Array.from(scope.querySelectorAll?.('tr, li, p, div') || []);
+    const encontrados = [];
+    const vistos = new Set();
+    for (const el of blocos) {
+        if (ehIgnorado(el) || el.querySelector?.('table')) continue;
+        const txt = limparTexto(el.textContent);
+        if (!txt || txt.length > 260) continue;
+        if (!/(?:casad[oa]\s+com|married\s+to|c[ôo]njuge|spouse|\bmarid[oa]\b|\bespos[oa]\b|\bhusband\b|\bwife\b)/i.test(txt)) continue;
+        if (/\b(?:encerrad[oa]s?|ended|ex[-\s]?c[ôo]njuge|ex[-\s]?espos[oa]|ex[-\s]?marid[oa]|ex[-\s]?spouse|divorciad[oa]s?|divorced|noiv[oa]|engaged|fianc[ée]e?|namorad|rom[âa]ntic|crush|paquera)\b/i.test(txt)) continue;
+        const links = Array.from(el.querySelectorAll?.('a[href*="/Character/"]') || [])
+            .map(a => {
+                const m = /\/Character\/(\d+)(?:[/?#]|$)/i.exec(a.getAttribute?.('href') || '');
+                return m?.[1] ? { id: String(m[1]), name: limparNomeChar(a.textContent) } : null;
+            })
+            .filter(item => item && item.name && (!excludeStr || item.id !== excludeStr));
+        const uniqueIds = new Set(links.map(l => l.id));
+        if (uniqueIds.size === 1 && !vistos.has(links[0].id)) {
+            vistos.add(links[0].id);
+            encontrados.push({ spouseId: links[0].id, spouseName: links[0].name });
+        }
+    }
+    return encontrados;
+}
+
+export function extrairConjugeDeRelacionamentosDoc(doc, excludeCharId = '') {
+    const lista = extrairConjugesDeRelacionamentosDoc(doc, excludeCharId);
+    return lista[0] || null;
+}
+
+/**
+ * Extrai a data de "Próximo aniversário" / "Next birthday" na página Histórico & Diversos (/Character/History).
+ */
+export function extrairProximoAniversarioDeHistoricoDoc(doc) {
+    if (!doc) return null;
+    const scope = doc.getElementById?.('ppm-content') || doc.querySelector?.('#ctl00_cphLeftColumn') || doc.body || doc;
+    if (!scope) return null;
+
+    const candidatos = Array.from(scope.querySelectorAll?.('p, tr, li, .pm-hd-fact-card, div') || []);
+    for (const el of candidatos) {
+        if (el.closest?.('#ppm-sidemenu, #ctl00_cphRightColumn')) continue;
+        // Evita capturar um container pai grande que englobe vários parágrafos
+        if (el.tagName === 'DIV' && !el.className?.includes('pm-hd-fact-card') && el.querySelector?.('p, table, .pm-hd-fact-card')) {
+            continue;
+        }
+        const txt = limparTexto(el.textContent);
+        if (!txt) continue;
+        const m = /(?:pr[óo]ximo\s+anivers[áa]rio|next\s+birthday)\s*:?\s*(.+)$/i.exec(txt);
+        if (!m || !m[1]) continue;
+        const parsed = parseDateToIsoMonitor(m[1]);
+        if (parsed) {
+            return {
+                nextBirthdayIso: parsed.dateIso,
+                nextBirthdayStr: parsed.dateStr
+            };
+        }
+    }
+    return null;
+}
+
+/**
+ * Calcula o Dia (1..56) e Ano no Popmundo correspondentes a uma data real (YYYY-MM-DD),
+ * usando os 56 dias do ano no calendário carregado.
+ */
+export function calcularDiaNoJogoParaDataIso(dateIso, calendarData) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(dateIso || '').trim());
+    if (!m || !calendarData || !Array.isArray(calendarData.days) || !calendarData.days.length) {
+        return null;
+    }
+
+    const exato = calendarData.days.find(d => d.dateIso === dateIso);
+    if (exato) {
+        return {
+            day: exato.day,
+            gameYear: calendarData.gameYear || 0,
+            inCurrentYear: true,
+            weekday: exato.weekday || ''
+        };
+    }
+
+    const base = calendarData.days[0];
+    const mb = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(base?.dateIso || '').trim());
+    if (!mb) return null;
+
+    const targetUtc = Date.UTC(parseInt(m[1], 10), parseInt(m[2], 10) - 1, parseInt(m[3], 10));
+    const baseUtc = Date.UTC(parseInt(mb[1], 10), parseInt(mb[2], 10) - 1, parseInt(mb[3], 10));
+    const diffFromDay1 = Math.round((targetUtc - baseUtc) / 86400000) + ((base.day || 1) - 1);
+    const yearOffset = Math.floor(diffFromDay1 / 56);
+    const day = ((diffFromDay1 % 56) + 56) % 56 + 1;
+
+    return {
+        day,
+        gameYear: calendarData.gameYear ? calendarData.gameYear + yearOffset : 0,
+        inCurrentYear: yearOffset === 0 && day >= (calendarData.days[0]?.day || 1) && day <= (calendarData.days[calendarData.days.length - 1]?.day || 56),
+        weekday: ''
+    };
 }
 
 /**
@@ -1209,7 +2275,70 @@ export function parsearCalendarioJogoDoc(doc) {
     };
 }
 
-export function obterEventoHojeCalendario(calendarData, domDoc = null, nowMs = Date.now()) {
+export function obterCalendarioComConjugeParaChar(calendarData, spouseInfo = null) {
+    if (!calendarData || !Array.isArray(calendarData.days)) {
+        return { days: [], importantDays: [], gameYear: 0, gameDay: 0, spouseNextYear: null, spouseNextYearList: [] };
+    }
+
+    const baseImportant = Array.isArray(calendarData.importantDays)
+        ? calendarData.importantDays.map(d => ({ ...d, items: Array.isArray(d.items) ? [...d.items] : [] }))
+        : calendarData.days
+            .filter(d => Array.isArray(d.items) && d.items.length > 0)
+            .map(d => ({ ...d, items: [...d.items] }));
+
+    const spouseNextYearList = [];
+    const listaConjuges = normalizarListaConjuges(spouseInfo);
+
+    listaConjuges.forEach(sp => {
+        if (!sp.spouseId || !sp.nextBirthdayIso) return;
+        const calc = calcularDiaNoJogoParaDataIso(sp.nextBirthdayIso, calendarData);
+        const spouseItem = {
+            name: fmtUtils('Aniversário de {nome} (cônjuge)', "{nome}'s Birthday (spouse)", { nome: sp.spouseName }),
+            isFrankDay: false,
+            isSpouseBirthday: true,
+            spouseId: sp.spouseId,
+            spouseName: sp.spouseName,
+            dateIso: sp.nextBirthdayIso,
+            dateStr: sp.nextBirthdayStr || `${sp.nextBirthdayIso.slice(8, 10)}/${sp.nextBirthdayIso.slice(5, 7)}/${sp.nextBirthdayIso.slice(0, 4)}`,
+            calcDay: calc?.day || 0,
+            calcYear: calc?.gameYear || 0
+        };
+
+        const diaNoCache = calendarData.days.find(d => d.dateIso === sp.nextBirthdayIso) || null;
+        if (diaNoCache) {
+            const existingImp = baseImportant.find(d => d.dateIso === sp.nextBirthdayIso);
+            if (existingImp) {
+                if (!existingImp.items.some(it => it.isSpouseBirthday && String(it.spouseId) === String(sp.spouseId))) {
+                    existingImp.items.push(spouseItem);
+                }
+            } else {
+                baseImportant.push({
+                    day: diaNoCache.day,
+                    dateIso: diaNoCache.dateIso,
+                    dateStr: diaNoCache.dateStr,
+                    weekday: diaNoCache.weekday || '',
+                    items: [spouseItem]
+                });
+                baseImportant.sort((a, b) => a.day - b.day);
+            }
+        } else if (calc) {
+            spouseNextYearList.push({
+                ...spouseItem,
+                day: calc.day,
+                gameYear: calc.gameYear
+            });
+        }
+    });
+
+    return {
+        ...calendarData,
+        importantDays: baseImportant,
+        spouseNextYear: spouseNextYearList[0] || null,
+        spouseNextYearList
+    };
+}
+
+export function obterEventoHojeCalendario(calendarData, domDoc = null, nowMs = Date.now(), spouseInfo = null) {
     const info = obterInfoRelogioPopmundoAtual(domDoc, nowMs);
     const { cityTodayIso, stockholmIso, stockholmDateStr, stockholmTimeStr, domGameDay, domGameYear } = info;
     if (!calendarData || !Array.isArray(calendarData.days)) {
@@ -1227,9 +2356,8 @@ export function obterEventoHojeCalendario(calendarData, domDoc = null, nowMs = D
         };
     }
 
-    const importantDays = Array.isArray(calendarData.importantDays)
-        ? calendarData.importantDays
-        : calendarData.days.filter(d => Array.isArray(d.items) && d.items.length > 0);
+    const calMerged = obterCalendarioComConjugeParaChar(calendarData, spouseInfo);
+    const importantDays = calMerged.importantDays;
 
     const cacheCobreCidade = calendarData.days.some(d => d.dateIso === cityTodayIso);
     let currentDayEntry = calendarData.days.find(d => d.dateIso === cityTodayIso) || null;
@@ -1241,7 +2369,7 @@ export function obterEventoHojeCalendario(calendarData, domDoc = null, nowMs = D
     const frankEntry = importantDays.find(d => d.dateIso === stockholmIso && Array.isArray(d.items) && d.items.some(it => it.isFrankDay)) || null;
     const frankItems = frankEntry ? frankEntry.items.filter(it => it.isFrankDay) : [];
 
-    // Demais datas seguem o dia atual da cidade do personagem
+    // Demais datas (incluindo aniversário do cônjuge do char ativo) seguem o dia atual da cidade do personagem
     let regularEntry = importantDays.find(d => d.dateIso === cityTodayIso && Array.isArray(d.items) && d.items.some(it => !it.isFrankDay)) || null;
     if (!regularEntry && !cacheCobreCidade && domGameDay > 0 && (!calendarData.gameYear || !domGameYear || calendarData.gameYear === domGameYear)) {
         regularEntry = importantDays.find(d => d.day === domGameDay && Array.isArray(d.items) && d.items.some(it => !it.isFrankDay)) || null;
@@ -1289,6 +2417,10 @@ export const ModuloMonitor = (() => {
     let calendarFetchPromise = null;
     let calendarLastAttemptMs = 0;
     let calendarHooksInstalled = false;
+    let calSelectedCharId = '';
+    let spouseCache = null;
+    let spouseFetchPromise = null;
+    let spouseLastAttemptByChar = Object.create(null);
     let dragPos = null; // { top, left } quando arrastado pelo usuário
     let estaMinimizado = false;
     let ultimaRequisicaoMs = 0;
@@ -1367,6 +2499,377 @@ export const ModuloMonitor = (() => {
     function salvarCalendarioCache(dados) {
         calendarCache = dados;
         salvarStorage(STORAGE_KEY_MONITOR_CALENDAR, dados);
+    }
+
+    function carregarSpouseCache() {
+        if (spouseCache && spouseCache.byCharId && spouseCache.byCharName) return spouseCache;
+        const salvo = lerStorage(STORAGE_KEY_MONITOR_SPOUSE_CACHE, null);
+        if (salvo && typeof salvo === 'object' && salvo.byCharId && typeof salvo.byCharId === 'object') {
+            spouseCache = {
+                byCharId: salvo.byCharId,
+                byCharName: salvo.byCharName && typeof salvo.byCharName === 'object' ? salvo.byCharName : {}
+            };
+        } else {
+            spouseCache = { byCharId: {}, byCharName: {} };
+        }
+        return spouseCache;
+    }
+
+    function salvarSpouseCache(cacheObj) {
+        spouseCache = cacheObj;
+        salvarStorage(STORAGE_KEY_MONITOR_SPOUSE_CACHE, cacheObj);
+    }
+
+    function registrarSpouseNoCache(entry) {
+        if (!entry) return;
+        const cache = carregarSpouseCache();
+        const cid = String(entry.charId || '').trim();
+        const normName = normalizarComparacao(entry.charName || '');
+        if (cid) {
+            cache.byCharId[cid] = entry;
+            if (normName) cache.byCharName[normName] = cid;
+        }
+        salvarSpouseCache(cache);
+    }
+
+    function obterCharAtivoEmJogoMonitor(doc = document) {
+        const snap = carregarSnapshot();
+        const cache = carregarSpouseCache();
+        const ctx = lerContextoDropdown(doc);
+        const nomeBarra = ctx?.nomeAtivoBarra || '';
+        const normBarra = normalizarComparacao(nomeBarra);
+
+        let id = '';
+        let nome = nomeBarra;
+
+        if (normBarra) {
+            if (cache.byCharName[normBarra]) {
+                id = String(cache.byCharName[normBarra]);
+            }
+            if (!id && Array.isArray(snap?.chars)) {
+                const matchSnap = snap.chars.find(c => normalizarComparacao(c.name) === normBarra);
+                if (matchSnap?.id) {
+                    id = String(matchSnap.id);
+                    if (!nome) nome = matchSnap.name;
+                }
+            }
+        }
+
+        if (!id && doc) {
+            const pathCur = String(doc.location?.pathname || location.pathname || '');
+            if (/\/World\/Popmundo\.aspx\/Character(?:\/(?:Family|History|Diary|Items|Songs|Relations))?\/?$/i.test(pathCur)) {
+                const ov = extrairDadosOverviewMonitor(doc);
+                if (ov.id) id = String(ov.id);
+                if (!nome && ov.name) nome = ov.name;
+            }
+        }
+
+        if (!id && Array.isArray(snap?.chars)) {
+            const cur = snap.chars.find(c => c.isCurrent);
+            if (cur?.id) {
+                id = String(cur.id);
+                if (!nome) nome = cur.name;
+            }
+        }
+
+        return { charId: id, charName: nome, normName: normBarra || normalizarComparacao(nome) };
+    }
+
+    function obterSpouseParaChar(charId, charName = '') {
+        const cid = String(charId || '').trim();
+        const norm = normalizarComparacao(charName);
+        const cache = carregarSpouseCache();
+        if (cid && cache.byCharId[cid]) return cache.byCharId[cid];
+        if (norm && cache.byCharName[norm] && cache.byCharId[cache.byCharName[norm]]) {
+            return cache.byCharId[cache.byCharName[norm]];
+        }
+        const snap = carregarSnapshot();
+        const fromSnap = Array.isArray(snap?.chars)
+            ? snap.chars.find(c => (cid && String(c.id) === cid) || (norm && normalizarComparacao(c.name) === norm))
+            : null;
+        return fromSnap?.spouse || null;
+    }
+
+    function extrairLinkFamiliaDoMenuDoc(docOverview, charId = '') {
+        if (!docOverview) return '';
+        const cid = String(charId || '').trim();
+        const links = Array.from(docOverview.querySelectorAll?.('#ppm-sidemenu a[href], #ctl00_cphRightColumn a[href]') || []);
+        if (!links.length) return '';
+
+        const linkFamiliaPorId = cid
+            ? links.find(a => new RegExp(`/Character/Family/${cid}(?:[/?#]|$)`, 'i').test(a.getAttribute('href') || ''))
+            : null;
+        if (linkFamiliaPorId) {
+            try {
+                return new URL(linkFamiliaPorId.getAttribute('href'), location.origin).href;
+            } catch (_) { /* ignore */ }
+        }
+
+        const linkFamiliaProprio = links.find(a => /\/Character\/Family\/?$/i.test((a.getAttribute('href') || '').split(/[?#]/)[0])) ||
+            links.find(a => /^(?:fam[íi]lia|family)$/i.test(limparTexto(a.textContent)));
+        if (linkFamiliaProprio) {
+            const ovId = extrairDadosOverviewMonitor(docOverview)?.id || '';
+            if (!cid || !ovId || String(ovId) === cid) {
+                try {
+                    return new URL(linkFamiliaProprio.getAttribute('href'), location.origin).href;
+                } catch (_) { /* ignore */ }
+            }
+        }
+        return '';
+    }
+
+    function buscarAniversarioEmCachePorSpouseId(spouseId, refTodayIso) {
+        const sid = String(spouseId || '').trim();
+        if (!sid) return null;
+        const cache = carregarSpouseCache();
+        const allEntries = Object.values(cache.byCharId || {});
+        for (const item of allEntries) {
+            if (!item) continue;
+            if (item.checkedAtMs && Date.now() - item.checkedAtMs > SPOUSE_CACHE_TTL_MS * 7) continue;
+            const lista = normalizarListaConjuges(item);
+            const hit = lista.find(sp => String(sp.spouseId) === sid && sp.nextBirthdayIso && (!refTodayIso || sp.nextBirthdayIso >= refTodayIso));
+            if (hit) {
+                return {
+                    nextBirthdayIso: hit.nextBirthdayIso,
+                    nextBirthdayStr: hit.nextBirthdayStr
+                };
+            }
+        }
+        return null;
+    }
+
+    async function buscarAniversarioConjugePorId(spouseId, refTodayIso = '', forcar = false) {
+        if (!forcar) {
+            const cached = buscarAniversarioEmCachePorSpouseId(spouseId, refTodayIso);
+            if (cached) return cached;
+        }
+
+        // Passo: acessar a página do cônjuge -> menu direito "Histórico & Diversos" -> "Próximo aniversário"
+        const urlPerfil = new URL(`/World/Popmundo.aspx/Character/${spouseId}`, location.origin).href;
+        let urlHist = new URL(`/World/Popmundo.aspx/Character/History/${spouseId}`, location.origin).href;
+        try {
+            const pagPerfil = await buscarDocFetch(urlPerfil);
+            const links = Array.from(pagPerfil.doc.querySelectorAll?.('#ppm-sidemenu a[href], #ctl00_cphRightColumn a[href]') || []);
+            const linkHist = links.find(a => /\/Character\/History/i.test(a.getAttribute('href') || '')) ||
+                links.find(a => /hist[óo]rico\s*&\s*diversos|history\s*&\s*misc/i.test(limparTexto(a.textContent)));
+            if (linkHist) {
+                urlHist = new URL(linkHist.getAttribute('href'), pagPerfil.url).href;
+            }
+        } catch (_) { /* fallback direto para /Character/History/{id} */ }
+
+        const pagHist = await buscarDocFetch(urlHist);
+        return extrairProximoAniversarioDeHistoricoDoc(pagHist.doc);
+    }
+
+    function entradaConjugeEstaAtualizada(existente, cityTodayIso) {
+        if (!existente || !existente.checkedAtMs) return false;
+        if (Number(existente.schemaV || 0) < SPOUSE_CACHE_SCHEMA_VERSION) return false;
+        if (Date.now() - existente.checkedAtMs > SPOUSE_CACHE_TTL_MS) return false;
+        const lista = normalizarListaConjuges(existente);
+        if (cityTodayIso && lista.some(sp => sp.nextBirthdayIso && sp.nextBirthdayIso < cityTodayIso)) return false;
+        return true;
+    }
+
+    async function coletarConjugePersonagem(docOverview, charId, charName, forcar = false) {
+        const cid = String(charId || '').trim();
+        const { cityTodayIso } = obterInfoRelogioPopmundoAtual(docOverview || document);
+
+        if (!forcar && cid) {
+            const existente = obterSpouseParaChar(cid, charName);
+            if (entradaConjugeEstaAtualizada(existente, cityTodayIso)) {
+                return normalizarListaConjuges(existente).length > 0 ? existente : null;
+            }
+        }
+
+        let resolvedCharId = cid;
+        let resolvedCharName = String(charName || '').trim();
+        let familyUrl = extrairLinkFamiliaDoMenuDoc(docOverview, resolvedCharId);
+
+        // Passo 1: se a página atual não é a do personagem ativo (menu Personagem), acessa /Character para obter o link real de Família
+        if (!familyUrl) {
+            const urlMenuPersonagem = new URL('/World/Popmundo.aspx/Character', location.origin).href;
+            const pagPersonagem = await buscarDocFetch(urlMenuPersonagem);
+            const ovPers = extrairDadosOverviewMonitor(pagPersonagem.doc);
+            if (!resolvedCharId && ovPers?.id) resolvedCharId = String(ovPers.id);
+            if (!resolvedCharName && ovPers?.name) resolvedCharName = ovPers.name;
+            familyUrl = extrairLinkFamiliaDoMenuDoc(pagPersonagem.doc, resolvedCharId) ||
+                new URL(resolvedCharId ? `/World/Popmundo.aspx/Character/Family/${resolvedCharId}` : '/World/Popmundo.aspx/Character/Family', location.origin).href;
+        }
+
+        // Passo 2: acessar "Família" -> "Familiares próximos" -> "Cônjuges" ativos (ignora Encerrado/Divorciados)
+        const pagFam = await buscarDocFetch(familyUrl);
+        if (!resolvedCharId) {
+            const ovFam = extrairDadosOverviewMonitor(pagFam.doc);
+            if (ovFam?.id) resolvedCharId = String(ovFam.id);
+            if (!resolvedCharName && ovFam?.name) resolvedCharName = ovFam.name;
+        }
+
+        let ativos = extrairConjugesAtivosDeFamiliaDoc(pagFam.doc, resolvedCharId);
+        if (!ativos.length && resolvedCharId) {
+            const urlFamId = new URL(`/World/Popmundo.aspx/Character/Family/${resolvedCharId}`, location.origin).href;
+            if (urlFamId !== familyUrl) {
+                try {
+                    const pagFamId = await buscarDocFetch(urlFamId);
+                    ativos = extrairConjugesAtivosDeFamiliaDoc(pagFamId.doc, resolvedCharId);
+                } catch (_) { /* ignore */ }
+            }
+        }
+        if (!ativos.length && resolvedCharId) {
+            try {
+                const urlRel = new URL(`/World/Popmundo.aspx/Character/Relations/${resolvedCharId}`, location.origin).href;
+                const pagRel = await buscarDocFetch(urlRel);
+                ativos = extrairConjugesDeRelacionamentosDoc(pagRel.doc, resolvedCharId);
+            } catch (_) { /* ignore */ }
+        }
+
+        if (!ativos.length) {
+            const emptyReg = {
+                charId: resolvedCharId,
+                charName: resolvedCharName,
+                spouses: [],
+                spouseId: '',
+                spouseName: '',
+                nextBirthdayIso: '',
+                nextBirthdayStr: '',
+                schemaV: SPOUSE_CACHE_SCHEMA_VERSION,
+                checkedAtMs: Date.now()
+            };
+            if (resolvedCharId) {
+                registrarSpouseNoCache(emptyReg);
+            }
+            return null;
+        }
+
+        // Passo 3: entrar individualmente em cada cônjuge ativo -> Histórico & Diversos -> Próximo aniversário
+        const detalhes = [];
+        for (const conj of ativos) {
+            let bday = null;
+            try {
+                bday = await buscarAniversarioConjugePorId(conj.spouseId, cityTodayIso, forcar);
+            } catch (_) { /* ignore */ }
+            detalhes.push({
+                spouseId: conj.spouseId,
+                spouseName: conj.spouseName,
+                nextBirthdayIso: bday?.nextBirthdayIso || '',
+                nextBirthdayStr: bday?.nextBirthdayStr || ''
+            });
+        }
+
+        const primeiro = detalhes[0];
+        const reg = {
+            charId: resolvedCharId,
+            charName: resolvedCharName,
+            spouses: detalhes,
+            spouseId: primeiro.spouseId,
+            spouseName: primeiro.spouseName,
+            nextBirthdayIso: primeiro.nextBirthdayIso,
+            nextBirthdayStr: primeiro.nextBirthdayStr,
+            schemaV: SPOUSE_CACHE_SCHEMA_VERSION,
+            checkedAtMs: Date.now()
+        };
+        if (resolvedCharId) {
+            registrarSpouseNoCache(reg);
+        }
+        return reg;
+    }
+
+    function capturarFamiliaPassivaSeNaPagina() {
+        if (typeof document === 'undefined' || typeof location === 'undefined') return;
+        const path = String(location.pathname || '');
+        const mFam = /^\/World\/Popmundo\.aspx\/Character\/Family(?:\/(\d+))?\/?$/i.exec(path);
+        if (!mFam) return;
+        const ativo = obterCharAtivoEmJogoMonitor(document);
+        const ov = extrairDadosOverviewMonitor(document);
+        const cid = ativo.charId || ov.id || '';
+        const cname = ativo.charName || ov.name || '';
+        if (!cid) return;
+        if (mFam[1] && String(mFam[1]) !== String(cid)) return;
+        const ativos = extrairConjugesAtivosDeFamiliaDoc(document, cid);
+        const anterior = obterSpouseParaChar(cid, cname);
+        if (!ativos.length) {
+            registrarSpouseNoCache({
+                charId: cid,
+                charName: cname,
+                spouses: [],
+                spouseId: '',
+                spouseName: '',
+                nextBirthdayIso: '',
+                nextBirthdayStr: '',
+                schemaV: SPOUSE_CACHE_SCHEMA_VERSION,
+                checkedAtMs: Date.now()
+            });
+            return;
+        }
+        const anteriores = normalizarListaConjuges(anterior);
+        if (anteriores.length === ativos.length && ativos.every(a => anteriores.some(p => p.spouseId === a.spouseId && p.nextBirthdayIso))) {
+            const mesclados = ativos.map(a => {
+                const hit = anteriores.find(p => p.spouseId === a.spouseId);
+                return {
+                    spouseId: a.spouseId,
+                    spouseName: a.spouseName,
+                    nextBirthdayIso: hit?.nextBirthdayIso || '',
+                    nextBirthdayStr: hit?.nextBirthdayStr || ''
+                };
+            });
+            registrarSpouseNoCache({
+                charId: cid,
+                charName: cname,
+                spouses: mesclados,
+                spouseId: mesclados[0].spouseId,
+                spouseName: mesclados[0].spouseName,
+                nextBirthdayIso: mesclados[0].nextBirthdayIso,
+                nextBirthdayStr: mesclados[0].nextBirthdayStr,
+                schemaV: SPOUSE_CACHE_SCHEMA_VERSION,
+                checkedAtMs: Date.now()
+            });
+        }
+    }
+
+    async function sincronizarConjugeAtivoBackground(forcar = false) {
+        if (spouseFetchPromise) return spouseFetchPromise;
+        if (typeof fetch !== 'function' || typeof document === 'undefined') return null;
+
+        const ativo = obterCharAtivoEmJogoMonitor(document);
+        const { cityTodayIso } = obterInfoRelogioPopmundoAtual(document);
+        const cacheKey = ativo.charId || ativo.normName || 'active';
+
+        if (!forcar && ativo.charId) {
+            const existente = obterSpouseParaChar(ativo.charId, ativo.charName);
+            if (entradaConjugeEstaAtualizada(existente, cityTodayIso)) return existente;
+        }
+
+        const agora = Date.now();
+        if (!forcar && spouseLastAttemptByChar[cacheKey] && agora - spouseLastAttemptByChar[cacheKey] < 60000) {
+            return null;
+        }
+        spouseLastAttemptByChar[cacheKey] = agora;
+
+        spouseFetchPromise = (async () => {
+            try {
+                const reg = await coletarConjugePersonagem(document, ativo.charId, ativo.charName, forcar);
+                if (reg && reg.charId) {
+                    const snap = carregarSnapshot();
+                    if (snap && Array.isArray(snap.chars)) {
+                        const updated = snap.chars.map(c => {
+                            if (String(c.id) !== String(reg.charId) && normalizarComparacao(c.name) !== normalizarComparacao(reg.charName)) {
+                                return c;
+                            }
+                            return { ...c, spouse: reg };
+                        });
+                        salvarSnapshot({ ...snap, chars: updated });
+                    }
+                }
+                renderizarAvisoCalendarioNoJogo();
+                if (estaAberto()) renderizarMonitor();
+                return reg;
+            } catch (_) {
+                return null;
+            } finally {
+                spouseFetchPromise = null;
+            }
+        })();
+
+        return spouseFetchPromise;
     }
 
     function calendarioPrecisaAtualizar(cache, force = false) {
@@ -1456,29 +2959,46 @@ export const ModuloMonitor = (() => {
         const cal = carregarCalendarioCache();
         if (!cal) return;
 
-        const { todayIso, todayEvent } = obterEventoHojeCalendario(cal, document);
+        const charAtivo = obterCharAtivoEmJogoMonitor(document);
+        const spouseAtivo = (charAtivo.charId || charAtivo.normName)
+            ? obterSpouseParaChar(charAtivo.charId, charAtivo.charName)
+            : null;
+
+        const { todayIso, todayEvent } = obterEventoHojeCalendario(cal, document, Date.now(), spouseAtivo);
         if (!todayEvent || !Array.isArray(todayEvent.items) || !todayEvent.items.length) return;
 
+        const dismissScope = spouseAtivo && todayEvent.items.some(it => it.isSpouseBirthday)
+            ? `${charAtivo.charId || charAtivo.normName || 'char'}:${todayEvent.dateIso}`
+            : String(todayEvent.dateIso || '');
         const dismissedIso = String(lerStorage(STORAGE_KEY_MONITOR_CALENDAR_DISMISSED, '') || '');
-        if (dismissedIso && dismissedIso === todayEvent.dateIso) return;
+        if (dismissedIso && (dismissedIso === dismissScope || dismissedIso === todayEvent.dateIso)) return;
 
         const tema = obterTema();
         const temFrank = todayEvent.items.some(it => it.isFrankDay);
+        const temSpouse = todayEvent.items.some(it => it.isSpouseBirthday);
         const nomesStr = todayEvent.items.map(obterNomeItemCalendario).join(', ');
         const isLight = Boolean(tema.isLight);
 
         const bg = temFrank
             ? (isLight ? '#fef3c7' : 'rgba(120, 53, 15, 0.92)')
-            : (isLight ? '#e0f2fe' : 'rgba(12, 74, 110, 0.92)');
+            : (temSpouse
+                ? (isLight ? '#fce7f3' : 'rgba(131, 24, 67, 0.92)')
+                : (isLight ? '#e0f2fe' : 'rgba(12, 74, 110, 0.92)'));
         const border = temFrank
             ? (isLight ? '#f59e0b' : '#fbbf24')
-            : (isLight ? '#0284c7' : '#38bdf8');
+            : (temSpouse
+                ? (isLight ? '#ec4899' : '#f472b6')
+                : (isLight ? '#0284c7' : '#38bdf8'));
         const txtColor = temFrank
             ? (isLight ? '#78350f' : '#fef3c7')
-            : (isLight ? '#0c4a6e' : '#e0f2fe');
+            : (temSpouse
+                ? (isLight ? '#831843' : '#fce7f3')
+                : (isLight ? '#0c4a6e' : '#e0f2fe'));
         const pillBg = temFrank
             ? (isLight ? '#fde68a' : 'rgba(245, 158, 11, 0.25)')
-            : (isLight ? '#bae6fd' : 'rgba(56, 189, 248, 0.22)');
+            : (temSpouse
+                ? (isLight ? '#fbcfe8' : 'rgba(244, 114, 182, 0.25)')
+                : (isLight ? '#bae6fd' : 'rgba(56, 189, 248, 0.22)'));
 
         const banner = document.createElement('div');
         banner.id = CALENDAR_BANNER_ID;
@@ -1510,11 +3030,12 @@ export const ModuloMonitor = (() => {
         const dicasHtml = dicasHoje.map(d =>
             `<div style="margin-top:3px;font-size:11.5px;">${d.icon} ${escaparHtml(d.text)}</div>`
         ).join('');
+        const iconeBanner = temFrank ? '🏛️' : (temSpouse ? '🎂' : '📅');
 
         banner.innerHTML = `
             <div style="flex:1;min-width:220px;">
                 <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-                    <span style="padding:1px 7px;border-radius:999px;font-size:10.5px;font-weight:700;background:${pillBg};border:1px solid ${border};">${temFrank ? '🏛️' : '📅'} ${escaparHtml(fmtUtils('Calendário · Dia {d} ({data})', 'Calendar · Day {d} ({data})', { d: todayEvent.day, data: todayEvent.dateStr }))}</span>
+                    <span style="padding:1px 7px;border-radius:999px;font-size:10.5px;font-weight:700;background:${pillBg};border:1px solid ${border};">${iconeBanner} ${escaparHtml(fmtUtils('Calendário · Dia {d} ({data})', 'Calendar · Day {d} ({data})', { d: todayEvent.day, data: todayEvent.dateStr }))}</span>
                     <strong style="font-size:12.5px;">${escaparHtml(nomesStr)}</strong>
                 </div>
                 ${janelaStockholmTexto ? `<div style="margin-top:2px;font-size:10.5px;opacity:0.92;">🕐 ${escaparHtml(janelaStockholmTexto)}</div>` : ''}
@@ -1558,7 +3079,7 @@ export const ModuloMonitor = (() => {
         const btnDismiss = banner.querySelector('#pm-cal-alert-dismiss');
         if (btnDismiss) {
             btnDismiss.onclick = () => {
-                salvarStorage(STORAGE_KEY_MONITOR_CALENDAR_DISMISSED, todayEvent.dateIso || todayIso);
+                salvarStorage(STORAGE_KEY_MONITOR_CALENDAR_DISMISSED, dismissScope);
                 if (banner.parentNode) banner.parentNode.removeChild(banner);
             };
         }
@@ -2014,7 +3535,7 @@ export const ModuloMonitor = (() => {
         return { status: 'none', age, songName: '', writtenDate: '', daysSince: null, daysRemaining: null, ready: false, totalSongs: lista.length };
     }
 
-    function montarRegistroPersonagem(overview, nomeFallback, diaryAnalysis, isCurrent, bhStatus = null) {
+    function montarRegistroPersonagem(overview, nomeFallback, diaryAnalysis, isCurrent, bhStatus = null, spouseInfo = null) {
         const info = {
             id: overview?.id || '',
             name: overview?.name || nomeFallback || 'Personagem',
@@ -2023,24 +3544,107 @@ export const ModuloMonitor = (() => {
             health: typeof overview?.health === 'number' ? overview.health : null,
             focusFree: overview?.focusFree || '',
             focusCareer: overview?.focusCareer || '',
+            xp: typeof overview?.xp === 'number' ? overview.xp : null,
+            city: overview?.city || '',
+            cash: overview?.cash || '',
+            messagesCount: typeof overview?.messagesCount === 'number' ? overview.messagesCount : null,
+            notificationsCount: typeof overview?.notificationsCount === 'number' ? overview.notificationsCount : null,
             lastDiaryFocusChange: diaryAnalysis?.lastFocusChange || null,
             bhStatus: bhStatus || null,
+            spouse: spouseInfo || null,
             isCurrent: Boolean(isCurrent)
         };
-        info.alerts = montarAlertasCompletosPersonagem(info, diaryAnalysis, bhStatus);
+        info.alerts = montarAlertasCompletosPersonagem(info, diaryAnalysis, bhStatus, spouseInfo);
         return info;
+    }
+
+    async function buscarNotificacoesMenuWebService(maxCount = null) {
+        try {
+            const wsUrl = new URL('/WebServices/A/Open.asmx/GetMenuNotifications', location.origin).href;
+            const resp = await fetch(wsUrl, {
+                method: 'POST',
+                credentials: 'include',
+                cache: 'no-store',
+                headers: {
+                    'Content-Type': 'application/json; charset=utf-8',
+                    'X-Requested-With': 'XMLHttpRequest'
+                },
+                body: '{}'
+            });
+            if (!resp.ok) return null;
+            const txt = await resp.text();
+            if (!txt) return null;
+            let parsed = txt;
+            try { parsed = JSON.parse(txt); } catch (_) {}
+            const split = extrairNotificacoesDeMenuWebService(parsed, maxCount);
+            if (typeof split.messagesCount === 'number' && typeof split.notificationsCount === 'number') {
+                return split;
+            }
+        } catch (_) {}
+        return null;
+    }
+
+    async function resolverSplitNotificacoesPersonagem(overview) {
+        if (!overview) return overview;
+        if (typeof overview.messagesCount === 'number' && typeof overview.notificationsCount === 'number') {
+            return overview;
+        }
+        const capCount = (typeof overview.badgeTotal === 'number' && overview.badgeTotal > 0) ? overview.badgeTotal : null;
+        const wsSplit = await buscarNotificacoesMenuWebService(capCount);
+        if (wsSplit && typeof wsSplit.messagesCount === 'number' && typeof wsSplit.notificationsCount === 'number') {
+            const totalWs = wsSplit.messagesCount + wsSplit.notificationsCount;
+            return {
+                ...overview,
+                badgeTotal: typeof overview.badgeTotal === 'number' && overview.badgeTotal > 0 ? overview.badgeTotal : totalWs,
+                messagesCount: wsSplit.messagesCount,
+                notificationsCount: wsSplit.notificationsCount
+            };
+        }
+
+        if (typeof overview.badgeTotal !== 'number' || overview.badgeTotal <= 0) {
+            return overview;
+        }
+        const candUrls = [
+            overview.notifPageHref,
+            '/World/Popmundo.aspx/Character/Notifications',
+            '/World/Popmundo.aspx/Notifications',
+            '/World/Popmundo.aspx/User/Notifications'
+        ].filter(Boolean);
+
+        for (const rawUrl of candUrls) {
+            try {
+                const absUrl = new URL(rawUrl, location.origin).href;
+                const pagNotif = await buscarDocFetch(absUrl);
+                const split = extrairContagemPaginaNotificacoes(pagNotif.doc, overview.badgeTotal);
+                if (typeof split.messagesCount === 'number' && typeof split.notificationsCount === 'number') {
+                    return {
+                        ...overview,
+                        messagesCount: split.messagesCount,
+                        notificationsCount: split.notificationsCount
+                    };
+                }
+            } catch (_) {}
+        }
+        return overview;
     }
 
     async function coletarRegistroCompleto(docOverview, overview, nomeFallback, isCurrent) {
         const diario = await coletarDiarioEAnalisar(docOverview);
-        const ovComNome = { ...overview, name: overview?.name || nomeFallback };
+        const ovComNotif = await resolverSplitNotificacoesPersonagem({ ...overview, name: overview?.name || nomeFallback });
+        const ovComNome = ovComNotif;
         let bhStatus = null;
         try {
             bhStatus = await coletarStatusBhPersonagem(docOverview, ovComNome);
         } catch (err) {
             console.warn('[Popmundo Utils - Monitor] Falha ao ler BH de', ovComNome.name, err);
         }
-        return montarRegistroPersonagem(ovComNome, nomeFallback, diario, isCurrent, bhStatus);
+        let spouseInfo = null;
+        try {
+            spouseInfo = await coletarConjugePersonagem(docOverview, ovComNome.id, ovComNome.name, false);
+        } catch (err) {
+            console.warn('[Popmundo Utils - Monitor] Falha ao ler cônjuge de', ovComNome.name, err);
+        }
+        return montarRegistroPersonagem(ovComNome, nomeFallback, diario, isCurrent, bhStatus, spouseInfo);
     }
 
     function encontrarGuidNoDropdownDoc(doc, nomeAlvo) {
@@ -2230,6 +3834,15 @@ export const ModuloMonitor = (() => {
                 atualizarProgresso(fmtUtils('Verificando 1: {name}...', 'Checking 1: {name}...', { name: nomeAtivoBarra }));
                 const ovIni = extrairDadosOverviewMonitor(pagAtual.doc);
                 if (!ovIni.name) ovIni.name = nomeAtivoBarra;
+                if (ovIni.badgeTotal === null || (ovIni.badgeTotal > 0 && ovIni.messagesCount === null)) {
+                    const liveNotif = extrairNotificacoesTopoMonitor(document);
+                    if (typeof liveNotif.badgeTotal === 'number') {
+                        ovIni.badgeTotal = liveNotif.badgeTotal;
+                        if (liveNotif.notifPageHref && !ovIni.notifPageHref) ovIni.notifPageHref = liveNotif.notifPageHref;
+                        if (typeof liveNotif.messagesCount === 'number') ovIni.messagesCount = liveNotif.messagesCount;
+                        if (typeof liveNotif.notificationsCount === 'number') ovIni.notificationsCount = liveNotif.notificationsCount;
+                    }
+                }
                 idAtivoInicial = ovIni.id;
                 registroInicial = await coletarRegistroCompleto(pagAtual.doc, ovIni, nomeAtivoBarra, true);
                 resultados.push(registroInicial);
@@ -2489,6 +4102,16 @@ export const ModuloMonitor = (() => {
                         { alvo: alerta.target || 'BH', data: alerta.date || '—', dias: alerta.daysSince ?? 60 }
                     )
                 };
+            case 'spouse_birthday':
+                return {
+                    icon: '🎂',
+                    severity: 'info',
+                    text: fmtUtils(
+                        'Aniversário de {alvo} (cônjuge)! Dê um bolo de aniversário para a pessoa amada e um cartão de aniversário.',
+                        "Spouse {alvo}'s birthday! Give a birthday cake and a birthday card to your loved one.",
+                        { alvo: alerta.target || '' }
+                    )
+                };
             default:
                 return {
                     icon: '⚠️',
@@ -2591,7 +4214,24 @@ export const ModuloMonitor = (() => {
         }
 
         const snap = carregarSnapshot();
-        const chars = Array.isArray(snap?.chars) ? snap.chars : [];
+        const charsRaw = Array.isArray(snap?.chars) ? snap.chars : [];
+        const infoClockRender = obterInfoRelogioPopmundoAtual(document);
+        const chars = charsRaw.map(c => {
+            const baseAlerts = Array.isArray(c.alerts) ? c.alerts : [];
+            const sp = c.spouse || obterSpouseParaChar(c.id, c.name);
+            const semSpouseAntigo = baseAlerts.filter(a => a.type !== 'spouse_birthday');
+            normalizarListaConjuges(sp).forEach(itemSp => {
+                if (itemSp.spouseId && itemSp.nextBirthdayIso && itemSp.nextBirthdayIso === infoClockRender.cityTodayIso) {
+                    semSpouseAntigo.push({
+                        type: 'spouse_birthday',
+                        target: itemSp.spouseName || '',
+                        date: itemSp.nextBirthdayStr || '',
+                        time: ''
+                    });
+                }
+            });
+            return { ...c, spouse: sp || null, alerts: semSpouseAntigo };
+        });
         const comAlertas = chars.filter(c => Array.isArray(c.alerts) && c.alerts.length > 0);
         const totalAlertas = comAlertas.reduce((s, c) => s + c.alerts.length, 0);
 
@@ -2735,6 +4375,43 @@ export const ModuloMonitor = (() => {
                 ? `<button type="button" class="pm-monitor-go-char" data-exibir-idx="${idxExibir}" title="${escaparHtml(tUtils('Ir para este personagem', 'Go to this character'))}" style="padding:2px 7px;border-radius:5px;font-size:10px;font-weight:700;cursor:pointer;flex-shrink:0;${btnPrimaryCss}">${tUtils('Ir para o char', 'Go to char')}</button>`
                 : '';
 
+            const ativoPill = c.isCurrent
+                ? `<span style="padding:1px 6px;border-radius:999px;font-size:9.5px;font-weight:700;background:${tema.accentSoft};color:${tema.accent};border:1px solid ${tema.accent};flex-shrink:0;">${tUtils('Ativo', 'Active')}</span>`
+                : '';
+
+            const svgXp = '<svg viewBox="0 0 24 24" width="11" height="11" fill="currentColor" aria-hidden="true"><path d="M12 2l2.15 5.85L20 10l-5.85 2.15L12 18l-2.15-5.85L4 10l5.85-2.15L12 2z"/><circle cx="19" cy="4" r="1.4"/><circle cx="5" cy="19" r="1.2"/></svg>';
+            const svgGps = '<svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>';
+            const svgCash = '<svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="12" x="2" y="6" rx="2"/><circle cx="12" cy="12" r="2"/><path d="M6 12h.01M18 12h.01"/></svg>';
+            const svgMsg = '<svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg>';
+            const svgBell = '<svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>';
+
+            const xpEst = tema.isLight
+                ? { bg: '#fef3c7', border: '#f59e0b', color: '#b45309' }
+                : { bg: 'rgba(245,158,11,0.16)', border: 'rgba(251,191,36,0.48)', color: '#fcd34d' };
+            const gpsEst = tema.isLight
+                ? { bg: '#e0f2fe', border: '#7dd3fc', color: '#0369a1' }
+                : { bg: 'rgba(56,189,248,0.14)', border: 'rgba(56,189,248,0.38)', color: '#7dd3fc' };
+            const cashEst = tema.isLight
+                ? { bg: '#dcfce7', border: '#86efac', color: '#15803d' }
+                : { bg: 'rgba(34,197,94,0.14)', border: 'rgba(74,222,128,0.38)', color: '#86efac' };
+
+            const msgNum = typeof c.messagesCount === 'number' ? c.messagesCount : null;
+            const notifNum = typeof c.notificationsCount === 'number' ? c.notificationsCount : null;
+            const msgEst = (msgNum && msgNum > 0)
+                ? (tema.isLight ? { bg: '#ede9fe', border: '#a78bfa', color: '#5b21b6' } : { bg: 'rgba(139,92,246,0.2)', border: 'rgba(167,139,250,0.5)', color: '#ddd6fe' })
+                : { bg: tema.surface, border: tema.cardBorder, color: tema.muted };
+            const notifEst = (notifNum && notifNum > 0)
+                ? (tema.isLight ? { bg: '#ffedd5', border: '#fb923c', color: '#9a3412' } : { bg: 'rgba(249,115,22,0.18)', border: 'rgba(251,146,60,0.5)', color: '#fed7aa' })
+                : { bg: tema.surface, border: tema.cardBorder, color: tema.muted };
+
+            const xpValTxt = typeof c.xp === 'number' ? `${c.xp}` : '—';
+            const xpPill = `<span style="display:inline-flex;align-items:center;gap:3px;padding:2px 6px;border-radius:6px;font-size:10.5px;font-weight:700;background:${xpEst.bg};border:1px solid ${xpEst.border};color:${xpEst.color};" title="${escaparHtml(tUtils('XP disponível', 'Available XP'))}">${svgXp}<span>${xpValTxt}</span></span>`;
+
+            const cityPill = `<span style="display:inline-flex;align-items:center;gap:3px;max-width:128px;padding:2px 6px;border-radius:6px;font-size:10px;font-weight:600;background:${gpsEst.bg};border:1px solid ${gpsEst.border};color:${gpsEst.color};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="${escaparHtml(tUtils('Cidade atual:', 'Current city:'))} ${escaparHtml(c.city || '—')}">${svgGps}<span style="overflow:hidden;text-overflow:ellipsis;">${escaparHtml(c.city || '—')}</span></span>`;
+            const cashPill = `<span style="display:inline-flex;align-items:center;gap:3px;padding:2px 6px;border-radius:6px;font-size:10px;font-weight:700;background:${cashEst.bg};border:1px solid ${cashEst.border};color:${cashEst.color};font-variant-numeric:tabular-nums;white-space:nowrap;" title="${escaparHtml(tUtils('Dinheiro em mãos:', 'Cash on hand:'))} ${escaparHtml(c.cash || '—')}">${svgCash}<span>${escaparHtml(c.cash || '—')}</span></span>`;
+            const msgPill = `<span style="display:inline-flex;align-items:center;gap:3px;padding:2px 6px;border-radius:6px;font-size:10px;font-weight:700;background:${msgEst.bg};border:1px solid ${msgEst.border};color:${msgEst.color};white-space:nowrap;" title="${escaparHtml(tUtils('Mensagens nas notificações', 'Messages in notifications'))}">${svgMsg}<span>${msgNum !== null ? msgNum : '—'}</span></span>`;
+            const bellPill = `<span style="display:inline-flex;align-items:center;gap:3px;padding:2px 6px;border-radius:6px;font-size:10px;font-weight:700;background:${notifEst.bg};border:1px solid ${notifEst.border};color:${notifEst.color};white-space:nowrap;" title="${escaparHtml(tUtils('Outras notificações', 'Other notifications'))}">${svgBell}<span>${notifNum !== null ? notifNum : '—'}</span></span>`;
+
             const alertasHtml = temAlerta
                 ? alertas.map(al => {
                     const desc = descreverAlerta(al);
@@ -2747,20 +4424,29 @@ export const ModuloMonitor = (() => {
                 : `<div style="margin-top:4px;font-size:10.5px;color:${tema.isLight ? '#15803d' : '#86efac'};font-weight:600;">✓ ${tUtils('Nenhum alerta ativo', 'No active alerts')}</div>`;
 
             const focoLinha = c.focusCareer
-                ? `<div style="margin-top:3px;font-size:10.5px;color:${tema.muted};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="${escaparHtml(c.focusCareer)}">🎯 ${escaparHtml(tUtils('Foco:', 'Focus:'))} <span style="color:${tema.text};font-weight:600;">${escaparHtml(c.focusCareer)}</span></div>`
+                ? `<div style="margin-top:4px;font-size:10.5px;color:${tema.muted};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="${escaparHtml(c.focusCareer)}">🎯 ${escaparHtml(tUtils('Foco:', 'Focus:'))} <span style="color:${tema.text};font-weight:600;">${escaparHtml(c.focusCareer)}</span></div>`
                 : '';
 
             return `<div style="padding:8px 9px;border-radius:8px;background:${tema.card};border:1px solid ${cardBorder};">
-                <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">
-                    <div style="display:flex;align-items:center;gap:5px;min-width:0;flex:1;flex-wrap:wrap;">
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+                    <div style="display:flex;align-items:center;gap:5px;min-width:0;flex:1;">
                         <strong style="font-size:12px;color:${tema.text};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="${escaparHtml(c.name)}">${escaparHtml(c.name)}</strong>
-                        ${btnIrChar}
-                        ${c.isCurrent ? `<span style="padding:1px 5px;border-radius:999px;font-size:9.5px;font-weight:700;background:${tema.accentSoft};color:${tema.accent};border:1px solid ${tema.accent};flex-shrink:0;">${tUtils('Ativo', 'Active')}</span>` : ''}
+                        ${ativoPill}
                     </div>
                     <div style="display:flex;align-items:center;gap:4px;flex-shrink:0;">
                         <span style="padding:2px 6px;border-radius:6px;font-size:10.5px;font-weight:700;background:${corHumor.bg};border:1px solid ${corHumor.border};color:${corHumor.color};" title="${tUtils('Humor', 'Mood')}">😊 ${typeof c.mood === 'number' ? `${c.mood}%` : '—'}</span>
                         <span style="padding:2px 6px;border-radius:6px;font-size:10.5px;font-weight:700;background:${corSaude.bg};border:1px solid ${corSaude.border};color:${corSaude.color};" title="${tUtils('Saúde', 'Health')}">❤️ ${typeof c.health === 'number' ? `${c.health}%` : '—'}</span>
+                        ${xpPill}
                     </div>
+                </div>
+                <div style="margin-top:5px;padding-top:5px;border-top:1px dashed ${tema.cardBorder};display:flex;align-items:center;justify-content:space-between;gap:4px;flex-wrap:wrap;">
+                    <div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap;min-width:0;flex:1;">
+                        ${cityPill}
+                        ${cashPill}
+                        ${msgPill}
+                        ${bellPill}
+                    </div>
+                    ${btnIrChar ? `<div style="display:flex;align-items:center;gap:4px;flex-shrink:0;margin-left:auto;">${btnIrChar}</div>` : ''}
                 </div>
                 ${focoLinha}
                 ${alertasHtml}
@@ -2781,7 +4467,41 @@ export const ModuloMonitor = (() => {
                 : '');
 
         const calCache = carregarCalendarioCache();
-        const calResumo = calCache ? obterEventoHojeCalendario(calCache, document) : null;
+        const charAtivoCal = obterCharAtivoEmJogoMonitor(document);
+        const charsListaCal = [];
+        const idsCalVistos = new Set();
+        const addCharOpcaoCal = (cid, cname, isCur = false) => {
+            const idStr = String(cid || '').trim();
+            const nStr = String(cname || '').trim();
+            if (!idStr && !nStr) return;
+            const chaveUnica = idStr || `n:${normalizarComparacao(nStr)}`;
+            if (idsCalVistos.has(chaveUnica)) return;
+            idsCalVistos.add(chaveUnica);
+            charsListaCal.push({ id: idStr || chaveUnica, name: nStr || `Char ${idStr}`, isCurrent: isCur });
+        };
+        if (charAtivoCal.charId || charAtivoCal.charName) {
+            addCharOpcaoCal(charAtivoCal.charId, charAtivoCal.charName, true);
+        }
+        chars.forEach(c => addCharOpcaoCal(c.id, c.name, Boolean(c.isCurrent)));
+        const spCacheAll = carregarSpouseCache();
+        Object.values(spCacheAll.byCharId || {}).forEach(sp => addCharOpcaoCal(sp.charId, sp.charName, false));
+
+        if (!calSelectedCharId || !charsListaCal.some(ch => ch.id === calSelectedCharId)) {
+            calSelectedCharId = (charAtivoCal.charId && charsListaCal.some(ch => ch.id === charAtivoCal.charId))
+                ? charAtivoCal.charId
+                : (charsListaCal[0]?.id || '');
+        }
+        const selectedCalCharObj = charsListaCal.find(ch => ch.id === calSelectedCharId) || charsListaCal[0] || null;
+        const selectedSpouseInfo = selectedCalCharObj
+            ? obterSpouseParaChar(selectedCalCharObj.id, selectedCalCharObj.name)
+            : null;
+        const activeSpouseInfo = (charAtivoCal.charId || charAtivoCal.normName)
+            ? obterSpouseParaChar(charAtivoCal.charId, charAtivoCal.charName)
+            : null;
+
+        const calResumo = calCache ? obterEventoHojeCalendario(calCache, document, Date.now(), activeSpouseInfo) : null;
+        const calSelecionado = calCache ? obterCalendarioComConjugeParaChar(calCache, selectedSpouseInfo) : null;
+        const calResumoSelecionado = calCache ? obterEventoHojeCalendario(calCache, document, Date.now(), selectedSpouseInfo) : null;
 
         let conteudoScrollHtml = cardsHtml || corpoVazio;
         if (filtroAtivo === 'calendar') {
@@ -2798,46 +4518,98 @@ export const ModuloMonitor = (() => {
                 return escaparHtml(baseTxt);
             };
 
-            const importantDays = Array.isArray(calCache?.importantDays) ? calCache.importantDays : [];
+            const selectCharCalHtml = charsListaCal.length
+                ? `<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                    <span style="font-size:10.5px;font-weight:700;color:${tema.muted};">${escaparHtml(tUtils('Personagem:', 'Character:'))}</span>
+                    <select id="pm-monitor-cal-char" style="flex:1;min-width:140px;padding:3px 6px;border-radius:6px;font-size:11px;font-weight:600;background:${tema.surface};color:${tema.text};border:1px solid ${tema.border};">
+                        ${charsListaCal.map(ch => `<option value="${escaparHtml(ch.id)}" ${ch.id === selectedCalCharObj?.id ? 'selected' : ''}>${escaparHtml(ch.name)}${ch.isCurrent ? ` (${tUtils('Ativo', 'Active')})` : ''}</option>`).join('')}
+                    </select>
+                </div>`
+                : '';
+
+            const listaSpousesSel = normalizarListaConjuges(selectedSpouseInfo);
+            const formatarRotuloSpouse = (spItem) => {
+                if (!spItem.nextBirthdayStr) return `<strong>${escaparHtml(spItem.spouseName)}</strong>`;
+                const calcDia = calCache ? calcularDiaNoJogoParaDataIso(spItem.nextBirthdayIso, calCache) : null;
+                const extraDia = calcDia?.day ? ` (${fmtUtils('Dia {d}', 'Day {d}', { d: calcDia.day })})` : '';
+                return `<strong>${escaparHtml(spItem.spouseName)}</strong> · 🎂 ${escaparHtml(`${spItem.nextBirthdayStr}${extraDia}`)}`;
+            };
+            const spouseResumoHtml = selectedCalCharObj
+                ? (listaSpousesSel.length === 1
+                    ? `<div style="font-size:10.5px;color:${tema.text};">💍 ${escaparHtml(fmtUtils('Cônjuge de {char}:', 'Spouse of {char}:', { char: selectedCalCharObj.name }))} ${formatarRotuloSpouse(listaSpousesSel[0])}</div>`
+                    : (listaSpousesSel.length > 1
+                        ? `<div style="font-size:10.5px;color:${tema.text};display:flex;flex-direction:column;gap:2px;">
+                            <div>💍 ${escaparHtml(fmtUtils('Cônjuges ativos de {char} ({n}):', 'Active spouses of {char} ({n}):', { char: selectedCalCharObj.name, n: listaSpousesSel.length }))}</div>
+                            ${listaSpousesSel.map(spItem => `<div style="padding-left:14px;">• ${formatarRotuloSpouse(spItem)}</div>`).join('')}
+                        </div>`
+                        : (selectedSpouseInfo && selectedSpouseInfo.checkedAtMs
+                            ? `<div style="font-size:10px;color:${tema.muted};">💍 ${escaparHtml(fmtUtils('{char}: sem casamento ativo.', '{char}: no active marriage.', { char: selectedCalCharObj.name }))}</div>`
+                            : `<div style="font-size:10px;color:${tema.muted};">💍 ${escaparHtml(tUtils('Clique em Atualizar (ou Atualizar calendário) para ler o(s) cônjuge(s).', 'Click Refresh (or Refresh calendar) to read spouse info.'))}</div>`)))
+                : '';
+
+            const importantDays = Array.isArray(calSelecionado?.importantDays) ? calSelecionado.importantDays : [];
             const headerCalHtml = `
                 <div style="padding:8px 9px;border-radius:8px;background:${tema.card};border:1px solid ${tema.cardBorder};display:flex;flex-direction:column;gap:5px;">
                     <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">
                         <div style="font-size:11.5px;font-weight:700;color:${tema.text};">
                             📅 ${escaparHtml(tUtils('Datas Importantes do Jogo', 'Important Game Dates'))}
-                            ${calResumo?.domGameYear ? `<span style="color:${tema.accent};">· ${escaparHtml(fmtUtils('Ano {y}', 'Year {y}', { y: calResumo.domGameYear }))}</span>` : ''}
+                            ${calResumoSelecionado?.domGameYear ? `<span style="color:${tema.accent};">· ${escaparHtml(fmtUtils('Ano {y}', 'Year {y}', { y: calResumoSelecionado.domGameYear }))}</span>` : ''}
                         </div>
                         <button id="pm-monitor-cal-refresh" type="button" style="padding:3px 8px;border-radius:6px;font-size:10.5px;font-weight:700;cursor:pointer;${btnSecCss}" ${calendarLoading ? 'disabled' : ''}>
                             ${calendarLoading ? `⏳ ${tUtils('Buscando...', 'Fetching...')}` : `🔄 ${tUtils('Atualizar calendário', 'Refresh calendar')}`}
                         </button>
                     </div>
+                    ${selectCharCalHtml}
+                    ${spouseResumoHtml}
                     <div style="font-size:10.5px;color:${tema.muted};">
-                        ${calResumo?.domGameDay
-                            ? escapaLinhaDiaAtual(calResumo)
+                        ${calResumoSelecionado?.domGameDay
+                            ? escapaLinhaDiaAtual(calResumoSelecionado)
                             : (calCache?.fetchedAtMs ? fmtUtils('Sincronizado às {hora}', 'Synced at {hora}', { hora: formatarHoraLocal(calCache.fetchedAtMs) }) : tUtils('Clique em Atualizar calendário para buscar as datas da cidade.', 'Click Refresh calendar to fetch city dates.'))}
                     </div>
                     ${calendarError ? `<div style="padding:4px 7px;border-radius:6px;background:${tema.isLight ? '#fee2e2' : 'rgba(239,68,68,0.16)'};border:1px solid ${tema.isLight ? '#f87171' : 'rgba(248,113,113,0.45)'};color:${tema.isLight ? '#b91c1c' : '#fca5a5'};font-size:10.5px;">${escaparHtml(calendarError)}</div>` : ''}
                 </div>
             `;
 
+            const listaNextYear = Array.isArray(calSelecionado?.spouseNextYearList)
+                ? calSelecionado.spouseNextYearList
+                : (calSelecionado?.spouseNextYear ? [calSelecionado.spouseNextYear] : []);
+            const spouseNextYearHtml = listaNextYear.map(ny => `
+                <div style="padding:7px 9px;border-radius:8px;background:${tema.card};border:1px solid ${tema.cardBorder};">
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">
+                        <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
+                            <span style="padding:1px 6px;border-radius:5px;font-size:10px;font-weight:700;background:${tema.surface};color:${tema.text};border:1px solid ${tema.cardBorder};">${escaparHtml(fmtUtils('Dia {d} · Ano {y}', 'Day {d} · Year {y}', { d: ny.day, y: ny.gameYear || '—' }))}</span>
+                            <span style="font-size:10.5px;font-weight:600;color:${tema.muted};">${escaparHtml(ny.dateStr)}</span>
+                        </div>
+                        <span style="padding:1px 6px;border-radius:999px;font-size:9.5px;font-weight:600;background:${tema.accentSoft};color:${tema.accent};border:1px solid ${tema.accent};">${tUtils('Próximo ano', 'Next year')}</span>
+                    </div>
+                    <div style="margin-top:4px;font-size:11.5px;font-weight:700;color:${tema.text};">
+                        🎂 ${escaparHtml(ny.name)}
+                    </div>
+                </div>
+            `).join('');
+
             const calItemsHtml = importantDays.length
                 ? importantDays.map(ev => {
                     const hasFrank = ev.items.some(it => it.isFrankDay);
-                    const refDateCard = hasFrank ? (calResumo?.stockholmIso || calResumo?.todayIso) : calResumo?.todayIso;
-                    const isToday = Boolean(calResumo && (
+                    const hasSpouse = ev.items.some(it => it.isSpouseBirthday);
+                    const refDateCard = hasFrank ? (calResumoSelecionado?.stockholmIso || calResumoSelecionado?.todayIso) : calResumoSelecionado?.todayIso;
+                    const isToday = Boolean(calResumoSelecionado && (
                         hasFrank
-                            ? ev.dateIso === calResumo.stockholmIso
-                            : (ev.dateIso === calResumo.todayIso || (calResumo.domGameDay && ev.day === calResumo.domGameDay && (!calCache?.gameYear || !calResumo.domGameYear || calCache.gameYear === calResumo.domGameYear)))
+                            ? ev.dateIso === calResumoSelecionado.stockholmIso
+                            : (ev.dateIso === calResumoSelecionado.todayIso || (calResumoSelecionado.domGameDay && ev.day === calResumoSelecionado.domGameDay && (!calCache?.gameYear || !calResumoSelecionado.domGameYear || calCache.gameYear === calResumoSelecionado.domGameYear)))
                     ));
                     const isPast = Boolean(!isToday && refDateCard && ev.dateIso < refDateCard);
                     const weekdayClean = String(ev.weekday || '').replace(/^\d+\s*/, '');
                     const nomesStr = ev.items.map(obterNomeItemCalendario).join(', ');
                     const borderCard = isToday
-                        ? (hasFrank ? (tema.isLight ? '#f59e0b' : '#fbbf24') : (tema.isLight ? '#0284c7' : '#38bdf8'))
+                        ? (hasFrank ? (tema.isLight ? '#f59e0b' : '#fbbf24') : (hasSpouse ? (tema.isLight ? '#ec4899' : '#f472b6') : (tema.isLight ? '#0284c7' : '#38bdf8')))
                         : tema.cardBorder;
                     const bgCard = isToday
                         ? (hasFrank
                             ? (tema.isLight ? '#fef3c7' : 'rgba(120, 53, 15, 0.35)')
-                            : (tema.isLight ? '#e0f2fe' : 'rgba(12, 74, 110, 0.35)'))
+                            : (hasSpouse
+                                ? (tema.isLight ? '#fce7f3' : 'rgba(131, 24, 67, 0.35)')
+                                : (tema.isLight ? '#e0f2fe' : 'rgba(12, 74, 110, 0.35)')))
                         : tema.card;
                     const statusBadge = isToday
                         ? `<span style="padding:1px 6px;border-radius:999px;font-size:9.5px;font-weight:700;background:${tema.isLight ? '#dcfce7' : 'rgba(34,197,94,0.2)'};color:${tema.isLight ? '#15803d' : '#86efac'};border:1px solid ${tema.isLight ? '#4ade80' : 'rgba(74,222,128,0.45)'};">${tUtils('HOJE', 'TODAY')}</span>`
@@ -2847,8 +4619,9 @@ export const ModuloMonitor = (() => {
                     const janelaTexto = hasFrank ? descreverJanelaStockholmMonitor(ev.dateIso, ev.dateStr) : '';
                     const dicasHojeCard = isToday ? obterDicasEventosDiaCalendario(ev) : [];
                     const dicasCardHtml = dicasHojeCard.map(d =>
-                        `<div style="margin-top:4px;padding:4px 7px;border-radius:6px;background:${tema.isLight ? (hasFrank ? '#fffbeb' : '#f0f9ff') : (hasFrank ? 'rgba(245,158,11,0.14)' : 'rgba(56,189,248,0.14)')};border:1px solid ${tema.isLight ? (hasFrank ? '#fbbf24' : '#38bdf8') : (hasFrank ? 'rgba(251,191,36,0.38)' : 'rgba(56,189,248,0.38)')};color:${tema.isLight ? (hasFrank ? '#78350f' : '#0c4a6e') : (hasFrank ? '#fde68a' : '#bae6fd')};font-size:10.5px;line-height:1.35;">${d.icon} ${escaparHtml(d.text)}</div>`
+                        `<div style="margin-top:4px;padding:4px 7px;border-radius:6px;background:${tema.isLight ? (hasFrank ? '#fffbeb' : (hasSpouse ? '#fdf2f8' : '#f0f9ff')) : (hasFrank ? 'rgba(245,158,11,0.14)' : (hasSpouse ? 'rgba(244,114,182,0.14)' : 'rgba(56,189,248,0.14)'))};border:1px solid ${tema.isLight ? (hasFrank ? '#fbbf24' : (hasSpouse ? '#f472b6' : '#38bdf8')) : (hasFrank ? 'rgba(251,191,36,0.38)' : (hasSpouse ? 'rgba(244,114,182,0.38)' : 'rgba(56,189,248,0.38)'))};color:${tema.isLight ? (hasFrank ? '#78350f' : (hasSpouse ? '#831843' : '#0c4a6e')) : (hasFrank ? '#fde68a' : (hasSpouse ? '#fbcfe8' : '#bae6fd'))};font-size:10.5px;line-height:1.35;">${d.icon} ${escaparHtml(d.text)}</div>`
                     ).join('');
+                    const iconeCard = hasFrank ? '🏛️ ' : (hasSpouse ? '🎂 ' : '🎉 ');
 
                     return `<div style="padding:7px 9px;border-radius:8px;background:${bgCard};border:1px solid ${borderCard};opacity:${isPast ? '0.72' : '1'};">
                         <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">
@@ -2859,7 +4632,7 @@ export const ModuloMonitor = (() => {
                             ${statusBadge}
                         </div>
                         <div style="margin-top:4px;font-size:11.5px;font-weight:700;color:${tema.text};">
-                            ${hasFrank ? '🏛️ ' : '🎉 '}${escaparHtml(nomesStr)}
+                            ${iconeCard}${escaparHtml(nomesStr)}
                         </div>
                         ${janelaTexto ? `<div style="margin-top:2px;font-size:10px;color:${tema.muted};">🕐 ${escaparHtml(janelaTexto)}</div>` : ''}
                         ${dicasCardHtml}
@@ -2871,20 +4644,21 @@ export const ModuloMonitor = (() => {
                         : tUtils('Nenhuma data importante carregada ainda. Clique em Atualizar calendário.', 'No important dates loaded yet. Click Refresh calendar.')}
                 </div>`;
 
-            conteudoScrollHtml = `${headerCalHtml}${calItemsHtml}<div style="font-size:10px;color:${tema.muted};text-align:center;padding:2px 4px;">${escaparHtml(tUtils('Somente datas importantes em preto no calendário + Dia de Frank (dia 27).', 'Only black important calendar dates + Frank\'s Day (day 27).'))}</div>`;
+            conteudoScrollHtml = `${headerCalHtml}${calItemsHtml}${spouseNextYearHtml}<div style="font-size:10px;color:${tema.muted};text-align:center;padding:2px 4px;">${escaparHtml(tUtils('Datas importantes do jogo + Dia de Frank (dia 27) + aniversário do cônjuge do char selecionado.', 'Important game dates + Frank\'s Day (day 27) + selected character\'s spouse birthday.'))}</div>`;
         }
 
         const todayBannerMonitorHtml = (filtroAtivo !== 'calendar' && calResumo?.todayEvent?.items?.length)
             ? (() => {
                 const ev = calResumo.todayEvent;
                 const temF = ev.items.some(it => it.isFrankDay);
+                const temS = ev.items.some(it => it.isSpouseBirthday);
                 const estCal = corAlerta(temF ? 'warn' : 'info', tema.isLight);
                 const titulo = ev.items.map(obterNomeItemCalendario).join(', ');
                 const janela = temF ? descreverJanelaStockholmMonitor(ev.dateIso, ev.dateStr) : '';
                 const dicasHojeMon = obterDicasEventosDiaCalendario(ev);
                 const dicasMonHtml = dicasHojeMon.map(d => `<div>${d.icon} ${escaparHtml(d.text)}</div>`).join('');
                 return `<div style="padding:5px 8px;border-radius:6px;background:${estCal.bg};border:1px solid ${estCal.border};color:${estCal.color};font-size:10.5px;line-height:1.35;">
-                    <strong>${temF ? '🏛️' : '📅'} ${escaparHtml(fmtUtils('Hoje (Dia {d}): {titulo}', 'Today (Day {d}): {titulo}', { d: ev.day, titulo }))}</strong>
+                    <strong>${temF ? '🏛️' : (temS ? '🎂' : '📅')} ${escaparHtml(fmtUtils('Hoje (Dia {d}): {titulo}', 'Today (Day {d}): {titulo}', { d: ev.day, titulo }))}</strong>
                     ${janela ? `<div style="font-size:10px;opacity:0.92;">🕐 ${escaparHtml(janela)}</div>` : ''}
                     ${dicasMonHtml}
                 </div>`;
@@ -2932,10 +4706,18 @@ export const ModuloMonitor = (() => {
             </div>
         `;
 
+        const selCalChar = body.querySelector('#pm-monitor-cal-char');
+        if (selCalChar) {
+            selCalChar.onchange = () => {
+                calSelectedCharId = selCalChar.value || '';
+                renderizarMonitor();
+            };
+        }
         const btnCalRefresh = body.querySelector('#pm-monitor-cal-refresh');
         if (btnCalRefresh) {
             btnCalRefresh.onclick = () => {
                 descobrirEBuscarCalendario(true);
+                sincronizarConjugeAtivoBackground(true);
             };
         }
         const btnCalendar = body.querySelector('#pm-monitor-flt-calendar');
@@ -3149,6 +4931,16 @@ export const ModuloMonitor = (() => {
                         if (idx >= 0) {
                             const updated = snap.chars.map((c, i) => {
                                 if (i !== idx) return { ...c, isCurrent: false };
+                                const cacheSomaBate = typeof c.messagesCount === 'number' &&
+                                    typeof c.notificationsCount === 'number' &&
+                                    typeof ov.badgeTotal === 'number' &&
+                                    (c.messagesCount + c.notificationsCount) === ov.badgeTotal;
+                                const msgVal = typeof ov.messagesCount === 'number'
+                                    ? ov.messagesCount
+                                    : (cacheSomaBate ? c.messagesCount : null);
+                                const notifVal = typeof ov.messagesCount === 'number'
+                                    ? ov.notificationsCount
+                                    : (cacheSomaBate ? c.notificationsCount : (typeof ov.notificationsCount === 'number' ? ov.notificationsCount : c.notificationsCount));
                                 const base = {
                                     ...c,
                                     id: ov.id || c.id,
@@ -3157,18 +4949,80 @@ export const ModuloMonitor = (() => {
                                     health: ov.health !== null ? ov.health : c.health,
                                     focusFree: ov.focusFree || c.focusFree,
                                     focusCareer: ov.focusCareer || c.focusCareer,
+                                    xp: typeof ov.xp === 'number' ? ov.xp : c.xp,
+                                    city: ov.city || c.city,
+                                    cash: ov.cash || c.cash,
+                                    messagesCount: msgVal,
+                                    notificationsCount: notifVal,
                                     isCurrent: true
                                 };
-                                const diaryStub = { alerts: (c.alerts || []).filter(a => a.type !== 'health_low' && a.type !== 'mood_low' && a.type !== 'bh_ready') };
-                                base.alerts = montarAlertasCompletosPersonagem(base, diaryStub, c.bhStatus || null);
+                                const diaryStub = { alerts: (c.alerts || []).filter(a => a.type !== 'health_low' && a.type !== 'mood_low' && a.type !== 'bh_ready' && a.type !== 'spouse_birthday') };
+                                base.alerts = montarAlertasCompletosPersonagem(base, diaryStub, c.bhStatus || null, c.spouse || null);
                                 return base;
                             });
                             salvarSnapshot({ ...snap, chars: updated });
                             renderizarMonitor();
+                            if (ov.messagesCount === null) {
+                                resolverSplitNotificacoesPersonagem(ov).then(ovSplit => {
+                                    if (typeof ovSplit.messagesCount !== 'number') return;
+                                    const s2 = carregarSnapshot();
+                                    if (!s2 || !Array.isArray(s2.chars)) return;
+                                    const u2 = s2.chars.map(ch => (ch.id === (ov.id || ch.id) && ch.isCurrent)
+                                        ? { ...ch, messagesCount: ovSplit.messagesCount, notificationsCount: ovSplit.notificationsCount }
+                                        : ch
+                                    );
+                                    salvarSnapshot({ ...s2, chars: u2 });
+                                    renderizarMonitor();
+                                }).catch(() => {});
+                            }
                         }
                     }
                 }
             }
+        }
+        const topNotifListEl = document.getElementById('top-menu-notifications-list');
+        const topNotifNumEl = document.getElementById('top-menu-notifications-num');
+        const aplicarSplitAtual = (messagesCount, notificationsCount) => {
+            if (typeof messagesCount !== 'number' || typeof notificationsCount !== 'number') return;
+            const sNow = carregarSnapshot();
+            if (!sNow || !Array.isArray(sNow.chars)) return;
+            let mudou = false;
+            const uNow = sNow.chars.map(ch => {
+                if (!ch.isCurrent) return ch;
+                if (ch.messagesCount === messagesCount && ch.notificationsCount === notificationsCount) return ch;
+                mudou = true;
+                return { ...ch, messagesCount, notificationsCount };
+            });
+            if (mudou) {
+                salvarSnapshot({ ...sNow, chars: uNow });
+                renderizarMonitor();
+            }
+        };
+        const sincronizarNotifAoVivo = () => {
+            if (!estaAberto() || emVarredura) return;
+            const live = extrairNotificacoesTopoMonitor(document);
+            if (typeof live.messagesCount === 'number' && typeof live.notificationsCount === 'number') {
+                aplicarSplitAtual(live.messagesCount, live.notificationsCount);
+            } else {
+                resolverSplitNotificacoesPersonagem(live).then(ovSplit => {
+                    aplicarSplitAtual(ovSplit?.messagesCount, ovSplit?.notificationsCount);
+                }).catch(() => {});
+            }
+        };
+        let syncTimerObs = null;
+        const agendarSyncObs = () => {
+            if (syncTimerObs) clearTimeout(syncTimerObs);
+            syncTimerObs = setTimeout(sincronizarNotifAoVivo, 120);
+        };
+        if (topNotifListEl && !topNotifListEl.dataset.pmMonitorNotifObs) {
+            topNotifListEl.dataset.pmMonitorNotifObs = '1';
+            const obsList = new MutationObserver(agendarSyncObs);
+            obsList.observe(topNotifListEl, { childList: true, subtree: true, attributes: true, attributeFilter: ['style', 'class', 'hidden'] });
+        }
+        if (topNotifNumEl && !topNotifNumEl.dataset.pmMonitorNotifNumObs) {
+            topNotifNumEl.dataset.pmMonitorNotifNumObs = '1';
+            const obsNum = new MutationObserver(agendarSyncObs);
+            obsNum.observe(topNotifNumEl, { childList: true, characterData: true, subtree: true, attributes: true, attributeFilter: ['style', 'class', 'hidden'] });
         }
     }
 
@@ -3219,9 +5073,11 @@ export const ModuloMonitor = (() => {
     }
 
     function init() {
+        capturarFamiliaPassivaSeNaPagina();
         restaurarSeAberto({ tema: obterTema() });
         renderizarAvisoCalendarioNoJogo();
         descobrirEBuscarCalendario(false);
+        sincronizarConjugeAtivoBackground(false);
         if (!calendarHooksInstalled && typeof document !== 'undefined') {
             calendarHooksInstalled = true;
             if (typeof document.addEventListener === 'function') {

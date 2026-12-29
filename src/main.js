@@ -20,9 +20,10 @@ import { ModuloMoradiaAcessos } from './background/moradia-acessos.js';
 import { ModuloAcoesCompanhia } from './background/acoes-companhia.js';
 import { ModuloVeiculos } from './background/veiculos.js';
 import { ModuloEconomia } from './background/economia.js';
+import { ModuloTempoAtividade } from './background/tempo-atividade.js';
 import { ModuloMonitor } from './modules/monitor.js';
 
-const VERSAO_SCRIPT = '1.7.96';
+const VERSAO_SCRIPT = '1.7.111';
 const STORAGE_KEY_MODULO_ATIVO = 'popmundo_utils_modulo_ativo_v1';
 const STORAGE_KEY_PAINEL_MIN = 'popmundo_utils_painel_min_v1';
 const STORAGE_KEY_PAINEL_POS = 'popmundo_utils_painel_pos_v1';
@@ -260,6 +261,7 @@ function montarJanelaPrincipal() {
     ModuloAcoesCompanhia.init();
     ModuloVeiculos.init();
     ModuloEconomia.init();
+    ModuloTempoAtividade.init();
     ModuloMonitor.init();
 
     const janela = document.createElement('div');
@@ -751,7 +753,8 @@ function montarJanelaPrincipal() {
             ModuloMoradiaAcessos,
             ModuloAcoesCompanhia,
             ModuloVeiculos,
-            ModuloEconomia
+            ModuloEconomia,
+            ModuloTempoAtividade
         ];
         modulosAdaptaveis.forEach(m => {
             if (m && typeof m.setModo === 'function') {
@@ -882,7 +885,8 @@ function montarJanelaPrincipal() {
             ModuloMoradiaAcessos,
             ModuloAcoesCompanhia,
             ModuloVeiculos,
-            ModuloEconomia
+            ModuloEconomia,
+            ModuloTempoAtividade
         ];
         modulosBackground.forEach(modBg => {
             if (modBg && typeof modBg.setIdioma === 'function') {
@@ -909,7 +913,8 @@ function montarJanelaPrincipal() {
                 ModuloMoradiaAcessos,
                 ModuloAcoesCompanhia,
                 ModuloVeiculos,
-                ModuloEconomia
+                ModuloEconomia,
+                ModuloTempoAtividade
             ];
             modulosAdaptados.forEach(modBg => {
                 if (modBg && typeof modBg.setModo === 'function') {
