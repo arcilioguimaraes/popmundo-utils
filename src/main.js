@@ -1,4 +1,4 @@
-import { lerStorage, salvarStorage, lerModoVisualJogo, salvarModoVisualJogo } from './core/storage.js';
+import { lerStorage, salvarStorage, lerModoVisualJogo, salvarModoVisualJogo, MODULOS_VISUAL_ADAPTADO, lerMapaVisualModulos, lerModoVisualModulo, salvarModoVisualModulo } from './core/storage.js';
 import { lerIdiomaUtils, salvarIdiomaUtils, tUtils, localeUtils } from './core/i18n.js';
 import { TEMAS_PREDEFINIDOS, lerTemaUtils, salvarTemaUtils, obterTemaPadrao, aplicarCssGlobalTema, nomeTema, expandirTema } from './core/theme.js';
 import { gerarBackupGlobal, restaurarBackupGlobal } from './core/backup.js';
@@ -23,7 +23,7 @@ import { ModuloEconomia } from './background/economia.js';
 import { ModuloTempoAtividade } from './background/tempo-atividade.js';
 import { ModuloMonitor } from './modules/monitor.js';
 
-const VERSAO_SCRIPT = '1.7.112';
+const VERSAO_SCRIPT = '1.7.118';
 const STORAGE_KEY_MODULO_ATIVO = 'popmundo_utils_modulo_ativo_v1';
 const STORAGE_KEY_PAINEL_MIN = 'popmundo_utils_painel_min_v1';
 const STORAGE_KEY_PAINEL_POS = 'popmundo_utils_painel_pos_v1';
@@ -737,28 +737,29 @@ function montarJanelaPrincipal() {
         }
     }
 
+    const MODULOS_ADAPTAVEIS_MAP = [
+        ['resumo-personagem', ModuloResumoPersonagem],
+        ['diario-organizador', ModuloDiarioOrganizador],
+        ['painel-artista', ModuloPainelArtista],
+        ['familia-arvore', ModuloFamiliaArvore],
+        ['historico-diversos', ModuloHistoricoDiversos],
+        ['corpo-saude', ModuloCorpoSaude],
+        ['roupas-tatuagens', ModuloRoupasTatuagens],
+        ['the-insider', ModuloTheInsider],
+        ['local-info', ModuloLocalInfo],
+        ['companhia-lista', ModuloCompanhiaLista],
+        ['moradia-acessos', ModuloMoradiaAcessos],
+        ['acoes-companhia', ModuloAcoesCompanhia],
+        ['veiculos', ModuloVeiculos],
+        ['economia', ModuloEconomia],
+        ['tempo-atividade', ModuloTempoAtividade]
+    ];
+
     function alterarVisualJogo(novoModo) {
-        const modo = salvarModoVisualJogo(novoModo);
-        const modulosAdaptaveis = [
-            ModuloResumoPersonagem,
-            ModuloDiarioOrganizador,
-            ModuloPainelArtista,
-            ModuloFamiliaArvore,
-            ModuloHistoricoDiversos,
-            ModuloCorpoSaude,
-            ModuloRoupasTatuagens,
-            ModuloTheInsider,
-            ModuloLocalInfo,
-            ModuloCompanhiaLista,
-            ModuloMoradiaAcessos,
-            ModuloAcoesCompanhia,
-            ModuloVeiculos,
-            ModuloEconomia,
-            ModuloTempoAtividade
-        ];
-        modulosAdaptaveis.forEach(m => {
+        salvarModoVisualJogo(novoModo);
+        MODULOS_ADAPTAVEIS_MAP.forEach(([chave, m]) => {
             if (m && typeof m.setModo === 'function') {
-                m.setModo(modo);
+                m.setModo(lerModoVisualModulo(chave));
             }
         });
         if (document.getElementById(MODAL_CONFIG_ID)) {
@@ -766,6 +767,14 @@ function montarJanelaPrincipal() {
         }
         if (typeof sincronizarBarraTopoModoVisual === 'function') {
             sincronizarBarraTopoModoVisual(lerModoVisualJogo());
+        }
+    }
+
+    function alterarVisualModulo(chaveModulo, ativo) {
+        salvarModoVisualModulo(chaveModulo, ativo);
+        const encontrado = MODULOS_ADAPTAVEIS_MAP.find(([k]) => k === chaveModulo);
+        if (encontrado && encontrado[1] && typeof encontrado[1].setModo === 'function') {
+            encontrado[1].setModo(lerModoVisualModulo(chaveModulo));
         }
     }
 
@@ -899,25 +908,8 @@ function montarJanelaPrincipal() {
         });
 
         if (idioma !== idiomaAnterior && lerModoVisualJogo() === 'adaptada') {
-            const modulosAdaptados = [
-                ModuloResumoPersonagem,
-                ModuloDiarioOrganizador,
-                ModuloPainelArtista,
-                ModuloFamiliaArvore,
-                ModuloHistoricoDiversos,
-                ModuloCorpoSaude,
-                ModuloRoupasTatuagens,
-                ModuloTheInsider,
-                ModuloLocalInfo,
-                ModuloCompanhiaLista,
-                ModuloMoradiaAcessos,
-                ModuloAcoesCompanhia,
-                ModuloVeiculos,
-                ModuloEconomia,
-                ModuloTempoAtividade
-            ];
-            modulosAdaptados.forEach(modBg => {
-                if (modBg && typeof modBg.setModo === 'function') {
+            MODULOS_ADAPTAVEIS_MAP.forEach(([chave, modBg]) => {
+                if (modBg && typeof modBg.setModo === 'function' && lerModoVisualModulo(chave) === 'adaptada') {
                     try {
                         modBg.setModo('original');
                         modBg.setModo('adaptada');
@@ -986,6 +978,26 @@ function montarJanelaPrincipal() {
               <button type="button" data-pmu-vis="original" style="${btnSegCss(modoAtual === 'original')}">Original</button>
               <button type="button" data-pmu-vis="adaptada" style="${btnSegCss(modoAtual === 'adaptada')}">${tUtils('Adaptada', 'Adapted')}</button>
             </div>
+            <details style="margin-top:2px;">
+              <summary style="font-size:10.5px;font-weight:700;color:${tema.accent};cursor:pointer;user-select:none;">🧩 ${tUtils('Chaves individuais de Visual Adaptado', 'Individual Adapted View toggles')}</summary>
+              <div style="margin-top:6px;display:flex;flex-direction:column;gap:4px;opacity:${modoAtual === 'adaptada' ? '1' : '0.68'};">
+                ${modoAtual !== 'adaptada' ? `<div style="font-size:9.5px;color:${tema.muted};">${tUtils('Ative "Adaptada" acima para aplicar estes ajustes na tela.', 'Enable "Adapted" above to apply these screen switches.')}</div>` : ''}
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px;">
+                  ${(() => {
+                      const mapaVis = lerMapaVisualModulos();
+                      const ehEn = idiomaAtual === 'en';
+                      return MODULOS_VISUAL_ADAPTADO.map(m => {
+                          const checked = mapaVis[m.key] !== false;
+                          const rotulo = ehEn ? m.labelEn : m.labelPt;
+                          return `<label style="display:flex;align-items:center;gap:5px;padding:3px 6px;border-radius:5px;background:${tema.inputBg};border:1px solid ${tema.cardBorder};font-size:10px;color:${tema.text};cursor:pointer;">
+                            <input type="checkbox" data-pmu-vis-mod="${m.key}" ${checked ? 'checked' : ''} style="margin:0;cursor:pointer;accent-color:${tema.accent};">
+                            <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${rotulo}">${rotulo}</span>
+                          </label>`;
+                      }).join('');
+                  })()}
+                </div>
+              </div>
+            </details>
           </div>
           <div style="background:${tema.card};border:1px solid ${tema.cardBorder};border-radius:8px;padding:8px 10px;display:flex;flex-direction:column;gap:6px;">
             <div style="font-size:11px;font-weight:700;color:${tema.text};">${tUtils('Escolha o idioma do Utils:', 'Choose Utils language:')}</div>
@@ -1048,7 +1060,7 @@ function montarJanelaPrincipal() {
           </div>
           <div style="background:${tema.card};border:1px solid ${tema.cardBorder};border-radius:8px;padding:8px 10px;display:flex;flex-direction:column;gap:6px;">
             <div style="font-size:11px;font-weight:700;color:${tema.text};">📦 ${tUtils('Backup global:', 'Global Backup:')}</div>
-            <div style="font-size:10px;color:${tema.muted};line-height:1.35;">${tUtils('Salva ou restaura configurações do Utils e demais módulos.', 'Saves or restores settings for Utils and other modules.')}</div>
+            <div style="font-size:10px;color:${tema.muted};line-height:1.35;">${tUtils('Salva ou restaura configurações do Utils, Guias (progresso e conquistas) e demais módulos.', 'Saves or restores settings for Utils, Guides (progress and achievements), and other modules.')}</div>
             <div style="display:flex;gap:6px;">
               <button type="button" id="pmu-cfg-export-backup" style="flex:1;padding:6px 8px;border-radius:6px;border:1px solid ${tema.accent};background:${tema.accentSoft};color:${tema.isLight ? tema.accent : '#ffffff'};font-size:11px;font-weight:700;cursor:pointer;">⬇ ${tUtils('Exportar backup', 'Export backup')}</button>
               <button type="button" id="pmu-cfg-import-backup" style="flex:1;padding:6px 8px;border-radius:6px;border:1px solid ${tema.border};background:${tema.surface};color:${tema.text};font-size:11px;font-weight:700;cursor:pointer;">⬆ ${tUtils('Restaurar backup', 'Restore backup')}</button>
@@ -1060,6 +1072,11 @@ function montarJanelaPrincipal() {
 
         body.querySelectorAll('button[data-pmu-vis]').forEach(b => {
             b.addEventListener('click', () => alterarVisualJogo(b.getAttribute('data-pmu-vis')));
+        });
+        body.querySelectorAll('input[data-pmu-vis-mod]').forEach(chk => {
+            chk.addEventListener('change', () => {
+                alterarVisualModulo(chk.getAttribute('data-pmu-vis-mod'), chk.checked);
+            });
         });
         body.querySelectorAll('button[data-pmu-lang]').forEach(b => {
             b.addEventListener('click', () => alterarIdiomaUtils(b.getAttribute('data-pmu-lang')));

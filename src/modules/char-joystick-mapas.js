@@ -3,6 +3,7 @@
 // Base original por Popmundian | Atualizado e integrado por Arcilio Guimarães
 // ============================================================================
 import { tUtils, obterIdiomaUtils } from '../core/i18n.js';
+import { fetchComFilaGlobal } from '../core/request-queue.js';
 
 export function criarModuloCharJoystickMapas() {
   let mountToken = 0;
@@ -2847,12 +2848,12 @@ export function criarModuloCharJoystickMapas() {
       progressHide();
     };
 
-    fetch(actionUrl, {
+    fetchComFilaGlobal(actionUrl, {
       method: 'POST',
       body: body.toString(),
       headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' },
       credentials: 'same-origin'
-    })
+    }, { minGapMs: 700, retryOnRateLimit: false })
       .then(async r => {
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
         return { html: await r.text(), finalUrl: r.url || actionUrl };

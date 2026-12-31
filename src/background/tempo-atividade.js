@@ -1,4 +1,4 @@
-import { lerModoVisualJogo } from '../core/storage.js';
+import { lerModoVisualModulo } from '../core/storage.js';
 import { tUtils, fmtUtils } from '../core/i18n.js';
 
 // =========================================================================
@@ -976,7 +976,7 @@ export const ModuloTempoAtividade = (() => {
 
     function restaurarComBotaoAdaptado() {
         restaurarOriginal();
-        if (lerModoVisualJogo() !== 'adaptada') return;
+        if (lerModoVisualModulo('tempo-atividade') !== 'adaptada') return;
         const estrutura = encontrarEstruturaTempoAtividade();
         if (!estrutura) return;
 
@@ -1176,7 +1176,7 @@ export const ModuloTempoAtividade = (() => {
         window.__PM_TEMPO_ATIVIDADE_LOADED__ = true;
 
         injetarEstilos();
-        if (lerModoVisualJogo() === 'adaptada') {
+        if (lerModoVisualModulo('tempo-atividade') === 'adaptada') {
             aplicarVisualAdaptado();
         }
     }

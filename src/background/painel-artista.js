@@ -1,4 +1,4 @@
-import { lerModoVisualJogo } from '../core/storage.js';
+import { lerModoVisualModulo } from '../core/storage.js';
 import { tUtils, fmtUtils, localeUtils } from '../core/i18n.js';
 
 // =========================================================================
@@ -54,7 +54,7 @@ export const ModuloPainelArtista = (() => {
     // Utilidades gerais e DOM
     // ---------------------------------------------------------------------
     function lerModoVisual() {
-        return lerModoVisualJogo();
+        return lerModoVisualModulo('painel-artista');
     }
 
     function estaNaPaginaInicialArtista() {

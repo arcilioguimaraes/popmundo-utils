@@ -3,6 +3,7 @@
 // Criado por Arcilio
 // ============================================================================
 import { tUtils, obterIdiomaUtils } from '../core/i18n.js';
+import { fetchComFilaGlobal } from '../core/request-queue.js';
 
 export function criarModuloCharCasamentos() {
   const ROOT_ID = 'pm-char-casamentos-root';
@@ -124,7 +125,7 @@ export function criarModuloCharCasamentos() {
         options.headers['Content-Type'] = 'application/x-www-form-urlencoded';
         options.body = body instanceof URLSearchParams ? body.toString() : String(body || '');
       }
-      const res = await fetch(absUrl, options);
+      const res = await fetchComFilaGlobal(absUrl, options, { minGapMs: 850, retryOnRateLimit: method === 'GET' });
       if (res.status === 429 || res.status === 503) {
         throw new Error(t(`Servidor limitou requisições (HTTP ${res.status}). Pausado com segurança.`, `Server rate-limited requests (HTTP ${res.status}). Paused safely.`));
       }

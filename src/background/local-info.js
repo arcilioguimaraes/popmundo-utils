@@ -1,4 +1,4 @@
-import { lerModoVisualJogo } from '../core/storage.js';
+import { lerModoVisualModulo } from '../core/storage.js';
 import { tUtils } from '../core/i18n.js';
 
 // =========================================================================
@@ -369,7 +369,7 @@ export const ModuloLocalInfo = (() => {
         if (!alvo) return;
         const { box, h2 } = alvo;
 
-        const modo = lerModoVisualJogo('original');
+        const modo = lerModoVisualModulo('local-info');
         if (modo !== 'adaptada') {
             restaurarOriginal();
             return;

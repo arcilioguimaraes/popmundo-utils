@@ -1,4 +1,4 @@
-import { lerModoVisualJogo } from '../core/storage.js';
+import { lerModoVisualModulo } from '../core/storage.js';
 import { tUtils, fmtUtils } from '../core/i18n.js';
 
 // =========================================================================
@@ -850,7 +850,7 @@ export const ModuloCompanhiaLista = (() => {
         const { ppmContent, hInfo, boxInfo, boxNotas, tableInfo, tituloInternoNaTabela, headingNome, editLink, descP } = det;
         const hostOrigBtn = boxInfo || tableInfo.parentNode || ppmContent;
 
-        const modo = lerModoVisualJogo('original');
+        const modo = lerModoVisualModulo('companhia-lista');
         if (modo !== 'adaptada') {
             restaurarDetalheCompanhia();
             return;
@@ -1097,7 +1097,7 @@ export const ModuloCompanhiaLista = (() => {
         if (!sec) return;
         const { host, table, heading, introP, headers } = sec;
 
-        const modo = lerModoVisualJogo('original');
+        const modo = lerModoVisualModulo('companhia-lista');
         if (modo !== 'adaptada') {
             restaurarOriginal();
             return;
@@ -1323,7 +1323,7 @@ export const ModuloCompanhiaLista = (() => {
     }
 
     function aplicarTudo() {
-        const modo = lerModoVisualJogo('original');
+        const modo = lerModoVisualModulo('companhia-lista');
         if (modo !== 'adaptada') {
             restaurarOriginal();
             return;

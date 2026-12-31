@@ -1,4 +1,5 @@
 import { obterIdiomaUtils, tUtils } from '../core/i18n.js';
+import { fetchComFilaGlobal } from '../core/request-queue.js';
 
 // =========================================================================
 // MÓDULO ISOLADO: Cia - Convites para Bandas
@@ -2562,7 +2563,7 @@ export function criarModuloCiaConvitesBandas() {
           `${numericArtistId}?pmuiVerify=${Date.now()}-${attempt}`;
 
         const response =
-          await fetch(
+          await fetchComFilaGlobal(
             verifyUrl,
             {
               method: "GET",
@@ -2571,7 +2572,8 @@ export function criarModuloCiaConvitesBandas() {
               headers: {
                 "Cache-Control": "no-cache"
               }
-            }
+            },
+            { minGapMs: 850, retryOnRateLimit: true }
           );
 
         if (response.status === 429 || response.status === 503) {
@@ -3382,12 +3384,12 @@ export function criarModuloCiaConvitesBandas() {
 
   async function fetchHtmlDocForNetworkDetect(url) {
     await waitForRequestSlot();
-    const res = await fetch(url, {
+    const res = await fetchComFilaGlobal(url, {
       method: "GET",
       credentials: "same-origin",
       cache: "no-store",
       headers: { "Cache-Control": "no-cache" }
-    });
+    }, { minGapMs: 850, retryOnRateLimit: true });
     if (res.status === 429 || res.status === 503) {
       throw new Error(
         currentLanguage === "en"
@@ -14524,9 +14526,10 @@ export function criarModuloCiaConvitesBandas() {
     }
 
     await waitForRequestSlot();
-    const invRes = await fetch(
+    const invRes = await fetchComFilaGlobal(
       `${location.origin}/World/Popmundo.aspx/Artist/Invitations/${numericArtistId}?pmuiVerify=${Date.now()}`,
-      { method: "GET", credentials: "same-origin", cache: "no-store", headers: { "Cache-Control": "no-cache" } }
+      { method: "GET", credentials: "same-origin", cache: "no-store", headers: { "Cache-Control": "no-cache" } },
+      { minGapMs: 850, retryOnRateLimit: true }
     );
     if (invRes.status === 429 || invRes.status === 503) {
       throw new Error(
@@ -14557,9 +14560,10 @@ export function criarModuloCiaConvitesBandas() {
     let upcomingEntries = [];
     try {
       await waitForRequestSlot();
-      const upRes = await fetch(
+      const upRes = await fetchComFilaGlobal(
         `${location.origin}/World/Popmundo.aspx/Artist/UpcomingPerformances/${numericArtistId}?pmuiVerify=${Date.now()}`,
-        { method: "GET", credentials: "same-origin", cache: "no-store", headers: { "Cache-Control": "no-cache" } }
+        { method: "GET", credentials: "same-origin", cache: "no-store", headers: { "Cache-Control": "no-cache" } },
+        { minGapMs: 850, retryOnRateLimit: true }
       );
       if (upRes.ok) {
         const upDoc = new DOMParser().parseFromString(await upRes.text(), "text/html");

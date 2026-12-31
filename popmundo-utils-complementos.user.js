@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Popmundo Utils - Complementos
 // @namespace    http://tampermonkey.net/
-// @version      1.7.112
+// @version      1.7.118
 // @description  Módulos complementares do Popmundo Utils (Bandas, Personagem, Companhias, Joystick de Mapas, Skate, Uso de Itens, Pichador, etc.). Requer o script base Popmundo Utils.
 // @author       Arcilio Guimarães
 // @match        https://*.popmundo.com/*
@@ -344,6 +344,316 @@
     };
   }
 
+  // src/core/request-queue.js
+  var QUEUE_GATE_STORAGE_KEY = "pm_utils_global_req_gate_v1";
+  var DEFAULT_MIN_GAP_MS = 850;
+  var DEFAULT_JITTER_MS = 160;
+  var MAX_BACKOFF_MS = 3e4;
+  function sleepQueue(ms) {
+    return new Promise((resolve) => setTimeout(resolve, Math.max(0, ms)));
+  }
+  function obterHostQueue() {
+    if (typeof unsafeWindow !== "undefined" && unsafeWindow) return unsafeWindow;
+    if (typeof window !== "undefined" && window) return window;
+    return globalThis;
+  }
+  function lerGateStorage() {
+    try {
+      if (typeof localStorage === "undefined") return { lastAt: 0, backoffUntil: 0, streak: 0 };
+      const raw = localStorage.getItem(QUEUE_GATE_STORAGE_KEY);
+      if (!raw) return { lastAt: 0, backoffUntil: 0, streak: 0 };
+      const parsed = JSON.parse(raw);
+      return {
+        lastAt: Number(parsed?.lastAt || 0),
+        backoffUntil: Number(parsed?.backoffUntil || 0),
+        streak: Number(parsed?.streak || 0)
+      };
+    } catch (_) {
+      return { lastAt: 0, backoffUntil: 0, streak: 0 };
+    }
+  }
+  function salvarGateStorage(gate) {
+    try {
+      if (typeof localStorage === "undefined") return;
+      localStorage.setItem(QUEUE_GATE_STORAGE_KEY, JSON.stringify({
+        lastAt: Number(gate.lastAt || 0),
+        backoffUntil: Number(gate.backoffUntil || 0),
+        streak: Number(gate.streak || 0)
+      }));
+    } catch (_) {
+    }
+  }
+  function obterFilaGlobalRequisicoes() {
+    const host = obterHostQueue();
+    if (!host.__pmUtilsGlobalReqQueue) {
+      const state = {
+        tail: Promise.resolve(),
+        pending: 0,
+        lastRequestAt: 0,
+        backoffUntil: 0,
+        backoffStreak: 0
+      };
+      const enqueue = async (fn, opts = {}) => {
+        const minGapMs = Math.max(200, Number(opts.minGapMs ?? DEFAULT_MIN_GAP_MS) || DEFAULT_MIN_GAP_MS);
+        const jitterMs = Math.max(0, Number(opts.jitterMs ?? DEFAULT_JITTER_MS) || 0);
+        state.pending += 1;
+        const runTask = async () => {
+          try {
+            const ext = lerGateStorage();
+            const now = Date.now();
+            const refLast = Math.max(state.lastRequestAt, ext.lastAt);
+            const refBackoff = Math.max(state.backoffUntil, ext.backoffUntil);
+            const jitter = jitterMs > 0 ? Math.floor(Math.random() * jitterMs) : 0;
+            const prontoGap = refLast + minGapMs + jitter;
+            const prontoTotal = Math.max(prontoGap, refBackoff);
+            if (prontoTotal > now) {
+              await sleepQueue(prontoTotal - now);
+            }
+            const startAt = Date.now();
+            state.lastRequestAt = startAt;
+            salvarGateStorage({ lastAt: startAt, backoffUntil: state.backoffUntil, streak: state.backoffStreak });
+            const res = await fn();
+            const endAt = Date.now();
+            state.lastRequestAt = endAt;
+            salvarGateStorage({ lastAt: endAt, backoffUntil: state.backoffUntil, streak: state.backoffStreak });
+            return res;
+          } finally {
+            state.pending = Math.max(0, state.pending - 1);
+          }
+        };
+        const next = state.tail.then(runTask, runTask);
+        state.tail = next.catch(() => {
+        });
+        return next;
+      };
+      const registerBackoff = (msHint = 0) => {
+        const nextStreak = Math.min(4, state.backoffStreak + 1);
+        state.backoffStreak = nextStreak;
+        const autoMs = Math.min(MAX_BACKOFF_MS, 3500 * Math.pow(2, nextStreak - 1));
+        const waitMs = Math.max(autoMs, Number(msHint || 0));
+        const until = Date.now() + waitMs;
+        state.backoffUntil = Math.max(state.backoffUntil, until);
+        salvarGateStorage({ lastAt: state.lastRequestAt, backoffUntil: state.backoffUntil, streak: nextStreak });
+        return waitMs;
+      };
+      const resetBackoff = () => {
+        if (state.backoffStreak > 0 || state.backoffUntil > 0) {
+          state.backoffStreak = 0;
+          state.backoffUntil = 0;
+          salvarGateStorage({ lastAt: state.lastRequestAt, backoffUntil: 0, streak: 0 });
+        }
+      };
+      host.__pmUtilsGlobalReqQueue = {
+        enqueue,
+        registerBackoff,
+        resetBackoff,
+        getStats: () => ({
+          pending: state.pending,
+          lastRequestAt: state.lastRequestAt,
+          backoffUntil: state.backoffUntil,
+          backoffStreak: state.backoffStreak
+        })
+      };
+    }
+    return host.__pmUtilsGlobalReqQueue;
+  }
+  async function fetchComFilaGlobal(url, fetchOpts = {}, opcoesFila = {}) {
+    const q = obterFilaGlobalRequisicoes();
+    const method = String(fetchOpts?.method || "GET").toUpperCase();
+    const podeRepetir = opcoesFila.retryOnRateLimit !== void 0 ? Boolean(opcoesFila.retryOnRateLimit) : method === "GET";
+    const executarUma = () => q.enqueue(async () => {
+      const res = await fetch(url, { credentials: "include", ...fetchOpts });
+      if (res.status === 429 || res.status === 503) {
+        const retryAfterRaw = res.headers?.get?.("Retry-After");
+        const retryAfterSec = retryAfterRaw && /^\d+$/.test(String(retryAfterRaw).trim()) ? parseInt(retryAfterRaw, 10) : 0;
+        q.registerBackoff(retryAfterSec > 0 ? retryAfterSec * 1e3 : 0);
+      } else if (res.ok) {
+        q.resetBackoff();
+      }
+      return res;
+    }, opcoesFila);
+    const primeira = await executarUma();
+    if ((primeira.status === 429 || primeira.status === 503) && podeRepetir) {
+      return executarUma();
+    }
+    return primeira;
+  }
+
+  // src/core/band-utils.js
+  var MARCOS_CONQUISTA_TURNE = [5, 10, 15, 25, 35];
+  var CIDADES_TURNE_POPMUNDO = [
+    { pt: "Amsterdã", en: "Amsterdam", aliases: ["amsterda", "amsterdam"] },
+    { pt: "Antuérpia", en: "Antwerp", aliases: ["antuerpia", "antwerp"] },
+    { pt: "Atenas", en: "Athens", aliases: ["atenas", "athens"] },
+    { pt: "Barcelona", en: "Barcelona", aliases: ["barcelona"] },
+    { pt: "Belgrado", en: "Belgrade", aliases: ["belgrado", "belgrade"] },
+    { pt: "Berlim", en: "Berlin", aliases: ["berlim", "berlin"] },
+    { pt: "Brasília", en: "Brasília", aliases: ["brasilia"] },
+    { pt: "Bruxelas", en: "Brussels", aliases: ["bruxelas", "brussels"] },
+    { pt: "Bucareste", en: "Bucharest", aliases: ["bucareste", "bucharest"] },
+    { pt: "Budapeste", en: "Budapest", aliases: ["budapeste", "budapest"] },
+    { pt: "Buenos Aires", en: "Buenos Aires", aliases: ["buenos aires"] },
+    { pt: "Chicago", en: "Chicago", aliases: ["chicago"] },
+    { pt: "Cidade do México", en: "Mexico City", aliases: ["cidade do mexico", "mexico city"] },
+    { pt: "Copenhague", en: "Copenhagen", aliases: ["copenhague", "copenhagen"] },
+    { pt: "Dublin", en: "Dublin", aliases: ["dublin"] },
+    { pt: "Edimburgo", en: "Edinburgh", aliases: ["edimburgo", "edinburgh"] },
+    { pt: "Estocolmo", en: "Stockholm", aliases: ["estocolmo", "stockholm"] },
+    { pt: "Glasgow", en: "Glasgow", aliases: ["glasgow"] },
+    { pt: "Hamburgo", en: "Hamburg", aliases: ["hamburgo", "hamburg"] },
+    { pt: "Helsinque", en: "Helsinki", aliases: ["helsinque", "helsinki"] },
+    { pt: "Istambul", en: "Istanbul", aliases: ["istambul", "istanbul"] },
+    { pt: "Joanesburgo", en: "Johannesburg", aliases: ["joanesburgo", "johannesburg"] },
+    { pt: "Lisboa", en: "Lisbon", aliases: ["lisboa", "lisbon"] },
+    { pt: "Londres", en: "London", aliases: ["londres", "london"] },
+    { pt: "Los Angeles", en: "Los Angeles", aliases: ["los angeles"] },
+    { pt: "Madri", en: "Madrid", aliases: ["madri", "madrid"] },
+    { pt: "Melbourne", en: "Melbourne", aliases: ["melbourne"] },
+    { pt: "Milão", en: "Milan", aliases: ["milao", "milan"] },
+    { pt: "Montreal", en: "Montreal", aliases: ["montreal"] },
+    { pt: "Moscou", en: "Moscow", aliases: ["moscou", "moscow"] },
+    { pt: "Munique", en: "Munich", aliases: ["munique", "munich"] },
+    { pt: "Nashville", en: "Nashville", aliases: ["nashville"] },
+    { pt: "Nova York", en: "New York", aliases: ["nova york", "new york", "nyc"] },
+    { pt: "Oslo", en: "Oslo", aliases: ["oslo"] },
+    { pt: "Paris", en: "Paris", aliases: ["paris"] },
+    { pt: "Praga", en: "Prague", aliases: ["praga", "prague"] },
+    { pt: "Reykjavík", en: "Reykjavík", aliases: ["reykjavik"] },
+    { pt: "Rio de Janeiro", en: "Rio de Janeiro", aliases: ["rio de janeiro"] },
+    { pt: "Roma", en: "Rome", aliases: ["roma", "rome"] },
+    { pt: "São Paulo", en: "São Paulo", aliases: ["sao paulo"] },
+    { pt: "Seul", en: "Seoul", aliases: ["seul", "seoul"] },
+    { pt: "Sydney", en: "Sydney", aliases: ["sydney"] },
+    { pt: "Tóquio", en: "Tokyo", aliases: ["toquio", "tokyo"] },
+    { pt: "Toronto", en: "Toronto", aliases: ["toronto"] },
+    { pt: "Tromsø", en: "Tromsø", aliases: ["tromso", "tromsø"] },
+    { pt: "Varsóvia", en: "Warsaw", aliases: ["varsovia", "warsaw"] },
+    { pt: "Viena", en: "Vienna", aliases: ["viena", "vienna"] },
+    { pt: "Zurique", en: "Zurich", aliases: ["zurique", "zurich"] }
+  ];
+  function normCidadeKey(txt) {
+    let s = String(txt || "").trim().toLowerCase();
+    try {
+      s = s.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    } catch (_) {
+    }
+    return s.replace(/ø/g, "o").replace(/[^a-z0-9]+/g, " ").trim();
+  }
+  var ALIAS_MAP = (() => {
+    const m = /* @__PURE__ */ new Map();
+    CIDADES_TURNE_POPMUNDO.forEach((c) => {
+      m.set(normCidadeKey(c.pt), c);
+      m.set(normCidadeKey(c.en), c);
+      (c.aliases || []).forEach((a) => m.set(normCidadeKey(a), c));
+    });
+    return m;
+  })();
+  function normalizarCidadeTurne(nomeBruto) {
+    const k = normCidadeKey(nomeBruto);
+    if (!k) return null;
+    const found = ALIAS_MAP.get(k);
+    if (found) return found;
+    for (const [aliasKey, cidadeObj] of ALIAS_MAP.entries()) {
+      if (k.includes(aliasKey)) return cidadeObj;
+    }
+    return null;
+  }
+  function calcularProgressoTurne(shows = [], artistFilter = "") {
+    const listaShows = Array.isArray(shows) ? shows : [];
+    const filterNorm = normCidadeKey(artistFilter);
+    const showsFiltrados = filterNorm ? listaShows.filter((s) => normCidadeKey(s?.artista) === filterNorm) : listaShows;
+    const visitadasMap = /* @__PURE__ */ new Map();
+    const extrasVisitadas = /* @__PURE__ */ new Set();
+    showsFiltrados.forEach((sh) => {
+      const rawCidade = String(sh?.cidade || "").trim();
+      if (!rawCidade || /^[-—]+$/.test(rawCidade)) return;
+      const can = normalizarCidadeTurne(rawCidade);
+      if (can) {
+        visitadasMap.set(can.pt, can);
+      } else {
+        extrasVisitadas.add(rawCidade);
+      }
+    });
+    const visitadas = [
+      ...Array.from(visitadasMap.values()).map((c) => c.pt),
+      ...Array.from(extrasVisitadas.values())
+    ];
+    const faltantes = CIDADES_TURNE_POPMUNDO.filter((c) => !visitadasMap.has(c.pt)).map((c) => c.pt);
+    const totalVisitadas = visitadas.length;
+    const marcosAtingidos = MARCOS_CONQUISTA_TURNE.filter((m) => totalVisitadas >= m);
+    const proximoMarco = MARCOS_CONQUISTA_TURNE.find((m) => totalVisitadas < m) || null;
+    const faltamParaMarco = proximoMarco !== null ? Math.max(0, proximoMarco - totalVisitadas) : 0;
+    return {
+      totalShowsAnalisados: showsFiltrados.length,
+      totalVisitadas,
+      visitadas,
+      faltantes,
+      marcosAtingidos,
+      proximoMarco,
+      faltamParaMarco
+    };
+  }
+  function avaliarEquipamentoPreShow(equipDoc, upcomingDoc = null) {
+    const limpar = (el) => el ? String(el.textContent || "").replace(/\s+/g, " ").trim() : "";
+    let precisaReparo = false;
+    let valorReparo = "";
+    let motivoEquipamento = "";
+    if (equipDoc) {
+      const btnReparo = equipDoc.querySelector?.(
+        'input[id*="btnRepairAll"], button[id*="btnRepairAll"], input[id*="btnRepairEquipment"], button[id*="btnRepairEquipment"]'
+      ) || Array.from(equipDoc.querySelectorAll?.('input[type="submit"], button') || []).find(
+        (el) => /consertar equipamento|repair equipment|repair all|consertar tudo|reparar tudo/i.test(`${el.value || ""} ${el.textContent || ""}`)
+      );
+      const btnDesabilitado = !btnReparo || Boolean(btnReparo.disabled) || String(btnReparo.getAttribute?.("aria-disabled") || "").toLowerCase() === "true" || /\bdisabled\b/i.test(String(btnReparo.className || ""));
+      const scope = equipDoc.querySelector?.("#ctl00_cphLeftColumn, #ppm-content") || equipDoc.body || equipDoc;
+      const textoScope = limpar(scope);
+      const matchCusto = textoScope.match(/(?:ir[áa]\s+custar|will\s+cost(?:\s+you)?)\s+([0-9.,]+\s*(?:M\$|\$|€|£)?)/i);
+      if (matchCusto && matchCusto[1]) {
+        valorReparo = matchCusto[1].trim();
+      }
+      const imgsCond = Array.from(scope.querySelectorAll?.('img[alt], img[title], .progressBar, [title*="%"]') || []);
+      let condicaoBaixa = false;
+      for (const el of imgsCond) {
+        const txt = `${el.getAttribute?.("alt") || ""} ${el.getAttribute?.("title") || ""}`;
+        const mPct = /(\d{1,3})\s*%/.exec(txt);
+        if (mPct && parseInt(mPct[1], 10) < 70) {
+          condicaoBaixa = true;
+          break;
+        }
+      }
+      const textoQuebrado = /\b(?:quebrad[oa]s?|danificad[oa]s?|broken|damaged|in\s+poor\s+condition|em\s+p[eé]ssimo\s+estado)\b/i.test(textoScope);
+      if (btnReparo && !btnDesabilitado || Boolean(valorReparo) || condicaoBaixa || textoQuebrado) {
+        precisaReparo = true;
+        motivoEquipamento = valorReparo ? fmtUtils("Reparo disponível ({cost})", "Repair available ({cost})", { cost: valorReparo }) : tUtils("Equipamento desgastado/danificado", "Equipment worn/damaged");
+      }
+    }
+    let proximoShow = null;
+    if (upcomingDoc) {
+      const linhas = Array.from(upcomingDoc.querySelectorAll?.("table tr") || []);
+      for (const tr of linhas) {
+        const link = tr.querySelector?.('a[href*="PerformanceDetails"]');
+        const tds = tr.querySelectorAll?.("td") || [];
+        if (!link || tds.length < 2) continue;
+        const dataHora = limpar(tds[0]);
+        const localOuCidade = limpar(tds[1]);
+        const cidadeTxt = tds.length >= 3 ? limpar(tds[2]) : localOuCidade;
+        proximoShow = {
+          dataHora,
+          local: localOuCidade,
+          cidade: cidadeTxt,
+          url: link.getAttribute?.("href") || ""
+        };
+        break;
+      }
+    }
+    return {
+      precisaReparo,
+      valorReparo,
+      motivoEquipamento,
+      proximoShow
+    };
+  }
+
   // src/modules/banda-capturador-shows.js
   function criarModuloCapturadorShows() {
     const ATRASO_MS = 1500;
@@ -630,7 +940,7 @@
       if (artistIdDireto) return artistIdDireto;
       try {
         const urlChar = new URL("/World/Popmundo.aspx/Character", window.location.origin).href;
-        const res = await fetch(urlChar, { credentials: "include" });
+        const res = await fetchComFilaGlobal(urlChar, { credentials: "include" }, { minGapMs: 850, retryOnRateLimit: true });
         if (!res.ok) return "";
         const html = await res.text();
         const docChar = parseHTML(html);
@@ -1121,6 +1431,9 @@
         }
         atualizarEstadoBotaoCapturar();
         atualizarBotoesContinuar();
+        if (typeof atualizarPainelTurne === "function") {
+          atualizarPainelTurne();
+        }
       }
       function concluirCapturaComAviso(statusCurto) {
         atualizarInterface(statusCurto);
@@ -1461,6 +1774,55 @@
       cardAprofundada.appendChild(fraseSelecionarShowFinal);
       cardAprofundada.appendChild(selectShowFinal);
       cardAprofundada.appendChild(linhaAcoesCapturaBaixo);
+      const cardTurne = criarCardSecao();
+      const hdrTurne = document.createElement("div");
+      hdrTurne.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:6px;";
+      const tituloTurne = document.createElement("span");
+      tituloTurne.textContent = tUtils("🗺️ CONQUISTAS DE TURNÊ (CIDADES)", "🗺️ TOUR ACHIEVEMENTS (CITIES)");
+      tituloTurne.style.cssText = "font-size:10.5px;font-weight:700;letter-spacing:0.4px;color:#34d399;";
+      const badgeTurne = document.createElement("span");
+      badgeTurne.style.cssText = "font-size:10.5px;font-weight:700;color:#ffffff;";
+      hdrTurne.appendChild(tituloTurne);
+      hdrTurne.appendChild(badgeTurne);
+      const marcosRow = document.createElement("div");
+      marcosRow.style.cssText = "display:flex;gap:4px;flex-wrap:wrap;margin-bottom:6px;";
+      const resumoTurneEl = document.createElement("div");
+      resumoTurneEl.style.cssText = "font-size:10.5px;color:#cbd5e1;line-height:1.35;margin-bottom:5px;";
+      const detailsFaltantes = document.createElement("details");
+      detailsFaltantes.style.cssText = "font-size:10px;color:#e5e7eb;";
+      const summaryFaltantes = document.createElement("summary");
+      summaryFaltantes.style.cssText = "cursor:pointer;font-weight:700;color:#93c5fd;user-select:none;";
+      const listaFaltantesEl = document.createElement("div");
+      listaFaltantesEl.style.cssText = "margin-top:5px;max-height:92px;overflow-y:auto;background:#151923;border:1px solid #2d3548;border-radius:6px;padding:5px 7px;line-height:1.45;color:#cbd5e1;";
+      detailsFaltantes.appendChild(summaryFaltantes);
+      detailsFaltantes.appendChild(listaFaltantesEl);
+      cardTurne.appendChild(hdrTurne);
+      cardTurne.appendChild(marcosRow);
+      cardTurne.appendChild(resumoTurneEl);
+      cardTurne.appendChild(detailsFaltantes);
+      function atualizarPainelTurne() {
+        const shows = carregarShows();
+        const prog = calcularProgressoTurne(shows);
+        badgeTurne.textContent = fmtUtils("{n} cidade(s)", "{n} city(ies)", { n: prog.totalVisitadas });
+        marcosRow.innerHTML = MARCOS_CONQUISTA_TURNE.map((m) => {
+          const ok = prog.totalVisitadas >= m;
+          const isProx = prog.proximoMarco === m;
+          return `<span style="padding:1px 6px;border-radius:999px;font-size:10px;font-weight:700;background:${ok ? "rgba(16,185,129,0.24)" : isProx ? "rgba(56,189,248,0.18)" : "#232836"};color:${ok ? "#6ee7b7" : isProx ? "#7dd3fc" : "#94a3b8"};border:1px solid ${ok ? "#10b981" : isProx ? "#38bdf8" : "#394157"};">${ok ? "✓ " : ""}${m}</span>`;
+        }).join("");
+        if (prog.totalShowsAnalisados === 0) {
+          resumoTurneEl.textContent = tUtils("Capture seus shows para ver cidades visitadas e faltantes.", "Capture your shows to track visited and missing cities.");
+        } else if (prog.proximoMarco !== null) {
+          resumoTurneEl.textContent = fmtUtils(
+            "Falta(m) {f} cidade(s) para a conquista de {m} cidades.",
+            "{f} more city(ies) needed for the {m}-city achievement.",
+            { f: prog.faltamParaMarco, m: prog.proximoMarco }
+          );
+        } else {
+          resumoTurneEl.textContent = tUtils("Todas as conquistas de Turnê (até 35 cidades) atingidas!", "All Tour achievements (up to 35 cities) reached!");
+        }
+        summaryFaltantes.textContent = fmtUtils("Ver cidades faltantes ({n})", "View missing cities ({n})", { n: prog.faltantes.length });
+        listaFaltantesEl.textContent = prog.faltantes.length ? prog.faltantes.join(", ") : tUtils("Nenhuma cidade padrão faltando!", "No standard cities missing!");
+      }
       linhaExportacao.appendChild(btnExportar);
       const rodapeAssinatura = document.createElement("div");
       rodapeAssinatura.textContent = tUtils("Criado por Arcilio", "Created by Arcilio");
@@ -1474,6 +1836,8 @@
       ].join(";");
       corpoPainel.appendChild(linhaInfo);
       corpoPainel.appendChild(bannerAviso);
+      corpoPainel.appendChild(cardTurne);
+      corpoPainel.appendChild(criarSeparador());
       corpoPainel.appendChild(cardRapida);
       corpoPainel.appendChild(criarSeparador());
       corpoPainel.appendChild(cardAprofundada);
@@ -1941,7 +2305,7 @@
       return body;
     }
     async function buscarPaginaBackground(url) {
-      const res = await fetch(url, { credentials: "include" });
+      const res = await fetchComFilaGlobal(url, { credentials: "include" }, { minGapMs: 850, retryOnRateLimit: true });
       if (res.status === 429 || res.status === 503) {
         throw new Error(fmtUtils("Servidor limitou requisições (HTTP {status}). Pausado com segurança.", "Server rate-limited requests (HTTP {status}). Paused safely.", { status: res.status }));
       }
@@ -1952,14 +2316,14 @@
       return { html, urlFinal: res.url || url };
     }
     async function enviarFormularioBackground(url, body) {
-      const res = await fetch(url, {
+      const res = await fetchComFilaGlobal(url, {
         method: "POST",
         credentials: "include",
         headers: {
           "Content-Type": "application/x-www-form-urlencoded"
         },
         body: body.toString()
-      });
+      }, { minGapMs: 900, retryOnRateLimit: false });
       if (res.status === 429 || res.status === 503) {
         throw new Error(fmtUtils("Servidor limitou requisições (HTTP {status}). Pausado com segurança.", "Server rate-limited requests (HTTP {status}). Paused safely.", { status: res.status }));
       }
@@ -2384,6 +2748,66 @@
       );
       linhaInfoInferior.appendChild(balaoGenero.balao);
       linhaInfoInferior.appendChild(balaoRanking.balao);
+      const bannerPreShow = document.createElement("div");
+      bannerPreShow.id = "pm-banda-pre-show-alerta";
+      bannerPreShow.style.cssText = "display:none;border-radius:7px;padding:6px 9px;margin-bottom:8px;font-size:10.5px;line-height:1.35;font-weight:600;";
+      function lerShowsCapturadosLocal() {
+        try {
+          if (typeof GM_getValue === "function") {
+            const rawGm = GM_getValue("popmundo_shows_capturados_v1", null);
+            if (rawGm) {
+              const arrGm = typeof rawGm === "string" ? JSON.parse(rawGm) : rawGm;
+              if (Array.isArray(arrGm)) return arrGm;
+            }
+          }
+          const rawLs = localStorage.getItem("popmundo_shows_capturados_v1");
+          if (rawLs) {
+            const arrLs = JSON.parse(rawLs);
+            if (Array.isArray(arrLs)) return arrLs;
+          }
+        } catch (_) {
+        }
+        return [];
+      }
+      function atualizarBannerPreShowETurne(info) {
+        const parts = [];
+        let severity = "info";
+        const eq = info?.equipStatus;
+        if (eq && eq.precisaReparo && eq.proximoShow) {
+          severity = "danger";
+          parts.push(
+            `⚠️ ${fmtUtils(
+              "Equipamento precisa de reparo antes do show de {dt} em {cid} ({mot})!",
+              "Equipment needs repair before the {dt} show in {cid} ({mot})!",
+              {
+                dt: eq.proximoShow.dataHora || "—",
+                cid: eq.proximoShow.cidade || eq.proximoShow.local || "—",
+                mot: eq.motivoEquipamento || tUtils("reparo pendente", "repair pending")
+              }
+            )}`
+          );
+        } else if (eq && eq.precisaReparo) {
+          severity = "warn";
+          parts.push(`🛠️ ${eq.motivoEquipamento || tUtils("Equipamento precisando de reparo.", "Equipment needs repair.")}`);
+        }
+        const shows = lerShowsCapturadosLocal();
+        if (shows.length > 0) {
+          const prog = calcularProgressoTurne(shows);
+          const turneMsg = prog.proximoMarco !== null ? fmtUtils("🗺️ Turnê: {v} cidade(s) · faltam {f} para {m} cidades", "🗺️ Tour: {v} city(ies) · {f} left for {m} cities", { v: prog.totalVisitadas, f: prog.faltamParaMarco, m: prog.proximoMarco }) : fmtUtils("🗺️ Turnê: {v} cidade(s) · conquistas até 35 completas!", "🗺️ Tour: {v} city(ies) · achievements up to 35 complete!", { v: prog.totalVisitadas });
+          parts.push(turneMsg);
+        }
+        if (!parts.length) {
+          bannerPreShow.style.display = "none";
+          bannerPreShow.innerHTML = "";
+          return;
+        }
+        const pal = severity === "danger" ? { bg: "rgba(127, 29, 29, 0.38)", border: "rgba(248, 113, 113, 0.78)", color: "#fecaca" } : severity === "warn" ? { bg: "rgba(120, 53, 15, 0.36)", border: "rgba(251, 191, 36, 0.65)", color: "#fde68a" } : { bg: "rgba(16, 185, 129, 0.14)", border: "rgba(52, 211, 153, 0.45)", color: "#a7f3d0" };
+        bannerPreShow.style.background = pal.bg;
+        bannerPreShow.style.border = `1px solid ${pal.border}`;
+        bannerPreShow.style.color = pal.color;
+        bannerPreShow.style.display = "block";
+        bannerPreShow.innerHTML = parts.map((p) => `<div>${String(p).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")}</div>`).join("");
+      }
       function aplicarInfoBanda(info) {
         const dinheiroTexto = info.dinheiro || tUtils("Sem informação", "No info");
         valorDinheiroEl.textContent = dinheiroTexto;
@@ -2398,6 +2822,23 @@
         }
         balaoGenero.val.textContent = info.genero || "—";
         balaoRanking.val.textContent = info.ranking || "—";
+        atualizarBannerPreShowETurne(info);
+      }
+      async function carregarStatusEquipPreShow(artistId) {
+        if (!artistId) return null;
+        try {
+          const urlEquip = new URL(`/World/Popmundo.aspx/Artist/Equipment/${artistId}`, window.location.origin).href;
+          const urlUpcoming = new URL(`/World/Popmundo.aspx/Artist/UpcomingPerformances/${artistId}`, window.location.origin).href;
+          const [resEq, resUp] = await Promise.all([
+            buscarPaginaBackground(urlEquip).catch(() => null),
+            buscarPaginaBackground(urlUpcoming).catch(() => null)
+          ]);
+          const docEq = resEq ? parseHTML(resEq.html) : null;
+          const docUp = resUp ? parseHTML(resUp.html) : null;
+          return avaliarEquipamentoPreShow(docEq, docUp);
+        } catch (_) {
+          return null;
+        }
       }
       async function carregarInfoBandaNaAbertura() {
         const contextoAtual = obterChaveContextoAtual();
@@ -2413,12 +2854,16 @@
           if (naPaginaArtista) {
             const dados2 = extrairInfoBandaDoDocumento(document);
             const urlFundos2 = encontrarUrlFundos(document, artistIdAtual);
-            infoBandaSalva = { ...dados2, artistId: artistIdAtual || null, urlFundos: urlFundos2, contexto: contextoAtual };
+            infoBandaSalva = { ...dados2, artistId: artistIdAtual || null, urlFundos: urlFundos2, equipStatus: null, contexto: contextoAtual };
             aplicarInfoBanda(infoBandaSalva);
+            if (artistIdAtual) {
+              infoBandaSalva.equipStatus = await carregarStatusEquipPreShow(artistIdAtual);
+              aplicarInfoBanda(infoBandaSalva);
+            }
             return;
           }
           if (!artistIdAtual) {
-            infoBandaSalva = { dinheiro: null, genero: null, ranking: null, artistId: null, urlFundos: "", contexto: contextoAtual };
+            infoBandaSalva = { dinheiro: null, genero: null, ranking: null, artistId: null, urlFundos: "", equipStatus: null, contexto: contextoAtual };
             aplicarInfoBanda(infoBandaSalva);
             return;
           }
@@ -2427,10 +2872,12 @@
           const docArtista = parseHTML(html);
           const dados = extrairInfoBandaDoDocumento(docArtista);
           const urlFundos = encontrarUrlFundos(docArtista, artistIdAtual);
-          infoBandaSalva = { ...dados, artistId: artistIdAtual, urlFundos, contexto: contextoAtual };
+          infoBandaSalva = { ...dados, artistId: artistIdAtual, urlFundos, equipStatus: null, contexto: contextoAtual };
+          aplicarInfoBanda(infoBandaSalva);
+          infoBandaSalva.equipStatus = await carregarStatusEquipPreShow(artistIdAtual);
           aplicarInfoBanda(infoBandaSalva);
         } catch (_) {
-          infoBandaSalva = { dinheiro: null, genero: null, ranking: null, artistId: null, urlFundos: "", contexto: contextoAtual };
+          infoBandaSalva = { dinheiro: null, genero: null, ranking: null, artistId: null, urlFundos: "", equipStatus: null, contexto: contextoAtual };
           aplicarInfoBanda(infoBandaSalva);
         } finally {
           infoBandaColetando = false;
@@ -3146,6 +3593,7 @@
       corpo.appendChild(statusBox);
       corpo.appendChild(balaoDinheiro);
       corpo.appendChild(linhaInfoInferior);
+      corpo.appendChild(bannerPreShow);
       corpo.appendChild(btnExecutar);
       corpo.appendChild(logArea);
       corpo.appendChild(rodapeAssinatura);
@@ -3239,7 +3687,7 @@
       return String(str ?? "").replace(/\s+/g, " ").trim().replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/'/g, "&#39;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
     }
     async function buscarPaginaBackground(url) {
-      const res = await fetch(url, { credentials: "include" });
+      const res = await fetchComFilaGlobal(url, { credentials: "include" }, { minGapMs: 850, retryOnRateLimit: true });
       if (!res.ok) {
         throw new Error(fmtUtils("Falha ao abrir página (HTTP {status})", "Failed to open page (HTTP {status})", { status: res.status }));
       }
@@ -3386,24 +3834,61 @@
       if (!Array.isArray(lista) || !lista.length) return /* @__PURE__ */ new Set();
       return new Set(lista.map((p) => Number(p?.id || 0)).filter(Boolean));
     }
+    function obterMapaUnfollowersBlog() {
+      const mapa = /* @__PURE__ */ new Map();
+      const hist = Array.isArray(blogState.updatesData?.unfollowHistory) ? blogState.updatesData.unfollowHistory : [];
+      hist.forEach((item) => {
+        const idNum = Number(item?.id || 0);
+        if (!idNum || blogState.followers.has(idNum)) return;
+        mapa.set(idNum, item);
+      });
+      const recentes = blogState.updatesData?.lastDiff?.unfollowers;
+      if (Array.isArray(recentes)) {
+        recentes.forEach((item) => {
+          const idNum = Number(item?.id || 0);
+          if (!idNum || blogState.followers.has(idNum)) return;
+          if (!mapa.has(idNum)) {
+            mapa.set(idNum, { id: idNum, name: item.name || `Character ${idNum}`, detectedAt: blogState.updatesData?.lastDiff?.checkedAt || 0 });
+          }
+        });
+      }
+      return mapa;
+    }
+    function atualizarHistoricoUnfollowers(historyAtual, unfollowersDetectados, followersMap, agoraMs = Date.now()) {
+      const porId = /* @__PURE__ */ new Map();
+      const atual = Array.isArray(historyAtual) ? historyAtual : [];
+      atual.forEach((it) => {
+        const idNum = Number(it?.id || 0);
+        if (!idNum || followersMap?.has?.(idNum)) return;
+        porId.set(idNum, { id: idNum, name: String(it.name || `Character ${idNum}`), detectedAt: Number(it.detectedAt || 0) });
+      });
+      (Array.isArray(unfollowersDetectados) ? unfollowersDetectados : []).forEach((it) => {
+        const idNum = Number(it?.id || 0);
+        if (!idNum || followersMap?.has?.(idNum)) return;
+        porId.set(idNum, { id: idNum, name: String(it.name || `Character ${idNum}`), detectedAt: agoraMs });
+      });
+      return Array.from(porId.values()).sort((a, b) => (b.detectedAt || 0) - (a.detectedAt || 0)).slice(0, 60);
+    }
     function renderPersonCardHtml(person, customIcon = "") {
       const followsYou = blogState.followers.has(person.id);
       const youFollow = blogState.bookmarks.has(person.id);
       const busy = blogState.busyCharacterId === person.id || blogState.verifyingUpdates;
+      const unfollowerInfo = !followsYou ? obterMapaUnfollowersBlog().get(Number(person.id)) : null;
       let statusText = "";
       if (followsYou && youFollow) {
         statusText = tUtils("✅ Seguem-se mutuamente", "✅ Mutual followers");
       } else if (followsYou && !youFollow) {
         statusText = tUtils("➕ Segue você; não segue de volta", "➕ Follows you; not followed back");
       } else if (!followsYou && youFollow) {
-        statusText = tUtils("➡️ Não te segue", "➡️ Not following back");
+        statusText = unfollowerInfo ? tUtils("💔 Deixou de te seguir (antes seguia)", "💔 Unfollowed you (used to follow)") : tUtils("➡️ Não te segue", "➡️ Not following back");
       } else {
-        statusText = tUtils("➖ Sem vínculo atual", "➖ No current link");
+        statusText = unfollowerInfo ? tUtils("💔 Deixou de te seguir", "💔 Unfollowed you") : tUtils("➖ Sem vínculo atual", "➖ No current link");
       }
       const safeName = escapeHTML(person.name || `Character ${person.id}`);
       const ehNovoSeguidor = blogState.activeTab === "followers" && obterIdsNovosSeguidoresBlog().has(Number(person.id));
       const newFollowerStar = ehNovoSeguidor ? `<span class="pmbr-new-follower-star" title="${escapeHTML(tUtils("Novo seguidor encontrado em Novidades", "New follower found in Updates"))}">⭐</span>` : "";
-      const iconHtml = customIcon || (followsYou && youFollow ? "🤝" : followsYou ? "👀" : "➡️");
+      const unfollowMark = unfollowerInfo ? `<span class="pmbr-unfollow-mark" title="${escapeHTML(fmtUtils("Deixou de seguir ({data})", "Unfollowed you ({data})", { data: unfollowerInfo.detectedAt ? formatarDataHoraBlog(unfollowerInfo.detectedAt) : "—" }))}">💔</span>` : "";
+      const iconHtml = customIcon || (followsYou && youFollow ? "🤝" : followsYou ? "👀" : unfollowerInfo ? "💔" : "➡️");
       return `
             <div class="pmbr-person" data-character-id="${person.id}">
                 <div class="pmbr-person-icon">
@@ -3411,7 +3896,7 @@
                 </div>
                 <div class="pmbr-person-info">
                     <a class="pmbr-person-name" href="${BLOG_PATHS.blog(person.id)}" title="${escapeHTML(tUtils("Abrir blog", "Open blog"))}">
-                        ${newFollowerStar}${safeName}
+                        ${newFollowerStar}${unfollowMark}${safeName}
                     </a>
                     <div class="pmbr-person-status">${statusText}</div>
                 </div>
@@ -3524,16 +4009,21 @@
         }
       ];
       const totalBruto = (diff.newFollowers?.length || 0) + (diff.unfollowers?.length || 0) + (diff.newFollowing?.length || 0) + (diff.unfollowed?.length || 0);
-      if (totalBruto === 0) {
+      const histUnfollowersFiltrados = filtrarListaPorBuscaBlog(
+        (Array.isArray(dados.unfollowHistory) ? dados.unfollowHistory : []).filter((it) => !blogState.followers.has(Number(it?.id || 0)))
+      );
+      const secoesComItens = secoes.filter((s) => s.itens.length > 0);
+      if (totalBruto === 0 && histUnfollowersFiltrados.length === 0) {
         container.innerHTML = `<div class="pmbr-empty">${escapeHTML(fmtUtils("Nenhuma mudança encontrada em relação à lista anterior ({date}).", "No changes found compared to the previous list ({date}).", { date: formatarDataHoraBlog(diff.previousSavedAt) }))}</div>`;
         return;
       }
-      const secoesComItens = secoes.filter((s) => s.itens.length > 0);
-      if (!secoesComItens.length) {
+      if (!secoesComItens.length && !histUnfollowersFiltrados.length) {
         container.innerHTML = `<div class="pmbr-empty">${escapeHTML(tUtils("Nenhum nome correspondente encontrado nas novidades.", "No matching name found in updates."))}</div>`;
         return;
       }
-      container.innerHTML = secoesComItens.map((sec) => `
+      const idsRecentesUnf = new Set((diff.unfollowers || []).map((p) => Number(p?.id || 0)));
+      const histSomenteAnteriores = histUnfollowersFiltrados.filter((p) => !idsRecentesUnf.has(Number(p?.id || 0)));
+      const htmlDiffs = secoesComItens.map((sec) => `
             <div class="pmbr-diff-group">
                 <div class="pmbr-diff-header ${sec.cls}">
                     <span>${sec.icon} ${escapeHTML(sec.titulo)}</span>
@@ -3542,6 +4032,31 @@
                 ${sec.itens.map((p) => renderPersonCardHtml(p, sec.icon)).join("")}
             </div>
         `).join("");
+      const htmlHist = histSomenteAnteriores.length ? `
+            <div class="pmbr-diff-group">
+                <div class="pmbr-diff-header pmbr-diff-unfollower">
+                    <span>🕵️ ${escapeHTML(tUtils("Histórico anterior: deixaram de seguir", "Earlier history: unfollowed you"))}</span>
+                    <div style="display:flex;align-items:center;gap:4px;">
+                        <button type="button" id="pmbr-clear-unfollow-hist" style="padding:1px 5px;border-radius:4px;font-size:9.5px;font-weight:700;cursor:pointer;background:rgba(0,0,0,0.28);color:#fecaca;border:1px solid rgba(248,113,113,0.45);">${escapeHTML(tUtils("Limpar", "Clear"))}</button>
+                        <span class="pmbr-diff-count">${histSomenteAnteriores.length}</span>
+                    </div>
+                </div>
+                ${histSomenteAnteriores.map((p) => renderPersonCardHtml(p, "💔")).join("")}
+            </div>
+        ` : "";
+      container.innerHTML = `${htmlDiffs || `<div class="pmbr-empty" style="padding:6px 8px;">${escapeHTML(fmtUtils("Nenhuma nova mudança nesta checagem ({date}).", "No new changes in this check ({date}).", { date: formatarDataHoraBlog(diff.checkedAt) }))}</div>`}${htmlHist}`;
+      const btnLimparHist = container.querySelector("#pmbr-clear-unfollow-hist");
+      if (btnLimparHist) {
+        btnLimparHist.onclick = () => {
+          const ck = blogState.charKey || obterCharKeySincrono();
+          if (!ck || !blogState.updatesData) return;
+          salvarDadosNovidadesPersonagem(ck, {
+            ...blogState.updatesData,
+            unfollowHistory: []
+          });
+          renderBlogManagerList();
+        };
+      }
       bindPersonListButtons(container);
     }
     function renderBlogManagerList() {
@@ -3915,7 +4430,8 @@
         if (!registroAnterior || !registroAnterior.baseline) {
           salvarDadosNovidadesPersonagem(charKey, {
             baseline: novaBaseline,
-            lastDiff: null
+            lastDiff: null,
+            unfollowHistory: registroAnterior?.unfollowHistory || []
           });
           setBlogManagerStatus(
             tUtils("Lista inicial deste personagem salva. Na próxima verificação as mudanças aparecerão em Novidades.", "Initial list saved for this character. Next time you check, changes will appear in Updates."),
@@ -3923,9 +4439,16 @@
           );
         } else {
           const diff = calcularComparativoNovidades(registroAnterior.baseline, followers, bookmarks);
+          const histAtualizado = atualizarHistoricoUnfollowers(
+            registroAnterior.unfollowHistory,
+            diff.unfollowers,
+            followers,
+            diff.checkedAt
+          );
           salvarDadosNovidadesPersonagem(charKey, {
             baseline: novaBaseline,
-            lastDiff: diff
+            lastDiff: diff,
+            unfollowHistory: histAtualizado
           });
           const totalMudancas = diff.newFollowers.length + diff.unfollowers.length + diff.newFollowing.length + diff.unfollowed.length;
           if (totalMudancas > 0) {
@@ -4751,6 +5274,10 @@
                 color: #facc15 !important;
                 margin-right: 3px;
             }
+            #${ID_JANELA_MODULO} .pmbr-unfollow-mark {
+                color: #fca5a5 !important;
+                margin-right: 3px;
+            }
             #${ID_JANELA_MODULO} .pmbr-person-status {
                 font-size: 10px;
                 color: #d1d5db;
@@ -5192,7 +5719,7 @@
       return body;
     }
     async function buscarPaginaBackground(url) {
-      const res = await fetch(url, { credentials: "include" });
+      const res = await fetchComFilaGlobal(url, { credentials: "include" }, { minGapMs: 850, retryOnRateLimit: true });
       if (res.status === 429 || res.status === 503) {
         throw new Error(fmtUtils("Servidor limitou requisições (HTTP {status}). Pausado com segurança.", "Server rate-limited requests (HTTP {status}). Paused safely.", { status: res.status }));
       }
@@ -5202,14 +5729,14 @@
       return await res.text();
     }
     async function enviarFormularioBackground(url, body) {
-      const res = await fetch(url, {
+      const res = await fetchComFilaGlobal(url, {
         method: "POST",
         credentials: "include",
         headers: {
           "Content-Type": "application/x-www-form-urlencoded"
         },
         body: body.toString()
-      });
+      }, { minGapMs: 900, retryOnRateLimit: false });
       if (res.status === 429 || res.status === 503) {
         throw new Error(fmtUtils("Servidor limitou requisições (HTTP {status}). Pausado com segurança.", "Server rate-limited requests (HTTP {status}). Paused safely.", { status: res.status }));
       }
@@ -6768,7 +7295,7 @@
           options.headers["Content-Type"] = "application/x-www-form-urlencoded";
           options.body = body instanceof URLSearchParams ? body.toString() : String(body || "");
         }
-        const res = await fetch(absUrl, options);
+        const res = await fetchComFilaGlobal(absUrl, options, { minGapMs: 850, retryOnRateLimit: method === "GET" });
         if (res.status === 429 || res.status === 503) {
           throw new Error(t(`Servidor limitou requisições (HTTP ${res.status}). Pausado com segurança.`, `Server rate-limited requests (HTTP ${res.status}). Paused safely.`));
         }
@@ -9280,7 +9807,7 @@
         }
         let resp;
         try {
-          resp = await fetch(url, fetchInit);
+          resp = await fetchComFilaGlobal(url, fetchInit, { minGapMs: 850, retryOnRateLimit: fetchInit.method === "GET" });
           const html = await resp.text();
           ultimoFetchFimMs = Date.now();
           if (resp.status === 429 || resp.status === 503) {
@@ -11135,7 +11662,7 @@
     }
     async function buscarPaginaComUrlBackground(url, referrerUrl) {
       const ref = resolverReferrerValido(referrerUrl);
-      const res = await fetch(url, {
+      const res = await fetchComFilaGlobal(url, {
         method: "GET",
         credentials: "include",
         referrer: ref,
@@ -11143,7 +11670,7 @@
         headers: {
           "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
         }
-      });
+      }, { minGapMs: 850, retryOnRateLimit: true });
       if (res.status === 429 || res.status === 503) {
         throw new Error(fmtUtils("Servidor limitou requisições (HTTP {status}). Execução pausada com segurança.", "Server rate-limited requests (HTTP {status}). Execution paused safely.", { status: res.status }));
       }
@@ -11155,7 +11682,7 @@
     }
     async function enviarFormularioBackground(url, body, referrerUrl) {
       const ref = resolverReferrerValido(referrerUrl);
-      const res = await fetch(url, {
+      const res = await fetchComFilaGlobal(url, {
         method: "POST",
         credentials: "include",
         referrer: ref,
@@ -11165,7 +11692,7 @@
           "Content-Type": "application/x-www-form-urlencoded"
         },
         body: body.toString()
-      });
+      }, { minGapMs: 900, retryOnRateLimit: false });
       if (res.status === 429 || res.status === 503) {
         throw new Error(fmtUtils("Servidor limitou requisições (HTTP {status}). Execução pausada com segurança.", "Server rate-limited requests (HTTP {status}). Execution paused safely.", { status: res.status }));
       }
@@ -13265,7 +13792,7 @@
         const maxMs = opcoes.maxMs || DELAY_ENVIAR_MAX_MS;
         await sleep3(randomDelay(minMs, maxMs));
       }
-      const res = await fetch(url, { credentials: "include" });
+      const res = await fetchComFilaGlobal(url, { credentials: "include" }, { minGapMs: 850, retryOnRateLimit: true });
       if (!res.ok) {
         throw new Error(fmtUtils("Falha ao abrir página (HTTP {status})", "Failed to open page (HTTP {status})", { status: res.status }));
       }
@@ -13274,14 +13801,14 @@
       return html;
     }
     async function enviarFormularioBackground(url, body) {
-      const res = await fetch(url, {
+      const res = await fetchComFilaGlobal(url, {
         method: "POST",
         credentials: "include",
         headers: {
           "Content-Type": "application/x-www-form-urlencoded"
         },
         body: body.toString()
-      });
+      }, { minGapMs: 900, retryOnRateLimit: false });
       if (!res.ok) {
         throw new Error(fmtUtils("Falha ao enviar ação (HTTP {status})", "Failed to submit action (HTTP {status})", { status: res.status }));
       }
@@ -17745,12 +18272,12 @@
         moving = false;
         progressHide();
       };
-      fetch(actionUrl, {
+      fetchComFilaGlobal(actionUrl, {
         method: "POST",
         body: body.toString(),
         headers: { "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8" },
         credentials: "same-origin"
-      }).then(async (r) => {
+      }, { minGapMs: 700, retryOnRateLimit: false }).then(async (r) => {
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
         return { html: await r.text(), finalUrl: r.url || actionUrl };
       }).then(({ html, finalUrl }) => {
@@ -23742,7 +24269,7 @@ ${locMode}`;
           options.headers["Content-Type"] = "application/x-www-form-urlencoded";
           options.body = body instanceof URLSearchParams ? body.toString() : String(body || "");
         }
-        const res = await fetch(absUrl, options);
+        const res = await fetchComFilaGlobal(absUrl, options, { minGapMs: 850, retryOnRateLimit: method === "GET" });
         if (res.status === 429 || res.status === 503) {
           throw new Error(t(`Servidor limitou requisições (HTTP ${res.status}). Pausado com segurança.`, `Server rate-limited requests (HTTP ${res.status}). Paused safely.`));
         }
@@ -25820,13 +26347,13 @@ ${locMode}`;
       const ctrl = typeof AbortController === "function" ? new AbortController() : null;
       const timer = ctrl ? setTimeout(() => ctrl.abort(), FETCH_TIMEOUT_MS) : null;
       try {
-        const res = await fetch(absUrl, {
+        const res = await fetchComFilaGlobal(absUrl, {
           credentials: "include",
           headers: options.headers || {},
           method: options.method || "GET",
           body: options.body || void 0,
           signal: ctrl ? ctrl.signal : void 0
-        });
+        }, { minGapMs: 850, retryOnRateLimit: !options.method || options.method === "GET" });
         const html = await res.text();
         lastRequestAt = Date.now();
         if (res.status === 429 || res.status === 503) {
@@ -25899,7 +26426,7 @@ ${locMode}`;
       const ctrl = typeof AbortController === "function" ? new AbortController() : null;
       const timer = ctrl ? setTimeout(() => ctrl.abort(), FETCH_TIMEOUT_MS) : null;
       try {
-        const res = await fetch(wsUrl, {
+        const res = await fetchComFilaGlobal(wsUrl, {
           method: "POST",
           credentials: "include",
           headers: {
@@ -25908,7 +26435,7 @@ ${locMode}`;
           },
           body: JSON.stringify({ ts: String(Date.now()) }),
           signal: ctrl ? ctrl.signal : void 0
-        });
+        }, { minGapMs: 500, retryOnRateLimit: false });
         lastRequestAt = Date.now();
         if (res.status === 429 || res.status === 503) {
           throw new Error(fmt(
@@ -27926,7 +28453,7 @@ ${locMode}`;
     }
     async function buscarPaginaBackground(url) {
       const urlAbsoluta = new URL(url, window.location.origin).href;
-      const res = await fetch(urlAbsoluta, { credentials: "include" });
+      const res = await fetchComFilaGlobal(urlAbsoluta, { credentials: "include" }, { minGapMs: 850, retryOnRateLimit: true });
       if (res.status === 429 || res.status === 503) {
         throw new Error(fmtUtils("Servidor limitou requisições (HTTP {status}). Pausado com segurança.", "Server rate-limited requests (HTTP {status}). Paused safely.", { status: res.status }));
       }
@@ -27942,14 +28469,14 @@ ${locMode}`;
     }
     async function enviarFormularioBackground(url, body) {
       const urlAbsoluta = new URL(url, window.location.origin).href;
-      const res = await fetch(urlAbsoluta, {
+      const res = await fetchComFilaGlobal(urlAbsoluta, {
         method: "POST",
         credentials: "include",
         headers: {
           "Content-Type": "application/x-www-form-urlencoded"
         },
         body: body.toString()
-      });
+      }, { minGapMs: 900, retryOnRateLimit: false });
       if (res.status === 429 || res.status === 503) {
         throw new Error(fmtUtils("Servidor limitou requisições (HTTP {status}). Pausado com segurança.", "Server rate-limited requests (HTTP {status}). Paused safely.", { status: res.status }));
       }
@@ -32126,7 +32653,7 @@ ${locMode}`;
           try {
             await waitForRequestSlot();
             const verifyUrl = `${location.origin}/World/Popmundo.aspx/Artist/Invitations/${numericArtistId}?pmuiVerify=${Date.now()}-${attempt}`;
-            const response = await fetch(
+            const response = await fetchComFilaGlobal(
               verifyUrl,
               {
                 method: "GET",
@@ -32135,7 +32662,8 @@ ${locMode}`;
                 headers: {
                   "Cache-Control": "no-cache"
                 }
-              }
+              },
+              { minGapMs: 850, retryOnRateLimit: true }
             );
             if (response.status === 429 || response.status === 503) {
               throw new Error(
@@ -32652,12 +33180,12 @@ ${locMode}`;
       }
       async function fetchHtmlDocForNetworkDetect(url) {
         await waitForRequestSlot();
-        const res = await fetch(url, {
+        const res = await fetchComFilaGlobal(url, {
           method: "GET",
           credentials: "same-origin",
           cache: "no-store",
           headers: { "Cache-Control": "no-cache" }
-        });
+        }, { minGapMs: 850, retryOnRateLimit: true });
         if (res.status === 429 || res.status === 503) {
           throw new Error(
             currentLanguage === "en" ? `Server rate-limited requests (HTTP ${res.status}). Paused safely.` : `Servidor limitou requisições (HTTP ${res.status}). Pausado com segurança.`
@@ -40488,9 +41016,10 @@ ${locMode}`;
           throw new Error(currentLanguage === "en" ? "Invalid artist ID." : "ID de artista inválido.");
         }
         await waitForRequestSlot();
-        const invRes = await fetch(
+        const invRes = await fetchComFilaGlobal(
           `${location.origin}/World/Popmundo.aspx/Artist/Invitations/${numericArtistId}?pmuiVerify=${Date.now()}`,
-          { method: "GET", credentials: "same-origin", cache: "no-store", headers: { "Cache-Control": "no-cache" } }
+          { method: "GET", credentials: "same-origin", cache: "no-store", headers: { "Cache-Control": "no-cache" } },
+          { minGapMs: 850, retryOnRateLimit: true }
         );
         if (invRes.status === 429 || invRes.status === 503) {
           throw new Error(
@@ -40513,9 +41042,10 @@ ${locMode}`;
         let upcomingEntries = [];
         try {
           await waitForRequestSlot();
-          const upRes = await fetch(
+          const upRes = await fetchComFilaGlobal(
             `${location.origin}/World/Popmundo.aspx/Artist/UpcomingPerformances/${numericArtistId}?pmuiVerify=${Date.now()}`,
-            { method: "GET", credentials: "same-origin", cache: "no-store", headers: { "Cache-Control": "no-cache" } }
+            { method: "GET", credentials: "same-origin", cache: "no-store", headers: { "Cache-Control": "no-cache" } },
+            { minGapMs: 850, retryOnRateLimit: true }
           );
           if (upRes.ok) {
             const upDoc = new DOMParser().parseFromString(await upRes.text(), "text/html");

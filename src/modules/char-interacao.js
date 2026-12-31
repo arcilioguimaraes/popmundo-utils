@@ -1,5 +1,6 @@
 import { tUtils, fmtUtils } from '../core/i18n.js';
 import { criarBadgeIconeModulo } from '../core/window.js';
+import { fetchComFilaGlobal } from '../core/request-queue.js';
 
 // =========================================================================
 // MÓDULO ISOLADO 7: Char - Interação (integralmente isolado, sem alterações)
@@ -214,7 +215,7 @@ function resolverReferrerValido(referrerUrl) {
 
 async function buscarPaginaComUrlBackground(url, referrerUrl) {
     const ref = resolverReferrerValido(referrerUrl);
-    const res = await fetch(url, {
+    const res = await fetchComFilaGlobal(url, {
         method: 'GET',
         credentials: 'include',
         referrer: ref,
@@ -222,7 +223,7 @@ async function buscarPaginaComUrlBackground(url, referrerUrl) {
         headers: {
             'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8'
         }
-    });
+    }, { minGapMs: 850, retryOnRateLimit: true });
     if (res.status === 429 || res.status === 503) {
         throw new Error(fmtUtils('Servidor limitou requisições (HTTP {status}). Execução pausada com segurança.', 'Server rate-limited requests (HTTP {status}). Execution paused safely.', { status: res.status }));
     }
@@ -235,7 +236,7 @@ async function buscarPaginaComUrlBackground(url, referrerUrl) {
 
 async function enviarFormularioBackground(url, body, referrerUrl) {
     const ref = resolverReferrerValido(referrerUrl);
-    const res = await fetch(url, {
+    const res = await fetchComFilaGlobal(url, {
         method: 'POST',
         credentials: 'include',
         referrer: ref,
@@ -245,7 +246,7 @@ async function enviarFormularioBackground(url, body, referrerUrl) {
             'Content-Type': 'application/x-www-form-urlencoded'
         },
         body: body.toString()
-    });
+    }, { minGapMs: 900, retryOnRateLimit: false });
     if (res.status === 429 || res.status === 503) {
         throw new Error(fmtUtils('Servidor limitou requisições (HTTP {status}). Execução pausada com segurança.', 'Server rate-limited requests (HTTP {status}). Execution paused safely.', { status: res.status }));
     }

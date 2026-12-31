@@ -1,4 +1,4 @@
-import { lerModoVisualJogo } from '../core/storage.js';
+import { lerModoVisualModulo } from '../core/storage.js';
 import { tUtils, fmtUtils, localeUtils } from '../core/i18n.js';
 
 // =========================================================================
@@ -790,7 +790,7 @@ export const ModuloVeiculos = (() => {
     }
 
     function renderizar() {
-        if (lerModoVisualJogo('original') !== 'adaptada') {
+        if (lerModoVisualModulo('veiculos') !== 'adaptada') {
             restaurarOriginal();
             return;
         }
@@ -1181,7 +1181,7 @@ export const ModuloVeiculos = (() => {
     }
 
     function aplicarTudo() {
-        const modo = lerModoVisualJogo('original');
+        const modo = lerModoVisualModulo('veiculos');
         if (modo !== 'adaptada') {
             restaurarOriginal();
             return;

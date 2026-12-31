@@ -2,6 +2,7 @@ import { lerStorage, salvarStorage } from '../core/storage.js';
 import { sleep, parseHTML, limparTexto } from '../core/dom.js';
 import { criarJanelaModuloDireita } from '../core/window.js';
 import { tUtils, fmtUtils } from '../core/i18n.js';
+import { fetchComFilaGlobal } from '../core/request-queue.js';
 
 // =========================================================================
 // MÓDULO ISOLADO 3: Char - Controle do Blog (janela própria à direita)
@@ -66,7 +67,7 @@ export function criarModuloControleBlog() {
     }
 
     async function buscarPaginaBackground(url) {
-        const res = await fetch(url, { credentials: 'include' });
+        const res = await fetchComFilaGlobal(url, { credentials: 'include' }, { minGapMs: 850, retryOnRateLimit: true });
         if (!res.ok) {
             throw new Error(fmtUtils('Falha ao abrir página (HTTP {status})', 'Failed to open page (HTTP {status})', { status: res.status }));
         }
@@ -253,10 +254,51 @@ export function criarModuloControleBlog() {
         return new Set(lista.map(p => Number(p?.id || 0)).filter(Boolean));
     }
 
+    function obterMapaUnfollowersBlog() {
+        const mapa = new Map();
+        const hist = Array.isArray(blogState.updatesData?.unfollowHistory) ? blogState.updatesData.unfollowHistory : [];
+        hist.forEach(item => {
+            const idNum = Number(item?.id || 0);
+            if (!idNum || blogState.followers.has(idNum)) return;
+            mapa.set(idNum, item);
+        });
+        const recentes = blogState.updatesData?.lastDiff?.unfollowers;
+        if (Array.isArray(recentes)) {
+            recentes.forEach(item => {
+                const idNum = Number(item?.id || 0);
+                if (!idNum || blogState.followers.has(idNum)) return;
+                if (!mapa.has(idNum)) {
+                    mapa.set(idNum, { id: idNum, name: item.name || `Character ${idNum}`, detectedAt: blogState.updatesData?.lastDiff?.checkedAt || 0 });
+                }
+            });
+        }
+        return mapa;
+    }
+
+    function atualizarHistoricoUnfollowers(historyAtual, unfollowersDetectados, followersMap, agoraMs = Date.now()) {
+        const porId = new Map();
+        const atual = Array.isArray(historyAtual) ? historyAtual : [];
+        atual.forEach(it => {
+            const idNum = Number(it?.id || 0);
+            if (!idNum || followersMap?.has?.(idNum)) return;
+            porId.set(idNum, { id: idNum, name: String(it.name || `Character ${idNum}`), detectedAt: Number(it.detectedAt || 0) });
+        });
+        (Array.isArray(unfollowersDetectados) ? unfollowersDetectados : []).forEach(it => {
+            const idNum = Number(it?.id || 0);
+            if (!idNum || followersMap?.has?.(idNum)) return;
+            porId.set(idNum, { id: idNum, name: String(it.name || `Character ${idNum}`), detectedAt: agoraMs });
+        });
+        return Array.from(porId.values())
+            .sort((a, b) => (b.detectedAt || 0) - (a.detectedAt || 0))
+            .slice(0, 60);
+    }
+
     function renderPersonCardHtml(person, customIcon = '') {
         const followsYou = blogState.followers.has(person.id);
         const youFollow = blogState.bookmarks.has(person.id);
         const busy = blogState.busyCharacterId === person.id || blogState.verifyingUpdates;
+
+        const unfollowerInfo = !followsYou ? obterMapaUnfollowersBlog().get(Number(person.id)) : null;
 
         let statusText = '';
         if (followsYou && youFollow) {
@@ -264,9 +306,13 @@ export function criarModuloControleBlog() {
         } else if (followsYou && !youFollow) {
             statusText = tUtils('➕ Segue você; não segue de volta', '➕ Follows you; not followed back');
         } else if (!followsYou && youFollow) {
-            statusText = tUtils('➡️ Não te segue', '➡️ Not following back');
+            statusText = unfollowerInfo
+                ? tUtils('💔 Deixou de te seguir (antes seguia)', '💔 Unfollowed you (used to follow)')
+                : tUtils('➡️ Não te segue', '➡️ Not following back');
         } else {
-            statusText = tUtils('➖ Sem vínculo atual', '➖ No current link');
+            statusText = unfollowerInfo
+                ? tUtils('💔 Deixou de te seguir', '💔 Unfollowed you')
+                : tUtils('➖ Sem vínculo atual', '➖ No current link');
         }
 
         const safeName = escapeHTML(person.name || `Character ${person.id}`);
@@ -274,7 +320,10 @@ export function criarModuloControleBlog() {
         const newFollowerStar = ehNovoSeguidor
             ? `<span class="pmbr-new-follower-star" title="${escapeHTML(tUtils('Novo seguidor encontrado em Novidades', 'New follower found in Updates'))}">⭐</span>`
             : '';
-        const iconHtml = customIcon || (followsYou && youFollow ? '🤝' : followsYou ? '👀' : '➡️');
+        const unfollowMark = unfollowerInfo
+            ? `<span class="pmbr-unfollow-mark" title="${escapeHTML(fmtUtils('Deixou de seguir ({data})', 'Unfollowed you ({data})', { data: unfollowerInfo.detectedAt ? formatarDataHoraBlog(unfollowerInfo.detectedAt) : '—' }))}">💔</span>`
+            : '';
+        const iconHtml = customIcon || (followsYou && youFollow ? '🤝' : followsYou ? '👀' : (unfollowerInfo ? '💔' : '➡️'));
 
         return `
             <div class="pmbr-person" data-character-id="${person.id}">
@@ -283,7 +332,7 @@ export function criarModuloControleBlog() {
                 </div>
                 <div class="pmbr-person-info">
                     <a class="pmbr-person-name" href="${BLOG_PATHS.blog(person.id)}" title="${escapeHTML(tUtils('Abrir blog', 'Open blog'))}">
-                        ${newFollowerStar}${safeName}
+                        ${newFollowerStar}${unfollowMark}${safeName}
                     </a>
                     <div class="pmbr-person-status">${statusText}</div>
                 </div>
@@ -414,18 +463,26 @@ export function criarModuloControleBlog() {
             (diff.newFollowing?.length || 0) +
             (diff.unfollowed?.length || 0);
 
-        if (totalBruto === 0) {
+        const histUnfollowersFiltrados = filtrarListaPorBuscaBlog(
+            (Array.isArray(dados.unfollowHistory) ? dados.unfollowHistory : []).filter(it => !blogState.followers.has(Number(it?.id || 0)))
+        );
+
+        const secoesComItens = secoes.filter(s => s.itens.length > 0);
+
+        if (totalBruto === 0 && histUnfollowersFiltrados.length === 0) {
             container.innerHTML = `<div class="pmbr-empty">${escapeHTML(fmtUtils('Nenhuma mudança encontrada em relação à lista anterior ({date}).', 'No changes found compared to the previous list ({date}).', { date: formatarDataHoraBlog(diff.previousSavedAt) }))}</div>`;
             return;
         }
 
-        const secoesComItens = secoes.filter(s => s.itens.length > 0);
-        if (!secoesComItens.length) {
+        if (!secoesComItens.length && !histUnfollowersFiltrados.length) {
             container.innerHTML = `<div class="pmbr-empty">${escapeHTML(tUtils('Nenhum nome correspondente encontrado nas novidades.', 'No matching name found in updates.'))}</div>`;
             return;
         }
 
-        container.innerHTML = secoesComItens.map(sec => `
+        const idsRecentesUnf = new Set((diff.unfollowers || []).map(p => Number(p?.id || 0)));
+        const histSomenteAnteriores = histUnfollowersFiltrados.filter(p => !idsRecentesUnf.has(Number(p?.id || 0)));
+
+        const htmlDiffs = secoesComItens.map(sec => `
             <div class="pmbr-diff-group">
                 <div class="pmbr-diff-header ${sec.cls}">
                     <span>${sec.icon} ${escapeHTML(sec.titulo)}</span>
@@ -434,6 +491,34 @@ export function criarModuloControleBlog() {
                 ${sec.itens.map(p => renderPersonCardHtml(p, sec.icon)).join('')}
             </div>
         `).join('');
+
+        const htmlHist = histSomenteAnteriores.length ? `
+            <div class="pmbr-diff-group">
+                <div class="pmbr-diff-header pmbr-diff-unfollower">
+                    <span>🕵️ ${escapeHTML(tUtils('Histórico anterior: deixaram de seguir', 'Earlier history: unfollowed you'))}</span>
+                    <div style="display:flex;align-items:center;gap:4px;">
+                        <button type="button" id="pmbr-clear-unfollow-hist" style="padding:1px 5px;border-radius:4px;font-size:9.5px;font-weight:700;cursor:pointer;background:rgba(0,0,0,0.28);color:#fecaca;border:1px solid rgba(248,113,113,0.45);">${escapeHTML(tUtils('Limpar', 'Clear'))}</button>
+                        <span class="pmbr-diff-count">${histSomenteAnteriores.length}</span>
+                    </div>
+                </div>
+                ${histSomenteAnteriores.map(p => renderPersonCardHtml(p, '💔')).join('')}
+            </div>
+        ` : '';
+
+        container.innerHTML = `${htmlDiffs || `<div class="pmbr-empty" style="padding:6px 8px;">${escapeHTML(fmtUtils('Nenhuma nova mudança nesta checagem ({date}).', 'No new changes in this check ({date}).', { date: formatarDataHoraBlog(diff.checkedAt) }))}</div>`}${htmlHist}`;
+
+        const btnLimparHist = container.querySelector('#pmbr-clear-unfollow-hist');
+        if (btnLimparHist) {
+            btnLimparHist.onclick = () => {
+                const ck = blogState.charKey || obterCharKeySincrono();
+                if (!ck || !blogState.updatesData) return;
+                salvarDadosNovidadesPersonagem(ck, {
+                    ...blogState.updatesData,
+                    unfollowHistory: []
+                });
+                renderBlogManagerList();
+            };
+        }
 
         bindPersonListButtons(container);
     }
@@ -869,7 +954,8 @@ export function criarModuloControleBlog() {
             if (!registroAnterior || !registroAnterior.baseline) {
                 salvarDadosNovidadesPersonagem(charKey, {
                     baseline: novaBaseline,
-                    lastDiff: null
+                    lastDiff: null,
+                    unfollowHistory: registroAnterior?.unfollowHistory || []
                 });
                 setBlogManagerStatus(
                     tUtils('Lista inicial deste personagem salva. Na próxima verificação as mudanças aparecerão em Novidades.', 'Initial list saved for this character. Next time you check, changes will appear in Updates.'),
@@ -877,9 +963,16 @@ export function criarModuloControleBlog() {
                 );
             } else {
                 const diff = calcularComparativoNovidades(registroAnterior.baseline, followers, bookmarks);
+                const histAtualizado = atualizarHistoricoUnfollowers(
+                    registroAnterior.unfollowHistory,
+                    diff.unfollowers,
+                    followers,
+                    diff.checkedAt
+                );
                 salvarDadosNovidadesPersonagem(charKey, {
                     baseline: novaBaseline,
-                    lastDiff: diff
+                    lastDiff: diff,
+                    unfollowHistory: histAtualizado
                 });
                 const totalMudancas =
                     diff.newFollowers.length +
@@ -1853,6 +1946,10 @@ export function criarModuloControleBlog() {
             }
             #${ID_JANELA_MODULO} .pmbr-new-follower-star {
                 color: #facc15 !important;
+                margin-right: 3px;
+            }
+            #${ID_JANELA_MODULO} .pmbr-unfollow-mark {
+                color: #fca5a5 !important;
                 margin-right: 3px;
             }
             #${ID_JANELA_MODULO} .pmbr-person-status {

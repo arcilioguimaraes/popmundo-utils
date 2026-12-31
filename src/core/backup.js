@@ -1,3 +1,5 @@
+import { lerMapaVisualModulos, salvarMapaVisualModulos } from './storage.js';
+
 const STAGING_PREFIX = '__pm_utils_pending_backup_v1:';
 
 export function obterHostBackup() {
@@ -105,6 +107,14 @@ export function gerarBackupGlobal({ lerVisual, lerIdioma, lerTema }) {
     const compData = exportSafe('complementos') || coletarFallbackLocalStorageComplementos();
     const bauData = exportSafe('char-caca-bau');
     const bauTotalData = exportSafe('char-caca-bau-total');
+    const guiasData = exportSafe('guias') || (() => {
+        try {
+            const raw = localStorage.getItem('ppm_tg_quests_chars_progress_v1');
+            return raw ? JSON.parse(raw) : null;
+        } catch (_) {
+            return null;
+        }
+    })();
 
     const payload = {
         app: 'popmundo-utils',
@@ -113,6 +123,7 @@ export function gerarBackupGlobal({ lerVisual, lerIdioma, lerTema }) {
         data: {
             popmundoUtils: {
                 visual: typeof lerVisual === 'function' ? lerVisual() : 'original',
+                visualModulos: lerMapaVisualModulos(),
                 idioma: typeof lerIdioma === 'function' ? lerIdioma() : 'pt',
                 tema: tema
                     ? {
@@ -126,6 +137,14 @@ export function gerarBackupGlobal({ lerVisual, lerIdioma, lerTema }) {
                     }
                     : null
             },
+            guias: guiasData,
+            monitorConfig: (() => {
+                const prov = providers['monitor-config'];
+                if (prov && typeof prov.exportData === 'function') {
+                    try { return prov.exportData(); } catch (_) {}
+                }
+                return null;
+            })(),
             cacaBau: bauData,
             cacaBauTotal: bauTotalData,
             complementos: compData
@@ -148,6 +167,9 @@ export function restaurarBackupGlobal(jsonObj, { aplicarVisual, aplicarIdioma, a
 
     if (data.popmundoUtils && typeof data.popmundoUtils === 'object') {
         const core = data.popmundoUtils;
+        if (core.visualModulos && typeof core.visualModulos === 'object') {
+            salvarMapaVisualModulos(core.visualModulos);
+        }
         if (core.visual === 'original' || core.visual === 'adaptada') {
             if (typeof aplicarVisual === 'function') aplicarVisual(core.visual);
         }
@@ -173,6 +195,8 @@ export function restaurarBackupGlobal(jsonObj, { aplicarVisual, aplicarIdioma, a
         }
     };
 
+    aplicarOuEstagiar('guias', data.guias, 'guias');
+    aplicarOuEstagiar('monitor-config', data.monitorConfig, 'monitorConfig');
     aplicarOuEstagiar('complementos', data.complementos, 'complementos');
     aplicarOuEstagiar('char-caca-bau', data.cacaBau, 'cacaBau');
     aplicarOuEstagiar('char-caca-bau-total', data.cacaBauTotal, 'cacaBauTotal');

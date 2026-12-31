@@ -1,6 +1,7 @@
 import { sleep, parseHTML } from '../core/dom.js';
 import { criarJanelaModuloDireita } from '../core/window.js';
 import { tUtils, fmtUtils } from '../core/i18n.js';
+import { fetchComFilaGlobal } from '../core/request-queue.js';
 
 // =========================================================================
 // MÓDULO ISOLADO 4: Cia - Manutenção da companhia (janela própria à direita)
@@ -366,7 +367,7 @@ export function criarModuloManutencaoCompanhia() {
 
     async function buscarPaginaBackground(url) {
         const urlAbsoluta = new URL(url, window.location.origin).href;
-        const res = await fetch(urlAbsoluta, { credentials: 'include' });
+        const res = await fetchComFilaGlobal(urlAbsoluta, { credentials: 'include' }, { minGapMs: 850, retryOnRateLimit: true });
         if (res.status === 429 || res.status === 503) {
             throw new Error(fmtUtils('Servidor limitou requisições (HTTP {status}). Pausado com segurança.', 'Server rate-limited requests (HTTP {status}). Paused safely.', { status: res.status }));
         }
@@ -383,14 +384,14 @@ export function criarModuloManutencaoCompanhia() {
 
     async function enviarFormularioBackground(url, body) {
         const urlAbsoluta = new URL(url, window.location.origin).href;
-        const res = await fetch(urlAbsoluta, {
+        const res = await fetchComFilaGlobal(urlAbsoluta, {
             method: 'POST',
             credentials: 'include',
             headers: {
                 'Content-Type': 'application/x-www-form-urlencoded'
             },
             body: body.toString()
-        });
+        }, { minGapMs: 900, retryOnRateLimit: false });
         if (res.status === 429 || res.status === 503) {
             throw new Error(fmtUtils('Servidor limitou requisições (HTTP {status}). Pausado com segurança.', 'Server rate-limited requests (HTTP {status}). Paused safely.', { status: res.status }));
         }

@@ -1,4 +1,4 @@
-import { lerModoVisualJogo } from '../core/storage.js';
+import { lerModoVisualModulo } from '../core/storage.js';
 import { tUtils, fmtUtils, localeUtils } from '../core/i18n.js';
 
 // =========================================================================
@@ -924,7 +924,7 @@ export const ModuloEconomia = (() => {
     }
 
     function renderizar() {
-        if (lerModoVisualJogo('original') !== 'adaptada') {
+        if (lerModoVisualModulo('economia') !== 'adaptada') {
             restaurarOriginal();
             return;
         }
@@ -1379,7 +1379,7 @@ export const ModuloEconomia = (() => {
     }
 
     function aplicarTudo() {
-        const modo = lerModoVisualJogo('original');
+        const modo = lerModoVisualModulo('economia');
         if (modo !== 'adaptada') {
             restaurarOriginal();
             return;

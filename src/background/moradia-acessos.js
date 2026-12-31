@@ -1,4 +1,4 @@
-import { lerModoVisualJogo } from '../core/storage.js';
+import { lerModoVisualModulo } from '../core/storage.js';
 import { tUtils, fmtUtils, localeUtils } from '../core/i18n.js';
 
 // =========================================================================
@@ -899,7 +899,7 @@ export const ModuloMoradiaAcessos = (() => {
     }
 
     function renderizar() {
-        if (lerModoVisualJogo('original') !== 'adaptada') {
+        if (lerModoVisualModulo('moradia-acessos') !== 'adaptada') {
             restaurarOriginal();
             return;
         }
@@ -1293,7 +1293,7 @@ export const ModuloMoradiaAcessos = (() => {
     }
 
     function aplicarTudo() {
-        const modo = lerModoVisualJogo('original');
+        const modo = lerModoVisualModulo('moradia-acessos');
         if (modo !== 'adaptada') {
             restaurarOriginal();
             return;

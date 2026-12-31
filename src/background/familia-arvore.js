@@ -1,4 +1,4 @@
-import { lerModoVisualJogo } from '../core/storage.js';
+import { lerModoVisualModulo } from '../core/storage.js';
 import { tUtils, fmtUtils, localeUtils } from '../core/i18n.js';
 
 // =========================================================================
@@ -1062,7 +1062,7 @@ export const ModuloFamiliaArvore = (() => {
         if (!box) return;
         restaurarConteudoOriginal(box);
 
-        if (lerModoVisualJogo() !== 'adaptada') return;
+        if (lerModoVisualModulo('familia-arvore') !== 'adaptada') return;
         const h2 = box.querySelector(':scope > h2, h2');
         const btn = document.createElement('button');
         btn.id = ORIG_BTN_ID;
@@ -1136,7 +1136,7 @@ export const ModuloFamiliaArvore = (() => {
         window.__PM_FAMILIA_ARVORE_LOADED__ = true;
 
         injetarEstilos();
-        if (lerModoVisualJogo() === 'adaptada') {
+        if (lerModoVisualModulo('familia-arvore') === 'adaptada') {
             aplicarVisualAdaptado();
         }
     }

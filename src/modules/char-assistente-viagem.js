@@ -1,5 +1,6 @@
 import { tUtils, fmtUtils, localeUtils } from '../core/i18n.js';
 import { criarBadgeIconeModulo } from '../core/window.js';
+import { fetchComFilaGlobal } from '../core/request-queue.js';
 
 // =========================================================================
 // MÓDULO ISOLADO 8: Char - Assistente de viagem (integralmente isolado)
@@ -121,7 +122,7 @@ function coletarDadosFormulario(doc, form) {
 }
 
 async function buscarPaginaBackground(url) {
-    const res = await fetch(url, { credentials: 'include' });
+    const res = await fetchComFilaGlobal(url, { credentials: 'include' }, { minGapMs: 850, retryOnRateLimit: true });
     if (res.status === 429 || res.status === 503) {
         throw new Error(fmtUtils('Servidor limitou requisições (HTTP {status}). Pausado com segurança.', 'Server rate-limited requests (HTTP {status}). Paused safely.', { status: res.status }));
     }
@@ -132,14 +133,14 @@ async function buscarPaginaBackground(url) {
 }
 
 async function enviarFormularioBackground(url, body) {
-    const res = await fetch(url, {
+    const res = await fetchComFilaGlobal(url, {
         method: 'POST',
         credentials: 'include',
         headers: {
             'Content-Type': 'application/x-www-form-urlencoded'
         },
         body: body.toString()
-    });
+    }, { minGapMs: 900, retryOnRateLimit: false });
     if (res.status === 429 || res.status === 503) {
         throw new Error(fmtUtils('Servidor limitou requisições (HTTP {status}). Pausado com segurança.', 'Server rate-limited requests (HTTP {status}). Paused safely.', { status: res.status }));
     }

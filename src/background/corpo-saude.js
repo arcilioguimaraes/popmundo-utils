@@ -1,4 +1,4 @@
-import { lerModoVisualJogo } from '../core/storage.js';
+import { lerModoVisualModulo } from '../core/storage.js';
 import { tUtils, fmtUtils, ehIngles } from '../core/i18n.js';
 import { ModuloRoupasTatuagens } from './roupas-tatuagens.js';
 
@@ -1052,7 +1052,7 @@ export const ModuloCorpoSaude = (() => {
 
     function restaurarComBotaoAdaptado() {
         restaurarOriginal();
-        if (lerModoVisualJogo() !== 'adaptada') return;
+        if (lerModoVisualModulo('corpo-saude') !== 'adaptada') return;
 
         const caixas = caixasCache || encontrarCaixasSaude();
         if (caixas.length === 0) return;
@@ -1122,7 +1122,7 @@ export const ModuloCorpoSaude = (() => {
         window.__PM_CORPO_SAUDE_LOADED__ = true;
 
         injetarEstilos();
-        if (lerModoVisualJogo() === 'adaptada') {
+        if (lerModoVisualModulo('corpo-saude') === 'adaptada') {
             aplicarVisualAdaptado();
         }
     }

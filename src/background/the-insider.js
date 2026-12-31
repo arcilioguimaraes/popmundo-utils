@@ -1,4 +1,4 @@
-import { lerModoVisualJogo } from '../core/storage.js';
+import { lerModoVisualModulo } from '../core/storage.js';
 import { tUtils, fmtUtils } from '../core/i18n.js';
 
 // =========================================================================
@@ -1507,12 +1507,12 @@ export const ModuloTheInsider = (() => {
         if (!ppmContent || feedObserver) return;
 
         feedObserver = new MutationObserver(() => {
-            if (lerModoVisualJogo('original') !== 'adaptada') return;
+            if (lerModoVisualModulo('the-insider') !== 'adaptada') return;
             if (rafAgendado) return;
             rafAgendado = true;
             window.requestAnimationFrame(() => {
                 rafAgendado = false;
-                if (lerModoVisualJogo('original') !== 'adaptada') return;
+                if (lerModoVisualModulo('the-insider') !== 'adaptada') return;
                 const box = encontrarCaixaArtigos();
                 if (box) construirFeedInsider(box);
                 estilizarEventosFallback();
@@ -1566,7 +1566,7 @@ export const ModuloTheInsider = (() => {
 
     function aplicar() {
         if (!estaNaPaginaTheInsider()) return;
-        const modo = lerModoVisualJogo('original');
+        const modo = lerModoVisualModulo('the-insider');
         if (modo !== 'adaptada') {
             restaurarOriginal();
             return;

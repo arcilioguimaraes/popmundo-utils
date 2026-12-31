@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Popmundo Utils
 // @namespace    http://tampermonkey.net/
-// @version      1.7.112
+// @version      1.7.118
 // @description  Núcleo do Popmundo Utils (PT/EN), temas, visual adaptado, botão Guias, Monitor, BestAppearance, YouTube Mini Player e suporte a Popmundo Utils - Complementos.
 // @author       Arcilio Guimarães
 // @match        https://*.popmundo.com/*
@@ -12,6 +12,7 @@
 // @grant        GM_xmlhttpRequest
 // @grant        unsafeWindow
 // @connect      t.me
+// @connect      api.telegram.org
 // @updateURL    https://raw.githubusercontent.com/arcilioguimaraes/popmundo-utils/main/popmundo-utils.user.js
 // @downloadURL  https://raw.githubusercontent.com/arcilioguimaraes/popmundo-utils/main/popmundo-utils.user.js
 // @run-at       document-idle
@@ -20,7 +21,25 @@
 (() => {
   // src/core/storage.js
   var STORAGE_KEY_VISUAL_JOGO = "pm_utils_visual_jogo_v1";
+  var STORAGE_KEY_VISUAL_MODULOS = "pm_utils_visual_modulos_v1";
   var STORAGE_KEY_IDIOMA_UTILS = "pm_utils_idioma_v1";
+  var MODULOS_VISUAL_ADAPTADO = [
+    { key: "resumo-personagem", labelPt: "Resumo do Personagem", labelEn: "Character Overview" },
+    { key: "diario-organizador", labelPt: "Diário do Personagem", labelEn: "Character Diary" },
+    { key: "corpo-saude", labelPt: "Corpo, Saúde & Humor", labelEn: "Body, Health & Mood" },
+    { key: "historico-diversos", labelPt: "Histórico & Diversos", labelEn: "History & Misc" },
+    { key: "familia-arvore", labelPt: "Família", labelEn: "Family" },
+    { key: "roupas-tatuagens", labelPt: "Roupas, Tatuagens & Itens", labelEn: "Clothing, Tattoos & Items" },
+    { key: "tempo-atividade", labelPt: "Tempo de Atividade", labelEn: "Activity Time" },
+    { key: "economia", labelPt: "Economia & Finanças", labelEn: "Economy & Finance" },
+    { key: "painel-artista", labelPt: "Painel do Artista & Turnê", labelEn: "Artist & Tour Panel" },
+    { key: "the-insider", labelPt: "The Insider", labelEn: "The Insider" },
+    { key: "local-info", labelPt: "Local Info & Condições", labelEn: "Location Info & Conditions" },
+    { key: "companhia-lista", labelPt: "Lista de Companhias", labelEn: "Company List" },
+    { key: "moradia-acessos", labelPt: "Moradia & Acessos", labelEn: "Home & Accesses" },
+    { key: "acoes-companhia", labelPt: "Ações de Companhia", labelEn: "Company Actions" },
+    { key: "veiculos", labelPt: "Veículos", labelEn: "Vehicles" }
+  ];
   function lerStorage(chave, padrao) {
     try {
       if (typeof GM_getValue === "function") {
@@ -147,6 +166,69 @@
     } catch (_) {
     }
     return idioma;
+  }
+  function lerMapaVisualModulos() {
+    const resultado = {};
+    const valido = {};
+    const aplicarObj = (obj) => {
+      if (!obj || typeof obj !== "object" || Array.isArray(obj)) return;
+      for (const [k, v] of Object.entries(obj)) {
+        if (typeof v === "boolean") valido[k] = v;
+      }
+    };
+    if (typeof GM_getValue === "function") {
+      try {
+        const rawGm = GM_getValue(STORAGE_KEY_VISUAL_MODULOS, null);
+        aplicarObj(typeof rawGm === "string" ? JSON.parse(rawGm) : rawGm);
+      } catch (_) {
+      }
+    }
+    if (Object.keys(valido).length === 0) {
+      try {
+        const rawLocal = localStorage.getItem(STORAGE_KEY_VISUAL_MODULOS);
+        if (rawLocal) aplicarObj(JSON.parse(rawLocal));
+      } catch (_) {
+      }
+    }
+    MODULOS_VISUAL_ADAPTADO.forEach((m) => {
+      resultado[m.key] = valido[m.key] !== false;
+    });
+    for (const [k, v] of Object.entries(valido)) {
+      if (!(k in resultado)) resultado[k] = v !== false;
+    }
+    return resultado;
+  }
+  function salvarMapaVisualModulos(mapa) {
+    const normalizado = {};
+    if (mapa && typeof mapa === "object") {
+      for (const [k, v] of Object.entries(mapa)) {
+        normalizado[String(k)] = v !== false;
+      }
+    }
+    if (typeof GM_setValue === "function") {
+      try {
+        GM_setValue(STORAGE_KEY_VISUAL_MODULOS, normalizado);
+      } catch (_) {
+      }
+    }
+    try {
+      localStorage.setItem(STORAGE_KEY_VISUAL_MODULOS, JSON.stringify(normalizado));
+    } catch (_) {
+    }
+    return normalizado;
+  }
+  function lerModoVisualModulo(chaveModulo) {
+    if (lerModoVisualJogo() !== "adaptada") return "original";
+    if (!chaveModulo) return "adaptada";
+    const mapa = lerMapaVisualModulos();
+    return mapa[chaveModulo] === false ? "original" : "adaptada";
+  }
+  function salvarModoVisualModulo(chaveModulo, ativo) {
+    const mapa = lerMapaVisualModulos();
+    if (chaveModulo) {
+      mapa[String(chaveModulo)] = Boolean(ativo);
+    }
+    return salvarMapaVisualModulos(mapa);
   }
 
   // src/core/i18n.js
@@ -1255,6 +1337,20 @@
     } catch (_) {
     }
   }
+  function registrarProvedorBackup(providerId, provider) {
+    const host = obterHostBackup();
+    host.__pmUtilsBackupProviders = host.__pmUtilsBackupProviders || {};
+    host.__pmUtilsBackupProviders[providerId] = provider;
+    const pendente = lerStagedBackup(providerId);
+    if (pendente && provider && typeof provider.importData === "function") {
+      try {
+        provider.importData(pendente);
+        limparStagedBackup(providerId);
+      } catch (e) {
+        console.error(`[Popmundo Utils] Erro ao aplicar backup pendente "${providerId}":`, e);
+      }
+    }
+  }
   function coletarFallbackLocalStorageComplementos() {
     const comp = {};
     try {
@@ -1314,6 +1410,14 @@
     const compData = exportSafe("complementos") || coletarFallbackLocalStorageComplementos();
     const bauData = exportSafe("char-caca-bau");
     const bauTotalData = exportSafe("char-caca-bau-total");
+    const guiasData = exportSafe("guias") || (() => {
+      try {
+        const raw = localStorage.getItem("ppm_tg_quests_chars_progress_v1");
+        return raw ? JSON.parse(raw) : null;
+      } catch (_) {
+        return null;
+      }
+    })();
     const payload = {
       app: "popmundo-utils",
       backupVersion: 1,
@@ -1321,6 +1425,7 @@
       data: {
         popmundoUtils: {
           visual: typeof lerVisual === "function" ? lerVisual() : "original",
+          visualModulos: lerMapaVisualModulos(),
           idioma: typeof lerIdioma === "function" ? lerIdioma() : "pt",
           tema: tema ? {
             id: tema.id,
@@ -1332,6 +1437,17 @@
             primaryBtn: tema.primaryBtn
           } : null
         },
+        guias: guiasData,
+        monitorConfig: (() => {
+          const prov = providers["monitor-config"];
+          if (prov && typeof prov.exportData === "function") {
+            try {
+              return prov.exportData();
+            } catch (_) {
+            }
+          }
+          return null;
+        })(),
         cacaBau: bauData,
         cacaBauTotal: bauTotalData,
         complementos: compData
@@ -1350,6 +1466,9 @@
     const pendentes = [];
     if (data.popmundoUtils && typeof data.popmundoUtils === "object") {
       const core = data.popmundoUtils;
+      if (core.visualModulos && typeof core.visualModulos === "object") {
+        salvarMapaVisualModulos(core.visualModulos);
+      }
       if (core.visual === "original" || core.visual === "adaptada") {
         if (typeof aplicarVisual === "function") aplicarVisual(core.visual);
       }
@@ -1373,6 +1492,8 @@
         pendentes.push(label);
       }
     };
+    aplicarOuEstagiar("guias", data.guias, "guias");
+    aplicarOuEstagiar("monitor-config", data.monitorConfig, "monitorConfig");
     aplicarOuEstagiar("complementos", data.complementos, "complementos");
     aplicarOuEstagiar("char-caca-bau", data.cacaBau, "cacaBau");
     aplicarOuEstagiar("char-caca-bau-total", data.cacaBauTotal, "cacaBauTotal");
@@ -2773,35 +2894,18 @@
       }
       return appData.achievements[charId];
     }
-    function exportarBackupJson() {
-      const payload = {
-        app: "PopmundoUtils-TelegramQuests",
-        version: 2,
-        exportedAt: (/* @__PURE__ */ new Date()).toISOString(),
-        data: appData
+    function exportarDadosBackupGuias() {
+      return {
+        chars: (appData.chars || []).map((c) => ({ ...c })),
+        activeCharId: String(appData.activeCharId || ""),
+        progress: JSON.parse(JSON.stringify(appData.progress || {})),
+        achievements: JSON.parse(JSON.stringify(appData.achievements || {}))
       };
-      const jsonStr = JSON.stringify(payload, null, 2);
-      const blob = new Blob([jsonStr], { type: "application/json;charset=utf-8" });
-      const url = URL.createObjectURL(blob);
-      const dataHoje = (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = `ppm-quests-conquistas-backup-${dataHoje}.json`;
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      URL.revokeObjectURL(url);
     }
-    function validarEImportarBackup(textoJson) {
-      let parsed;
-      try {
-        parsed = JSON.parse(textoJson);
-      } catch {
-        throw new Error(tUtils("Arquivo JSON inválido ou corrompido.", "Invalid or corrupted JSON file."));
-      }
-      const origem = parsed && parsed.data && typeof parsed.data === "object" ? parsed.data : parsed;
+    function aplicarDadosBackupGuias(dados) {
+      const origem = dados && dados.data && typeof dados.data === "object" ? dados.data : dados;
       if (!origem || !Array.isArray(origem.chars) || typeof origem.progress !== "object") {
-        throw new Error(tUtils("Estrutura de backup não reconhecida.", "Unrecognized backup structure."));
+        return 0;
       }
       const charsLimpos = origem.chars.filter((c) => c && (typeof c.id === "string" || typeof c.id === "number") && typeof c.nome === "string").map((c) => ({
         id: String(c.id).trim(),
@@ -2840,6 +2944,11 @@
         achievements: achievementsLimpo
       };
       salvarDadosApp();
+      if (!fechado && telaInicializada) {
+        reRenderTelaAtualTg();
+      } else {
+        atualizarBarraChar();
+      }
       return charsLimpos.length;
     }
     function carregarEstadoJanela() {
@@ -3120,12 +3229,8 @@
             .ppm-tg-body.ppm-tg-body-chars {
                 overflow-y: auto;
             }
-            .ppm-tg-chars-top,
-            .ppm-tg-backup-card {
+            .ppm-tg-chars-top {
                 flex-shrink: 0;
-            }
-            .ppm-tg-backup-card {
-                margin-top: auto;
             }
             .ppm-tg-char-list-scroll {
                 flex: 1 1 0;
@@ -3416,14 +3521,6 @@
             .ppm-tg-form-row button {
                 flex-shrink: 0;
                 padding: 4px 8px;
-            }
-            .ppm-tg-backup-row {
-                display: flex;
-                gap: 6px;
-            }
-            .ppm-tg-backup-row button {
-                flex: 1;
-                padding: 5px 8px;
             }
             .ppm-tg-backup-feedback {
                 font-size: 11px;
@@ -4530,32 +4627,12 @@
                 </div>
             </div>
             <div id="ppm-tg-char-list" class="ppm-tg-char-list-scroll"></div>
-            <div class="ppm-tg-card ppm-tg-backup-card" id="ppm-tg-backup-card">
-                <div style="font-weight:bold;color:#fbbf24;">${tUtils("Backup e Restauração (JSON)", "Backup & Restore (JSON)")}</div>
-                <div class="ppm-tg-backup-row">
-                    <button type="button" class="ppm-tg-btn" id="ppm-tg-export-json">${tUtils("⬇️ Exportar JSON", "⬇️ Export JSON")}</button>
-                    <button type="button" class="ppm-tg-btn" id="ppm-tg-import-json">${tUtils("⬆️ Importar JSON", "⬆️ Import JSON")}</button>
-                    <input type="file" id="ppm-tg-import-file" accept=".json,application/json" style="display:none;" />
-                </div>
-                <div class="ppm-tg-helper-note">
-                    ${tUtils("Salve ou restaure personagens, etapas marcadas, quests e conquistas em qualquer computador.", "Save or restore characters, checked steps, quests and achievements on any computer.")}
-                </div>
-                <div class="ppm-tg-backup-feedback" id="ppm-tg-backup-feedback"></div>
-            </div>
         `;
       const detectBtn = body.querySelector("#ppm-tg-detect-chars");
       const detectFeedbackEl = body.querySelector("#ppm-tg-detect-feedback");
       const charSearchInput = body.querySelector("#ppm-tg-char-search");
       const sortAzBtn = body.querySelector("#ppm-tg-char-sort-az");
-      const exportBtn = body.querySelector("#ppm-tg-export-json");
-      const importBtn = body.querySelector("#ppm-tg-import-json");
-      const importFile = body.querySelector("#ppm-tg-import-file");
-      const feedbackEl = body.querySelector("#ppm-tg-backup-feedback");
       const listEl = body.querySelector("#ppm-tg-char-list");
-      function mostrarFeedbackBackup(msg, sucesso) {
-        feedbackEl.textContent = msg;
-        feedbackEl.className = `ppm-tg-backup-feedback ${sucesso ? "ok" : "err"}`;
-      }
       function mostrarFeedbackDeteccao(msg, sucesso) {
         feedbackDeteccao = { msg, ok: Boolean(sucesso) };
         if (detectFeedbackEl) {
@@ -4822,36 +4899,6 @@
           detectandoPersonagens = false;
           renderizarTelaPersonagens(0);
         }
-      });
-      exportBtn.addEventListener("click", () => {
-        exportarBackupJson();
-        mostrarFeedbackBackup(tUtils("✅ Backup JSON exportado com sucesso!", "✅ JSON backup exported successfully!"), true);
-      });
-      importBtn.addEventListener("click", () => {
-        importFile.value = "";
-        importFile.click();
-      });
-      importFile.addEventListener("change", () => {
-        const arquivo = importFile.files && importFile.files[0];
-        if (!arquivo) return;
-        const reader = new FileReader();
-        reader.onload = () => {
-          try {
-            const totalChars = validarEImportarBackup(String(reader.result || ""));
-            renderizarTelaPersonagens(0);
-            const novoFeedback = document.querySelector(`#${WIDGET_ID} #ppm-tg-backup-feedback`);
-            if (novoFeedback) {
-              novoFeedback.textContent = fmtUtils("✅ Backup importado ({n} personagem(ns) carregado(s))!", "✅ Backup imported ({n} character(s) loaded)!", { n: totalChars });
-              novoFeedback.className = "ppm-tg-backup-feedback ok";
-            }
-          } catch (err) {
-            mostrarFeedbackBackup(fmtUtils("❌ Falha ao importar: {msg}", "❌ Failed to import: {msg}", { msg: err.message }), false);
-          }
-        };
-        reader.onerror = () => {
-          mostrarFeedbackBackup(tUtils("❌ Não foi possível ler o arquivo selecionado.", "❌ Could not read the selected file."), false);
-        };
-        reader.readAsText(arquivo);
       });
       renderizarListaCardsPersonagens();
       if (typeof scrollAlvo === "number" && listEl) {
@@ -5808,6 +5855,10 @@
       reRenderTelaAtualTg();
     }
     function init() {
+      registrarProvedorBackup("guias", {
+        exportData: () => exportarDadosBackupGuias(),
+        importData: (dados) => aplicarDadosBackupGuias(dados)
+      });
       if (!document.body) return;
       criarPainel();
     }
@@ -7056,7 +7107,7 @@
       return /^\/World\/Popmundo\.aspx\/Character\/Diary(?:\/\d+)?(?:\/)?$/i.test(window.location.pathname || "");
     }
     function lerModoPreferido() {
-      return lerModoVisualJogo();
+      return lerModoVisualModulo("diario-organizador");
     }
     function limparTexto2(str) {
       return String(str || "").replace(/\s+/g, " ").trim();
@@ -7760,7 +7811,7 @@
       return String(str || "").replace(/\s+/g, " ").trim();
     }
     function lerModoPreferido() {
-      return lerModoVisualJogo();
+      return lerModoVisualModulo("resumo-personagem");
     }
     function injetarEstilos() {
       if (document.getElementById(STYLE_ID)) return;
@@ -13574,7 +13625,7 @@
       cityHall: '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z"/><path d="M6 12H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2"/><path d="M18 9h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2"/><path d="M10 6h4"/><path d="M10 10h4"/><path d="M10 14h4"/><path d="M10 18h4"/></svg>'
     };
     function lerModoVisual() {
-      return lerModoVisualJogo();
+      return lerModoVisualModulo("painel-artista");
     }
     function estaNaPaginaInicialArtista() {
       return ARTIST_OVERVIEW_PATH_RE.test(window.location.pathname || "");
@@ -17541,7 +17592,7 @@
       const box = boxFamiliaCache || encontrarCaixaFamilia();
       if (!box) return;
       restaurarConteudoOriginal(box);
-      if (lerModoVisualJogo() !== "adaptada") return;
+      if (lerModoVisualModulo("familia-arvore") !== "adaptada") return;
       const h2 = box.querySelector(":scope > h2, h2");
       const btn = document.createElement("button");
       btn.id = ORIG_BTN_ID;
@@ -17606,7 +17657,7 @@
       if (window.__PM_FAMILIA_ARVORE_LOADED__) return;
       window.__PM_FAMILIA_ARVORE_LOADED__ = true;
       injetarEstilos();
-      if (lerModoVisualJogo() === "adaptada") {
+      if (lerModoVisualModulo("familia-arvore") === "adaptada") {
         aplicarVisualAdaptado();
       }
     }
@@ -18605,7 +18656,7 @@
     }
     function restaurarComBotaoAdaptado() {
       restaurarOriginal();
-      if (lerModoVisualJogo() !== "adaptada") return;
+      if (lerModoVisualModulo("historico-diversos") !== "adaptada") return;
       const caixas = caixasCache || encontrarCaixasHistorico();
       if (caixas.length === 0) return;
       const primeira = caixas.find((c) => c.tipo === "dados") || caixas[0];
@@ -18666,7 +18717,7 @@
       if (window.__PM_HISTORICO_DIVERSOS_LOADED__) return;
       window.__PM_HISTORICO_DIVERSOS_LOADED__ = true;
       injetarEstilos();
-      if (lerModoVisualJogo() === "adaptada") {
+      if (lerModoVisualModulo("historico-diversos") === "adaptada") {
         aplicarVisualAdaptado();
       }
     }
@@ -19580,7 +19631,7 @@
     }
     function mostrarOriginalComBotaoRetorno() {
       restaurarOriginal();
-      if (lerModoVisualJogo() !== "adaptada") return;
+      if (lerModoVisualModulo("roupas-tatuagens") !== "adaptada") return;
       const box = boxCache || encontrarCaixaRoupasETatuagens();
       if (!box) return;
       const btn = document.createElement("button");
@@ -19630,7 +19681,7 @@
       if (window.__PM_ROUPAS_TATUAGENS_LOADED__) return;
       window.__PM_ROUPAS_TATUAGENS_LOADED__ = true;
       injetarEstilos();
-      if (lerModoVisualJogo() === "adaptada") {
+      if (lerModoVisualModulo("roupas-tatuagens") === "adaptada") {
         aplicarVisualAdaptado();
       }
     }
@@ -20583,7 +20634,7 @@
     }
     function restaurarComBotaoAdaptado() {
       restaurarOriginal();
-      if (lerModoVisualJogo() !== "adaptada") return;
+      if (lerModoVisualModulo("corpo-saude") !== "adaptada") return;
       const caixas = caixasCache || encontrarCaixasSaude();
       if (caixas.length === 0) return;
       const primeira = caixas[0];
@@ -20642,7 +20693,7 @@
       if (window.__PM_CORPO_SAUDE_LOADED__) return;
       window.__PM_CORPO_SAUDE_LOADED__ = true;
       injetarEstilos();
-      if (lerModoVisualJogo() === "adaptada") {
+      if (lerModoVisualModulo("corpo-saude") === "adaptada") {
         aplicarVisualAdaptado();
       }
     }
@@ -22021,12 +22072,12 @@
       const ppmContent = document.getElementById("ppm-content");
       if (!ppmContent || feedObserver) return;
       feedObserver = new MutationObserver(() => {
-        if (lerModoVisualJogo("original") !== "adaptada") return;
+        if (lerModoVisualModulo("the-insider") !== "adaptada") return;
         if (rafAgendado) return;
         rafAgendado = true;
         window.requestAnimationFrame(() => {
           rafAgendado = false;
-          if (lerModoVisualJogo("original") !== "adaptada") return;
+          if (lerModoVisualModulo("the-insider") !== "adaptada") return;
           const box = encontrarCaixaArtigos();
           if (box) construirFeedInsider(box);
           estilizarEventosFallback();
@@ -22073,7 +22124,7 @@
     }
     function aplicar() {
       if (!estaNaPaginaTheInsider()) return;
-      const modo = lerModoVisualJogo("original");
+      const modo = lerModoVisualModulo("the-insider");
       if (modo !== "adaptada") {
         restaurarOriginal();
         return;
@@ -22447,7 +22498,7 @@
       const alvo = encontrarCaixaInfoLocal();
       if (!alvo) return;
       const { box, h2 } = alvo;
-      const modo = lerModoVisualJogo("original");
+      const modo = lerModoVisualModulo("local-info");
       if (modo !== "adaptada") {
         restaurarOriginal();
         return;
@@ -23346,7 +23397,7 @@
       if (!det) return;
       const { ppmContent, hInfo, boxInfo, boxNotas, tableInfo, tituloInternoNaTabela, headingNome, editLink, descP } = det;
       const hostOrigBtn = boxInfo || tableInfo.parentNode || ppmContent;
-      const modo = lerModoVisualJogo("original");
+      const modo = lerModoVisualModulo("companhia-lista");
       if (modo !== "adaptada") {
         restaurarDetalheCompanhia();
         return;
@@ -23552,7 +23603,7 @@
       const sec = encontrarSecaoSelecioneCompanhia();
       if (!sec) return;
       const { host, table, heading, introP, headers } = sec;
-      const modo = lerModoVisualJogo("original");
+      const modo = lerModoVisualModulo("companhia-lista");
       if (modo !== "adaptada") {
         restaurarOriginal();
         return;
@@ -23733,7 +23784,7 @@
       wrap.appendChild(footer);
     }
     function aplicarTudo() {
-      const modo = lerModoVisualJogo("original");
+      const modo = lerModoVisualModulo("companhia-lista");
       if (modo !== "adaptada") {
         restaurarOriginal();
         return;
@@ -24571,7 +24622,7 @@
       });
     }
     function renderizar() {
-      if (lerModoVisualJogo("original") !== "adaptada") {
+      if (lerModoVisualModulo("moradia-acessos") !== "adaptada") {
         restaurarOriginal();
         return;
       }
@@ -24894,7 +24945,7 @@
       secoes.anchorBox.parentNode.insertBefore(wrap, secoes.anchorBox);
     }
     function aplicarTudo() {
-      const modo = lerModoVisualJogo("original");
+      const modo = lerModoVisualModulo("moradia-acessos");
       if (modo !== "adaptada") {
         restaurarOriginal();
         return;
@@ -25697,7 +25748,7 @@
       });
     }
     function renderizar() {
-      if (lerModoVisualJogo("original") !== "adaptada") {
+      if (lerModoVisualModulo("acoes-companhia") !== "adaptada") {
         restaurarOriginal();
         return;
       }
@@ -26024,7 +26075,7 @@
       secoes.anchorNode.parentNode.insertBefore(wrap, secoes.anchorNode);
     }
     function aplicarTudo() {
-      const modo = lerModoVisualJogo("original");
+      const modo = lerModoVisualModulo("acoes-companhia");
       if (modo !== "adaptada") {
         restaurarOriginal();
         return;
@@ -26776,7 +26827,7 @@
       });
     }
     function renderizar() {
-      if (lerModoVisualJogo("original") !== "adaptada") {
+      if (lerModoVisualModulo("veiculos") !== "adaptada") {
         restaurarOriginal();
         return;
       }
@@ -27099,7 +27150,7 @@
       secoes.anchorNode.parentNode.insertBefore(wrap, secoes.anchorNode);
     }
     function aplicarTudo() {
-      const modo = lerModoVisualJogo("original");
+      const modo = lerModoVisualModulo("veiculos");
       if (modo !== "adaptada") {
         restaurarOriginal();
         return;
@@ -27976,7 +28027,7 @@
       });
     }
     function renderizar() {
-      if (lerModoVisualJogo("original") !== "adaptada") {
+      if (lerModoVisualModulo("economia") !== "adaptada") {
         restaurarOriginal();
         return;
       }
@@ -28362,7 +28413,7 @@
       secoes.anchorNode.parentNode.insertBefore(wrap, secoes.anchorNode);
     }
     function aplicarTudo() {
-      const modo = lerModoVisualJogo("original");
+      const modo = lerModoVisualModulo("economia");
       if (modo !== "adaptada") {
         restaurarOriginal();
         return;
@@ -29272,7 +29323,7 @@
     }
     function restaurarComBotaoAdaptado() {
       restaurarOriginal();
-      if (lerModoVisualJogo() !== "adaptada") return;
+      if (lerModoVisualModulo("tempo-atividade") !== "adaptada") return;
       const estrutura = encontrarEstruturaTempoAtividade();
       if (!estrutura) return;
       const bar = document.createElement("div");
@@ -29427,7 +29478,7 @@
       if (window.__PM_TEMPO_ATIVIDADE_LOADED__) return;
       window.__PM_TEMPO_ATIVIDADE_LOADED__ = true;
       injetarEstilos();
-      if (lerModoVisualJogo() === "adaptada") {
+      if (lerModoVisualModulo("tempo-atividade") === "adaptada") {
         aplicarVisualAdaptado();
       }
     }
@@ -29469,6 +29520,141 @@
     return box;
   }
 
+  // src/core/request-queue.js
+  var QUEUE_GATE_STORAGE_KEY = "pm_utils_global_req_gate_v1";
+  var DEFAULT_MIN_GAP_MS = 850;
+  var DEFAULT_JITTER_MS = 160;
+  var MAX_BACKOFF_MS = 3e4;
+  function sleepQueue(ms) {
+    return new Promise((resolve) => setTimeout(resolve, Math.max(0, ms)));
+  }
+  function obterHostQueue() {
+    if (typeof unsafeWindow !== "undefined" && unsafeWindow) return unsafeWindow;
+    if (typeof window !== "undefined" && window) return window;
+    return globalThis;
+  }
+  function lerGateStorage() {
+    try {
+      if (typeof localStorage === "undefined") return { lastAt: 0, backoffUntil: 0, streak: 0 };
+      const raw = localStorage.getItem(QUEUE_GATE_STORAGE_KEY);
+      if (!raw) return { lastAt: 0, backoffUntil: 0, streak: 0 };
+      const parsed = JSON.parse(raw);
+      return {
+        lastAt: Number(parsed?.lastAt || 0),
+        backoffUntil: Number(parsed?.backoffUntil || 0),
+        streak: Number(parsed?.streak || 0)
+      };
+    } catch (_) {
+      return { lastAt: 0, backoffUntil: 0, streak: 0 };
+    }
+  }
+  function salvarGateStorage(gate) {
+    try {
+      if (typeof localStorage === "undefined") return;
+      localStorage.setItem(QUEUE_GATE_STORAGE_KEY, JSON.stringify({
+        lastAt: Number(gate.lastAt || 0),
+        backoffUntil: Number(gate.backoffUntil || 0),
+        streak: Number(gate.streak || 0)
+      }));
+    } catch (_) {
+    }
+  }
+  function obterFilaGlobalRequisicoes() {
+    const host = obterHostQueue();
+    if (!host.__pmUtilsGlobalReqQueue) {
+      const state = {
+        tail: Promise.resolve(),
+        pending: 0,
+        lastRequestAt: 0,
+        backoffUntil: 0,
+        backoffStreak: 0
+      };
+      const enqueue = async (fn, opts = {}) => {
+        const minGapMs = Math.max(200, Number(opts.minGapMs ?? DEFAULT_MIN_GAP_MS) || DEFAULT_MIN_GAP_MS);
+        const jitterMs = Math.max(0, Number(opts.jitterMs ?? DEFAULT_JITTER_MS) || 0);
+        state.pending += 1;
+        const runTask = async () => {
+          try {
+            const ext = lerGateStorage();
+            const now = Date.now();
+            const refLast = Math.max(state.lastRequestAt, ext.lastAt);
+            const refBackoff = Math.max(state.backoffUntil, ext.backoffUntil);
+            const jitter = jitterMs > 0 ? Math.floor(Math.random() * jitterMs) : 0;
+            const prontoGap = refLast + minGapMs + jitter;
+            const prontoTotal = Math.max(prontoGap, refBackoff);
+            if (prontoTotal > now) {
+              await sleepQueue(prontoTotal - now);
+            }
+            const startAt = Date.now();
+            state.lastRequestAt = startAt;
+            salvarGateStorage({ lastAt: startAt, backoffUntil: state.backoffUntil, streak: state.backoffStreak });
+            const res = await fn();
+            const endAt = Date.now();
+            state.lastRequestAt = endAt;
+            salvarGateStorage({ lastAt: endAt, backoffUntil: state.backoffUntil, streak: state.backoffStreak });
+            return res;
+          } finally {
+            state.pending = Math.max(0, state.pending - 1);
+          }
+        };
+        const next = state.tail.then(runTask, runTask);
+        state.tail = next.catch(() => {
+        });
+        return next;
+      };
+      const registerBackoff = (msHint = 0) => {
+        const nextStreak = Math.min(4, state.backoffStreak + 1);
+        state.backoffStreak = nextStreak;
+        const autoMs = Math.min(MAX_BACKOFF_MS, 3500 * Math.pow(2, nextStreak - 1));
+        const waitMs = Math.max(autoMs, Number(msHint || 0));
+        const until = Date.now() + waitMs;
+        state.backoffUntil = Math.max(state.backoffUntil, until);
+        salvarGateStorage({ lastAt: state.lastRequestAt, backoffUntil: state.backoffUntil, streak: nextStreak });
+        return waitMs;
+      };
+      const resetBackoff = () => {
+        if (state.backoffStreak > 0 || state.backoffUntil > 0) {
+          state.backoffStreak = 0;
+          state.backoffUntil = 0;
+          salvarGateStorage({ lastAt: state.lastRequestAt, backoffUntil: 0, streak: 0 });
+        }
+      };
+      host.__pmUtilsGlobalReqQueue = {
+        enqueue,
+        registerBackoff,
+        resetBackoff,
+        getStats: () => ({
+          pending: state.pending,
+          lastRequestAt: state.lastRequestAt,
+          backoffUntil: state.backoffUntil,
+          backoffStreak: state.backoffStreak
+        })
+      };
+    }
+    return host.__pmUtilsGlobalReqQueue;
+  }
+  async function fetchComFilaGlobal(url, fetchOpts = {}, opcoesFila = {}) {
+    const q = obterFilaGlobalRequisicoes();
+    const method = String(fetchOpts?.method || "GET").toUpperCase();
+    const podeRepetir = opcoesFila.retryOnRateLimit !== void 0 ? Boolean(opcoesFila.retryOnRateLimit) : method === "GET";
+    const executarUma = () => q.enqueue(async () => {
+      const res = await fetch(url, { credentials: "include", ...fetchOpts });
+      if (res.status === 429 || res.status === 503) {
+        const retryAfterRaw = res.headers?.get?.("Retry-After");
+        const retryAfterSec = retryAfterRaw && /^\d+$/.test(String(retryAfterRaw).trim()) ? parseInt(retryAfterRaw, 10) : 0;
+        q.registerBackoff(retryAfterSec > 0 ? retryAfterSec * 1e3 : 0);
+      } else if (res.ok) {
+        q.resetBackoff();
+      }
+      return res;
+    }, opcoesFila);
+    const primeira = await executarUma();
+    if ((primeira.status === 429 || primeira.status === 503) && podeRepetir) {
+      return executarUma();
+    }
+    return primeira;
+  }
+
   // src/modules/monitor.js
   var MONITOR_WINDOW_ID = "popmundo-modulo-monitor";
   var STORAGE_KEY_MONITOR_ABERTO = "pm_utils_monitor_aberto_v1";
@@ -29476,7 +29662,48 @@
   var STORAGE_KEY_MONITOR_SONGS_CACHE = "pm_utils_monitor_songs_cache_v1";
   var STORAGE_KEY_MONITOR_CALENDAR = "pm_utils_monitor_calendar_v1";
   var STORAGE_KEY_MONITOR_CALENDAR_DISMISSED = "pm_utils_monitor_calendar_dismissed_v1";
+  var STORAGE_KEY_MONITOR_CALENDAR_EARLY_DISMISSED = "pm_utils_monitor_cal_early_dismissed_v1";
   var STORAGE_KEY_MONITOR_SPOUSE_CACHE = "pm_utils_monitor_spouse_cache_v1";
+  var STORAGE_KEY_MONITOR_CONFIG = "pm_utils_monitor_config_v1";
+  var STORAGE_KEY_MONITOR_TG_SENT = "pm_utils_monitor_tg_sent_v1";
+  var STORAGE_KEY_MONITOR_AUTOSCAN_LOCK = "pm_utils_monitor_autoscan_lock_v1";
+  var MONITOR_CONFIG_PADRAO = {
+    autoScanEnabled: false,
+    autoScanIntervalMin: 30,
+    earlyAlertDays: 2,
+    telegramEnabled: false,
+    telegramBotToken: "",
+    telegramChatId: "",
+    telegramNotifyAlerts: true,
+    telegramNotifyCalendar: true,
+    telegramMinGapMin: 30
+  };
+  function lerConfigMonitor() {
+    const salvo = lerStorage(STORAGE_KEY_MONITOR_CONFIG, null);
+    if (!salvo || typeof salvo !== "object" || Array.isArray(salvo)) {
+      return { ...MONITOR_CONFIG_PADRAO };
+    }
+    const clampedInterval = Math.min(1440, Math.max(5, parseInt(salvo.autoScanIntervalMin, 10) || MONITOR_CONFIG_PADRAO.autoScanIntervalMin));
+    const clampedEarly = Math.min(15, Math.max(0, Number.isFinite(Number(salvo.earlyAlertDays)) ? parseInt(salvo.earlyAlertDays, 10) : MONITOR_CONFIG_PADRAO.earlyAlertDays));
+    const clampedGap = Math.min(720, Math.max(5, parseInt(salvo.telegramMinGapMin, 10) || MONITOR_CONFIG_PADRAO.telegramMinGapMin));
+    return {
+      autoScanEnabled: Boolean(salvo.autoScanEnabled),
+      autoScanIntervalMin: clampedInterval,
+      earlyAlertDays: clampedEarly,
+      telegramEnabled: Boolean(salvo.telegramEnabled),
+      telegramBotToken: String(salvo.telegramBotToken || "").trim(),
+      telegramChatId: String(salvo.telegramChatId || "").trim(),
+      telegramNotifyAlerts: salvo.telegramNotifyAlerts !== false,
+      telegramNotifyCalendar: salvo.telegramNotifyCalendar !== false,
+      telegramMinGapMin: clampedGap
+    };
+  }
+  function salvarConfigMonitor(cfgParcial) {
+    const atual = lerConfigMonitor();
+    const merged = { ...atual, ...cfgParcial && typeof cfgParcial === "object" ? cfgParcial : {} };
+    salvarStorage(STORAGE_KEY_MONITOR_CONFIG, merged);
+    return lerConfigMonitor();
+  }
   var MONITOR_STYLES_ID = "pm-utils-monitor-styles";
   var CALENDAR_BANNER_ID = "pm-monitor-calendar-ingame-alert";
   var HEALTH_MOOD_THRESHOLD = 80;
@@ -29487,7 +29714,7 @@
   var SAFE_REQ_MAX_MS = 1300;
   var CALENDAR_CACHE_TTL_MS = 6 * 60 * 60 * 1e3;
   var SPOUSE_CACHE_TTL_MS = 24 * 60 * 60 * 1e3;
-  var SPOUSE_CACHE_SCHEMA_VERSION = 4;
+  var SPOUSE_CACHE_SCHEMA_VERSION = 6;
   var FRANK_DAY_NUMBER = 27;
   var CALENDAR_GAME_URL = "/World/Popmundo.aspx/City/Calendar";
   var RE_DIARY_BORED = /saco\s*\.{0,3}\s*focar\s+no\s+mesmo\s+objetivo\s+de\s+carreira\s+todo\s+o\s+tempo\s+[eé]\s+realmente\s+chato|sigh\s*\.{0,3}\s*focusing\s+on\s+the\s+same\s+career\s+goal\s+all\s+the\s+time\s+is\s+really\s+boring/i;
@@ -30604,15 +30831,20 @@
     if (!spouseInfo || typeof spouseInfo !== "object") return [];
     const lista = [];
     const vistos = /* @__PURE__ */ new Set();
+    const rootCharName = String(spouseInfo.charName || "").trim();
     const pushItem = (raw) => {
       const sid = String(raw?.spouseId || "").trim();
-      if (!sid || vistos.has(sid)) return;
-      vistos.add(sid);
+      const ownerChar = String(raw?.charName || rootCharName || "").trim();
+      const dedup = ownerChar ? `${ownerChar.toLowerCase()}::${sid}` : sid;
+      if (!sid || vistos.has(dedup)) return;
+      vistos.add(dedup);
       lista.push({
         spouseId: sid,
         spouseName: String(raw?.spouseName || "").trim(),
         nextBirthdayIso: String(raw?.nextBirthdayIso || "").trim(),
-        nextBirthdayStr: String(raw?.nextBirthdayStr || "").trim()
+        nextBirthdayStr: String(raw?.nextBirthdayStr || "").trim(),
+        isEngaged: Boolean(raw?.isEngaged),
+        ...ownerChar ? { charName: ownerChar } : {}
       });
     };
     if (Array.isArray(spouseInfo.spouses)) {
@@ -30665,7 +30897,8 @@
             type: "spouse_birthday",
             target: sp.spouseName || "",
             date: sp.nextBirthdayStr || "",
-            time: ""
+            time: "",
+            isEngaged: Boolean(sp.isEngaged)
           });
         }
       });
@@ -31000,7 +31233,11 @@
       id: "spouse_birthday",
       match: (item) => Boolean(item?.isSpouseBirthday),
       icon: "🎂",
-      getText: (item) => fmtUtils(
+      getText: (item) => item?.isEngaged ? fmtUtils(
+        "Hoje é aniversário do(a) seu(sua) noivo(a) {nome}! Dê um bolo de aniversário para a pessoa amada e um cartão de aniversário.",
+        "Today is your fiancé(e) {nome}'s birthday! Give a birthday cake and a birthday card to your loved one.",
+        { nome: item?.spouseName || "" }
+      ) : fmtUtils(
         "Hoje é aniversário do(a) seu cônjuge {nome}! Dê um bolo de aniversário para a pessoa amada e um cartão de aniversário.",
         "Today is your spouse {nome}'s birthday! Give a birthday cake and a birthday card to your loved one.",
         { nome: item?.spouseName || "" }
@@ -31044,31 +31281,40 @@
       if (!clean || clean.length > 60) return "";
       if (/^(?:pais|parents)$/i.test(clean)) return "pais";
       if (/^(?:irm[ãa]os(?:\(?[ãa]s?\)?)?|siblings|brothers\s+and\s+sisters)$/i.test(clean)) return "irmaos";
-      if (/^(?:c[ôo]njuges(?:\(?s\)?)?|c[ôo]njuge\(s\)|spouses?(?:\(?s\)?)?|partners?|noiv[oa]s?(?:\(?as?\)?)?|engaged)$/i.test(clean)) return "conjuges";
+      if (/^(?:c[ôo]njuges(?:\(?s\)?)?|c[ôo]njuge\(s\)|spouses?(?:\(?s\)?)?|partners?)$/i.test(clean)) return "conjuges";
       if (/^(?:filhos?(?:\(?as?\)?)?|children)$/i.test(clean)) return "filhos";
       if (/^(?:av[óo]s|grandparents|netos?(?:\(?as?\)?)?|grandchildren|primos?(?:\(?as?\)?)?|cousins|tios?(?:\(?as?\)?)?|sobrinhos?(?:\(?as?\)?)?|outros\s+familiares|other\s+relatives)$/i.test(clean)) return "outros";
       return "";
     };
-    const ehIgnorado = (el) => Boolean(el?.closest?.("#ppm-sidemenu, #ctl00_cphRightColumn, nav, header, footer, .pm-ba-ignore"));
+    const ehIgnorado = (el) => Boolean(el?.closest?.("#ppm-sidemenu, #ctl00_cphRightColumn, nav, header, footer, .pm-ba-ignore, #pm-familia-arvore-wrap"));
     const avaliarStatusCardCasamento = (cardTxtRaw) => {
       const txt = limparTexto(cardTxtRaw);
-      const encerradoOuDivorcio = /\b(?:encerrad[oa]s?|finalizad[oa]s?|ended|terminated|divorciad[oa]s?|divorced|vi[úu]v[oa]s?|widowed|anulad[oa]s?|annulled|noiv[oa]s?(?:\(?as?\)?)?|noivado|engaged|fianc[ée]e?)\b/i.test(txt);
+      const encerradoOuDivorcio = /\b(?:encerrad[oa]s?|finalizad[oa]s?|ended|terminated|divorciad[oa]s?|divorced|vi[úu]v[oa]s?|widowed|anulad[oa]s?|annulled)\b/i.test(txt);
       const temCasadosDesde = /\bcasad[oa]s?\s+desde\b|\bmarried\s+since\b/i.test(txt);
       const temCasadoFechadoSemDesde = !temCasadosDesde && /\bcasad[oa]s?\s*:\s*\d{1,2}\//i.test(txt);
+      const isEngaged = !temCasadosDesde && /(?:^|\b)(?:noiv[oa]s?(?:\s*\(as?\))?|noivado|engaged|fianc[ée]e?)(?!\w)/i.test(txt);
       const ativo = !encerradoOuDivorcio && !temCasadoFechadoSemDesde;
-      return { ativo, temCasadosDesde };
+      return { ativo, temCasadosDesde, isEngaged };
     };
     const limparTextoCardSemIdHolder = (cardEl) => {
       if (!cardEl) return "";
+      let alvo = cardEl;
       if (typeof cardEl.cloneNode === "function" && typeof cardEl.querySelectorAll === "function") {
         try {
           const clone = cardEl.cloneNode(true);
           clone.querySelectorAll?.(".idHolder, script, style").forEach?.((n) => n.remove?.());
-          return limparTexto(clone.textContent);
+          alvo = clone;
         } catch (_) {
         }
       }
-      return limparTexto(cardEl.textContent);
+      const rawHtml = String(alvo?.innerHTML || "");
+      if (rawHtml && /<[^>]+>/.test(rawHtml)) {
+        const comEspacos = limparTexto(
+          rawHtml.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/gi, " ").replace(/<[^>]+>/g, " ").replace(/&nbsp;/gi, " ")
+        );
+        if (comEspacos) return comEspacos;
+      }
+      return limparTexto(alvo?.textContent || cardEl.textContent);
     };
     const allBoxes = Array.from(scope.querySelectorAll?.(".box") || []).filter((b) => !ehIgnorado(b));
     const raizesOrdenadas = [];
@@ -31149,7 +31395,7 @@
           const statusInfo = avaliarStatusCardCasamento(limparTextoCardSemIdHolder(cardEl));
           if (!statusInfo.ativo) continue;
           vistosId.add(spouseId);
-          candidatos.push({ spouseId, spouseName, temCasadosDesde: statusInfo.temCasadosDesde });
+          candidatos.push({ spouseId, spouseName, temCasadosDesde: statusInfo.temCasadosDesde, isEngaged: statusInfo.isEngaged });
         }
       } else {
         let secaoAtual = "";
@@ -31196,7 +31442,7 @@
                 const statusInfo = avaliarStatusCardCasamento(limparTextoCardSemIdHolder(container));
                 if (statusInfo.ativo) {
                   vistosId.add(spouseId);
-                  candidatos.push({ spouseId, spouseName, temCasadosDesde: statusInfo.temCasadosDesde });
+                  candidatos.push({ spouseId, spouseName, temCasadosDesde: statusInfo.temCasadosDesde, isEngaged: statusInfo.isEngaged });
                 }
               }
             }
@@ -31209,9 +31455,9 @@
         visitar(raiz);
       }
       if (candidatos.length > 0) {
-        const comCasadosDesde = candidatos.filter((c) => c.temCasadosDesde);
-        const escolhidos = comCasadosDesde.length > 0 ? comCasadosDesde : candidatos;
-        return escolhidos.map(({ spouseId, spouseName }) => ({ spouseId, spouseName }));
+        const comVinculoExplicito = candidatos.filter((c) => c.temCasadosDesde || c.isEngaged);
+        const escolhidos = comVinculoExplicito.length > 0 ? comVinculoExplicito : candidatos;
+        return escolhidos.map(({ spouseId, spouseName, isEngaged }) => ({ spouseId, spouseName, isEngaged: Boolean(isEngaged) }));
       }
     }
     const linhas = Array.from(scope.querySelectorAll?.("tr, p, li, div") || []);
@@ -31222,8 +31468,10 @@
       if (el.querySelector?.("table, h2")) continue;
       const txt = limparTexto(el.textContent);
       if (!txt || txt.length > 260) continue;
-      if (!/casad[oa]s?\s+(?:com|desde)|married\s+(?:to|since)|c[ôo]njuge\s*:|spouse\s*:/i.test(txt)) continue;
-      if (/\b(?:encerrad[oa]s?|finalizad[oa]s?|ended|ex[-\s]?c[ôo]njuge|ex[-\s]?spouse|divorciad[oa]s?|divorced|noiv[oa]s?(?:\(?as?\)?)?|engaged)\b/i.test(txt)) continue;
+      const temCasamento = /casad[oa]s?\s+(?:com|desde)|married\s+(?:to|since)|c[ôo]njuge\s*:|spouse\s*:/i.test(txt);
+      const temNoivado = /(?:^|\b)(?:noiv[oa]s?(?:\s*\(as?\))?|noivado|engaged|fianc[ée]e?)(?!\w)/i.test(txt);
+      if (!temCasamento && !temNoivado) continue;
+      if (/\b(?:encerrad[oa]s?|finalizad[oa]s?|ended|ex[-\s]?c[ôo]njuge|ex[-\s]?spouse|divorciad[oa]s?|divorced)\b/i.test(txt)) continue;
       const links = Array.from(el.querySelectorAll?.('a[href*="/Character/"]') || []).map((a) => {
         const cidLink = extrairCharIdDeHrefMonitor(a.getAttribute?.("href") || "");
         return cidLink ? { id: cidLink, name: limparNomeChar(a.textContent) } : null;
@@ -31231,7 +31479,7 @@
       const uniqueIds = new Set(links.map((l) => l.id));
       if (uniqueIds.size === 1 && !vistosFb.has(links[0].id)) {
         vistosFb.add(links[0].id);
-        ativosFallback.push({ spouseId: links[0].id, spouseName: links[0].name });
+        ativosFallback.push({ spouseId: links[0].id, spouseName: links[0].name, isEngaged: !temCasamento && temNoivado });
       }
     }
     return ativosFallback;
@@ -31249,8 +31497,10 @@
       if (ehIgnorado(el) || el.querySelector?.("table")) continue;
       const txt = limparTexto(el.textContent);
       if (!txt || txt.length > 260) continue;
-      if (!/(?:casad[oa]\s+com|married\s+to|c[ôo]njuge|spouse|\bmarid[oa]\b|\bespos[oa]\b|\bhusband\b|\bwife\b)/i.test(txt)) continue;
-      if (/\b(?:encerrad[oa]s?|ended|ex[-\s]?c[ôo]njuge|ex[-\s]?espos[oa]|ex[-\s]?marid[oa]|ex[-\s]?spouse|divorciad[oa]s?|divorced|noiv[oa]|engaged|fianc[ée]e?|namorad|rom[âa]ntic|crush|paquera)\b/i.test(txt)) continue;
+      const ehCasamento = /(?:casad[oa]\s+com|married\s+to|c[ôo]njuge|spouse|\bmarid[oa]\b|\bespos[oa]\b|\bhusband\b|\bwife\b)/i.test(txt);
+      const ehNoivado = /(?:^|\b)(?:noiv[oa]s?(?:\s*\(as?\))?|noivado|engaged|fianc[ée]e?)(?!\w)/i.test(txt);
+      if (!ehCasamento && !ehNoivado) continue;
+      if (/\b(?:encerrad[oa]s?|ended|ex[-\s]?c[ôo]njuge|ex[-\s]?espos[oa]|ex[-\s]?marid[oa]|ex[-\s]?spouse|divorciad[oa]s?|divorced|namorad|rom[âa]ntic|crush|paquera)\b/i.test(txt)) continue;
       const links = Array.from(el.querySelectorAll?.('a[href*="/Character/"]') || []).map((a) => {
         const m = /\/Character\/(\d+)(?:[/?#]|$)/i.exec(a.getAttribute?.("href") || "");
         return m?.[1] ? { id: String(m[1]), name: limparNomeChar(a.textContent) } : null;
@@ -31258,7 +31508,7 @@
       const uniqueIds = new Set(links.map((l) => l.id));
       if (uniqueIds.size === 1 && !vistos.has(links[0].id)) {
         vistos.add(links[0].id);
-        encontrados.push({ spouseId: links[0].id, spouseName: links[0].name });
+        encontrados.push({ spouseId: links[0].id, spouseName: links[0].name, isEngaged: !ehCasamento && ehNoivado });
       }
     }
     return encontrados;
@@ -31403,12 +31653,15 @@
     listaConjuges.forEach((sp) => {
       if (!sp.spouseId || !sp.nextBirthdayIso) return;
       const calc = calcularDiaNoJogoParaDataIso(sp.nextBirthdayIso, calendarData);
+      const labelNome = sp.isEngaged ? sp.charName ? fmtUtils("Aniversário de {nome} (noivo(a) de {char})", "{nome}'s Birthday ({char}'s fiancé(e))", { nome: sp.spouseName, char: sp.charName }) : fmtUtils("Aniversário de {nome} (noivo(a))", "{nome}'s Birthday (fiancé(e))", { nome: sp.spouseName }) : sp.charName ? fmtUtils("Aniversário de {nome} (cônjuge de {char})", "{nome}'s Birthday ({char}'s spouse)", { nome: sp.spouseName, char: sp.charName }) : fmtUtils("Aniversário de {nome} (cônjuge)", "{nome}'s Birthday (spouse)", { nome: sp.spouseName });
       const spouseItem = {
-        name: fmtUtils("Aniversário de {nome} (cônjuge)", "{nome}'s Birthday (spouse)", { nome: sp.spouseName }),
+        name: labelNome,
         isFrankDay: false,
         isSpouseBirthday: true,
+        isEngaged: Boolean(sp.isEngaged),
         spouseId: sp.spouseId,
         spouseName: sp.spouseName,
+        ownerCharName: sp.charName || "",
         dateIso: sp.nextBirthdayIso,
         dateStr: sp.nextBirthdayStr || `${sp.nextBirthdayIso.slice(8, 10)}/${sp.nextBirthdayIso.slice(5, 7)}/${sp.nextBirthdayIso.slice(0, 4)}`,
         calcDay: calc?.day || 0,
@@ -31418,7 +31671,7 @@
       if (diaNoCache) {
         const existingImp = baseImportant.find((d) => d.dateIso === sp.nextBirthdayIso);
         if (existingImp) {
-          if (!existingImp.items.some((it) => it.isSpouseBirthday && String(it.spouseId) === String(sp.spouseId))) {
+          if (!existingImp.items.some((it) => it.isSpouseBirthday && String(it.spouseId) === String(sp.spouseId) && String(it.ownerCharName || "") === String(sp.charName || ""))) {
             existingImp.items.push(spouseItem);
           }
         } else {
@@ -31439,12 +31692,99 @@
         });
       }
     });
+    spouseNextYearList.sort((a, b) => (a.day || 999) - (b.day || 999) || (a.gameYear || 0) - (b.gameYear || 0));
     return {
       ...calendarData,
       importantDays: baseImportant,
       spouseNextYear: spouseNextYearList[0] || null,
       spouseNextYearList
     };
+  }
+  function shiftIsoDateUtcDays(dateIso, deltaDays) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(dateIso || "").trim());
+    if (!m) return null;
+    const utcMs = Date.UTC(parseInt(m[1], 10), parseInt(m[2], 10) - 1, parseInt(m[3], 10)) + Number(deltaDays || 0) * 864e5;
+    const d = new Date(utcMs);
+    const y = d.getUTCFullYear();
+    const mo = String(d.getUTCMonth() + 1).padStart(2, "0");
+    const dd = String(d.getUTCDate()).padStart(2, "0");
+    const wdNames = getLangSafeWeekdayNames();
+    return {
+      dateIso: `${y}-${mo}-${dd}`,
+      dateStr: `${dd}/${mo}/${y}`,
+      weekday: wdNames[d.getUTCDay()] || ""
+    };
+  }
+  function getLangSafeWeekdayNames() {
+    return tUtils(
+      ["Domingo", "Segunda-Feira", "Terça-Feira", "Quarta-Feira", "Quinta-Feira", "Sexta-Feira", "Sábado"],
+      ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
+    );
+  }
+  function projetarCalendarioParaAno(calendarData, allSpousesList = [], targetYear = null) {
+    if (!calendarData || !Array.isArray(calendarData.days)) {
+      return { viewYear: targetYear || 0, baseYear: 0, cards: [], futureSpousesCount: 0 };
+    }
+    const baseYear = Number(calendarData.gameYear || 0);
+    const viewYear = Number(targetYear || baseYear || 0);
+    const yearDelta = baseYear && viewYear ? viewYear - baseYear : 0;
+    const cards = [];
+    const baseImp = Array.isArray(calendarData.importantDays) ? calendarData.importantDays : calendarData.days.filter((d) => Array.isArray(d.items) && d.items.length > 0);
+    baseImp.forEach((ev) => {
+      const holidayItems = (ev.items || []).filter((it) => !it.isSpouseBirthday);
+      if (!holidayItems.length) return;
+      const shifted = shiftIsoDateUtcDays(ev.dateIso, yearDelta * 56);
+      if (!shifted) return;
+      cards.push({
+        kind: "holiday",
+        day: ev.day,
+        gameYear: viewYear,
+        dateIso: shifted.dateIso,
+        dateStr: yearDelta === 0 && ev.dateStr ? ev.dateStr : shifted.dateStr,
+        weekday: yearDelta === 0 && ev.weekday ? String(ev.weekday).replace(/^\d+\s*/, "") : shifted.weekday,
+        items: holidayItems
+      });
+    });
+    let futureSpousesCount = 0;
+    (Array.isArray(allSpousesList) ? allSpousesList : []).forEach((sp) => {
+      if (!sp || !sp.spouseId || !sp.nextBirthdayIso) return;
+      const calc = calcularDiaNoJogoParaDataIso(sp.nextBirthdayIso, calendarData);
+      if (!calc) return;
+      const spBaseYear = Number(calc.gameYear || viewYear);
+      if (viewYear && spBaseYear > viewYear) {
+        futureSpousesCount++;
+        return;
+      }
+      const spDelta = viewYear ? viewYear - spBaseYear : 0;
+      const shifted = shiftIsoDateUtcDays(sp.nextBirthdayIso, spDelta * 56);
+      if (!shifted) return;
+      const labelNome = sp.isEngaged ? sp.charName ? fmtUtils("Noivo(a) de {char}: {nome}", "Fiancé(e) of {char}: {nome}", { char: sp.charName, nome: sp.spouseName }) : fmtUtils("Aniversário de {nome} (noivo(a))", "{nome}'s Birthday (fiancé(e))", { nome: sp.spouseName }) : sp.charName ? fmtUtils("Cônjuge de {char}: {nome}", "Spouse of {char}: {nome}", { char: sp.charName, nome: sp.spouseName }) : fmtUtils("Aniversário de {nome} (cônjuge)", "{nome}'s Birthday (spouse)", { nome: sp.spouseName });
+      cards.push({
+        kind: "spouse",
+        day: calc.day,
+        gameYear: viewYear,
+        dateIso: shifted.dateIso,
+        dateStr: spDelta === 0 && sp.nextBirthdayStr ? sp.nextBirthdayStr : shifted.dateStr,
+        weekday: shifted.weekday,
+        charName: sp.charName || "",
+        spouseName: sp.spouseName || "",
+        items: [{
+          name: labelNome,
+          isFrankDay: false,
+          isSpouseBirthday: true,
+          isEngaged: Boolean(sp.isEngaged),
+          spouseId: sp.spouseId,
+          spouseName: sp.spouseName,
+          ownerCharName: sp.charName || ""
+        }]
+      });
+    });
+    cards.sort((a, b) => {
+      if (a.day !== b.day) return a.day - b.day;
+      if (a.kind !== b.kind) return a.kind === "holiday" ? -1 : 1;
+      return String(a.spouseName || "").localeCompare(String(b.spouseName || ""));
+    });
+    return { viewYear, baseYear, cards, futureSpousesCount };
   }
   function obterEventoHojeCalendario(calendarData, domDoc = null, nowMs = Date.now(), spouseInfo = null) {
     const info = obterInfoRelogioPopmundoAtual(domDoc, nowMs);
@@ -31500,7 +31840,156 @@
       nextImportantDay
     };
   }
-  var ModuloMonitor = /* @__PURE__ */ (() => {
+  function diferencaDiasIsoUtc(isoAlvo, isoRef) {
+    const mA = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(isoAlvo || "").trim());
+    const mR = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(isoRef || "").trim());
+    if (!mA || !mR) return null;
+    const tA = Date.UTC(parseInt(mA[1], 10), parseInt(mA[2], 10) - 1, parseInt(mA[3], 10));
+    const tR = Date.UTC(parseInt(mR[1], 10), parseInt(mR[2], 10) - 1, parseInt(mR[3], 10));
+    return Math.round((tA - tR) / 864e5);
+  }
+  function obterAlertasAntecipadosCalendario(calendarData, domDoc = null, nowMs = Date.now(), spouseInfo = null, diasAntecedencia = 2) {
+    const earlyDays = Math.min(15, Math.max(0, parseInt(diasAntecedencia, 10) || 0));
+    const info = obterInfoRelogioPopmundoAtual(domDoc, nowMs);
+    const { cityTodayIso, stockholmIso } = info;
+    if (!earlyDays || !calendarData || !Array.isArray(calendarData.days)) {
+      return { earlyDays, cityTodayIso, stockholmIso, alerts: [] };
+    }
+    const calMerged = obterCalendarioComConjugeParaChar(calendarData, spouseInfo);
+    const resultados = [];
+    const chavesVistas = /* @__PURE__ */ new Set();
+    const processarEntrada = (ev, extraYear = 0) => {
+      if (!ev || !ev.dateIso || !Array.isArray(ev.items) || !ev.items.length) return;
+      const frankItems = ev.items.filter((it) => it.isFrankDay);
+      const regularItems = ev.items.filter((it) => !it.isFrankDay);
+      const registrarGrupo = (itemsGrupo, refIsoGrupo) => {
+        if (!itemsGrupo.length) return;
+        const daysUntil = diferencaDiasIsoUtc(ev.dateIso, refIsoGrupo);
+        if (daysUntil === null || daysUntil < 1 || daysUntil > earlyDays) return;
+        const chave = `${ev.dateIso}:${itemsGrupo.some((it) => it.isFrankDay) ? "frank" : "reg"}`;
+        if (chavesVistas.has(chave)) return;
+        chavesVistas.add(chave);
+        resultados.push({
+          day: ev.day,
+          gameYear: extraYear || calendarData.gameYear || 0,
+          dateIso: ev.dateIso,
+          dateStr: ev.dateStr,
+          weekday: ev.weekday || "",
+          daysUntil,
+          items: itemsGrupo,
+          isFrankDay: itemsGrupo.some((it) => it.isFrankDay),
+          isSpouseBirthday: itemsGrupo.some((it) => it.isSpouseBirthday)
+        });
+      };
+      registrarGrupo(frankItems, stockholmIso);
+      registrarGrupo(regularItems, cityTodayIso);
+    };
+    (calMerged.importantDays || []).forEach((ev) => processarEntrada(ev, calendarData.gameYear || 0));
+    const nextYearList = Array.isArray(calMerged.spouseNextYearList) ? calMerged.spouseNextYearList : calMerged.spouseNextYear ? [calMerged.spouseNextYear] : [];
+    nextYearList.forEach((ny) => {
+      processarEntrada({
+        day: ny.day,
+        dateIso: ny.dateIso,
+        dateStr: ny.dateStr,
+        weekday: "",
+        items: [ny]
+      }, ny.gameYear || 0);
+    });
+    resultados.sort((a, b) => a.daysUntil - b.daysUntil || a.day - b.day);
+    return {
+      earlyDays,
+      cityTodayIso,
+      stockholmIso,
+      alerts: resultados
+    };
+  }
+  function formatarTextoAntecipadoCalendario(ev, compactDays = false, incluirDono = false) {
+    const faltaTxt = ev.daysUntil === 1 ? tUtils("Amanhã", "Tomorrow") : compactDays ? fmtUtils("Em {n}d", "In {n}d", { n: ev.daysUntil }) : fmtUtils("Em {n} dias", "In {n} days", { n: ev.daysUntil });
+    const dataParte = ev.dateStr ? `${fmtUtils("Dia {d}", "Day {d}", { d: ev.day })}, ${ev.dateStr}` : fmtUtils("Dia {d}", "Day {d}", { d: ev.day });
+    const spouseItems = (ev.items || []).filter((it) => it.isSpouseBirthday);
+    const outrosItems = (ev.items || []).filter((it) => !it.isSpouseBirthday);
+    if (spouseItems.length > 0) {
+      const spFrases = spouseItems.map((sp) => {
+        const rel = sp.isEngaged ? tUtils("seu(sua) noivo(a)", "your fiancé(e)") : tUtils("seu cônjuge", "your spouse");
+        const nomeBase = sp.spouseName || obterNomeItemCalendario(sp);
+        const nomeSp = incluirDono && sp.ownerCharName ? fmtUtils("{nome} (de {char})", "{nome} ({char}'s)", { nome: nomeBase, char: sp.ownerCharName }) : nomeBase;
+        return fmtUtils(
+          "é aniversário do(a) {rel} {nome}! Prepare um bolo de aniversário para a pessoa amada e um cartão de aniversário.",
+          "it's {rel} {nome}'s birthday! Prepare a birthday cake and a birthday card for your loved one.",
+          { rel, nome: nomeSp }
+        );
+      });
+      const extrasTxt = outrosItems.length ? ` (+ ${outrosItems.map(obterNomeItemCalendario).join(", ")})` : "";
+      return {
+        faltaTxt,
+        dataParte,
+        corpo: `${spFrases.join(" ")}${extrasTxt}`,
+        temSpouseCompleto: true
+      };
+    }
+    const nomes = (ev.items || []).map(obterNomeItemCalendario).join(", ");
+    const dicaFrank = ev.isFrankDay ? ` · ${tUtils("programe a viagem para Estocolmo se quiser ir à Câmara Municipal!", "plan travel to Stockholm if going to City Hall!")}` : "";
+    return {
+      faltaTxt,
+      dataParte,
+      corpo: `${nomes}${dicaFrank}`,
+      temSpouseCompleto: false
+    };
+  }
+  function montarNotificacoesCalendarioTelegram(cal, sentCache = {}, earlyAlertDays = 2, domDoc = null, agoraMs = Date.now(), spouseInfo = null, scopeId = "all") {
+    if (!cal) return { linhas: [], chaves: [], jaEnviadosHoje: 0, ultimoEnvioMs: 0 };
+    const linhas = [];
+    const chaves = [];
+    let jaEnviadosHoje = 0;
+    let ultimoEnvioMs = 0;
+    const infoDia = obterInfoRelogioPopmundoAtual(domDoc, agoraMs);
+    const diaEnvioIso = infoDia.cityTodayIso || new Date(agoraMs).toISOString().slice(0, 10);
+    const naoEnviadoAinda = (chave) => !Number(sentCache?.[chave] || 0);
+    const spTag = (items = []) => {
+      const ids = items.filter((it) => it.isSpouseBirthday).map((it) => `${it.ownerCharName || ""}:${it.spouseId || it.spouseName || ""}`).sort();
+      return ids.length ? `:sp=${ids.join("|")}` : "";
+    };
+    const { todayEvent } = obterEventoHojeCalendario(cal, domDoc, agoraMs, spouseInfo);
+    if (todayEvent?.items?.length) {
+      const calScope = todayEvent.items.some((it) => it.isSpouseBirthday) ? scopeId || "all" : "acc";
+      const chaveHoje = `cal-today:${diaEnvioIso}:${calScope}:${todayEvent.dateIso}${spTag(todayEvent.items)}`;
+      if (naoEnviadoAinda(chaveHoje)) {
+        chaves.push(chaveHoje);
+        const nomes = todayEvent.items.map(obterNomeItemCalendario).join(", ");
+        const dicas = obterDicasEventosDiaCalendario(todayEvent).map((d) => `${d.icon} ${d.text}`).join(" ");
+        linhas.push(`<b>📅 ${escaparHtml(fmtUtils("Hoje (Dia {d} · {data})", "Today (Day {d} · {data})", { d: todayEvent.day, data: todayEvent.dateStr }))}</b>
+• ${escaparHtml(nomes)}${dicas ? `
+${escaparHtml(dicas)}` : ""}`);
+      } else {
+        jaEnviadosHoje++;
+        ultimoEnvioMs = Math.max(ultimoEnvioMs, Number(sentCache[chaveHoje] || 0));
+      }
+    }
+    const early = obterAlertasAntecipadosCalendario(cal, domDoc, agoraMs, spouseInfo, earlyAlertDays);
+    if (early.alerts.length) {
+      const earlyLines = [];
+      early.alerts.forEach((ev) => {
+        const calScope = ev.items.some((it) => it.isSpouseBirthday) ? scopeId || "all" : "acc";
+        const chaveEarly = `cal-early:${diaEnvioIso}:${calScope}:${ev.dateIso}:${ev.daysUntil}${spTag(ev.items)}`;
+        if (naoEnviadoAinda(chaveEarly)) {
+          chaves.push(chaveEarly);
+          const infoEv = formatarTextoAntecipadoCalendario(ev, false, true);
+          const ic = ev.isFrankDay ? "🏛️" : ev.isSpouseBirthday ? "🎂" : "⏳";
+          const sep = infoEv.temSpouseCompleto ? " " : ": ";
+          earlyLines.push(`• ${ic} ${escaparHtml(infoEv.faltaTxt)} (${escaparHtml(infoEv.dataParte)})${sep}${escaparHtml(infoEv.corpo)}`);
+        } else {
+          jaEnviadosHoje++;
+          ultimoEnvioMs = Math.max(ultimoEnvioMs, Number(sentCache[chaveEarly] || 0));
+        }
+      });
+      if (earlyLines.length) {
+        linhas.push(`<b>🗓️ ${escaparHtml(tUtils("Em breve no Calendário", "Upcoming on Calendar"))}</b>
+${earlyLines.join("\n")}`);
+      }
+    }
+    return { linhas, chaves, jaEnviadosHoje, ultimoEnvioMs };
+  }
+  var ModuloMonitor = (() => {
     let temaAtual = null;
     let emVarredura = false;
     let emTrocaChar = false;
@@ -31515,14 +32004,18 @@
     let calendarFetchPromise = null;
     let calendarLastAttemptMs = 0;
     let calendarHooksInstalled = false;
-    let calSelectedCharId = "";
+    let calSelectedYear = null;
     let spouseCache = null;
     let spouseFetchPromise = null;
     let spouseLastAttemptByChar = /* @__PURE__ */ Object.create(null);
     let dragPos = null;
     let estaMinimizado = false;
+    let mostrarConfig = false;
+    let tgTesteFeedback = { texto: "", ok: true };
+    let tgAutoFeedback = null;
     let ultimaRequisicaoMs = 0;
     let songsCache = null;
+    const tabLockId = `tab_${Math.random().toString(36).slice(2, 10)}`;
     function carregarCacheMusicas() {
       if (songsCache) return songsCache;
       const salvo = lerStorage(STORAGE_KEY_MONITOR_SONGS_CACHE, null);
@@ -31808,6 +32301,7 @@
         detalhes.push({
           spouseId: conj.spouseId,
           spouseName: conj.spouseName,
+          isEngaged: Boolean(conj.isEngaged),
           nextBirthdayIso: bday?.nextBirthdayIso || "",
           nextBirthdayStr: bday?.nextBirthdayStr || ""
         });
@@ -31819,6 +32313,7 @@
         spouses: detalhes,
         spouseId: primeiro.spouseId,
         spouseName: primeiro.spouseName,
+        isEngaged: Boolean(primeiro.isEngaged),
         nextBirthdayIso: primeiro.nextBirthdayIso,
         nextBirthdayStr: primeiro.nextBirthdayStr,
         schemaV: SPOUSE_CACHE_SCHEMA_VERSION,
@@ -31857,12 +32352,13 @@
         return;
       }
       const anteriores = normalizarListaConjuges(anterior);
-      if (anteriores.length === ativos.length && ativos.every((a) => anteriores.some((p) => p.spouseId === a.spouseId && p.nextBirthdayIso))) {
+      if (anteriores.length === ativos.length && ativos.every((a) => anteriores.some((p) => p.spouseId === a.spouseId && Boolean(p.isEngaged) === Boolean(a.isEngaged) && p.nextBirthdayIso))) {
         const mesclados = ativos.map((a) => {
           const hit = anteriores.find((p) => p.spouseId === a.spouseId);
           return {
             spouseId: a.spouseId,
             spouseName: a.spouseName,
+            isEngaged: Boolean(a.isEngaged),
             nextBirthdayIso: hit?.nextBirthdayIso || "",
             nextBirthdayStr: hit?.nextBirthdayStr || ""
           };
@@ -31873,6 +32369,7 @@
           spouses: mesclados,
           spouseId: mesclados[0].spouseId,
           spouseName: mesclados[0].spouseName,
+          isEngaged: Boolean(mesclados[0].isEngaged),
           nextBirthdayIso: mesclados[0].nextBirthdayIso,
           nextBirthdayStr: mesclados[0].nextBirthdayStr,
           schemaV: SPOUSE_CACHE_SCHEMA_VERSION,
@@ -31997,23 +32494,88 @@
       if (!cal) return;
       const charAtivo = obterCharAtivoEmJogoMonitor(document);
       const spouseAtivo = charAtivo.charId || charAtivo.normName ? obterSpouseParaChar(charAtivo.charId, charAtivo.charName) : null;
+      const cfgMon = lerConfigMonitor();
       const { todayIso, todayEvent } = obterEventoHojeCalendario(cal, document, Date.now(), spouseAtivo);
-      if (!todayEvent || !Array.isArray(todayEvent.items) || !todayEvent.items.length) return;
-      const dismissScope = spouseAtivo && todayEvent.items.some((it) => it.isSpouseBirthday) ? `${charAtivo.charId || charAtivo.normName || "char"}:${todayEvent.dateIso}` : String(todayEvent.dateIso || "");
+      const earlyInfo = obterAlertasAntecipadosCalendario(cal, document, Date.now(), spouseAtivo, cfgMon.earlyAlertDays);
+      const earlyAlerts = earlyInfo.alerts || [];
+      const temHoje = Boolean(todayEvent && Array.isArray(todayEvent.items) && todayEvent.items.length);
+      const dismissScope = temHoje ? spouseAtivo && todayEvent.items.some((it) => it.isSpouseBirthday) ? `${charAtivo.charId || charAtivo.normName || "char"}:${todayEvent.dateIso}` : String(todayEvent.dateIso || "") : "";
       const dismissedIso = String(lerStorage(STORAGE_KEY_MONITOR_CALENDAR_DISMISSED, "") || "");
-      if (dismissedIso && (dismissedIso === dismissScope || dismissedIso === todayEvent.dateIso)) return;
+      const hojeDispensado = !temHoje || Boolean(dismissedIso) && (dismissedIso === dismissScope || dismissedIso === todayEvent.dateIso);
+      const earlySignature = earlyAlerts.map((e) => `${e.dateIso}:${e.daysUntil}:${e.isFrankDay ? "f" : e.isSpouseBirthday ? "s" : "r"}`).join("|");
+      const earlyDismissScope = `${charAtivo.charId || charAtivo.normName || "char"}:${earlySignature}`;
+      const earlyDismissed = String(lerStorage(STORAGE_KEY_MONITOR_CALENDAR_EARLY_DISMISSED, "") || "");
+      const earlyVisiveis = earlyAlerts.length > 0 && earlyDismissed !== earlyDismissScope ? earlyAlerts : [];
+      if (hojeDispensado && earlyVisiveis.length === 0) return;
       const tema = obterTema();
-      const temFrank = todayEvent.items.some((it) => it.isFrankDay);
-      const temSpouse = todayEvent.items.some((it) => it.isSpouseBirthday);
-      const nomesStr = todayEvent.items.map(obterNomeItemCalendario).join(", ");
       const isLight = Boolean(tema.isLight);
-      const bg = temFrank ? isLight ? "#fef3c7" : "rgba(120, 53, 15, 0.92)" : temSpouse ? isLight ? "#fce7f3" : "rgba(131, 24, 67, 0.92)" : isLight ? "#e0f2fe" : "rgba(12, 74, 110, 0.92)";
-      const border = temFrank ? isLight ? "#f59e0b" : "#fbbf24" : temSpouse ? isLight ? "#ec4899" : "#f472b6" : isLight ? "#0284c7" : "#38bdf8";
-      const txtColor = temFrank ? isLight ? "#78350f" : "#fef3c7" : temSpouse ? isLight ? "#831843" : "#fce7f3" : isLight ? "#0c4a6e" : "#e0f2fe";
-      const pillBg = temFrank ? isLight ? "#fde68a" : "rgba(245, 158, 11, 0.25)" : temSpouse ? isLight ? "#fbcfe8" : "rgba(244, 114, 182, 0.25)" : isLight ? "#bae6fd" : "rgba(56, 189, 248, 0.22)";
       const banner = document.createElement("div");
       banner.id = CALENDAR_BANNER_ID;
-      banner.setAttribute("data-date-iso", todayEvent.dateIso || todayIso);
+      banner.setAttribute("data-date-iso", (temHoje ? todayEvent.dateIso : earlyVisiveis[0]?.dateIso) || todayIso);
+      let bg = isLight ? "#e0f2fe" : "rgba(12, 74, 110, 0.92)";
+      let border = isLight ? "#0284c7" : "#38bdf8";
+      let txtColor = isLight ? "#0c4a6e" : "#e0f2fe";
+      let pillBg = isLight ? "#bae6fd" : "rgba(56, 189, 248, 0.22)";
+      let blocosHtml = "";
+      if (!hojeDispensado && temHoje) {
+        const temFrank = todayEvent.items.some((it) => it.isFrankDay);
+        const temSpouse = todayEvent.items.some((it) => it.isSpouseBirthday);
+        const nomesStr = todayEvent.items.map(obterNomeItemCalendario).join(", ");
+        if (temFrank) {
+          bg = isLight ? "#fef3c7" : "rgba(120, 53, 15, 0.92)";
+          border = isLight ? "#f59e0b" : "#fbbf24";
+          txtColor = isLight ? "#78350f" : "#fef3c7";
+          pillBg = isLight ? "#fde68a" : "rgba(245, 158, 11, 0.25)";
+        } else if (temSpouse) {
+          bg = isLight ? "#fce7f3" : "rgba(131, 24, 67, 0.92)";
+          border = isLight ? "#ec4899" : "#f472b6";
+          txtColor = isLight ? "#831843" : "#fce7f3";
+          pillBg = isLight ? "#fbcfe8" : "rgba(244, 114, 182, 0.25)";
+        }
+        const janelaStockholmTexto = temFrank ? descreverJanelaStockholmMonitor(todayEvent.dateIso || todayIso, todayEvent.dateStr) : "";
+        const dicasHoje = obterDicasEventosDiaCalendario(todayEvent);
+        const dicasHtml = dicasHoje.map(
+          (d) => `<div style="margin-top:3px;font-size:11.5px;">${d.icon} ${escaparHtml(d.text)}</div>`
+        ).join("");
+        const iconeBanner = temFrank ? "🏛️" : temSpouse ? "🎂" : "📅";
+        blocosHtml += `
+                <div>
+                    <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                        <span style="padding:1px 7px;border-radius:999px;font-size:10.5px;font-weight:700;background:${pillBg};border:1px solid ${border};">${iconeBanner} ${escaparHtml(fmtUtils("Calendário · Dia {d} ({data})", "Calendar · Day {d} ({data})", { d: todayEvent.day, data: todayEvent.dateStr }))}</span>
+                        <strong style="font-size:12.5px;">${escaparHtml(nomesStr)}</strong>
+                    </div>
+                    ${janelaStockholmTexto ? `<div style="margin-top:2px;font-size:10.5px;opacity:0.92;">🕐 ${escaparHtml(janelaStockholmTexto)}</div>` : ""}
+                    ${dicasHtml}
+                </div>
+            `;
+      } else if (earlyVisiveis.length > 0) {
+        const primeiro = earlyVisiveis[0];
+        if (primeiro.isFrankDay) {
+          bg = isLight ? "#fef3c7" : "rgba(120, 53, 15, 0.88)";
+          border = isLight ? "#f59e0b" : "#fbbf24";
+          txtColor = isLight ? "#78350f" : "#fef3c7";
+          pillBg = isLight ? "#fde68a" : "rgba(245, 158, 11, 0.25)";
+        } else if (primeiro.isSpouseBirthday) {
+          bg = isLight ? "#fce7f3" : "rgba(131, 24, 67, 0.88)";
+          border = isLight ? "#ec4899" : "#f472b6";
+          txtColor = isLight ? "#831843" : "#fce7f3";
+          pillBg = isLight ? "#fbcfe8" : "rgba(244, 114, 182, 0.25)";
+        }
+      }
+      if (earlyVisiveis.length > 0) {
+        const linhasEarly = earlyVisiveis.map((e) => {
+          const ic = e.isFrankDay ? "🏛️" : e.isSpouseBirthday ? "🎂" : "⏰";
+          const infoEv = formatarTextoAntecipadoCalendario(e, false);
+          const sep = infoEv.temSpouseCompleto ? " " : ": ";
+          return `<div style="font-size:11px;margin-top:2px;">${ic} <strong>${escaparHtml(infoEv.faltaTxt)}</strong> (${escaparHtml(infoEv.dataParte)})${sep}${escaparHtml(infoEv.corpo)}</div>`;
+        }).join("");
+        blocosHtml += `
+                <div style="${!hojeDispensado && temHoje ? `margin-top:6px;padding-top:5px;border-top:1px dashed ${border};` : ""}">
+                    <span style="padding:1px 6px;border-radius:999px;font-size:10px;font-weight:700;background:${pillBg};border:1px solid ${border};">⏳ ${escaparHtml(tUtils("Alerta antecipado do Calendário", "Early Calendar Alert"))}</span>
+                    ${linhasEarly}
+                </div>
+            `;
+      }
       banner.style.cssText = [
         "display:flex",
         "align-items:center",
@@ -32033,20 +32595,9 @@
         "box-sizing:border-box",
         "box-shadow:0 3px 10px rgba(0,0,0,0.16)"
       ].join(";");
-      const janelaStockholmTexto = temFrank ? descreverJanelaStockholmMonitor(todayEvent.dateIso || todayIso, todayEvent.dateStr) : "";
-      const dicasHoje = obterDicasEventosDiaCalendario(todayEvent);
-      const dicasHtml = dicasHoje.map(
-        (d) => `<div style="margin-top:3px;font-size:11.5px;">${d.icon} ${escaparHtml(d.text)}</div>`
-      ).join("");
-      const iconeBanner = temFrank ? "🏛️" : temSpouse ? "🎂" : "📅";
       banner.innerHTML = `
             <div style="flex:1;min-width:220px;">
-                <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-                    <span style="padding:1px 7px;border-radius:999px;font-size:10.5px;font-weight:700;background:${pillBg};border:1px solid ${border};">${iconeBanner} ${escaparHtml(fmtUtils("Calendário · Dia {d} ({data})", "Calendar · Day {d} ({data})", { d: todayEvent.day, data: todayEvent.dateStr }))}</span>
-                    <strong style="font-size:12.5px;">${escaparHtml(nomesStr)}</strong>
-                </div>
-                ${janelaStockholmTexto ? `<div style="margin-top:2px;font-size:10.5px;opacity:0.92;">🕐 ${escaparHtml(janelaStockholmTexto)}</div>` : ""}
-                ${dicasHtml}
+                ${blocosHtml}
             </div>
             <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
                 <button type="button" id="pm-cal-alert-open" style="padding:4px 9px;border-radius:6px;font-size:11px;font-weight:700;cursor:pointer;background:${pillBg};color:${txtColor};border:1px solid ${border};">📅 ${escaparHtml(tUtils("Calendário", "Calendar"))}</button>
@@ -32084,7 +32635,12 @@
       const btnDismiss = banner.querySelector("#pm-cal-alert-dismiss");
       if (btnDismiss) {
         btnDismiss.onclick = () => {
-          salvarStorage(STORAGE_KEY_MONITOR_CALENDAR_DISMISSED, dismissScope);
+          if (!hojeDispensado && dismissScope) {
+            salvarStorage(STORAGE_KEY_MONITOR_CALENDAR_DISMISSED, dismissScope);
+          }
+          if (earlyVisiveis.length > 0 && earlyDismissScope) {
+            salvarStorage(STORAGE_KEY_MONITOR_CALENDAR_EARLY_DISMISSED, earlyDismissScope);
+          }
           if (banner.parentNode) banner.parentNode.removeChild(banner);
         };
       }
@@ -32104,8 +32660,11 @@
       return new DOMParser().parseFromString(String(html || ""), "text/html");
     }
     async function buscarDocFetch(url) {
-      await pausaSegura();
-      const res = await fetch(url, { credentials: "include" });
+      const res = await fetchComFilaGlobal(url, { credentials: "include" }, {
+        minGapMs: SAFE_REQ_MIN_MS,
+        jitterMs: Math.max(0, SAFE_REQ_MAX_MS - SAFE_REQ_MIN_MS),
+        retryOnRateLimit: true
+      });
       const html = await res.text();
       ultimaRequisicaoMs = Date.now();
       return {
@@ -32161,12 +32720,15 @@
       }
       const actionAttr = formEl.getAttribute?.("action") || "";
       const actionUrl = new URL(actionAttr || pageUrl, pageUrl).href;
-      await pausaSegura();
-      const res = await fetch(actionUrl, {
+      const res = await fetchComFilaGlobal(actionUrl, {
         method: "POST",
         credentials: "include",
         headers: { "Content-Type": "application/x-www-form-urlencoded" },
         body: body.toString()
+      }, {
+        minGapMs: SAFE_REQ_MIN_MS,
+        jitterMs: Math.max(0, SAFE_REQ_MAX_MS - SAFE_REQ_MIN_MS),
+        retryOnRateLimit: false
       });
       const html = await res.text();
       ultimaRequisicaoMs = Date.now();
@@ -32518,7 +33080,7 @@
     async function buscarNotificacoesMenuWebService(maxCount = null) {
       try {
         const wsUrl = new URL("/WebServices/A/Open.asmx/GetMenuNotifications", location.origin).href;
-        const resp = await fetch(wsUrl, {
+        const resp = await fetchComFilaGlobal(wsUrl, {
           method: "POST",
           credentials: "include",
           cache: "no-store",
@@ -32527,6 +33089,10 @@
             "X-Requested-With": "XMLHttpRequest"
           },
           body: JSON.stringify({ ts: String(Date.now()) })
+        }, {
+          minGapMs: 450,
+          jitterMs: 100,
+          retryOnRateLimit: false
         });
         if (!resp.ok) return null;
         const txt = await resp.text();
@@ -32710,7 +33276,218 @@
       }
       return { pag, overview: dados };
     }
-    async function executarVarreduraConta() {
+    function lerLockAutoVarredura() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY_MONITOR_AUTOSCAN_LOCK);
+        return raw ? JSON.parse(raw) || {} : {};
+      } catch (_) {
+        return {};
+      }
+    }
+    function salvarLockAutoVarredura(patch) {
+      try {
+        const atual = lerLockAutoVarredura();
+        localStorage.setItem(STORAGE_KEY_MONITOR_AUTOSCAN_LOCK, JSON.stringify({ ...atual, ...patch }));
+      } catch (_) {
+      }
+    }
+    function liberarLockAutoVarredura() {
+      const atual = lerLockAutoVarredura();
+      if (atual && atual.owner === tabLockId) {
+        salvarLockAutoVarredura({ owner: "", startedAtMs: 0, lastCompletedAtMs: Date.now() });
+      }
+    }
+    function enviarMensagemTelegramMonitor(botToken, chatId, textoHtml) {
+      const token = String(botToken || "").trim();
+      const chat = String(chatId || "").trim();
+      if (!token || !chat) {
+        return Promise.reject(new Error(tUtils("Preencha Bot Token e Chat ID.", "Fill in Bot Token and Chat ID.")));
+      }
+      const url = `https://api.telegram.org/bot${encodeURIComponent(token)}/sendMessage`;
+      const formParams = new URLSearchParams();
+      formParams.set("chat_id", chat);
+      formParams.set("text", String(textoHtml || ""));
+      formParams.set("parse_mode", "HTML");
+      formParams.set("disable_web_page_preview", "true");
+      const payload = formParams.toString();
+      if (typeof GM_xmlhttpRequest === "function") {
+        return new Promise((resolve, reject) => {
+          GM_xmlhttpRequest({
+            method: "POST",
+            url,
+            headers: { "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8" },
+            data: payload,
+            timeout: 12e3,
+            onload: (res) => {
+              try {
+                const data = JSON.parse(res.responseText || "{}");
+                if (res.status >= 200 && res.status < 300 && data?.ok !== false) {
+                  resolve(data);
+                } else {
+                  reject(new Error(data?.description || `HTTP ${res.status}`));
+                }
+              } catch (_) {
+                if (res.status >= 200 && res.status < 300) resolve({});
+                else reject(new Error(`HTTP ${res.status}`));
+              }
+            },
+            onerror: () => reject(new Error(tUtils("Falha de conexão com Telegram.", "Telegram connection failed."))),
+            ontimeout: () => reject(new Error(tUtils("Tempo esgotado no Telegram.", "Telegram request timed out.")))
+          });
+        });
+      }
+      return fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8" },
+        body: payload
+      }).then(async (res) => {
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || data?.ok === false) throw new Error(data?.description || `HTTP ${res.status}`);
+        return data;
+      });
+    }
+    async function processarNotificacoesTelegramMonitor(snap) {
+      const cfg = lerConfigMonitor();
+      if (!cfg.telegramEnabled) {
+        tgAutoFeedback = null;
+        return;
+      }
+      if (!cfg.telegramBotToken || !cfg.telegramChatId) {
+        tgAutoFeedback = {
+          ok: false,
+          texto: tUtils("Telegram ativo, mas falta preencher Bot Token e Chat ID.", "Telegram enabled, but Bot Token and Chat ID are missing.")
+        };
+        return;
+      }
+      const cooldownMs = Math.max(5, cfg.telegramMinGapMin) * 60 * 1e3;
+      const agora = Date.now();
+      const sentCacheRaw = lerStorage(STORAGE_KEY_MONITOR_TG_SENT, {});
+      const sentCache = sentCacheRaw && typeof sentCacheRaw === "object" && !Array.isArray(sentCacheRaw) ? { ...sentCacheRaw } : {};
+      Object.keys(sentCache).forEach((k) => {
+        const maxAgeMs = k.startsWith("cal-") ? 72 * 3600 * 1e3 : 48 * 3600 * 1e3;
+        if (typeof sentCache[k] !== "number" || agora - sentCache[k] > maxAgeMs) {
+          delete sentCache[k];
+        }
+      });
+      const linhasEnviar = [];
+      const chavesParaMarcar = [];
+      let calJaEnviadosHoje = 0;
+      let calUltimoEnvioMs = 0;
+      const podeEnviarChave = (chave) => {
+        const ultimo = Number(sentCache[chave] || 0);
+        return !ultimo || agora - ultimo >= cooldownMs;
+      };
+      if (cfg.telegramNotifyAlerts && Array.isArray(snap?.chars)) {
+        snap.chars.forEach((c) => {
+          const alertas = Array.isArray(c.alerts) ? c.alerts : [];
+          const novosChar = [];
+          alertas.forEach((al) => {
+            const bucket = al.type === "health_low" || al.type === "mood_low" ? String(Math.floor(Number(al.value || 0) / 10)) : String(al.target || al.date || "");
+            const chave = `char:${c.id || normalizarComparacao(c.name)}:${al.type}:${bucket}`;
+            if (podeEnviarChave(chave)) {
+              chavesParaMarcar.push(chave);
+              const d = descreverAlerta(al);
+              novosChar.push(`• ${d.icon} ${escaparHtml(d.text)}`);
+            }
+          });
+          if (novosChar.length) {
+            linhasEnviar.push(`<b>👤 ${escaparHtml(c.name)}</b>
+${novosChar.join("\n")}`);
+          }
+        });
+      }
+      if (cfg.telegramNotifyCalendar) {
+        let cal = carregarCalendarioCache();
+        if (!cal) {
+          try {
+            cal = await descobrirEBuscarCalendario(false);
+          } catch (_) {
+          }
+        }
+        if (cal) {
+          const todosSpousesConta = [];
+          const vistosSpTg = /* @__PURE__ */ new Set();
+          const adicionarSpTg = (spInfo, fallbackCharName = "") => {
+            normalizarListaConjuges(spInfo).forEach((spItem) => {
+              const owner = String(spItem.charName || fallbackCharName || "").trim();
+              const dedup = `${normalizarComparacao(owner)}::${String(spItem.spouseId || normalizarComparacao(spItem.spouseName))}`;
+              if (!spItem.spouseId || vistosSpTg.has(dedup)) return;
+              vistosSpTg.add(dedup);
+              todosSpousesConta.push({
+                ...spItem,
+                ...owner ? { charName: owner } : {}
+              });
+            });
+          };
+          if (Array.isArray(snap?.chars)) {
+            snap.chars.forEach((c) => adicionarSpTg(c.spouse || obterSpouseParaChar(c.id, c.name), c.name));
+          }
+          const spCacheTg = carregarSpouseCache();
+          Object.values(spCacheTg.byCharId || {}).forEach((entry) => adicionarSpTg(entry, entry?.charName || ""));
+          const calTg = montarNotificacoesCalendarioTelegram(
+            cal,
+            sentCache,
+            cfg.earlyAlertDays,
+            document,
+            agora,
+            todosSpousesConta.length ? { spouses: todosSpousesConta } : null,
+            "all"
+          );
+          calJaEnviadosHoje = Number(calTg.jaEnviadosHoje || 0);
+          calUltimoEnvioMs = Number(calTg.ultimoEnvioMs || 0);
+          if (calTg.linhas.length) {
+            linhasEnviar.push(...calTg.linhas);
+            chavesParaMarcar.push(...calTg.chaves);
+          }
+        }
+      }
+      if (!linhasEnviar.length) {
+        tgAutoFeedback = calJaEnviadosHoje > 0 ? {
+          ok: true,
+          texto: calUltimoEnvioMs ? fmtUtils("Telegram: avisos de hoje já enviados às {h}.", "Telegram: today's alerts already sent at {h}.", { h: formatarHoraLocal(calUltimoEnvioMs) }) : tUtils("Telegram: avisos de hoje já foram enviados.", "Telegram: today's alerts already sent.")
+        } : null;
+        return;
+      }
+      const msgCompleta = `📊 <b>Popmundo Utils · Monitor</b>
+
+${linhasEnviar.join("\n\n")}`;
+      try {
+        await enviarMensagemTelegramMonitor(cfg.telegramBotToken, cfg.telegramChatId, msgCompleta);
+        chavesParaMarcar.forEach((k) => {
+          sentCache[k] = agora;
+        });
+        salvarStorage(STORAGE_KEY_MONITOR_TG_SENT, sentCache);
+        tgAutoFeedback = {
+          ok: true,
+          texto: fmtUtils("Telegram: notificação enviada às {h}.", "Telegram: notification sent at {h}.", { h: formatarHoraLocal(agora) })
+        };
+      } catch (err) {
+        console.warn("[Popmundo Utils - Monitor] Erro ao enviar Telegram:", err?.message || err);
+        tgAutoFeedback = {
+          ok: false,
+          texto: fmtUtils("Telegram falhou: {err}", "Telegram failed: {err}", { err: err?.message || err })
+        };
+      }
+    }
+    function verificarAutoVarreduraAgendada() {
+      if (emVarredura || emTrocaChar) return;
+      const cfg = lerConfigMonitor();
+      if (!cfg.autoScanEnabled) return;
+      if (typeof document === "undefined" || !document.body) return;
+      if (/\/Login\.aspx/i.test(location.pathname || "") || document.querySelector('#ctl00_cphLeftColumn input[type="password"]')) return;
+      const now = Date.now();
+      const intervalMs = Math.max(5, cfg.autoScanIntervalMin) * 60 * 1e3;
+      const snap = carregarSnapshot();
+      const lock = lerLockAutoVarredura();
+      const ultimaExec = Math.max(Number(snap?.scannedAtMs || 0), Number(lock?.lastCompletedAtMs || 0));
+      if (ultimaExec > 0 && now - ultimaExec < intervalMs) return;
+      if (lock?.owner && lock.owner !== tabLockId && lock.startedAtMs && now - lock.startedAtMs < 5 * 60 * 1e3) {
+        return;
+      }
+      salvarLockAutoVarredura({ owner: tabLockId, startedAtMs: now });
+      executarVarreduraConta({ auto: true });
+    }
+    async function executarVarreduraConta(opts = {}) {
       if (emVarredura) return;
       if (/\/Login\.aspx/i.test(location.pathname || "") || document.querySelector('#ctl00_cphLeftColumn input[type="password"]')) {
         erroTexto = tUtils("Faça login no Popmundo para usar o Monitor.", "Log in to Popmundo to use the Monitor.");
@@ -32755,11 +33532,13 @@
           const ovUnico = extrairDadosOverviewMonitor(pagAtual.doc);
           if (!ovUnico.name && ctx?.nomeAtivoBarra) ovUnico.name = ctx.nomeAtivoBarra;
           resultados.push(await coletarRegistroCompleto(pagAtual.doc, ovUnico, ctx?.nomeAtivoBarra || ovUnico.name, true));
-          salvarSnapshot({
+          const snapUnico = {
             scannedAtMs: Date.now(),
             totalChars: resultados.length,
             chars: resultados
-          });
+          };
+          salvarSnapshot(snapUnico);
+          await processarNotificacoesTelegramMonitor(snapUnico);
           return;
         }
         guidAnterior = ctx.guidAnterior;
@@ -32922,11 +33701,13 @@
           await restaurarPorFetch(pagAtual);
         }
         if (resultados.length > 0) {
-          salvarSnapshot({
+          const snapFinal = {
             scannedAtMs: Date.now(),
             totalChars: resultados.length,
             chars: resultados
-          });
+          };
+          salvarSnapshot(snapFinal);
+          await processarNotificacoesTelegramMonitor(snapFinal);
         }
       } catch (err) {
         console.error("[Popmundo Utils - Monitor] Erro na varredura:", err);
@@ -32934,6 +33715,11 @@
       } finally {
         if (!restaurado && pagAtual) {
           await restaurarPorFetch(pagAtual);
+        }
+        if (opts && opts.auto) {
+          salvarLockAutoVarredura({ owner: "", startedAtMs: 0, lastCompletedAtMs: Date.now() });
+        } else {
+          liberarLockAutoVarredura();
         }
         emVarredura = false;
         cancelarSolicitado = false;
@@ -33012,9 +33798,13 @@
           return {
             icon: "🎂",
             severity: "info",
-            text: fmtUtils(
-              "Aniversário de {alvo} (cônjuge)! Dê um bolo de aniversário para a pessoa amada e um cartão de aniversário.",
-              "Spouse {alvo}'s birthday! Give a birthday cake and a birthday card to your loved one.",
+            text: alerta.isEngaged ? fmtUtils(
+              "Hoje é aniversário do(a) seu(sua) noivo(a) {alvo}! Dê um bolo de aniversário para a pessoa amada e um cartão de aniversário.",
+              "Today is your fiancé(e) {alvo}'s birthday! Give a birthday cake and a birthday card to your loved one.",
+              { alvo: alerta.target || "" }
+            ) : fmtUtils(
+              "Hoje é aniversário do(a) seu cônjuge {alvo}! Dê um bolo de aniversário para a pessoa amada e um cartão de aniversário.",
+              "Today is your spouse {alvo}'s birthday! Give a birthday cake and a birthday card to your loved one.",
               { alvo: alerta.target || "" }
             )
           };
@@ -33104,7 +33894,8 @@
               type: "spouse_birthday",
               target: itemSp.spouseName || "",
               date: itemSp.nextBirthdayStr || "",
-              time: ""
+              time: "",
+              isEngaged: Boolean(itemSp.isEngaged)
             });
           }
         });
@@ -33280,6 +34071,7 @@
                     ${tUtils("Nenhum personagem com alertas no momento.", "No characters with alerts right now.")}
                 </div>` : "";
       const calCache = carregarCalendarioCache();
+      const cfgMonRender = lerConfigMonitor();
       const charAtivoCal = obterCharAtivoEmJogoMonitor(document);
       const charsListaCal = [];
       const idsCalVistos = /* @__PURE__ */ new Set();
@@ -33298,15 +34090,42 @@
       chars.forEach((c) => addCharOpcaoCal(c.id, c.name, Boolean(c.isCurrent)));
       const spCacheAll = carregarSpouseCache();
       Object.values(spCacheAll.byCharId || {}).forEach((sp) => addCharOpcaoCal(sp.charId, sp.charName, false));
-      if (!calSelectedCharId || !charsListaCal.some((ch) => ch.id === calSelectedCharId)) {
-        calSelectedCharId = charAtivoCal.charId && charsListaCal.some((ch) => ch.id === charAtivoCal.charId) ? charAtivoCal.charId : charsListaCal[0]?.id || "";
-      }
-      const selectedCalCharObj = charsListaCal.find((ch) => ch.id === calSelectedCharId) || charsListaCal[0] || null;
-      const selectedSpouseInfo = selectedCalCharObj ? obterSpouseParaChar(selectedCalCharObj.id, selectedCalCharObj.name) : null;
       const activeSpouseInfo = charAtivoCal.charId || charAtivoCal.normName ? obterSpouseParaChar(charAtivoCal.charId, charAtivoCal.charName) : null;
-      const calResumo = calCache ? obterEventoHojeCalendario(calCache, document, Date.now(), activeSpouseInfo) : null;
-      const calSelecionado = calCache ? obterCalendarioComConjugeParaChar(calCache, selectedSpouseInfo) : null;
-      const calResumoSelecionado = calCache ? obterEventoHojeCalendario(calCache, document, Date.now(), selectedSpouseInfo) : null;
+      const allSpousesList = [];
+      const seenCharSpouse = /* @__PURE__ */ new Set();
+      charsListaCal.forEach((ch) => {
+        const spInfo = obterSpouseParaChar(ch.id, ch.name);
+        const lista = normalizarListaConjuges(spInfo);
+        lista.forEach((spItem) => {
+          const dedupKey = `${normalizarComparacao(ch.name)}::${String(spItem.spouseId || normalizarComparacao(spItem.spouseName))}`;
+          if (seenCharSpouse.has(dedupKey)) return;
+          seenCharSpouse.add(dedupKey);
+          const calcDia = calCache && spItem.nextBirthdayIso ? calcularDiaNoJogoParaDataIso(spItem.nextBirthdayIso, calCache) : null;
+          allSpousesList.push({
+            ...spItem,
+            charId: ch.id,
+            charName: ch.name,
+            gameDay: calcDia?.day || 0,
+            gameYear: calcDia?.gameYear || 0
+          });
+        });
+      });
+      allSpousesList.sort((a, b) => {
+        const da = a.gameDay > 0 ? a.gameDay : 9999;
+        const db = b.gameDay > 0 ? b.gameDay : 9999;
+        if (da !== db) return da - db;
+        return (a.gameYear || 9999) - (b.gameYear || 9999) || String(a.spouseName || "").localeCompare(String(b.spouseName || ""));
+      });
+      const calSpousesPayload = allSpousesList.length ? { spouses: allSpousesList } : activeSpouseInfo;
+      const calResumo = calCache ? obterEventoHojeCalendario(calCache, document, Date.now(), calSpousesPayload) : null;
+      const calEarlyAtivo = calCache ? obterAlertasAntecipadosCalendario(calCache, document, Date.now(), calSpousesPayload, cfgMonRender.earlyAlertDays) : null;
+      const calResumoSelecionado = calResumo;
+      const baseGameYear = Number(calResumoSelecionado?.domGameYear || calCache?.gameYear || 0);
+      if (baseGameYear && (calSelectedYear === null || calSelectedYear < 1)) {
+        calSelectedYear = baseGameYear;
+      }
+      const effectiveViewYear = Number(calSelectedYear || baseGameYear || 0);
+      const projecaoAno = calCache ? projetarCalendarioParaAno(calCache, allSpousesList, effectiveViewYear) : { viewYear: effectiveViewYear, baseYear: baseGameYear, cards: [], futureSpousesCount: 0 };
       let conteudoScrollHtml = cardsHtml || corpoVazio;
       if (filtroAtivo === "calendar") {
         if (!calCache && !calendarLoading && !calendarFetchPromise) {
@@ -33320,69 +34139,46 @@
           }
           return escaparHtml(baseTxt);
         };
-        const selectCharCalHtml = charsListaCal.length ? `<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-                    <span style="font-size:10.5px;font-weight:700;color:${tema.muted};">${escaparHtml(tUtils("Personagem:", "Character:"))}</span>
-                    <select id="pm-monitor-cal-char" style="flex:1;min-width:140px;padding:3px 6px;border-radius:6px;font-size:11px;font-weight:600;background:${tema.surface};color:${tema.text};border:1px solid ${tema.border};">
-                        ${charsListaCal.map((ch) => `<option value="${escaparHtml(ch.id)}" ${ch.id === selectedCalCharObj?.id ? "selected" : ""}>${escaparHtml(ch.name)}${ch.isCurrent ? ` (${tUtils("Ativo", "Active")})` : ""}</option>`).join("")}
-                    </select>
+        const yearNavHtml = effectiveViewYear ? `<div style="display:inline-flex;align-items:center;gap:4px;">
+                    <button id="pm-monitor-cal-prev-year" type="button" title="${escaparHtml(tUtils("Ano anterior", "Previous year"))}" style="padding:1px 6px;border-radius:5px;font-size:10.5px;font-weight:700;cursor:pointer;${btnSecCss}">◀</button>
+                    <span style="font-size:11px;font-weight:700;color:${tema.accent};min-width:54px;text-align:center;">${escaparHtml(fmtUtils("Ano {y}", "Year {y}", { y: effectiveViewYear }))}</span>
+                    <button id="pm-monitor-cal-next-year" type="button" title="${escaparHtml(tUtils("Próximo ano", "Next year"))}" style="padding:1px 6px;border-radius:5px;font-size:10.5px;font-weight:700;cursor:pointer;${btnSecCss}">▶</button>
+                    ${baseGameYear && effectiveViewYear !== baseGameYear ? `<button id="pm-monitor-cal-cur-year" type="button" title="${escaparHtml(tUtils("Voltar ao ano atual", "Back to current year"))}" style="padding:1px 6px;border-radius:5px;font-size:9.5px;font-weight:700;cursor:pointer;${btnSecCss}">${escaparHtml(tUtils("Atual", "Now"))}</button>` : ""}
                 </div>` : "";
-        const listaSpousesSel = normalizarListaConjuges(selectedSpouseInfo);
-        const formatarRotuloSpouse = (spItem) => {
-          if (!spItem.nextBirthdayStr) return `<strong>${escaparHtml(spItem.spouseName)}</strong>`;
-          const calcDia = calCache ? calcularDiaNoJogoParaDataIso(spItem.nextBirthdayIso, calCache) : null;
-          const extraDia = calcDia?.day ? ` (${fmtUtils("Dia {d}", "Day {d}", { d: calcDia.day })})` : "";
-          return `<strong>${escaparHtml(spItem.spouseName)}</strong> · 🎂 ${escaparHtml(`${spItem.nextBirthdayStr}${extraDia}`)}`;
-        };
-        const spouseResumoHtml = selectedCalCharObj ? listaSpousesSel.length === 1 ? `<div style="font-size:10.5px;color:${tema.text};">💍 ${escaparHtml(fmtUtils("Cônjuge de {char}:", "Spouse of {char}:", { char: selectedCalCharObj.name }))} ${formatarRotuloSpouse(listaSpousesSel[0])}</div>` : listaSpousesSel.length > 1 ? `<div style="font-size:10.5px;color:${tema.text};display:flex;flex-direction:column;gap:2px;">
-                            <div>💍 ${escaparHtml(fmtUtils("Cônjuges ativos de {char} ({n}):", "Active spouses of {char} ({n}):", { char: selectedCalCharObj.name, n: listaSpousesSel.length }))}</div>
-                            ${listaSpousesSel.map((spItem) => `<div style="padding-left:14px;">• ${formatarRotuloSpouse(spItem)}</div>`).join("")}
-                        </div>` : selectedSpouseInfo && selectedSpouseInfo.checkedAtMs ? `<div style="font-size:10px;color:${tema.muted};">💍 ${escaparHtml(fmtUtils("{char}: sem casamento ativo.", "{char}: no active marriage.", { char: selectedCalCharObj.name }))}</div>` : `<div style="font-size:10px;color:${tema.muted};">💍 ${escaparHtml(tUtils("Clique em Atualizar (ou Atualizar calendário) para ler o(s) cônjuge(s).", "Click Refresh (or Refresh calendar) to read spouse info."))}</div>` : "";
-        const importantDays = Array.isArray(calSelecionado?.importantDays) ? calSelecionado.importantDays : [];
+        const importantCards = projecaoAno.cards || [];
+        const futureHintHtml = projecaoAno.futureSpousesCount > 0 ? `<div style="font-size:10px;color:${tema.muted};">💍 ${escaparHtml(fmtUtils("{n} aniversário(s) nos próximos anos (clique em ▶ para ver Ano {y}).", "{n} birthday(s) in upcoming years (click ▶ to view Year {y}).", { n: projecaoAno.futureSpousesCount, y: effectiveViewYear + 1 }))}</div>` : "";
         const headerCalHtml = `
                 <div style="padding:8px 9px;border-radius:8px;background:${tema.card};border:1px solid ${tema.cardBorder};display:flex;flex-direction:column;gap:5px;">
                     <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">
-                        <div style="font-size:11.5px;font-weight:700;color:${tema.text};">
-                            📅 ${escaparHtml(tUtils("Datas Importantes do Jogo", "Important Game Dates"))}
-                            ${calResumoSelecionado?.domGameYear ? `<span style="color:${tema.accent};">· ${escaparHtml(fmtUtils("Ano {y}", "Year {y}", { y: calResumoSelecionado.domGameYear }))}</span>` : ""}
+                        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:11.5px;font-weight:700;color:${tema.text};">
+                            <span>📅 ${escaparHtml(tUtils("Datas Importantes", "Important Dates"))}</span>
+                            ${yearNavHtml}
                         </div>
                         <button id="pm-monitor-cal-refresh" type="button" style="padding:3px 8px;border-radius:6px;font-size:10.5px;font-weight:700;cursor:pointer;${btnSecCss}" ${calendarLoading ? "disabled" : ""}>
                             ${calendarLoading ? `⏳ ${tUtils("Buscando...", "Fetching...")}` : `🔄 ${tUtils("Atualizar calendário", "Refresh calendar")}`}
                         </button>
                     </div>
-                    ${selectCharCalHtml}
-                    ${spouseResumoHtml}
+                    ${futureHintHtml}
                     <div style="font-size:10.5px;color:${tema.muted};">
                         ${calResumoSelecionado?.domGameDay ? escapaLinhaDiaAtual(calResumoSelecionado) : calCache?.fetchedAtMs ? fmtUtils("Sincronizado às {hora}", "Synced at {hora}", { hora: formatarHoraLocal(calCache.fetchedAtMs) }) : tUtils("Clique em Atualizar calendário para buscar as datas da cidade.", "Click Refresh calendar to fetch city dates.")}
                     </div>
                     ${calendarError ? `<div style="padding:4px 7px;border-radius:6px;background:${tema.isLight ? "#fee2e2" : "rgba(239,68,68,0.16)"};border:1px solid ${tema.isLight ? "#f87171" : "rgba(248,113,113,0.45)"};color:${tema.isLight ? "#b91c1c" : "#fca5a5"};font-size:10.5px;">${escaparHtml(calendarError)}</div>` : ""}
                 </div>
             `;
-        const listaNextYear = Array.isArray(calSelecionado?.spouseNextYearList) ? calSelecionado.spouseNextYearList : calSelecionado?.spouseNextYear ? [calSelecionado.spouseNextYear] : [];
-        const spouseNextYearHtml = listaNextYear.map((ny) => `
-                <div style="padding:7px 9px;border-radius:8px;background:${tema.card};border:1px solid ${tema.cardBorder};">
-                    <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">
-                        <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
-                            <span style="padding:1px 6px;border-radius:5px;font-size:10px;font-weight:700;background:${tema.surface};color:${tema.text};border:1px solid ${tema.cardBorder};">${escaparHtml(fmtUtils("Dia {d} · Ano {y}", "Day {d} · Year {y}", { d: ny.day, y: ny.gameYear || "—" }))}</span>
-                            <span style="font-size:10.5px;font-weight:600;color:${tema.muted};">${escaparHtml(ny.dateStr)}</span>
-                        </div>
-                        <span style="padding:1px 6px;border-radius:999px;font-size:9.5px;font-weight:600;background:${tema.accentSoft};color:${tema.accent};border:1px solid ${tema.accent};">${tUtils("Próximo ano", "Next year")}</span>
-                    </div>
-                    <div style="margin-top:4px;font-size:11.5px;font-weight:700;color:${tema.text};">
-                        🎂 ${escaparHtml(ny.name)}
-                    </div>
-                </div>
-            `).join("");
-        const calItemsHtml = importantDays.length ? importantDays.map((ev) => {
+        const calItemsHtml = importantCards.length ? importantCards.map((ev) => {
           const hasFrank = ev.items.some((it) => it.isFrankDay);
           const hasSpouse = ev.items.some((it) => it.isSpouseBirthday);
           const refDateCard = hasFrank ? calResumoSelecionado?.stockholmIso || calResumoSelecionado?.todayIso : calResumoSelecionado?.todayIso;
-          const isToday = Boolean(calResumoSelecionado && (hasFrank ? ev.dateIso === calResumoSelecionado.stockholmIso : ev.dateIso === calResumoSelecionado.todayIso || calResumoSelecionado.domGameDay && ev.day === calResumoSelecionado.domGameDay && (!calCache?.gameYear || !calResumoSelecionado.domGameYear || calCache.gameYear === calResumoSelecionado.domGameYear)));
+          const isToday = Boolean(calResumoSelecionado && (hasFrank ? ev.dateIso === calResumoSelecionado.stockholmIso : ev.dateIso === calResumoSelecionado.todayIso || calResumoSelecionado.domGameDay && ev.day === calResumoSelecionado.domGameDay && (!baseGameYear || ev.gameYear === baseGameYear)));
           const isPast = Boolean(!isToday && refDateCard && ev.dateIso < refDateCard);
+          const daysUntilCard = !isToday && !isPast && refDateCard ? diferencaDiasIsoUtc(ev.dateIso, refDateCard) : null;
+          const emJanelaAntecipada = Boolean(daysUntilCard !== null && cfgMonRender.earlyAlertDays > 0 && daysUntilCard >= 1 && daysUntilCard <= cfgMonRender.earlyAlertDays);
           const weekdayClean = String(ev.weekday || "").replace(/^\d+\s*/, "");
           const nomesStr = ev.items.map(obterNomeItemCalendario).join(", ");
-          const borderCard = isToday ? hasFrank ? tema.isLight ? "#f59e0b" : "#fbbf24" : hasSpouse ? tema.isLight ? "#ec4899" : "#f472b6" : tema.isLight ? "#0284c7" : "#38bdf8" : tema.cardBorder;
-          const bgCard = isToday ? hasFrank ? tema.isLight ? "#fef3c7" : "rgba(120, 53, 15, 0.35)" : hasSpouse ? tema.isLight ? "#fce7f3" : "rgba(131, 24, 67, 0.35)" : tema.isLight ? "#e0f2fe" : "rgba(12, 74, 110, 0.35)" : tema.card;
-          const statusBadge = isToday ? `<span style="padding:1px 6px;border-radius:999px;font-size:9.5px;font-weight:700;background:${tema.isLight ? "#dcfce7" : "rgba(34,197,94,0.2)"};color:${tema.isLight ? "#15803d" : "#86efac"};border:1px solid ${tema.isLight ? "#4ade80" : "rgba(74,222,128,0.45)"};">${tUtils("HOJE", "TODAY")}</span>` : isPast ? `<span style="padding:1px 6px;border-radius:999px;font-size:9.5px;font-weight:600;background:${tema.surface};color:${tema.muted};border:1px solid ${tema.cardBorder};">${tUtils("Passou", "Past")}</span>` : `<span style="padding:1px 6px;border-radius:999px;font-size:9.5px;font-weight:600;background:${tema.accentSoft};color:${tema.accent};border:1px solid ${tema.accent};">${tUtils("Em breve", "Upcoming")}</span>`;
+          const borderCard = isToday ? hasFrank ? tema.isLight ? "#f59e0b" : "#fbbf24" : hasSpouse ? tema.isLight ? "#ec4899" : "#f472b6" : tema.isLight ? "#0284c7" : "#38bdf8" : emJanelaAntecipada ? tema.isLight ? "#f59e0b" : "#fbbf24" : hasSpouse ? tema.isLight ? "#f9a8d4" : "rgba(244,114,182,0.4)" : tema.cardBorder;
+          const bgCard = isToday ? hasFrank ? tema.isLight ? "#fef3c7" : "rgba(120, 53, 15, 0.35)" : hasSpouse ? tema.isLight ? "#fce7f3" : "rgba(131, 24, 67, 0.35)" : tema.isLight ? "#e0f2fe" : "rgba(12, 74, 110, 0.35)" : emJanelaAntecipada ? tema.isLight ? "#fffbeb" : "rgba(120, 53, 15, 0.18)" : tema.card;
+          const labelEmBreve = daysUntilCard === 1 ? tUtils("Amanhã", "Tomorrow") : daysUntilCard !== null && daysUntilCard > 1 ? fmtUtils("Em {d}d", "In {d}d", { d: daysUntilCard }) : tUtils("Em breve", "Upcoming");
+          const statusBadge = isToday ? `<span style="padding:1px 6px;border-radius:999px;font-size:9.5px;font-weight:700;background:${tema.isLight ? "#dcfce7" : "rgba(34,197,94,0.2)"};color:${tema.isLight ? "#15803d" : "#86efac"};border:1px solid ${tema.isLight ? "#4ade80" : "rgba(74,222,128,0.45)"};">${tUtils("HOJE", "TODAY")}</span>` : isPast ? `<span style="padding:1px 6px;border-radius:999px;font-size:9.5px;font-weight:600;background:${tema.surface};color:${tema.muted};border:1px solid ${tema.cardBorder};">${tUtils("Passou", "Past")}</span>` : `<span style="padding:1px 6px;border-radius:999px;font-size:9.5px;font-weight:${emJanelaAntecipada ? "700" : "600"};background:${emJanelaAntecipada ? tema.isLight ? "#fef3c7" : "rgba(245,158,11,0.22)" : tema.accentSoft};color:${emJanelaAntecipada ? tema.isLight ? "#b45309" : "#fcd34d" : tema.accent};border:1px solid ${emJanelaAntecipada ? "#f59e0b" : tema.accent};">${emJanelaAntecipada ? "⏳ " : ""}${labelEmBreve}</span>`;
           const janelaTexto = hasFrank ? descreverJanelaStockholmMonitor(ev.dateIso, ev.dateStr) : "";
           const dicasHojeCard = isToday ? obterDicasEventosDiaCalendario(ev) : [];
           const dicasCardHtml = dicasHojeCard.map(
@@ -33406,23 +34202,83 @@
         }).join("") : `<div style="padding:12px 10px;text-align:center;border-radius:8px;background:${tema.card};border:1px dashed ${tema.cardBorder};color:${tema.muted};font-size:11px;">
                     ${calendarLoading ? tUtils("⏳ Carregando datas importantes do calendário...", "⏳ Loading important calendar dates...") : tUtils("Nenhuma data importante carregada ainda. Clique em Atualizar calendário.", "No important dates loaded yet. Click Refresh calendar.")}
                 </div>`;
-        conteudoScrollHtml = `${headerCalHtml}${calItemsHtml}${spouseNextYearHtml}<div style="font-size:10px;color:${tema.muted};text-align:center;padding:2px 4px;">${escaparHtml(tUtils("Datas importantes do jogo + Dia de Frank (dia 27) + aniversário do cônjuge do char selecionado.", "Important game dates + Frank's Day (day 27) + selected character's spouse birthday."))}</div>`;
+        conteudoScrollHtml = `${headerCalHtml}${calItemsHtml}<div style="font-size:10px;color:${tema.muted};text-align:center;padding:2px 4px;">${escaparHtml(tUtils("Datas importantes do jogo + Dia de Frank (dia 27) + aniversário dos cônjuges/noivos(as) de todos os personagens.", "Important game dates + Frank's Day (day 27) + spouse/fiancé(e) birthdays of all characters."))}</div>`;
       }
-      const todayBannerMonitorHtml = filtroAtivo !== "calendar" && calResumo?.todayEvent?.items?.length ? (() => {
-        const ev = calResumo.todayEvent;
-        const temF = ev.items.some((it) => it.isFrankDay);
-        const temS = ev.items.some((it) => it.isSpouseBirthday);
-        const estCal = corAlerta(temF ? "warn" : "info", tema.isLight);
-        const titulo = ev.items.map(obterNomeItemCalendario).join(", ");
-        const janela = temF ? descreverJanelaStockholmMonitor(ev.dateIso, ev.dateStr) : "";
-        const dicasHojeMon = obterDicasEventosDiaCalendario(ev);
-        const dicasMonHtml = dicasHojeMon.map((d) => `<div>${d.icon} ${escaparHtml(d.text)}</div>`).join("");
-        return `<div style="padding:5px 8px;border-radius:6px;background:${estCal.bg};border:1px solid ${estCal.border};color:${estCal.color};font-size:10.5px;line-height:1.35;">
+      const todayBannerMonitorHtml = (() => {
+        if (filtroAtivo === "calendar") return "";
+        const parts = [];
+        if (calResumo?.todayEvent?.items?.length) {
+          const ev = calResumo.todayEvent;
+          const temF = ev.items.some((it) => it.isFrankDay);
+          const temS = ev.items.some((it) => it.isSpouseBirthday);
+          const estCal = corAlerta(temF ? "warn" : "info", tema.isLight);
+          const titulo = ev.items.map(obterNomeItemCalendario).join(", ");
+          const janela = temF ? descreverJanelaStockholmMonitor(ev.dateIso, ev.dateStr) : "";
+          const dicasHojeMon = obterDicasEventosDiaCalendario(ev);
+          const dicasMonHtml = dicasHojeMon.map((d) => `<div>${d.icon} ${escaparHtml(d.text)}</div>`).join("");
+          parts.push(`<div style="padding:5px 8px;border-radius:6px;background:${estCal.bg};border:1px solid ${estCal.border};color:${estCal.color};font-size:10.5px;line-height:1.35;">
                     <strong>${temF ? "🏛️" : temS ? "🎂" : "📅"} ${escaparHtml(fmtUtils("Hoje (Dia {d}): {titulo}", "Today (Day {d}): {titulo}", { d: ev.day, titulo }))}</strong>
                     ${janela ? `<div style="font-size:10px;opacity:0.92;">🕐 ${escaparHtml(janela)}</div>` : ""}
                     ${dicasMonHtml}
-                </div>`;
-      })() : "";
+                </div>`);
+        }
+        if (calEarlyAtivo?.alerts?.length) {
+          const estEarly = corAlerta("warn", tema.isLight);
+          const linhas = calEarlyAtivo.alerts.map((e) => {
+            const ic = e.isFrankDay ? "🏛️" : e.isSpouseBirthday ? "🎂" : "⏳";
+            const infoEv = formatarTextoAntecipadoCalendario(e, true, true);
+            const sep = infoEv.temSpouseCompleto ? " " : ": ";
+            return `<div>${ic} <strong>${escaparHtml(infoEv.faltaTxt)}</strong> (Dia ${e.day})${sep}${escaparHtml(infoEv.corpo)}</div>`;
+          }).join("");
+          parts.push(`<div style="padding:5px 8px;border-radius:6px;background:${estEarly.bg};border:1px solid ${estEarly.border};color:${estEarly.color};font-size:10.5px;line-height:1.35;">
+                    <strong>⏳ ${escaparHtml(tUtils("Em breve no Calendário:", "Upcoming on Calendar:"))}</strong>
+                    ${linhas}
+                </div>`);
+        }
+        return parts.join("");
+      })();
+      const cfgPanelHtml = mostrarConfig ? `
+            <div id="pm-monitor-cfg-panel" style="padding:8px 9px;border-radius:8px;background:${tema.surface};border:1px solid ${tema.border};display:flex;flex-direction:column;gap:6px;font-size:10.5px;">
+                <div style="display:flex;align-items:center;justify-content:space-between;">
+                    <strong style="color:${tema.text};">⚙️ ${escaparHtml(tUtils("Configurações do Monitor", "Monitor Settings"))}</strong>
+                    ${cfgMonRender.autoScanEnabled ? `<span style="font-size:9.5px;font-weight:700;color:${tema.accent};">⏱️ ${cfgMonRender.autoScanIntervalMin} min</span>` : ""}
+                </div>
+                <label style="display:flex;align-items:center;justify-content:space-between;gap:6px;cursor:pointer;">
+                    <span>🔄 ${escaparHtml(tUtils("Auto-varredura agendada", "Scheduled auto-scan"))}</span>
+                    <input type="checkbox" id="pm-mon-cfg-autoscan" ${cfgMonRender.autoScanEnabled ? "checked" : ""} style="accent-color:${tema.accent};">
+                </label>
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
+                    <label style="display:flex;flex-direction:column;gap:2px;">
+                        <span style="color:${tema.muted};font-size:10px;">${escaparHtml(tUtils("Intervalo (min)", "Interval (min)"))}</span>
+                        <input type="number" id="pm-mon-cfg-interval" min="5" max="1440" value="${cfgMonRender.autoScanIntervalMin}" style="width:100%;padding:3px 6px;border-radius:5px;border:1px solid ${tema.border};background:${tema.inputBg};color:${tema.text};font-size:11px;">
+                    </label>
+                    <label style="display:flex;flex-direction:column;gap:2px;">
+                        <span style="color:${tema.muted};font-size:10px;">${escaparHtml(tUtils("Aviso prévio calendário (dias)", "Early calendar alert (days)"))}</span>
+                        <input type="number" id="pm-mon-cfg-early" min="0" max="15" value="${cfgMonRender.earlyAlertDays}" style="width:100%;padding:3px 6px;border-radius:5px;border:1px solid ${tema.border};background:${tema.inputBg};color:${tema.text};font-size:11px;">
+                    </label>
+                </div>
+                <div style="border-top:1px dashed ${tema.cardBorder};padding-top:5px;display:flex;flex-direction:column;gap:5px;">
+                    <label style="display:flex;align-items:center;justify-content:space-between;gap:6px;cursor:pointer;">
+                        <span>📢 ${escaparHtml(tUtils("Notificações via Telegram", "Telegram notifications"))}</span>
+                        <input type="checkbox" id="pm-mon-cfg-tg-en" ${cfgMonRender.telegramEnabled ? "checked" : ""} style="accent-color:${tema.accent};">
+                    </label>
+                    <div style="display:grid;grid-template-columns:1fr 1fr;gap:5px;">
+                        <input type="password" id="pm-mon-cfg-tg-token" placeholder="Bot Token" value="${escaparHtml(cfgMonRender.telegramBotToken)}" style="width:100%;padding:3px 6px;border-radius:5px;border:1px solid ${tema.border};background:${tema.inputBg};color:${tema.text};font-size:10.5px;">
+                        <input type="text" id="pm-mon-cfg-tg-chat" placeholder="Chat ID" value="${escaparHtml(cfgMonRender.telegramChatId)}" style="width:100%;padding:3px 6px;border-radius:5px;border:1px solid ${tema.border};background:${tema.inputBg};color:${tema.text};font-size:10.5px;">
+                    </div>
+                    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:10px;">
+                        <label style="display:inline-flex;align-items:center;gap:4px;cursor:pointer;"><input type="checkbox" id="pm-mon-cfg-tg-alerts" ${cfgMonRender.telegramNotifyAlerts ? "checked" : ""}> ${escaparHtml(tUtils("Alertas de chars", "Char alerts"))}</label>
+                        <label style="display:inline-flex;align-items:center;gap:4px;cursor:pointer;"><input type="checkbox" id="pm-mon-cfg-tg-cal" ${cfgMonRender.telegramNotifyCalendar ? "checked" : ""}> ${escaparHtml(tUtils("Calendário", "Calendar"))}</label>
+                        <label style="display:inline-flex;align-items:center;gap:4px;margin-left:auto;">${escaparHtml(tUtils("Cooldown (m):", "Cooldown (m):"))}<input type="number" id="pm-mon-cfg-tg-gap" min="5" max="720" value="${cfgMonRender.telegramMinGapMin}" style="width:46px;padding:2px 4px;border-radius:4px;border:1px solid ${tema.border};background:${tema.inputBg};color:${tema.text};font-size:10px;"></label>
+                    </div>
+                    <div style="display:flex;align-items:center;gap:6px;">
+                        <button type="button" id="pm-mon-cfg-tg-test" style="padding:3px 8px;border-radius:5px;font-size:10.5px;font-weight:700;cursor:pointer;${btnSecCss}">📨 ${escaparHtml(tUtils("Testar Telegram", "Test Telegram"))}</button>
+                        <span id="pm-mon-cfg-tg-status" style="font-size:10px;color:${tgTesteFeedback.ok ? tema.isLight ? "#15803d" : "#86efac" : tema.isLight ? "#b91c1c" : "#fca5a5"};">${escaparHtml(tgTesteFeedback.texto)}</span>
+                    </div>
+                    ${!cfgMonRender.telegramEnabled && cfgMonRender.telegramBotToken && cfgMonRender.telegramChatId ? `<div style="font-size:10px;color:${tema.isLight ? "#b45309" : "#fcd34d"};">⚠️ ${escaparHtml(tUtils('Marque "Notificações via Telegram" acima para ativar o envio nas varreduras.', 'Check "Telegram notifications" above to enable sending on scans.'))}</div>` : ""}
+                </div>
+            </div>
+        ` : "";
       body.innerHTML = `
             <div style="padding:8px 10px;border-radius:8px;background:${tema.card};border:1px solid ${tema.cardBorder};display:flex;flex-direction:column;gap:6px;">
                 <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
@@ -33439,6 +34295,7 @@
                         ${emVarredura ? `⏹ ${tUtils("Parar", "Stop")}` : `🔄 ${tUtils("Atualizar", "Refresh")}`}
                     </button>
                 </div>
+                ${tgAutoFeedback?.texto ? `<div id="pm-monitor-tg-auto-status" style="font-size:10px;color:${tgAutoFeedback.ok ? tema.isLight ? "#15803d" : "#86efac" : tema.isLight ? "#b91c1c" : "#fca5a5"};">📢 ${escaparHtml(tgAutoFeedback.texto)}</div>` : ""}
                 ${emVarredura && progressoTexto ? `<div style="font-size:10.5px;font-weight:600;color:${tema.accent};">${escaparHtml(progressoTexto)}</div>` : ""}
                 ${erroTexto ? `<div style="padding:5px 7px;border-radius:6px;background:${tema.isLight ? "#fee2e2" : "rgba(239,68,68,0.16)"};border:1px solid ${tema.isLight ? "#f87171" : "rgba(248,113,113,0.45)"};color:${tema.isLight ? "#b91c1c" : "#fca5a5"};font-size:11px;">${escaparHtml(erroTexto)}</div>` : ""}
                 ${todayBannerMonitorHtml}
@@ -33455,16 +34312,34 @@
                     <button id="pm-monitor-flt-calendar" type="button" style="padding:4px 8px;border-radius:6px;font-size:10px;font-weight:700;cursor:pointer;flex-shrink:0;white-space:nowrap;${filtroAtivo === "calendar" ? btnPrimaryCss : btnSecCss}">
                         📅 ${tUtils("Calendário", "Calendar")}
                     </button>
+                    <button id="pm-monitor-btn-cfg" type="button" title="${escaparHtml(tUtils("Auto-varredura & Telegram", "Auto-scan & Telegram"))}" style="padding:4px 7px;border-radius:6px;font-size:10px;font-weight:700;cursor:pointer;flex-shrink:0;${mostrarConfig ? btnPrimaryCss : btnSecCss}">
+                        ⚙️
+                    </button>
                 </div>
+                ${cfgPanelHtml}
             </div>
             <div class="pmm-scroll" style="display:flex;flex-direction:column;gap:6px;overflow-y:auto;max-height:55vh;padding-right:2px;">
                 ${conteudoScrollHtml}
             </div>
         `;
-      const selCalChar = body.querySelector("#pm-monitor-cal-char");
-      if (selCalChar) {
-        selCalChar.onchange = () => {
-          calSelectedCharId = selCalChar.value || "";
+      const btnPrevYear = body.querySelector("#pm-monitor-cal-prev-year");
+      if (btnPrevYear) {
+        btnPrevYear.onclick = () => {
+          calSelectedYear = Math.max(1, (effectiveViewYear || baseGameYear || 1) - 1);
+          renderizarMonitor();
+        };
+      }
+      const btnNextYear = body.querySelector("#pm-monitor-cal-next-year");
+      if (btnNextYear) {
+        btnNextYear.onclick = () => {
+          calSelectedYear = (effectiveViewYear || baseGameYear || 1) + 1;
+          renderizarMonitor();
+        };
+      }
+      const btnCurYear = body.querySelector("#pm-monitor-cal-cur-year");
+      if (btnCurYear) {
+        btnCurYear.onclick = () => {
+          calSelectedYear = baseGameYear || null;
           renderizarMonitor();
         };
       }
@@ -33482,6 +34357,68 @@
           renderizarMonitor();
         };
       }
+      const btnCfgMon = body.querySelector("#pm-monitor-btn-cfg");
+      if (btnCfgMon) {
+        btnCfgMon.onclick = () => {
+          mostrarConfig = !mostrarConfig;
+          renderizarMonitor();
+        };
+      }
+      const salvarCfgPanel = (rerender = false) => {
+        const elAuto = body.querySelector("#pm-mon-cfg-autoscan");
+        const elInt = body.querySelector("#pm-mon-cfg-interval");
+        const elEarly = body.querySelector("#pm-mon-cfg-early");
+        const elTgEn = body.querySelector("#pm-mon-cfg-tg-en");
+        const elTgTok = body.querySelector("#pm-mon-cfg-tg-token");
+        const elTgChat = body.querySelector("#pm-mon-cfg-tg-chat");
+        const elTgAl = body.querySelector("#pm-mon-cfg-tg-alerts");
+        const elTgCal = body.querySelector("#pm-mon-cfg-tg-cal");
+        const elTgGap = body.querySelector("#pm-mon-cfg-tg-gap");
+        salvarConfigMonitor({
+          autoScanEnabled: Boolean(elAuto?.checked),
+          autoScanIntervalMin: parseInt(elInt?.value || "30", 10) || 30,
+          earlyAlertDays: elEarly ? parseInt(elEarly.value || "0", 10) : 2,
+          telegramEnabled: Boolean(elTgEn?.checked),
+          telegramBotToken: String(elTgTok?.value || "").trim(),
+          telegramChatId: String(elTgChat?.value || "").trim(),
+          telegramNotifyAlerts: Boolean(elTgAl?.checked),
+          telegramNotifyCalendar: Boolean(elTgCal?.checked),
+          telegramMinGapMin: parseInt(elTgGap?.value || "30", 10) || 30
+        });
+        renderizarAvisoCalendarioNoJogo();
+        if (rerender) renderizarMonitor();
+      };
+      if (mostrarConfig) {
+        ["#pm-mon-cfg-autoscan", "#pm-mon-cfg-interval", "#pm-mon-cfg-early", "#pm-mon-cfg-tg-en", "#pm-mon-cfg-tg-token", "#pm-mon-cfg-tg-chat", "#pm-mon-cfg-tg-alerts", "#pm-mon-cfg-tg-cal", "#pm-mon-cfg-tg-gap"].forEach((sel) => {
+          const el = body.querySelector(sel);
+          if (!el) return;
+          el.onchange = () => salvarCfgPanel(sel === "#pm-mon-cfg-early" || sel === "#pm-mon-cfg-autoscan" || sel === "#pm-mon-cfg-interval" || sel === "#pm-mon-cfg-tg-en");
+          if (sel === "#pm-mon-cfg-tg-token" || sel === "#pm-mon-cfg-tg-chat" || sel === "#pm-mon-cfg-interval" || sel === "#pm-mon-cfg-early" || sel === "#pm-mon-cfg-tg-gap") {
+            el.oninput = () => salvarCfgPanel(false);
+          }
+        });
+        const btnTgTest = body.querySelector("#pm-mon-cfg-tg-test");
+        if (btnTgTest) {
+          btnTgTest.onclick = async () => {
+            salvarCfgPanel(false);
+            const c = lerConfigMonitor();
+            tgTesteFeedback = { texto: tUtils("Enviando...", "Sending..."), ok: true };
+            renderizarMonitor();
+            try {
+              await enviarMensagemTelegramMonitor(
+                c.telegramBotToken,
+                c.telegramChatId,
+                `✅ <b>Popmundo Utils · Monitor</b>
+${escaparHtml(tUtils("Teste de conexão Telegram realizado com sucesso!", "Telegram connection test succeeded!"))}`
+              );
+              tgTesteFeedback = { texto: tUtils("Enviado com sucesso!", "Sent successfully!"), ok: true };
+            } catch (err) {
+              tgTesteFeedback = { texto: err?.message || tUtils("Falha ao enviar.", "Send failed."), ok: false };
+            }
+            renderizarMonitor();
+          };
+        }
+      }
       const btnRefresh = body.querySelector("#pm-monitor-btn-refresh");
       if (btnRefresh) {
         btnRefresh.onclick = () => {
@@ -33489,6 +34426,7 @@
             cancelarSolicitado = true;
             atualizarProgresso(tUtils("Cancelando e restaurando personagem...", "Cancelling and restoring character..."));
           } else {
+            if (mostrarConfig) salvarCfgPanel(false);
             executarVarreduraConta();
           }
         };
@@ -33794,22 +34732,37 @@
       descobrirEBuscarCalendario(false);
     }
     function init() {
+      registrarProvedorBackup("monitor-config", {
+        exportData: () => lerConfigMonitor(),
+        importData: (dados) => {
+          if (dados && typeof dados === "object") {
+            salvarConfigMonitor(dados);
+            renderizarAvisoCalendarioNoJogo();
+            if (estaAberto()) renderizarMonitor();
+          }
+        }
+      });
       capturarFamiliaPassivaSeNaPagina();
       restaurarSeAberto({ tema: obterTema() });
       renderizarAvisoCalendarioNoJogo();
       descobrirEBuscarCalendario(false);
       sincronizarConjugeAtivoBackground(false);
+      setTimeout(verificarAutoVarreduraAgendada, 2500);
       if (!calendarHooksInstalled && typeof document !== "undefined") {
         calendarHooksInstalled = true;
         if (typeof document.addEventListener === "function") {
           document.addEventListener("visibilitychange", () => {
-            if (!document.hidden) atualizarCalendarioAoMudarDia();
+            if (!document.hidden) {
+              atualizarCalendarioAoMudarDia();
+              verificarAutoVarreduraAgendada();
+            }
           });
         }
         if (typeof setInterval === "function" && typeof fetch === "function") {
           const t = setInterval(() => {
             if (typeof document !== "undefined" && document.body) {
               atualizarCalendarioAoMudarDia();
+              verificarAutoVarreduraAgendada();
             }
           }, 6e4);
           if (t && typeof t.unref === "function") t.unref();
@@ -33831,7 +34784,7 @@
   })();
 
   // src/main.js
-  var VERSAO_SCRIPT = "1.7.112";
+  var VERSAO_SCRIPT = "1.7.118";
   var STORAGE_KEY_MODULO_ATIVO = "popmundo_utils_modulo_ativo_v1";
   var STORAGE_KEY_PAINEL_MIN = "popmundo_utils_painel_min_v1";
   var STORAGE_KEY_PAINEL_POS = "popmundo_utils_painel_pos_v1";
@@ -34468,28 +35421,28 @@
         btnMin.style.borderColor = tema.border;
       }
     }
+    const MODULOS_ADAPTAVEIS_MAP = [
+      ["resumo-personagem", ModuloResumoPersonagem],
+      ["diario-organizador", ModuloDiarioOrganizador],
+      ["painel-artista", ModuloPainelArtista],
+      ["familia-arvore", ModuloFamiliaArvore],
+      ["historico-diversos", ModuloHistoricoDiversos],
+      ["corpo-saude", ModuloCorpoSaude],
+      ["roupas-tatuagens", ModuloRoupasTatuagens],
+      ["the-insider", ModuloTheInsider],
+      ["local-info", ModuloLocalInfo],
+      ["companhia-lista", ModuloCompanhiaLista],
+      ["moradia-acessos", ModuloMoradiaAcessos],
+      ["acoes-companhia", ModuloAcoesCompanhia],
+      ["veiculos", ModuloVeiculos],
+      ["economia", ModuloEconomia],
+      ["tempo-atividade", ModuloTempoAtividade]
+    ];
     function alterarVisualJogo(novoModo) {
-      const modo = salvarModoVisualJogo(novoModo);
-      const modulosAdaptaveis = [
-        ModuloResumoPersonagem,
-        ModuloDiarioOrganizador,
-        ModuloPainelArtista,
-        ModuloFamiliaArvore,
-        ModuloHistoricoDiversos,
-        ModuloCorpoSaude,
-        ModuloRoupasTatuagens,
-        ModuloTheInsider,
-        ModuloLocalInfo,
-        ModuloCompanhiaLista,
-        ModuloMoradiaAcessos,
-        ModuloAcoesCompanhia,
-        ModuloVeiculos,
-        ModuloEconomia,
-        ModuloTempoAtividade
-      ];
-      modulosAdaptaveis.forEach((m) => {
+      salvarModoVisualJogo(novoModo);
+      MODULOS_ADAPTAVEIS_MAP.forEach(([chave, m]) => {
         if (m && typeof m.setModo === "function") {
-          m.setModo(modo);
+          m.setModo(lerModoVisualModulo(chave));
         }
       });
       if (document.getElementById(MODAL_CONFIG_ID)) {
@@ -34497,6 +35450,13 @@
       }
       if (typeof sincronizarBarraTopoModoVisual === "function") {
         sincronizarBarraTopoModoVisual(lerModoVisualJogo());
+      }
+    }
+    function alterarVisualModulo(chaveModulo, ativo) {
+      salvarModoVisualModulo(chaveModulo, ativo);
+      const encontrado = MODULOS_ADAPTAVEIS_MAP.find(([k]) => k === chaveModulo);
+      if (encontrado && encontrado[1] && typeof encontrado[1].setModo === "function") {
+        encontrado[1].setModo(lerModoVisualModulo(chaveModulo));
       }
     }
     function aplicarTemaEmTodosModulos(tema) {
@@ -34625,25 +35585,8 @@
         }
       });
       if (idioma !== idiomaAnterior && lerModoVisualJogo() === "adaptada") {
-        const modulosAdaptados = [
-          ModuloResumoPersonagem,
-          ModuloDiarioOrganizador,
-          ModuloPainelArtista,
-          ModuloFamiliaArvore,
-          ModuloHistoricoDiversos,
-          ModuloCorpoSaude,
-          ModuloRoupasTatuagens,
-          ModuloTheInsider,
-          ModuloLocalInfo,
-          ModuloCompanhiaLista,
-          ModuloMoradiaAcessos,
-          ModuloAcoesCompanhia,
-          ModuloVeiculos,
-          ModuloEconomia,
-          ModuloTempoAtividade
-        ];
-        modulosAdaptados.forEach((modBg) => {
-          if (modBg && typeof modBg.setModo === "function") {
+        MODULOS_ADAPTAVEIS_MAP.forEach(([chave, modBg]) => {
+          if (modBg && typeof modBg.setModo === "function" && lerModoVisualModulo(chave) === "adaptada") {
             try {
               modBg.setModo("original");
               modBg.setModo("adaptada");
@@ -34706,6 +35649,26 @@
               <button type="button" data-pmu-vis="original" style="${btnSegCss(modoAtual === "original")}">Original</button>
               <button type="button" data-pmu-vis="adaptada" style="${btnSegCss(modoAtual === "adaptada")}">${tUtils("Adaptada", "Adapted")}</button>
             </div>
+            <details style="margin-top:2px;">
+              <summary style="font-size:10.5px;font-weight:700;color:${tema.accent};cursor:pointer;user-select:none;">🧩 ${tUtils("Chaves individuais de Visual Adaptado", "Individual Adapted View toggles")}</summary>
+              <div style="margin-top:6px;display:flex;flex-direction:column;gap:4px;opacity:${modoAtual === "adaptada" ? "1" : "0.68"};">
+                ${modoAtual !== "adaptada" ? `<div style="font-size:9.5px;color:${tema.muted};">${tUtils('Ative "Adaptada" acima para aplicar estes ajustes na tela.', 'Enable "Adapted" above to apply these screen switches.')}</div>` : ""}
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px;">
+                  ${(() => {
+        const mapaVis = lerMapaVisualModulos();
+        const ehEn = idiomaAtual === "en";
+        return MODULOS_VISUAL_ADAPTADO.map((m) => {
+          const checked = mapaVis[m.key] !== false;
+          const rotulo = ehEn ? m.labelEn : m.labelPt;
+          return `<label style="display:flex;align-items:center;gap:5px;padding:3px 6px;border-radius:5px;background:${tema.inputBg};border:1px solid ${tema.cardBorder};font-size:10px;color:${tema.text};cursor:pointer;">
+                            <input type="checkbox" data-pmu-vis-mod="${m.key}" ${checked ? "checked" : ""} style="margin:0;cursor:pointer;accent-color:${tema.accent};">
+                            <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${rotulo}">${rotulo}</span>
+                          </label>`;
+        }).join("");
+      })()}
+                </div>
+              </div>
+            </details>
           </div>
           <div style="background:${tema.card};border:1px solid ${tema.cardBorder};border-radius:8px;padding:8px 10px;display:flex;flex-direction:column;gap:6px;">
             <div style="font-size:11px;font-weight:700;color:${tema.text};">${tUtils("Escolha o idioma do Utils:", "Choose Utils language:")}</div>
@@ -34768,7 +35731,7 @@
           </div>
           <div style="background:${tema.card};border:1px solid ${tema.cardBorder};border-radius:8px;padding:8px 10px;display:flex;flex-direction:column;gap:6px;">
             <div style="font-size:11px;font-weight:700;color:${tema.text};">📦 ${tUtils("Backup global:", "Global Backup:")}</div>
-            <div style="font-size:10px;color:${tema.muted};line-height:1.35;">${tUtils("Salva ou restaura configurações do Utils e demais módulos.", "Saves or restores settings for Utils and other modules.")}</div>
+            <div style="font-size:10px;color:${tema.muted};line-height:1.35;">${tUtils("Salva ou restaura configurações do Utils, Guias (progresso e conquistas) e demais módulos.", "Saves or restores settings for Utils, Guides (progress and achievements), and other modules.")}</div>
             <div style="display:flex;gap:6px;">
               <button type="button" id="pmu-cfg-export-backup" style="flex:1;padding:6px 8px;border-radius:6px;border:1px solid ${tema.accent};background:${tema.accentSoft};color:${tema.isLight ? tema.accent : "#ffffff"};font-size:11px;font-weight:700;cursor:pointer;">⬇ ${tUtils("Exportar backup", "Export backup")}</button>
               <button type="button" id="pmu-cfg-import-backup" style="flex:1;padding:6px 8px;border-radius:6px;border:1px solid ${tema.border};background:${tema.surface};color:${tema.text};font-size:11px;font-weight:700;cursor:pointer;">⬆ ${tUtils("Restaurar backup", "Restore backup")}</button>
@@ -34779,6 +35742,11 @@
         `;
       body.querySelectorAll("button[data-pmu-vis]").forEach((b) => {
         b.addEventListener("click", () => alterarVisualJogo(b.getAttribute("data-pmu-vis")));
+      });
+      body.querySelectorAll("input[data-pmu-vis-mod]").forEach((chk) => {
+        chk.addEventListener("change", () => {
+          alterarVisualModulo(chk.getAttribute("data-pmu-vis-mod"), chk.checked);
+        });
       });
       body.querySelectorAll("button[data-pmu-lang]").forEach((b) => {
         b.addEventListener("click", () => alterarIdiomaUtils(b.getAttribute("data-pmu-lang")));

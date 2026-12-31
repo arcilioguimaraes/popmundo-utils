@@ -1,4 +1,5 @@
 import { tUtils, fmtUtils, ehIngles, localeUtils } from '../core/i18n.js';
+import { registrarProvedorBackup } from '../core/backup.js';
 
 // =========================================================================
 // MÓDULO ISOLADO 5: Quests & Conquistas (oculto na caixa de seleção;
@@ -1408,38 +1409,19 @@ export const ModuloTelegramQuests = (() => {
         return appData.achievements[charId];
     }
 
-    function exportarBackupJson() {
-        const payload = {
-            app: 'PopmundoUtils-TelegramQuests',
-            version: 2,
-            exportedAt: new Date().toISOString(),
-            data: appData
+    function exportarDadosBackupGuias() {
+        return {
+            chars: (appData.chars || []).map(c => ({ ...c })),
+            activeCharId: String(appData.activeCharId || ''),
+            progress: JSON.parse(JSON.stringify(appData.progress || {})),
+            achievements: JSON.parse(JSON.stringify(appData.achievements || {}))
         };
-        const jsonStr = JSON.stringify(payload, null, 2);
-        const blob = new Blob([jsonStr], { type: 'application/json;charset=utf-8' });
-        const url = URL.createObjectURL(blob);
-
-        const dataHoje = new Date().toISOString().slice(0, 10);
-        const link = document.createElement('a');
-        link.href = url;
-        link.download = `ppm-quests-conquistas-backup-${dataHoje}.json`;
-        document.body.appendChild(link);
-        link.click();
-        link.remove();
-        URL.revokeObjectURL(url);
     }
 
-    function validarEImportarBackup(textoJson) {
-        let parsed;
-        try {
-            parsed = JSON.parse(textoJson);
-        } catch {
-            throw new Error(tUtils('Arquivo JSON inválido ou corrompido.', 'Invalid or corrupted JSON file.'));
-        }
-
-        const origem = parsed && parsed.data && typeof parsed.data === 'object' ? parsed.data : parsed;
+    function aplicarDadosBackupGuias(dados) {
+        const origem = dados && dados.data && typeof dados.data === 'object' ? dados.data : dados;
         if (!origem || !Array.isArray(origem.chars) || typeof origem.progress !== 'object') {
-            throw new Error(tUtils('Estrutura de backup não reconhecida.', 'Unrecognized backup structure.'));
+            return 0;
         }
 
         const charsLimpos = origem.chars
@@ -1490,6 +1472,11 @@ export const ModuloTelegramQuests = (() => {
         };
 
         salvarDadosApp();
+        if (!fechado && telaInicializada) {
+            reRenderTelaAtualTg();
+        } else {
+            atualizarBarraChar();
+        }
         return charsLimpos.length;
     }
 
@@ -1784,12 +1771,8 @@ export const ModuloTelegramQuests = (() => {
             .ppm-tg-body.ppm-tg-body-chars {
                 overflow-y: auto;
             }
-            .ppm-tg-chars-top,
-            .ppm-tg-backup-card {
+            .ppm-tg-chars-top {
                 flex-shrink: 0;
-            }
-            .ppm-tg-backup-card {
-                margin-top: auto;
             }
             .ppm-tg-char-list-scroll {
                 flex: 1 1 0;
@@ -2080,14 +2063,6 @@ export const ModuloTelegramQuests = (() => {
             .ppm-tg-form-row button {
                 flex-shrink: 0;
                 padding: 4px 8px;
-            }
-            .ppm-tg-backup-row {
-                display: flex;
-                gap: 6px;
-            }
-            .ppm-tg-backup-row button {
-                flex: 1;
-                padding: 5px 8px;
             }
             .ppm-tg-backup-feedback {
                 font-size: 11px;
@@ -3319,34 +3294,13 @@ export const ModuloTelegramQuests = (() => {
                 </div>
             </div>
             <div id="ppm-tg-char-list" class="ppm-tg-char-list-scroll"></div>
-            <div class="ppm-tg-card ppm-tg-backup-card" id="ppm-tg-backup-card">
-                <div style="font-weight:bold;color:#fbbf24;">${tUtils('Backup e Restauração (JSON)', 'Backup & Restore (JSON)')}</div>
-                <div class="ppm-tg-backup-row">
-                    <button type="button" class="ppm-tg-btn" id="ppm-tg-export-json">${tUtils('⬇️ Exportar JSON', '⬇️ Export JSON')}</button>
-                    <button type="button" class="ppm-tg-btn" id="ppm-tg-import-json">${tUtils('⬆️ Importar JSON', '⬆️ Import JSON')}</button>
-                    <input type="file" id="ppm-tg-import-file" accept=".json,application/json" style="display:none;" />
-                </div>
-                <div class="ppm-tg-helper-note">
-                    ${tUtils('Salve ou restaure personagens, etapas marcadas, quests e conquistas em qualquer computador.', 'Save or restore characters, checked steps, quests and achievements on any computer.')}
-                </div>
-                <div class="ppm-tg-backup-feedback" id="ppm-tg-backup-feedback"></div>
-            </div>
         `;
 
         const detectBtn = body.querySelector('#ppm-tg-detect-chars');
         const detectFeedbackEl = body.querySelector('#ppm-tg-detect-feedback');
         const charSearchInput = body.querySelector('#ppm-tg-char-search');
         const sortAzBtn = body.querySelector('#ppm-tg-char-sort-az');
-        const exportBtn = body.querySelector('#ppm-tg-export-json');
-        const importBtn = body.querySelector('#ppm-tg-import-json');
-        const importFile = body.querySelector('#ppm-tg-import-file');
-        const feedbackEl = body.querySelector('#ppm-tg-backup-feedback');
         const listEl = body.querySelector('#ppm-tg-char-list');
-
-        function mostrarFeedbackBackup(msg, sucesso) {
-            feedbackEl.textContent = msg;
-            feedbackEl.className = `ppm-tg-backup-feedback ${sucesso ? 'ok' : 'err'}`;
-        }
 
         function mostrarFeedbackDeteccao(msg, sucesso) {
             feedbackDeteccao = { msg, ok: Boolean(sucesso) };
@@ -3647,40 +3601,6 @@ export const ModuloTelegramQuests = (() => {
                 detectandoPersonagens = false;
                 renderizarTelaPersonagens(0);
             }
-        });
-
-        exportBtn.addEventListener('click', () => {
-            exportarBackupJson();
-            mostrarFeedbackBackup(tUtils('✅ Backup JSON exportado com sucesso!', '✅ JSON backup exported successfully!'), true);
-        });
-
-        importBtn.addEventListener('click', () => {
-            importFile.value = '';
-            importFile.click();
-        });
-
-        importFile.addEventListener('change', () => {
-            const arquivo = importFile.files && importFile.files[0];
-            if (!arquivo) return;
-
-            const reader = new FileReader();
-            reader.onload = () => {
-                try {
-                    const totalChars = validarEImportarBackup(String(reader.result || ''));
-                    renderizarTelaPersonagens(0);
-                    const novoFeedback = document.querySelector(`#${WIDGET_ID} #ppm-tg-backup-feedback`);
-                    if (novoFeedback) {
-                        novoFeedback.textContent = fmtUtils('✅ Backup importado ({n} personagem(ns) carregado(s))!', '✅ Backup imported ({n} character(s) loaded)!', { n: totalChars });
-                        novoFeedback.className = 'ppm-tg-backup-feedback ok';
-                    }
-                } catch (err) {
-                    mostrarFeedbackBackup(fmtUtils('❌ Falha ao importar: {msg}', '❌ Failed to import: {msg}', { msg: err.message }), false);
-                }
-            };
-            reader.onerror = () => {
-                mostrarFeedbackBackup(tUtils('❌ Não foi possível ler o arquivo selecionado.', '❌ Could not read the selected file.'), false);
-            };
-            reader.readAsText(arquivo);
         });
 
         renderizarListaCardsPersonagens();
@@ -4810,6 +4730,10 @@ export const ModuloTelegramQuests = (() => {
     }
 
     function init() {
+        registrarProvedorBackup('guias', {
+            exportData: () => exportarDadosBackupGuias(),
+            importData: (dados) => aplicarDadosBackupGuias(dados)
+        });
         if (!document.body) return;
         criarPainel();
     }

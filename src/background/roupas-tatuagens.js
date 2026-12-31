@@ -1,4 +1,4 @@
-import { lerModoVisualJogo } from '../core/storage.js';
+import { lerModoVisualModulo } from '../core/storage.js';
 import { tUtils } from '../core/i18n.js';
 
 // =========================================================================
@@ -1001,7 +1001,7 @@ export const ModuloRoupasTatuagens = (() => {
 
     function mostrarOriginalComBotaoRetorno() {
         restaurarOriginal();
-        if (lerModoVisualJogo() !== 'adaptada') return;
+        if (lerModoVisualModulo('roupas-tatuagens') !== 'adaptada') return;
         const box = boxCache || encontrarCaixaRoupasETatuagens();
         if (!box) return;
 
@@ -1060,7 +1060,7 @@ export const ModuloRoupasTatuagens = (() => {
         window.__PM_ROUPAS_TATUAGENS_LOADED__ = true;
 
         injetarEstilos();
-        if (lerModoVisualJogo() === 'adaptada') {
+        if (lerModoVisualModulo('roupas-tatuagens') === 'adaptada') {
             aplicarVisualAdaptado();
         }
     }

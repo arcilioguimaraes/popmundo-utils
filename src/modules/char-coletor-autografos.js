@@ -1,5 +1,6 @@
 import { tUtils, fmtUtils, localeUtils } from '../core/i18n.js';
 import { criarBadgeIconeModulo } from '../core/window.js';
+import { fetchComFilaGlobal } from '../core/request-queue.js';
 
 // =========================================================================
 // MÓDULO ISOLADO 10: Char - Coletor de autógrafos (integralmente isolado)
@@ -200,7 +201,7 @@ export function criarModuloCharColetorAutografos() {
 
             let resp;
             try {
-                resp = await fetch(url, fetchInit);
+                resp = await fetchComFilaGlobal(url, fetchInit, { minGapMs: 850, retryOnRateLimit: fetchInit.method === 'GET' });
                 const html = await resp.text();
                 ultimoFetchFimMs = Date.now();
 

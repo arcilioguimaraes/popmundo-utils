@@ -1,6 +1,8 @@
 import { sleep, parseHTML } from '../core/dom.js';
 import { criarJanelaModuloDireita } from '../core/window.js';
 import { tUtils, fmtUtils } from '../core/i18n.js';
+import { fetchComFilaGlobal } from '../core/request-queue.js';
+import { avaliarEquipamentoPreShow, calcularProgressoTurne } from '../core/band-utils.js';
 
 // =========================================================================
 // MÓDULO ISOLADO 2: Banda - Manutenção da banda (janela própria à direita)
@@ -343,7 +345,7 @@ export function criarModuloManutencaoBanda() {
     }
 
     async function buscarPaginaBackground(url) {
-        const res = await fetch(url, { credentials: 'include' });
+        const res = await fetchComFilaGlobal(url, { credentials: 'include' }, { minGapMs: 850, retryOnRateLimit: true });
         if (res.status === 429 || res.status === 503) {
             throw new Error(fmtUtils('Servidor limitou requisições (HTTP {status}). Pausado com segurança.', 'Server rate-limited requests (HTTP {status}). Paused safely.', { status: res.status }));
         }
@@ -355,14 +357,14 @@ export function criarModuloManutencaoBanda() {
     }
 
     async function enviarFormularioBackground(url, body) {
-        const res = await fetch(url, {
+        const res = await fetchComFilaGlobal(url, {
             method: 'POST',
             credentials: 'include',
             headers: {
                 'Content-Type': 'application/x-www-form-urlencoded'
             },
             body: body.toString()
-        });
+        }, { minGapMs: 900, retryOnRateLimit: false });
         if (res.status === 429 || res.status === 503) {
             throw new Error(fmtUtils('Servidor limitou requisições (HTTP {status}). Pausado com segurança.', 'Server rate-limited requests (HTTP {status}). Paused safely.', { status: res.status }));
         }
@@ -852,6 +854,76 @@ export function criarModuloManutencaoBanda() {
         linhaInfoInferior.appendChild(balaoGenero.balao);
         linhaInfoInferior.appendChild(balaoRanking.balao);
 
+        const bannerPreShow = document.createElement('div');
+        bannerPreShow.id = 'pm-banda-pre-show-alerta';
+        bannerPreShow.style.cssText = 'display:none;border-radius:7px;padding:6px 9px;margin-bottom:8px;font-size:10.5px;line-height:1.35;font-weight:600;';
+
+        function lerShowsCapturadosLocal() {
+            try {
+                if (typeof GM_getValue === 'function') {
+                    const rawGm = GM_getValue('popmundo_shows_capturados_v1', null);
+                    if (rawGm) {
+                        const arrGm = typeof rawGm === 'string' ? JSON.parse(rawGm) : rawGm;
+                        if (Array.isArray(arrGm)) return arrGm;
+                    }
+                }
+                const rawLs = localStorage.getItem('popmundo_shows_capturados_v1');
+                if (rawLs) {
+                    const arrLs = JSON.parse(rawLs);
+                    if (Array.isArray(arrLs)) return arrLs;
+                }
+            } catch (_) {}
+            return [];
+        }
+
+        function atualizarBannerPreShowETurne(info) {
+            const parts = [];
+            let severity = 'info';
+            const eq = info?.equipStatus;
+            if (eq && eq.precisaReparo && eq.proximoShow) {
+                severity = 'danger';
+                parts.push(
+                    `⚠️ ${fmtUtils(
+                        'Equipamento precisa de reparo antes do show de {dt} em {cid} ({mot})!',
+                        'Equipment needs repair before the {dt} show in {cid} ({mot})!',
+                        {
+                            dt: eq.proximoShow.dataHora || '—',
+                            cid: eq.proximoShow.cidade || eq.proximoShow.local || '—',
+                            mot: eq.motivoEquipamento || tUtils('reparo pendente', 'repair pending')
+                        }
+                    )}`
+                );
+            } else if (eq && eq.precisaReparo) {
+                severity = 'warn';
+                parts.push(`🛠️ ${eq.motivoEquipamento || tUtils('Equipamento precisando de reparo.', 'Equipment needs repair.')}`);
+            }
+
+            const shows = lerShowsCapturadosLocal();
+            if (shows.length > 0) {
+                const prog = calcularProgressoTurne(shows);
+                const turneMsg = prog.proximoMarco !== null
+                    ? fmtUtils('🗺️ Turnê: {v} cidade(s) · faltam {f} para {m} cidades', '🗺️ Tour: {v} city(ies) · {f} left for {m} cities', { v: prog.totalVisitadas, f: prog.faltamParaMarco, m: prog.proximoMarco })
+                    : fmtUtils('🗺️ Turnê: {v} cidade(s) · conquistas até 35 completas!', '🗺️ Tour: {v} city(ies) · achievements up to 35 complete!', { v: prog.totalVisitadas });
+                parts.push(turneMsg);
+            }
+
+            if (!parts.length) {
+                bannerPreShow.style.display = 'none';
+                bannerPreShow.innerHTML = '';
+                return;
+            }
+            const pal = severity === 'danger'
+                ? { bg: 'rgba(127, 29, 29, 0.38)', border: 'rgba(248, 113, 113, 0.78)', color: '#fecaca' }
+                : (severity === 'warn'
+                    ? { bg: 'rgba(120, 53, 15, 0.36)', border: 'rgba(251, 191, 36, 0.65)', color: '#fde68a' }
+                    : { bg: 'rgba(16, 185, 129, 0.14)', border: 'rgba(52, 211, 153, 0.45)', color: '#a7f3d0' });
+            bannerPreShow.style.background = pal.bg;
+            bannerPreShow.style.border = `1px solid ${pal.border}`;
+            bannerPreShow.style.color = pal.color;
+            bannerPreShow.style.display = 'block';
+            bannerPreShow.innerHTML = parts.map(p => `<div>${String(p).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</div>`).join('');
+        }
+
         function aplicarInfoBanda(info) {
             const dinheiroTexto = info.dinheiro || tUtils('Sem informação', 'No info');
             valorDinheiroEl.textContent = dinheiroTexto;
@@ -868,6 +940,24 @@ export function criarModuloManutencaoBanda() {
 
             balaoGenero.val.textContent = info.genero || '—';
             balaoRanking.val.textContent = info.ranking || '—';
+            atualizarBannerPreShowETurne(info);
+        }
+
+        async function carregarStatusEquipPreShow(artistId) {
+            if (!artistId) return null;
+            try {
+                const urlEquip = new URL(`/World/Popmundo.aspx/Artist/Equipment/${artistId}`, window.location.origin).href;
+                const urlUpcoming = new URL(`/World/Popmundo.aspx/Artist/UpcomingPerformances/${artistId}`, window.location.origin).href;
+                const [resEq, resUp] = await Promise.all([
+                    buscarPaginaBackground(urlEquip).catch(() => null),
+                    buscarPaginaBackground(urlUpcoming).catch(() => null)
+                ]);
+                const docEq = resEq ? parseHTML(resEq.html) : null;
+                const docUp = resUp ? parseHTML(resUp.html) : null;
+                return avaliarEquipamentoPreShow(docEq, docUp);
+            } catch (_) {
+                return null;
+            }
         }
 
         async function carregarInfoBandaNaAbertura() {
@@ -886,13 +976,17 @@ export function criarModuloManutencaoBanda() {
                 if (naPaginaArtista) {
                     const dados = extrairInfoBandaDoDocumento(document);
                     const urlFundos = encontrarUrlFundos(document, artistIdAtual);
-                    infoBandaSalva = { ...dados, artistId: artistIdAtual || null, urlFundos, contexto: contextoAtual };
+                    infoBandaSalva = { ...dados, artistId: artistIdAtual || null, urlFundos, equipStatus: null, contexto: contextoAtual };
                     aplicarInfoBanda(infoBandaSalva);
+                    if (artistIdAtual) {
+                        infoBandaSalva.equipStatus = await carregarStatusEquipPreShow(artistIdAtual);
+                        aplicarInfoBanda(infoBandaSalva);
+                    }
                     return;
                 }
 
                 if (!artistIdAtual) {
-                    infoBandaSalva = { dinheiro: null, genero: null, ranking: null, artistId: null, urlFundos: '', contexto: contextoAtual };
+                    infoBandaSalva = { dinheiro: null, genero: null, ranking: null, artistId: null, urlFundos: '', equipStatus: null, contexto: contextoAtual };
                     aplicarInfoBanda(infoBandaSalva);
                     return;
                 }
@@ -902,10 +996,12 @@ export function criarModuloManutencaoBanda() {
                 const docArtista = parseHTML(html);
                 const dados = extrairInfoBandaDoDocumento(docArtista);
                 const urlFundos = encontrarUrlFundos(docArtista, artistIdAtual);
-                infoBandaSalva = { ...dados, artistId: artistIdAtual, urlFundos, contexto: contextoAtual };
+                infoBandaSalva = { ...dados, artistId: artistIdAtual, urlFundos, equipStatus: null, contexto: contextoAtual };
+                aplicarInfoBanda(infoBandaSalva);
+                infoBandaSalva.equipStatus = await carregarStatusEquipPreShow(artistIdAtual);
                 aplicarInfoBanda(infoBandaSalva);
             } catch (_) {
-                infoBandaSalva = { dinheiro: null, genero: null, ranking: null, artistId: null, urlFundos: '', contexto: contextoAtual };
+                infoBandaSalva = { dinheiro: null, genero: null, ranking: null, artistId: null, urlFundos: '', equipStatus: null, contexto: contextoAtual };
                 aplicarInfoBanda(infoBandaSalva);
             } finally {
                 infoBandaColetando = false;
@@ -1721,6 +1817,7 @@ export function criarModuloManutencaoBanda() {
         corpo.appendChild(statusBox);
         corpo.appendChild(balaoDinheiro);
         corpo.appendChild(linhaInfoInferior);
+        corpo.appendChild(bannerPreShow);
         corpo.appendChild(btnExecutar);
         corpo.appendChild(logArea);
         corpo.appendChild(rodapeAssinatura);

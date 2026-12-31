@@ -1,5 +1,6 @@
 import { tUtils, fmtUtils } from '../core/i18n.js';
 import { criarBadgeIconeModulo } from '../core/window.js';
+import { fetchComFilaGlobal } from '../core/request-queue.js';
 
 // =========================================================================
 // MÓDULO ISOLADO 9: Char - Itens trade (integralmente isolado)
@@ -98,7 +99,7 @@ export function criarModuloCharItensTrade() {
             await sleep(randomDelay(minMs, maxMs));
         }
 
-        const res = await fetch(url, { credentials: 'include' });
+        const res = await fetchComFilaGlobal(url, { credentials: 'include' }, { minGapMs: 850, retryOnRateLimit: true });
         if (!res.ok) {
             throw new Error(fmtUtils('Falha ao abrir página (HTTP {status})', 'Failed to open page (HTTP {status})', { status: res.status }));
         }
@@ -108,14 +109,14 @@ export function criarModuloCharItensTrade() {
     }
 
     async function enviarFormularioBackground(url, body) {
-        const res = await fetch(url, {
+        const res = await fetchComFilaGlobal(url, {
             method: 'POST',
             credentials: 'include',
             headers: {
                 'Content-Type': 'application/x-www-form-urlencoded'
             },
             body: body.toString()
-        });
+        }, { minGapMs: 900, retryOnRateLimit: false });
         if (!res.ok) {
             throw new Error(fmtUtils('Falha ao enviar ação (HTTP {status})', 'Failed to submit action (HTTP {status})', { status: res.status }));
         }

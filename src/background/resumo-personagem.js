@@ -1,4 +1,4 @@
-import { lerModoVisualJogo } from '../core/storage.js';
+import { lerModoVisualModulo } from '../core/storage.js';
 import { tUtils, fmtUtils, ehIngles } from '../core/i18n.js';
 import { ModuloBestAppearance } from './best-appearance.js';
 
@@ -55,7 +55,7 @@ export const ModuloResumoPersonagem = (() => {
     }
 
     function lerModoPreferido() {
-        return lerModoVisualJogo();
+        return lerModoVisualModulo('resumo-personagem');
     }
 
     function injetarEstilos() {

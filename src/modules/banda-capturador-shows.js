@@ -1,6 +1,8 @@
 import { parseHTML } from '../core/dom.js';
 import { criarJanelaModuloDireita } from '../core/window.js';
 import { tUtils, fmtUtils } from '../core/i18n.js';
+import { fetchComFilaGlobal } from '../core/request-queue.js';
+import { MARCOS_CONQUISTA_TURNE, calcularProgressoTurne } from '../core/band-utils.js';
 
 // =========================================================================
 // MÓDULO ISOLADO 1: Banda - Capturador de shows (janela própria à direita)
@@ -333,7 +335,7 @@ export function criarModuloCapturadorShows() {
 
         try {
             const urlChar = new URL('/World/Popmundo.aspx/Character', window.location.origin).href;
-            const res = await fetch(urlChar, { credentials: 'include' });
+            const res = await fetchComFilaGlobal(urlChar, { credentials: 'include' }, { minGapMs: 850, retryOnRateLimit: true });
             if (!res.ok) return '';
 
             const html = await res.text();
@@ -900,6 +902,9 @@ export function criarModuloCapturadorShows() {
             }
             atualizarEstadoBotaoCapturar();
             atualizarBotoesContinuar();
+            if (typeof atualizarPainelTurne === 'function') {
+                atualizarPainelTurne();
+            }
         }
 
         function concluirCapturaComAviso(statusCurto) {
@@ -1288,6 +1293,64 @@ export function criarModuloCapturadorShows() {
         cardAprofundada.appendChild(selectShowFinal);
         cardAprofundada.appendChild(linhaAcoesCapturaBaixo);
 
+        const cardTurne = criarCardSecao();
+        const hdrTurne = document.createElement('div');
+        hdrTurne.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:6px;';
+        const tituloTurne = document.createElement('span');
+        tituloTurne.textContent = tUtils('🗺️ CONQUISTAS DE TURNÊ (CIDADES)', '🗺️ TOUR ACHIEVEMENTS (CITIES)');
+        tituloTurne.style.cssText = 'font-size:10.5px;font-weight:700;letter-spacing:0.4px;color:#34d399;';
+        const badgeTurne = document.createElement('span');
+        badgeTurne.style.cssText = 'font-size:10.5px;font-weight:700;color:#ffffff;';
+        hdrTurne.appendChild(tituloTurne);
+        hdrTurne.appendChild(badgeTurne);
+
+        const marcosRow = document.createElement('div');
+        marcosRow.style.cssText = 'display:flex;gap:4px;flex-wrap:wrap;margin-bottom:6px;';
+        const resumoTurneEl = document.createElement('div');
+        resumoTurneEl.style.cssText = 'font-size:10.5px;color:#cbd5e1;line-height:1.35;margin-bottom:5px;';
+
+        const detailsFaltantes = document.createElement('details');
+        detailsFaltantes.style.cssText = 'font-size:10px;color:#e5e7eb;';
+        const summaryFaltantes = document.createElement('summary');
+        summaryFaltantes.style.cssText = 'cursor:pointer;font-weight:700;color:#93c5fd;user-select:none;';
+        const listaFaltantesEl = document.createElement('div');
+        listaFaltantesEl.style.cssText = 'margin-top:5px;max-height:92px;overflow-y:auto;background:#151923;border:1px solid #2d3548;border-radius:6px;padding:5px 7px;line-height:1.45;color:#cbd5e1;';
+        detailsFaltantes.appendChild(summaryFaltantes);
+        detailsFaltantes.appendChild(listaFaltantesEl);
+
+        cardTurne.appendChild(hdrTurne);
+        cardTurne.appendChild(marcosRow);
+        cardTurne.appendChild(resumoTurneEl);
+        cardTurne.appendChild(detailsFaltantes);
+
+        function atualizarPainelTurne() {
+            const shows = carregarShows();
+            const prog = calcularProgressoTurne(shows);
+            badgeTurne.textContent = fmtUtils('{n} cidade(s)', '{n} city(ies)', { n: prog.totalVisitadas });
+            marcosRow.innerHTML = MARCOS_CONQUISTA_TURNE.map(m => {
+                const ok = prog.totalVisitadas >= m;
+                const isProx = prog.proximoMarco === m;
+                return `<span style="padding:1px 6px;border-radius:999px;font-size:10px;font-weight:700;background:${ok ? 'rgba(16,185,129,0.24)' : (isProx ? 'rgba(56,189,248,0.18)' : '#232836')};color:${ok ? '#6ee7b7' : (isProx ? '#7dd3fc' : '#94a3b8')};border:1px solid ${ok ? '#10b981' : (isProx ? '#38bdf8' : '#394157')};">${ok ? '✓ ' : ''}${m}</span>`;
+            }).join('');
+
+            if (prog.totalShowsAnalisados === 0) {
+                resumoTurneEl.textContent = tUtils('Capture seus shows para ver cidades visitadas e faltantes.', 'Capture your shows to track visited and missing cities.');
+            } else if (prog.proximoMarco !== null) {
+                resumoTurneEl.textContent = fmtUtils(
+                    'Falta(m) {f} cidade(s) para a conquista de {m} cidades.',
+                    '{f} more city(ies) needed for the {m}-city achievement.',
+                    { f: prog.faltamParaMarco, m: prog.proximoMarco }
+                );
+            } else {
+                resumoTurneEl.textContent = tUtils('Todas as conquistas de Turnê (até 35 cidades) atingidas!', 'All Tour achievements (up to 35 cities) reached!');
+            }
+
+            summaryFaltantes.textContent = fmtUtils('Ver cidades faltantes ({n})', 'View missing cities ({n})', { n: prog.faltantes.length });
+            listaFaltantesEl.textContent = prog.faltantes.length
+                ? prog.faltantes.join(', ')
+                : tUtils('Nenhuma cidade padrão faltando!', 'No standard cities missing!');
+        }
+
         linhaExportacao.appendChild(btnExportar);
 
         const rodapeAssinatura = document.createElement('div');
@@ -1303,6 +1366,8 @@ export function criarModuloCapturadorShows() {
 
         corpoPainel.appendChild(linhaInfo);
         corpoPainel.appendChild(bannerAviso);
+        corpoPainel.appendChild(cardTurne);
+        corpoPainel.appendChild(criarSeparador());
         corpoPainel.appendChild(cardRapida);
         corpoPainel.appendChild(criarSeparador());
         corpoPainel.appendChild(cardAprofundada);

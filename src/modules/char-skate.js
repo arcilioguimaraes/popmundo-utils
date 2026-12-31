@@ -3,6 +3,7 @@
 // Criado por Arcilio
 // ============================================================================
 import { obterIdiomaUtils } from '../core/i18n.js';
+import { fetchComFilaGlobal } from '../core/request-queue.js';
 
 export function criarModuloCharSkate() {
 
@@ -166,13 +167,13 @@ export function criarModuloCharSkate() {
     const timer = ctrl ? setTimeout(() => ctrl.abort(), FETCH_TIMEOUT_MS) : null;
 
     try {
-      const res = await fetch(absUrl, {
+      const res = await fetchComFilaGlobal(absUrl, {
         credentials: 'include',
         headers: options.headers || {},
         method: options.method || 'GET',
         body: options.body || undefined,
         signal: ctrl ? ctrl.signal : undefined
-      });
+      }, { minGapMs: 850, retryOnRateLimit: !options.method || options.method === 'GET' });
       const html = await res.text();
       lastRequestAt = Date.now();
 
@@ -251,7 +252,7 @@ export function criarModuloCharSkate() {
     const timer = ctrl ? setTimeout(() => ctrl.abort(), FETCH_TIMEOUT_MS) : null;
 
     try {
-      const res = await fetch(wsUrl, {
+      const res = await fetchComFilaGlobal(wsUrl, {
         method: 'POST',
         credentials: 'include',
         headers: {
@@ -260,7 +261,7 @@ export function criarModuloCharSkate() {
         },
         body: JSON.stringify({ ts: String(Date.now()) }),
         signal: ctrl ? ctrl.signal : undefined
-      });
+      }, { minGapMs: 500, retryOnRateLimit: false });
       lastRequestAt = Date.now();
 
       if (res.status === 429 || res.status === 503) {

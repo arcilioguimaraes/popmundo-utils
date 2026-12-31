@@ -1,4 +1,4 @@
-import { lerModoVisualJogo } from '../core/storage.js';
+import { lerModoVisualModulo } from '../core/storage.js';
 import { tUtils, fmtUtils } from '../core/i18n.js';
 
 // =========================================================================
@@ -1095,7 +1095,7 @@ export const ModuloHistoricoDiversos = (() => {
 
     function restaurarComBotaoAdaptado() {
         restaurarOriginal();
-        if (lerModoVisualJogo() !== 'adaptada') return;
+        if (lerModoVisualModulo('historico-diversos') !== 'adaptada') return;
 
         const caixas = caixasCache || encontrarCaixasHistorico();
         if (caixas.length === 0) return;
@@ -1168,7 +1168,7 @@ export const ModuloHistoricoDiversos = (() => {
         window.__PM_HISTORICO_DIVERSOS_LOADED__ = true;
 
         injetarEstilos();
-        if (lerModoVisualJogo() === 'adaptada') {
+        if (lerModoVisualModulo('historico-diversos') === 'adaptada') {
             aplicarVisualAdaptado();
         }
     }

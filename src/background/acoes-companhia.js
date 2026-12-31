@@ -1,4 +1,4 @@
-import { lerModoVisualJogo } from '../core/storage.js';
+import { lerModoVisualModulo } from '../core/storage.js';
 import { tUtils, fmtUtils, localeUtils } from '../core/i18n.js';
 
 // =========================================================================
@@ -852,7 +852,7 @@ export const ModuloAcoesCompanhia = (() => {
     }
 
     function renderizar() {
-        if (lerModoVisualJogo('original') !== 'adaptada') {
+        if (lerModoVisualModulo('acoes-companhia') !== 'adaptada') {
             restaurarOriginal();
             return;
         }
@@ -1239,7 +1239,7 @@ export const ModuloAcoesCompanhia = (() => {
     }
 
     function aplicarTudo() {
-        const modo = lerModoVisualJogo('original');
+        const modo = lerModoVisualModulo('acoes-companhia');
         if (modo !== 'adaptada') {
             restaurarOriginal();
             return;
