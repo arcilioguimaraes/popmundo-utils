@@ -1,5 +1,6 @@
 import { salvarIdiomaUtils } from './core/storage.js';
 import { registrarProvedorBackup } from './core/backup.js';
+import { verificarPendenciaAtualizacao, salvarUltimaVersaoVista } from './core/changelog.js';
 import { criarModuloCapturadorShows } from './modules/banda-capturador-shows.js';
 import { criarModuloManutencaoBanda } from './modules/banda-manutencao.js';
 import { criarModuloControleBlog } from './modules/char-controle-blog.js';
@@ -36,6 +37,24 @@ function inicializarComplementos() {
     const host = obterHostCompartilhado();
     if (host.__pmUtilsComplementosLoaded) return;
     host.__pmUtilsComplementosLoaded = true;
+
+    const versaoComp = typeof __PM_UTILS_VERSION__ !== 'undefined' ? __PM_UTILS_VERSION__ : '1.7.125';
+    host.__pmUtilsCompVersion = versaoComp;
+
+    try {
+        const pendenciaComp = verificarPendenciaAtualizacao('complementos', versaoComp);
+        if (pendenciaComp && pendenciaComp.changed) {
+            host.__pmUtilsChangelogPendencias = host.__pmUtilsChangelogPendencias || {};
+            host.__pmUtilsChangelogPendencias.complementos = {
+                ...pendenciaComp,
+                markSeen: () => salvarUltimaVersaoVista('complementos', versaoComp)
+            };
+            try {
+                document.dispatchEvent(new CustomEvent('popmundo-utils:changelog-pending'));
+                window.dispatchEvent(new CustomEvent('popmundo-utils:changelog-pending'));
+            } catch (_) {}
+        }
+    } catch (_) {}
 
     const idiomaHostInicial = host.__pmUtilsCurrentIdioma;
     if (idiomaHostInicial === 'pt' || idiomaHostInicial === 'en') {

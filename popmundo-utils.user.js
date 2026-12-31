@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Popmundo Utils
 // @namespace    http://tampermonkey.net/
-// @version      1.7.123
+// @version      1.7.125
 // @description  Núcleo do Popmundo Utils (PT/EN), temas, visual adaptado, botão Guias, Monitor, BestAppearance, YouTube Mini Player e suporte a Popmundo Utils - Complementos.
 // @author       Arcilio Guimarães
 // @match        https://*.popmundo.com/*
@@ -1507,6 +1507,272 @@
       }
     }
     return { restaurados, pendentes };
+  }
+
+  // src/core/changelog.js
+  var STORAGE_KEY_ULTIMA_VERSAO_BASICO = "popmundo_utils_ultima_versao_vista_v1";
+  var STORAGE_KEY_ULTIMA_VERSAO_COMP = "popmundo_utils_comp_ultima_versao_vista_v1";
+  var CHAVES_USO_PREVIO_UTILS = [
+    "pm_utils_idioma_v1",
+    "pm_utils_visual_jogo_v1",
+    "pm_utils_tema_v1",
+    "popmundo_utils_painel_min_v1",
+    "popmundo_utils_painel_pos_v1",
+    "popmundo_utils_modulo_ativo_v1",
+    "popmundo_utils_monitor_cfg_v1",
+    "popmundo_interacao_conta_chars_v1",
+    "popmundo_tg_quests_v1"
+  ];
+  var CHANGELOG_RELEASES = [
+    {
+      version: "1.7.125",
+      date: "2026-12-31",
+      entries: [
+        {
+          scope: "ambos",
+          modulePt: "Novidades & Atualizações",
+          moduleEn: "Updates & Changelog",
+          pt: "Nova janela automática de novidades exibida no primeiro acesso após atualizar o Popmundo Utils ou os Complementos no Tampermonkey, listando tudo desde a última versão instalada.",
+          en: "New automatic What's New window shown on the first page load after updating Popmundo Utils or Add-ons in Tampermonkey, listing all changes since your last installed version."
+        },
+        {
+          scope: "basico",
+          modulePt: "Configurações",
+          moduleEn: "Settings",
+          pt: 'Adicionado botão "Ver novidades e histórico" nas Configurações para consultar as versões anteriores quando quiser.',
+          en: 'Added a "View changelog & history" button in Settings to inspect previous releases anytime.'
+        }
+      ]
+    },
+    {
+      version: "1.7.124",
+      date: "2026-12-31",
+      entries: [
+        {
+          scope: "basico",
+          modulePt: "Monitor",
+          moduleEn: "Monitor",
+          pt: 'Removida a duplicação no Telegram entre o alerta do personagem e a seção "Hoje" para aniversário de cônjuge/noivo(a), e cada aniversário no mesmo dia agora aparece em sua própria linha em "Em breve no Calendário".',
+          en: 'Removed duplicate spouse/fiancé(e) birthday lines between character alerts and the "Today" section on Telegram, and split multiple birthdays on the same day into separate lines under "Upcoming on Calendar".'
+        }
+      ]
+    },
+    {
+      version: "1.7.123",
+      date: "2026-12-31",
+      entries: [
+        {
+          scope: "complementos",
+          modulePt: "Char - Interação",
+          moduleEn: "Char - Interaction",
+          pt: 'Ao concluir "Todos os chars" e voltar ao personagem inicial, fecha o módulo automaticamente, redireciona para a página inicial do personagem e agrupa todas as notificações verdes em uma única barra.',
+          en: 'After finishing "All chars" and returning to the initial character, automatically closes the module, redirects to the character home page, and groups all green notifications into a single bar.'
+        }
+      ]
+    },
+    {
+      version: "1.7.122",
+      date: "2026-12-31",
+      entries: [
+        {
+          scope: "complementos",
+          modulePt: "Char - Interação",
+          moduleEn: "Char - Interaction",
+          pt: "Verificação real da troca de personagem com fallback por iframe oculto e leitura completa dos contatos na página de Relacionamentos.",
+          en: "Verified actual character switches with hidden iframe fallback and full contact extraction from Relationships tables."
+        }
+      ]
+    },
+    {
+      version: "1.7.121",
+      date: "2026-12-31",
+      entries: [
+        {
+          scope: "complementos",
+          modulePt: "Char - Interação",
+          moduleEn: "Char - Interaction",
+          pt: 'Corrigido o carregamento dos personagens da conta no balão "Todos os chars" (suporte à página de seleção, botão de imagem e fallback por iframe como em Guias).',
+          en: 'Fixed account character loading in the "All chars" accordion (character selection page, ImageButton submit, and iframe fallback matching Guides).'
+        }
+      ]
+    },
+    {
+      version: "1.7.120",
+      date: "2026-12-31",
+      entries: [
+        {
+          scope: "complementos",
+          modulePt: "Char - Interação",
+          moduleEn: "Char - Interaction",
+          pt: 'Adicionado balão "Todos os chars" para interagir sequencialmente em vários personagens da conta, com banner de progresso no topo e retorno ao personagem inicial.',
+          en: 'Added "All chars" section to run interactions across multiple account characters sequentially, with a top progress banner and automatic return to the initial character.'
+        }
+      ]
+    },
+    {
+      version: "1.7.119",
+      date: "2026-12-31",
+      entries: [
+        {
+          scope: "basico",
+          modulePt: "Monitor",
+          moduleEn: "Monitor",
+          pt: "Adicionado atraso inicial de 10s na auto-varredura e banner visível no topo avisando quando a varredura está em andamento.",
+          en: "Added a 10s initial delay for scheduled auto-scans and a visible top banner while scanning is in progress."
+        }
+      ]
+    },
+    {
+      version: "1.7.118",
+      date: "2026-12-31",
+      entries: [
+        {
+          scope: "basico",
+          modulePt: "Configurações & Guias",
+          moduleEn: "Settings & Guides",
+          pt: "Dados e conquistas do módulo Guias integrados ao Backup Global em Configurações.",
+          en: "Guides progress and achievements data integrated into Global Backup in Settings."
+        },
+        {
+          scope: "basico",
+          modulePt: "Monitor",
+          moduleEn: "Monitor",
+          pt: "Envio diário único dos alertas do Calendário no Telegram (-2d, -1d e no próprio dia) e distinção correta entre Cônjuge e Noivo(a).",
+          en: "Once-daily Telegram Calendar alerts (-2d, -1d, and day-of) and accurate Spouse vs. Fiancé(e) distinction."
+        }
+      ]
+    }
+  ];
+  function compararVersoesSemver(a, b) {
+    const pa = String(a || "").replace(/^v/i, "").split(".").map((n) => parseInt(n, 10) || 0);
+    const pb = String(b || "").replace(/^v/i, "").split(".").map((n) => parseInt(n, 10) || 0);
+    const len = Math.max(pa.length, pb.length, 3);
+    for (let i = 0; i < len; i++) {
+      const va = pa[i] || 0;
+      const vb = pb[i] || 0;
+      if (va > vb) return 1;
+      if (va < vb) return -1;
+    }
+    return 0;
+  }
+  function chaveVersaoPorPacote(pacote) {
+    return pacote === "complementos" ? STORAGE_KEY_ULTIMA_VERSAO_COMP : STORAGE_KEY_ULTIMA_VERSAO_BASICO;
+  }
+  function lerChavePersistente(chave) {
+    if (typeof GM_getValue === "function") {
+      try {
+        const v = GM_getValue(chave, null);
+        if (v !== null && v !== void 0 && String(v).trim() !== "") {
+          return String(v).trim();
+        }
+      } catch (_) {
+      }
+    }
+    try {
+      if (typeof localStorage !== "undefined") {
+        const ls = localStorage.getItem(chave);
+        if (ls !== null && ls !== void 0 && String(ls).trim() !== "") {
+          return String(ls).trim();
+        }
+      }
+    } catch (_) {
+    }
+    return "";
+  }
+  function salvarChavePersistente(chave, valor) {
+    const valStr = String(valor || "").trim();
+    if (!valStr) return;
+    if (typeof GM_setValue === "function") {
+      try {
+        GM_setValue(chave, valStr);
+      } catch (_) {
+      }
+    }
+    try {
+      if (typeof localStorage !== "undefined") {
+        localStorage.setItem(chave, valStr);
+      }
+    } catch (_) {
+    }
+  }
+  function lerUltimaVersaoVista(pacote) {
+    return lerChavePersistente(chaveVersaoPorPacote(pacote));
+  }
+  function salvarUltimaVersaoVista(pacote, versao) {
+    salvarChavePersistente(chaveVersaoPorPacote(pacote), versao);
+  }
+  function detectarUsoPrevioUtils() {
+    for (const k of CHAVES_USO_PREVIO_UTILS) {
+      if (lerChavePersistente(k)) return true;
+    }
+    return false;
+  }
+  function verificarPendenciaAtualizacao(pacote, versaoAtual) {
+    const atual = String(versaoAtual || "").trim();
+    if (!atual) return { changed: false, fromVersion: "", toVersion: "" };
+    const anterior = lerUltimaVersaoVista(pacote);
+    if (!anterior) {
+      if (detectarUsoPrevioUtils()) {
+        return {
+          changed: true,
+          firstUpgradeNotice: true,
+          fromVersion: "",
+          toVersion: atual
+        };
+      }
+      salvarUltimaVersaoVista(pacote, atual);
+      return { changed: false, fromVersion: "", toVersion: atual };
+    }
+    const cmp = compararVersoesSemver(atual, anterior);
+    if (cmp > 0) {
+      return {
+        changed: true,
+        firstUpgradeNotice: false,
+        fromVersion: anterior,
+        toVersion: atual
+      };
+    }
+    if (cmp < 0) {
+      salvarUltimaVersaoVista(pacote, atual);
+    }
+    return { changed: false, fromVersion: anterior, toVersion: atual };
+  }
+  function itemPertenceAoIntervalo(ver, pend) {
+    if (!pend || !pend.toVersion) return false;
+    if (pend.firstUpgradeNotice || !pend.fromVersion) {
+      return compararVersoesSemver(ver, pend.toVersion) === 0;
+    }
+    return compararVersoesSemver(ver, pend.fromVersion) > 0 && compararVersoesSemver(ver, pend.toVersion) <= 0;
+  }
+  function filtrarNotasAtualizacao(pendencias = {}, opcoes = {}) {
+    const mostrarTudo = Boolean(opcoes.mostrarTudo);
+    const pBasico = pendencias?.basico || null;
+    const pComp = pendencias?.complementos || null;
+    const saida = [];
+    CHANGELOG_RELEASES.forEach((rel) => {
+      const ver = rel.version;
+      const itensFiltrados = [];
+      (rel.entries || []).forEach((entry) => {
+        if (mostrarTudo) {
+          itensFiltrados.push(entry);
+          return;
+        }
+        const scope = entry.scope || "ambos";
+        const matchBasico = (scope === "basico" || scope === "ambos") && itemPertenceAoIntervalo(ver, pBasico);
+        const matchComp = (scope === "complementos" || scope === "ambos") && itemPertenceAoIntervalo(ver, pComp);
+        if (matchBasico || matchComp) {
+          itensFiltrados.push(entry);
+        }
+      });
+      if (itensFiltrados.length > 0) {
+        saida.push({
+          version: rel.version,
+          date: rel.date || "",
+          entries: itensFiltrados
+        });
+      }
+    });
+    return saida;
   }
 
   // src/background/telegram-quests.js
@@ -31921,11 +32187,14 @@
           { rel, nome: nomeSp }
         );
       });
-      const extrasTxt = outrosItems.length ? ` (+ ${outrosItems.map(obterNomeItemCalendario).join(", ")})` : "";
+      const outrosNomes = outrosItems.length ? outrosItems.map(obterNomeItemCalendario).join(", ") : "";
+      const extrasTxt = outrosNomes ? ` (+ ${outrosNomes})` : "";
       return {
         faltaTxt,
         dataParte,
-        corpo: `${spFrases.join(" ")}${extrasTxt}`,
+        corpo: `${spFrases.join("\n")}${extrasTxt}`,
+        spFrases,
+        outrosNomes,
         temSpouseCompleto: true
       };
     }
@@ -31935,10 +32204,12 @@
       faltaTxt,
       dataParte,
       corpo: `${nomes}${dicaFrank}`,
+      spFrases: [],
+      outrosNomes: "",
       temSpouseCompleto: false
     };
   }
-  function montarNotificacoesCalendarioTelegram(cal, sentCache = {}, earlyAlertDays = 2, domDoc = null, agoraMs = Date.now(), spouseInfo = null, scopeId = "all") {
+  function montarNotificacoesCalendarioTelegram(cal, sentCache = {}, earlyAlertDays = 2, domDoc = null, agoraMs = Date.now(), spouseInfo = null, scopeId = "all", opcoes = {}) {
     if (!cal) return { linhas: [], chaves: [], jaEnviadosHoje: 0, ultimoEnvioMs: 0 };
     const linhas = [];
     const chaves = [];
@@ -31951,20 +32222,39 @@
       const ids = items.filter((it) => it.isSpouseBirthday).map((it) => `${it.ownerCharName || ""}:${it.spouseId || it.spouseName || ""}`).sort();
       return ids.length ? `:sp=${ids.join("|")}` : "";
     };
+    const coveredSet = opcoes?.coveredTodaySpouses instanceof Set ? opcoes.coveredTodaySpouses : Array.isArray(opcoes?.coveredTodaySpouses) ? new Set(opcoes.coveredTodaySpouses) : null;
     const { todayEvent } = obterEventoHojeCalendario(cal, domDoc, agoraMs, spouseInfo);
     if (todayEvent?.items?.length) {
-      const calScope = todayEvent.items.some((it) => it.isSpouseBirthday) ? scopeId || "all" : "acc";
-      const chaveHoje = `cal-today:${diaEnvioIso}:${calScope}:${todayEvent.dateIso}${spTag(todayEvent.items)}`;
-      if (naoEnviadoAinda(chaveHoje)) {
-        chaves.push(chaveHoje);
-        const nomes = todayEvent.items.map(obterNomeItemCalendario).join(", ");
-        const dicas = obterDicasEventosDiaCalendario(todayEvent).map((d) => `${d.icon} ${d.text}`).join(" ");
-        linhas.push(`<b>📅 ${escaparHtml(fmtUtils("Hoje (Dia {d} · {data})", "Today (Day {d} · {data})", { d: todayEvent.day, data: todayEvent.dateStr }))}</b>
+      const itemsHojeFiltrados = coveredSet && coveredSet.size > 0 ? todayEvent.items.filter((it) => {
+        if (!it.isSpouseBirthday) return true;
+        const ownerNorm = normalizarComparacao(it.ownerCharName || "");
+        const spNorm = normalizarComparacao(it.spouseName || "");
+        const kName = `${ownerNorm}::${spNorm}`;
+        const kId = it.spouseId ? `${ownerNorm}::id:${it.spouseId}` : "";
+        if (coveredSet.has(kName) || kId && coveredSet.has(kId)) return false;
+        if (!ownerNorm && spNorm && coveredSet.has(`::${spNorm}`)) return false;
+        return true;
+      }) : todayEvent.items;
+      if (itemsHojeFiltrados.length > 0) {
+        const todayEvEfetivo = {
+          ...todayEvent,
+          items: itemsHojeFiltrados,
+          isSpouseBirthday: itemsHojeFiltrados.some((it) => it.isSpouseBirthday),
+          isFrankDay: itemsHojeFiltrados.some((it) => it.isFrankDay)
+        };
+        const calScope = todayEvEfetivo.items.some((it) => it.isSpouseBirthday) ? scopeId || "all" : "acc";
+        const chaveHoje = `cal-today:${diaEnvioIso}:${calScope}:${todayEvEfetivo.dateIso}${spTag(todayEvEfetivo.items)}`;
+        if (naoEnviadoAinda(chaveHoje)) {
+          chaves.push(chaveHoje);
+          const nomes = todayEvEfetivo.items.map(obterNomeItemCalendario).join(", ");
+          const dicas = obterDicasEventosDiaCalendario(todayEvEfetivo).map((d) => `${d.icon} ${d.text}`).join(" ");
+          linhas.push(`<b>📅 ${escaparHtml(fmtUtils("Hoje (Dia {d} · {data})", "Today (Day {d} · {data})", { d: todayEvEfetivo.day, data: todayEvEfetivo.dateStr }))}</b>
 • ${escaparHtml(nomes)}${dicas ? `
 ${escaparHtml(dicas)}` : ""}`);
-      } else {
-        jaEnviadosHoje++;
-        ultimoEnvioMs = Math.max(ultimoEnvioMs, Number(sentCache[chaveHoje] || 0));
+        } else {
+          jaEnviadosHoje++;
+          ultimoEnvioMs = Math.max(ultimoEnvioMs, Number(sentCache[chaveHoje] || 0));
+        }
       }
     }
     const early = obterAlertasAntecipadosCalendario(cal, domDoc, agoraMs, spouseInfo, earlyAlertDays);
@@ -31976,9 +32266,18 @@ ${escaparHtml(dicas)}` : ""}`);
         if (naoEnviadoAinda(chaveEarly)) {
           chaves.push(chaveEarly);
           const infoEv = formatarTextoAntecipadoCalendario(ev, false, true);
-          const ic = ev.isFrankDay ? "🏛️" : ev.isSpouseBirthday ? "🎂" : "⏳";
-          const sep = infoEv.temSpouseCompleto ? " " : ": ";
-          earlyLines.push(`• ${ic} ${escaparHtml(infoEv.faltaTxt)} (${escaparHtml(infoEv.dataParte)})${sep}${escaparHtml(infoEv.corpo)}`);
+          if (infoEv.spFrases && infoEv.spFrases.length > 0) {
+            infoEv.spFrases.forEach((fr) => {
+              earlyLines.push(`• 🎂 ${escaparHtml(infoEv.faltaTxt)} (${escaparHtml(infoEv.dataParte)}) ${escaparHtml(fr)}`);
+            });
+            if (infoEv.outrosNomes) {
+              earlyLines.push(`• ⏳ ${escaparHtml(infoEv.faltaTxt)} (${escaparHtml(infoEv.dataParte)}): ${escaparHtml(infoEv.outrosNomes)}`);
+            }
+          } else {
+            const ic = ev.isFrankDay ? "🏛️" : ev.isSpouseBirthday ? "🎂" : "⏳";
+            const sep = infoEv.temSpouseCompleto ? " " : ": ";
+            earlyLines.push(`• ${ic} ${escaparHtml(infoEv.faltaTxt)} (${escaparHtml(infoEv.dataParte)})${sep}${escaparHtml(infoEv.corpo)}`);
+          }
         } else {
           jaEnviadosHoje++;
           ultimoEnvioMs = Math.max(ultimoEnvioMs, Number(sentCache[chaveEarly] || 0));
@@ -33450,11 +33749,23 @@ ${earlyLines.join("\n")}`);
         const ultimo = Number(sentCache[chave] || 0);
         return !ultimo || agora - ultimo >= cooldownMs;
       };
+      const coveredTodaySpouses = /* @__PURE__ */ new Set();
       if (cfg.telegramNotifyAlerts && Array.isArray(snap?.chars)) {
         snap.chars.forEach((c) => {
           const alertas = Array.isArray(c.alerts) ? c.alerts : [];
           const novosChar = [];
           alertas.forEach((al) => {
+            if (al.type === "spouse_birthday") {
+              const ownerNorm = normalizarComparacao(c.name || "");
+              const targetNorm = normalizarComparacao(al.target || "");
+              if (targetNorm) {
+                coveredTodaySpouses.add(`${ownerNorm}::${targetNorm}`);
+                coveredTodaySpouses.add(`::${targetNorm}`);
+              }
+              if (al.spouseId) {
+                coveredTodaySpouses.add(`${ownerNorm}::id:${al.spouseId}`);
+              }
+            }
             const bucket = al.type === "health_low" || al.type === "mood_low" ? String(Math.floor(Number(al.value || 0) / 10)) : String(al.target || al.date || "");
             const chave = `char:${c.id || normalizarComparacao(c.name)}:${al.type}:${bucket}`;
             if (podeEnviarChave(chave)) {
@@ -33504,7 +33815,8 @@ ${novosChar.join("\n")}`);
             document,
             agora,
             todosSpousesConta.length ? { spouses: todosSpousesConta } : null,
-            "all"
+            "all",
+            { coveredTodaySpouses }
           );
           calJaEnviadosHoje = Number(calTg.jaEnviadosHoje || 0);
           calUltimoEnvioMs = Number(calTg.ultimoEnvioMs || 0);
@@ -34302,8 +34614,17 @@ ${linhasEnviar.join("\n\n")}`;
         if (calEarlyAtivo?.alerts?.length) {
           const estEarly = corAlerta("warn", tema.isLight);
           const linhas = calEarlyAtivo.alerts.map((e) => {
-            const ic = e.isFrankDay ? "🏛️" : e.isSpouseBirthday ? "🎂" : "⏳";
             const infoEv = formatarTextoAntecipadoCalendario(e, true, true);
+            if (infoEv.spFrases && infoEv.spFrases.length > 0) {
+              const itensHtml = infoEv.spFrases.map(
+                (fr) => `<div>🎂 <strong>${escaparHtml(infoEv.faltaTxt)}</strong> (Dia ${e.day}) ${escaparHtml(fr)}</div>`
+              );
+              if (infoEv.outrosNomes) {
+                itensHtml.push(`<div>⏳ <strong>${escaparHtml(infoEv.faltaTxt)}</strong> (Dia ${e.day}): ${escaparHtml(infoEv.outrosNomes)}</div>`);
+              }
+              return itensHtml.join("");
+            }
+            const ic = e.isFrankDay ? "🏛️" : e.isSpouseBirthday ? "🎂" : "⏳";
             const sep = infoEv.temSpouseCompleto ? " " : ": ";
             return `<div>${ic} <strong>${escaparHtml(infoEv.faltaTxt)}</strong> (Dia ${e.day})${sep}${escaparHtml(infoEv.corpo)}</div>`;
           }).join("");
@@ -34868,7 +35189,7 @@ ${escaparHtml(tUtils("Teste de conexão Telegram realizado com sucesso!", "Teleg
   })();
 
   // src/main.js
-  var VERSAO_SCRIPT = "1.7.123";
+  var VERSAO_SCRIPT = true ? "1.7.125" : "1.7.125";
   var STORAGE_KEY_MODULO_ATIVO = "popmundo_utils_modulo_ativo_v1";
   var STORAGE_KEY_PAINEL_MIN = "popmundo_utils_painel_min_v1";
   var STORAGE_KEY_PAINEL_POS = "popmundo_utils_painel_pos_v1";
@@ -34879,6 +35200,7 @@ ${escaparHtml(tUtils("Teste de conexão Telegram realizado com sucesso!", "Teleg
   var SHORTCUTS_BTN_ID = "pm-utils-shortcuts-toggle";
   var SHORTCUTS_POPOVER_ID = "pm-utils-shortcuts-popover";
   var MODAL_CONFIG_ID = "popmundo-utils-modal-config";
+  var MODAL_CHANGELOG_ID = "popmundo-utils-modal-changelog";
   var solicitarMinimizacaoPrincipal = null;
   var solicitarAlternarIdiomaPrincipal = null;
   var temaAtualUtils = null;
@@ -35823,6 +36145,13 @@ ${escaparHtml(tUtils("Teste de conexão Telegram realizado com sucesso!", "Teleg
             <input type="file" id="pmu-cfg-import-file" accept=".json,application/json" style="display:none;">
             <div id="pmu-cfg-backup-status" style="font-size:10px;color:${tema.muted};min-height:13px;"></div>
           </div>
+          <div style="background:${tema.card};border:1px solid ${tema.cardBorder};border-radius:8px;padding:8px 10px;display:flex;flex-direction:column;gap:6px;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+              <span style="font-size:11px;font-weight:700;color:${tema.text};">📜 ${tUtils("Novidades e versões:", "Updates & changelog:")}</span>
+              <span style="font-size:10px;color:${tema.muted};font-weight:600;">v${VERSAO_SCRIPT}${obterHostCompartilhado().__pmUtilsCompVersion ? ` · Comp v${obterHostCompartilhado().__pmUtilsCompVersion}` : ""}</span>
+            </div>
+            <button type="button" id="pmu-cfg-open-changelog" style="width:100%;padding:6px 8px;border-radius:6px;border:1px solid ${tema.border};background:${tema.surface};color:${tema.text};font-size:11px;font-weight:700;cursor:pointer;">📜 ${tUtils("Ver novidades e histórico", "View changelog & history")}</button>
+          </div>
         `;
       body.querySelectorAll("button[data-pmu-vis]").forEach((b) => {
         b.addEventListener("click", () => alterarVisualJogo(b.getAttribute("data-pmu-vis")));
@@ -35845,6 +36174,18 @@ ${escaparHtml(tUtils("Teste de conexão Telegram realizado com sucesso!", "Teleg
       const resetBtn = body.querySelector("#pmu-cfg-reset-theme");
       if (resetBtn) {
         resetBtn.addEventListener("click", () => alterarTemaUtils(obterTemaPadrao()));
+      }
+      const openChangelogBtn = body.querySelector("#pmu-cfg-open-changelog");
+      if (openChangelogBtn) {
+        openChangelogBtn.addEventListener("click", () => {
+          const compVer = obterHostCompartilhado().__pmUtilsCompVersion || "";
+          const sub = compVer ? fmtCompatChangelog(`Utils v${VERSAO_SCRIPT} · Complementos v${compVer}`) : `Popmundo Utils v${VERSAO_SCRIPT}`;
+          abrirModalChangelog({
+            releases: filtrarNotasAtualizacao({}, { mostrarTudo: true }),
+            subtitleText: sub,
+            modoHistorico: true
+          });
+        });
       }
       const bindColor = (id, field) => {
         const el = body.querySelector(`#${id}`);
@@ -35949,6 +36290,121 @@ ${escaparHtml(tUtils("Teste de conexão Telegram realizado com sucesso!", "Teleg
       }
     }
     let modalEscBound = false;
+    function fecharModalChangelog() {
+      const prev = document.getElementById(MODAL_CHANGELOG_ID);
+      if (prev && prev.parentNode) prev.parentNode.removeChild(prev);
+    }
+    function fmtCompatChangelog(str) {
+      return String(str || "");
+    }
+    function escaparHtmlChangelog(str) {
+      return String(str || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+    }
+    function abrirModalChangelog({ releases = [], subtitleText = "", modoHistorico = false } = {}) {
+      if (!Array.isArray(releases) || !releases.length) return;
+      fecharModalChangelog();
+      const idioma = lerIdiomaUtils();
+      const tema = temaAtualUtils || lerTemaUtils();
+      const modal = document.createElement("div");
+      modal.id = MODAL_CHANGELOG_ID;
+      modal.style.cssText = [
+        "position:fixed",
+        "top:50%",
+        "left:50%",
+        "transform:translate(-50%,-50%)",
+        "width:430px",
+        "max-width:calc(100vw - 24px)",
+        "max-height:82vh",
+        `z-index:2147483647`,
+        `background:${tema.bg}`,
+        `color:${tema.text}`,
+        `border:1px solid ${tema.accent}`,
+        "border-radius:12px",
+        "box-shadow:0 18px 46px rgba(0,0,0,0.68)",
+        "display:flex",
+        "flex-direction:column",
+        "overflow:hidden",
+        'font-family:"Segoe UI",system-ui,-apple-system,Arial,sans-serif',
+        "font-size:12px",
+        "box-sizing:border-box"
+      ].join(";");
+      const badgeScopeHtml = (scope) => {
+        if (scope === "basico") {
+          return `<span style="padding:1px 6px;border-radius:999px;font-size:9.5px;font-weight:700;background:${tema.accentSoft};color:${tema.accent};border:1px solid ${tema.accent};">${tUtils("Básico", "Core")}</span>`;
+        }
+        if (scope === "complementos") {
+          return `<span style="padding:1px 6px;border-radius:999px;font-size:9.5px;font-weight:700;background:rgba(168,85,247,0.16);color:${tema.isLight ? "#7e22ce" : "#d8b4fe"};border:1px solid rgba(168,85,247,0.45);">${tUtils("Complementos", "Add-ons")}</span>`;
+        }
+        return `<span style="padding:1px 6px;border-radius:999px;font-size:9.5px;font-weight:700;background:rgba(34,197,94,0.16);color:${tema.isLight ? "#15803d" : "#86efac"};border:1px solid rgba(34,197,94,0.45);">${tUtils("Básico & Complementos", "Core & Add-ons")}</span>`;
+      };
+      const releasesHtml = releases.map((rel) => {
+        const itensHtml = (rel.entries || []).map((item) => {
+          const modNome = idioma === "en" ? item.moduleEn || item.modulePt || "" : item.modulePt || item.moduleEn || "";
+          const txt = idioma === "en" ? item.en || item.pt || "" : item.pt || item.en || "";
+          return `
+                    <div style="padding:6px 8px;border-radius:7px;background:${tema.surface};border:1px solid ${tema.cardBorder};display:flex;flex-direction:column;gap:3px;">
+                        <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">
+                            <strong style="font-size:11px;color:${tema.text};">${escaparHtmlChangelog(modNome)}</strong>
+                            ${badgeScopeHtml(item.scope)}
+                        </div>
+                        <div style="font-size:11px;color:${tema.muted};line-height:1.4;">${escaparHtmlChangelog(txt)}</div>
+                    </div>
+                `;
+        }).join("");
+        return `
+                <div style="background:${tema.card};border:1px solid ${tema.cardBorder};border-radius:9px;padding:8px 10px;display:flex;flex-direction:column;gap:6px;">
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;border-bottom:1px solid ${tema.cardBorder};padding-bottom:5px;">
+                        <strong style="font-size:12px;color:${tema.accent};">v${escaparHtmlChangelog(rel.version)}</strong>
+                        ${rel.date ? `<span style="font-size:10px;color:${tema.muted};">${escaparHtmlChangelog(rel.date)}</span>` : ""}
+                    </div>
+                    ${itensHtml}
+                </div>
+            `;
+      }).join("");
+      const tituloJanela = modoHistorico ? `📜 ${tUtils("Histórico de atualizações", "Update History")}` : `✨ ${tUtils("Novidades da atualização", "What's New in This Update")}`;
+      modal.innerHTML = `
+          <div class="pmu-cl-hdr" style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;background:${tema.headerBg};border-bottom:1px solid ${tema.border};cursor:move;user-select:none;">
+            <div style="display:flex;flex-direction:column;gap:1px;min-width:0;">
+              <span style="font-size:13px;font-weight:700;color:${tema.text};">${tituloJanela}</span>
+              ${subtitleText ? `<span style="font-size:10.5px;color:${tema.muted};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escaparHtmlChangelog(subtitleText)}</span>` : ""}
+            </div>
+            <button id="pmu-cl-close-x" type="button" style="width:24px;height:24px;border-radius:6px;border:1px solid ${tema.border};background:${tema.surface};color:${tema.text};font-weight:700;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;">✕</button>
+          </div>
+          <div style="padding:10px 12px;overflow-y:auto;display:flex;flex-direction:column;gap:8px;flex:1;">
+            ${releasesHtml}
+          </div>
+          <div style="padding:8px 12px;border-top:1px solid ${tema.border};background:${tema.headerBg};display:flex;justify-content:flex-end;">
+            <button id="pmu-cl-close-btn" type="button" style="padding:6px 14px;border-radius:7px;border:none;background:${tema.primaryBtn};color:#ffffff;font-size:11.5px;font-weight:700;cursor:pointer;">✅ ${modoHistorico ? tUtils("Fechar", "Close") : tUtils("Entendi", "Got it")}</button>
+          </div>
+        `;
+      (document.body || document.documentElement).appendChild(modal);
+      modal.querySelector("#pmu-cl-close-x")?.addEventListener("click", fecharModalChangelog);
+      modal.querySelector("#pmu-cl-close-btn")?.addEventListener("click", fecharModalChangelog);
+      const hdrCl = modal.querySelector(".pmu-cl-hdr");
+      if (hdrCl) {
+        hdrCl.addEventListener("mousedown", (e) => {
+          if (e.target && e.target.closest && e.target.closest("button")) return;
+          const startX = e.clientX;
+          const startY = e.clientY;
+          const rect = modal.getBoundingClientRect();
+          modal.style.transform = "none";
+          modal.style.left = `${rect.left}px`;
+          modal.style.top = `${rect.top}px`;
+          const origLeft = rect.left;
+          const origTop = rect.top;
+          const onMove = (ev) => {
+            modal.style.left = `${Math.max(4, Math.min(window.innerWidth - rect.width - 4, origLeft + ev.clientX - startX))}px`;
+            modal.style.top = `${Math.max(4, Math.min(window.innerHeight - 40, origTop + ev.clientY - startY))}px`;
+          };
+          const onUp = () => {
+            document.removeEventListener("mousemove", onMove);
+            document.removeEventListener("mouseup", onUp);
+          };
+          document.addEventListener("mousemove", onMove);
+          document.addEventListener("mouseup", onUp);
+        });
+      }
+    }
     function abrirOuAlternarModalConfig() {
       if (document.getElementById(MODAL_CONFIG_ID)) {
         fecharModalConfig();
@@ -36011,8 +36467,12 @@ ${escaparHtml(tUtils("Teste de conexão Telegram realizado com sucesso!", "Teleg
       if (!modalEscBound) {
         modalEscBound = true;
         document.addEventListener("keydown", (ev) => {
-          if (ev.key === "Escape" && document.getElementById(MODAL_CONFIG_ID)) {
-            fecharModalConfig();
+          if (ev.key === "Escape") {
+            if (document.getElementById(MODAL_CHANGELOG_ID)) {
+              fecharModalChangelog();
+            } else if (document.getElementById(MODAL_CONFIG_ID)) {
+              fecharModalConfig();
+            }
           }
         });
       }
@@ -37620,6 +38080,72 @@ ${escaparHtml(tUtils("Teste de conexão Telegram realizado com sucesso!", "Teleg
     if (salvoAposPonte && modulosPorId.has(salvoAposPonte) && !idModuloMontadoAtual) {
       ativarModuloPorId(salvoAposPonte, selectModulo, caixaDescricao);
     }
+    const hostCl = obterHostCompartilhado();
+    hostCl.__pmUtilsChangelogPendencias = hostCl.__pmUtilsChangelogPendencias || {};
+    try {
+      const pendBasico = verificarPendenciaAtualizacao("basico", VERSAO_SCRIPT);
+      if (pendBasico && pendBasico.changed) {
+        hostCl.__pmUtilsChangelogPendencias.basico = {
+          ...pendBasico,
+          markSeen: () => salvarUltimaVersaoVista("basico", VERSAO_SCRIPT)
+        };
+      }
+    } catch (_) {
+    }
+    const pendenciasConsumidas = {};
+    let changelogBootPronto = false;
+    const exibirChangelogPendente = () => {
+      if (!changelogBootPronto) return;
+      const pMap = hostCl.__pmUtilsChangelogPendencias || {};
+      const pBas = pMap.basico || pendenciasConsumidas.basico || null;
+      const pComp = pMap.complementos || pendenciasConsumidas.complementos || null;
+      const haNova = pMap.basico && !pMap.basico.consumed || pMap.complementos && !pMap.complementos.consumed;
+      if (!haNova) return;
+      if (pMap.basico) {
+        pendenciasConsumidas.basico = pMap.basico;
+        pMap.basico.consumed = true;
+        try {
+          if (typeof pMap.basico.markSeen === "function") pMap.basico.markSeen();
+        } catch (_) {
+        }
+      }
+      if (pMap.complementos) {
+        pendenciasConsumidas.complementos = pMap.complementos;
+        pMap.complementos.consumed = true;
+        try {
+          if (typeof pMap.complementos.markSeen === "function") pMap.complementos.markSeen();
+        } catch (_) {
+        }
+      }
+      const releases = filtrarNotasAtualizacao({
+        basico: pBas,
+        complementos: pComp
+      });
+      if (!releases.length) return;
+      const partesSub = [];
+      if (pBas) {
+        partesSub.push(
+          pBas.fromVersion ? `${tUtils("Básico", "Core")}: v${pBas.fromVersion} → v${pBas.toVersion}` : `${tUtils("Básico", "Core")}: v${pBas.toVersion}`
+        );
+      }
+      if (pComp) {
+        partesSub.push(
+          pComp.fromVersion ? `${tUtils("Complementos", "Add-ons")}: v${pComp.fromVersion} → v${pComp.toVersion}` : `${tUtils("Complementos", "Add-ons")}: v${pComp.toVersion}`
+        );
+      }
+      abrirModalChangelog({
+        releases,
+        subtitleText: partesSub.join(" · "),
+        modoHistorico: false
+      });
+    };
+    const tBootCl = setTimeout(() => {
+      changelogBootPronto = true;
+      exibirChangelogPendente();
+    }, 450);
+    if (typeof tBootCl?.unref === "function") tBootCl.unref();
+    document.addEventListener("popmundo-utils:changelog-pending", exibirChangelogPendente);
+    window.addEventListener("popmundo-utils:changelog-pending", exibirChangelogPendente);
   }
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", montarJanelaPrincipal);

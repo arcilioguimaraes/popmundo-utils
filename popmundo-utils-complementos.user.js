@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Popmundo Utils - Complementos
 // @namespace    http://tampermonkey.net/
-// @version      1.7.123
+// @version      1.7.125
 // @description  Módulos complementares do Popmundo Utils (Bandas, Personagem, Companhias, Joystick de Mapas, Skate, Uso de Itens, Pichador, etc.). Requer o script base Popmundo Utils.
 // @author       Arcilio Guimarães
 // @match        https://*.popmundo.com/*
@@ -133,6 +133,115 @@
         console.error(`[Popmundo Utils] Erro ao aplicar backup pendente "${providerId}":`, e);
       }
     }
+  }
+
+  // src/core/changelog.js
+  var STORAGE_KEY_ULTIMA_VERSAO_BASICO = "popmundo_utils_ultima_versao_vista_v1";
+  var STORAGE_KEY_ULTIMA_VERSAO_COMP = "popmundo_utils_comp_ultima_versao_vista_v1";
+  var CHAVES_USO_PREVIO_UTILS = [
+    "pm_utils_idioma_v1",
+    "pm_utils_visual_jogo_v1",
+    "pm_utils_tema_v1",
+    "popmundo_utils_painel_min_v1",
+    "popmundo_utils_painel_pos_v1",
+    "popmundo_utils_modulo_ativo_v1",
+    "popmundo_utils_monitor_cfg_v1",
+    "popmundo_interacao_conta_chars_v1",
+    "popmundo_tg_quests_v1"
+  ];
+  function compararVersoesSemver(a, b) {
+    const pa = String(a || "").replace(/^v/i, "").split(".").map((n) => parseInt(n, 10) || 0);
+    const pb = String(b || "").replace(/^v/i, "").split(".").map((n) => parseInt(n, 10) || 0);
+    const len = Math.max(pa.length, pb.length, 3);
+    for (let i = 0; i < len; i++) {
+      const va = pa[i] || 0;
+      const vb = pb[i] || 0;
+      if (va > vb) return 1;
+      if (va < vb) return -1;
+    }
+    return 0;
+  }
+  function chaveVersaoPorPacote(pacote) {
+    return pacote === "complementos" ? STORAGE_KEY_ULTIMA_VERSAO_COMP : STORAGE_KEY_ULTIMA_VERSAO_BASICO;
+  }
+  function lerChavePersistente(chave) {
+    if (typeof GM_getValue === "function") {
+      try {
+        const v = GM_getValue(chave, null);
+        if (v !== null && v !== void 0 && String(v).trim() !== "") {
+          return String(v).trim();
+        }
+      } catch (_) {
+      }
+    }
+    try {
+      if (typeof localStorage !== "undefined") {
+        const ls = localStorage.getItem(chave);
+        if (ls !== null && ls !== void 0 && String(ls).trim() !== "") {
+          return String(ls).trim();
+        }
+      }
+    } catch (_) {
+    }
+    return "";
+  }
+  function salvarChavePersistente(chave, valor) {
+    const valStr = String(valor || "").trim();
+    if (!valStr) return;
+    if (typeof GM_setValue === "function") {
+      try {
+        GM_setValue(chave, valStr);
+      } catch (_) {
+      }
+    }
+    try {
+      if (typeof localStorage !== "undefined") {
+        localStorage.setItem(chave, valStr);
+      }
+    } catch (_) {
+    }
+  }
+  function lerUltimaVersaoVista(pacote) {
+    return lerChavePersistente(chaveVersaoPorPacote(pacote));
+  }
+  function salvarUltimaVersaoVista(pacote, versao) {
+    salvarChavePersistente(chaveVersaoPorPacote(pacote), versao);
+  }
+  function detectarUsoPrevioUtils() {
+    for (const k of CHAVES_USO_PREVIO_UTILS) {
+      if (lerChavePersistente(k)) return true;
+    }
+    return false;
+  }
+  function verificarPendenciaAtualizacao(pacote, versaoAtual) {
+    const atual = String(versaoAtual || "").trim();
+    if (!atual) return { changed: false, fromVersion: "", toVersion: "" };
+    const anterior = lerUltimaVersaoVista(pacote);
+    if (!anterior) {
+      if (detectarUsoPrevioUtils()) {
+        return {
+          changed: true,
+          firstUpgradeNotice: true,
+          fromVersion: "",
+          toVersion: atual
+        };
+      }
+      salvarUltimaVersaoVista(pacote, atual);
+      return { changed: false, fromVersion: "", toVersion: atual };
+    }
+    const cmp = compararVersoesSemver(atual, anterior);
+    if (cmp > 0) {
+      return {
+        changed: true,
+        firstUpgradeNotice: false,
+        fromVersion: anterior,
+        toVersion: atual
+      };
+    }
+    if (cmp < 0) {
+      salvarUltimaVersaoVista(pacote, atual);
+    }
+    return { changed: false, fromVersion: anterior, toVersion: atual };
   }
 
   // src/core/dom.js
@@ -44748,6 +44857,24 @@ ${locMode}`;
     const host = obterHostCompartilhado();
     if (host.__pmUtilsComplementosLoaded) return;
     host.__pmUtilsComplementosLoaded = true;
+    const versaoComp = true ? "1.7.125" : "1.7.125";
+    host.__pmUtilsCompVersion = versaoComp;
+    try {
+      const pendenciaComp = verificarPendenciaAtualizacao("complementos", versaoComp);
+      if (pendenciaComp && pendenciaComp.changed) {
+        host.__pmUtilsChangelogPendencias = host.__pmUtilsChangelogPendencias || {};
+        host.__pmUtilsChangelogPendencias.complementos = {
+          ...pendenciaComp,
+          markSeen: () => salvarUltimaVersaoVista("complementos", versaoComp)
+        };
+        try {
+          document.dispatchEvent(new CustomEvent("popmundo-utils:changelog-pending"));
+          window.dispatchEvent(new CustomEvent("popmundo-utils:changelog-pending"));
+        } catch (_) {
+        }
+      }
+    } catch (_) {
+    }
     const idiomaHostInicial = host.__pmUtilsCurrentIdioma;
     if (idiomaHostInicial === "pt" || idiomaHostInicial === "en") {
       salvarIdiomaUtils(idiomaHostInicial);

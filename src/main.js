@@ -2,6 +2,7 @@ import { lerStorage, salvarStorage, lerModoVisualJogo, salvarModoVisualJogo, MOD
 import { lerIdiomaUtils, salvarIdiomaUtils, tUtils, localeUtils } from './core/i18n.js';
 import { TEMAS_PREDEFINIDOS, lerTemaUtils, salvarTemaUtils, obterTemaPadrao, aplicarCssGlobalTema, nomeTema, expandirTema } from './core/theme.js';
 import { gerarBackupGlobal, restaurarBackupGlobal } from './core/backup.js';
+import { verificarPendenciaAtualizacao, salvarUltimaVersaoVista, filtrarNotasAtualizacao } from './core/changelog.js';
 import { ModuloTelegramQuests } from './background/telegram-quests.js';
 import { ModuloYouTubeMiniPlayer } from './background/youtube-mini-player.js';
 import { ModuloBestAppearance } from './background/best-appearance.js';
@@ -23,7 +24,7 @@ import { ModuloEconomia } from './background/economia.js';
 import { ModuloTempoAtividade } from './background/tempo-atividade.js';
 import { ModuloMonitor } from './modules/monitor.js';
 
-const VERSAO_SCRIPT = '1.7.123';
+const VERSAO_SCRIPT = typeof __PM_UTILS_VERSION__ !== 'undefined' ? __PM_UTILS_VERSION__ : '1.7.125';
 const STORAGE_KEY_MODULO_ATIVO = 'popmundo_utils_modulo_ativo_v1';
 const STORAGE_KEY_PAINEL_MIN = 'popmundo_utils_painel_min_v1';
 const STORAGE_KEY_PAINEL_POS = 'popmundo_utils_painel_pos_v1';
@@ -34,6 +35,7 @@ const MENUBAR_BTN_ID = 'pm-utils-menubar-toggle';
 const SHORTCUTS_BTN_ID = 'pm-utils-shortcuts-toggle';
 const SHORTCUTS_POPOVER_ID = 'pm-utils-shortcuts-popover';
 const MODAL_CONFIG_ID = 'popmundo-utils-modal-config';
+const MODAL_CHANGELOG_ID = 'popmundo-utils-modal-changelog';
 let solicitarMinimizacaoPrincipal = null;
 let solicitarAlternarIdiomaPrincipal = null;
 let temaAtualUtils = null;
@@ -1068,6 +1070,13 @@ function montarJanelaPrincipal() {
             <input type="file" id="pmu-cfg-import-file" accept=".json,application/json" style="display:none;">
             <div id="pmu-cfg-backup-status" style="font-size:10px;color:${tema.muted};min-height:13px;"></div>
           </div>
+          <div style="background:${tema.card};border:1px solid ${tema.cardBorder};border-radius:8px;padding:8px 10px;display:flex;flex-direction:column;gap:6px;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+              <span style="font-size:11px;font-weight:700;color:${tema.text};">📜 ${tUtils('Novidades e versões:', 'Updates & changelog:')}</span>
+              <span style="font-size:10px;color:${tema.muted};font-weight:600;">v${VERSAO_SCRIPT}${obterHostCompartilhado().__pmUtilsCompVersion ? ` · Comp v${obterHostCompartilhado().__pmUtilsCompVersion}` : ''}</span>
+            </div>
+            <button type="button" id="pmu-cfg-open-changelog" style="width:100%;padding:6px 8px;border-radius:6px;border:1px solid ${tema.border};background:${tema.surface};color:${tema.text};font-size:11px;font-weight:700;cursor:pointer;">📜 ${tUtils('Ver novidades e histórico', 'View changelog & history')}</button>
+          </div>
         `;
 
         body.querySelectorAll('button[data-pmu-vis]').forEach(b => {
@@ -1092,6 +1101,21 @@ function montarJanelaPrincipal() {
         const resetBtn = body.querySelector('#pmu-cfg-reset-theme');
         if (resetBtn) {
             resetBtn.addEventListener('click', () => alterarTemaUtils(obterTemaPadrao()));
+        }
+
+        const openChangelogBtn = body.querySelector('#pmu-cfg-open-changelog');
+        if (openChangelogBtn) {
+            openChangelogBtn.addEventListener('click', () => {
+                const compVer = obterHostCompartilhado().__pmUtilsCompVersion || '';
+                const sub = compVer
+                    ? fmtCompatChangelog(`Utils v${VERSAO_SCRIPT} · Complementos v${compVer}`)
+                    : `Popmundo Utils v${VERSAO_SCRIPT}`;
+                abrirModalChangelog({
+                    releases: filtrarNotasAtualizacao({}, { mostrarTudo: true }),
+                    subtitleText: sub,
+                    modoHistorico: true
+                });
+            });
         }
 
         const bindColor = (id, field) => {
@@ -1200,6 +1224,140 @@ function montarJanelaPrincipal() {
     }
 
     let modalEscBound = false;
+    function fecharModalChangelog() {
+        const prev = document.getElementById(MODAL_CHANGELOG_ID);
+        if (prev && prev.parentNode) prev.parentNode.removeChild(prev);
+    }
+
+    function fmtCompatChangelog(str) {
+        return String(str || '');
+    }
+
+    function escaparHtmlChangelog(str) {
+        return String(str || '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
+    function abrirModalChangelog({ releases = [], subtitleText = '', modoHistorico = false } = {}) {
+        if (!Array.isArray(releases) || !releases.length) return;
+        fecharModalChangelog();
+
+        const idioma = lerIdiomaUtils();
+        const tema = temaAtualUtils || lerTemaUtils();
+        const modal = document.createElement('div');
+        modal.id = MODAL_CHANGELOG_ID;
+        modal.style.cssText = [
+            'position:fixed',
+            'top:50%',
+            'left:50%',
+            'transform:translate(-50%,-50%)',
+            'width:430px',
+            'max-width:calc(100vw - 24px)',
+            'max-height:82vh',
+            `z-index:2147483647`,
+            `background:${tema.bg}`,
+            `color:${tema.text}`,
+            `border:1px solid ${tema.accent}`,
+            'border-radius:12px',
+            'box-shadow:0 18px 46px rgba(0,0,0,0.68)',
+            'display:flex',
+            'flex-direction:column',
+            'overflow:hidden',
+            'font-family:"Segoe UI",system-ui,-apple-system,Arial,sans-serif',
+            'font-size:12px',
+            'box-sizing:border-box'
+        ].join(';');
+
+        const badgeScopeHtml = (scope) => {
+            if (scope === 'basico') {
+                return `<span style="padding:1px 6px;border-radius:999px;font-size:9.5px;font-weight:700;background:${tema.accentSoft};color:${tema.accent};border:1px solid ${tema.accent};">${tUtils('Básico', 'Core')}</span>`;
+            }
+            if (scope === 'complementos') {
+                return `<span style="padding:1px 6px;border-radius:999px;font-size:9.5px;font-weight:700;background:rgba(168,85,247,0.16);color:${tema.isLight ? '#7e22ce' : '#d8b4fe'};border:1px solid rgba(168,85,247,0.45);">${tUtils('Complementos', 'Add-ons')}</span>`;
+            }
+            return `<span style="padding:1px 6px;border-radius:999px;font-size:9.5px;font-weight:700;background:rgba(34,197,94,0.16);color:${tema.isLight ? '#15803d' : '#86efac'};border:1px solid rgba(34,197,94,0.45);">${tUtils('Básico & Complementos', 'Core & Add-ons')}</span>`;
+        };
+
+        const releasesHtml = releases.map(rel => {
+            const itensHtml = (rel.entries || []).map(item => {
+                const modNome = idioma === 'en' ? (item.moduleEn || item.modulePt || '') : (item.modulePt || item.moduleEn || '');
+                const txt = idioma === 'en' ? (item.en || item.pt || '') : (item.pt || item.en || '');
+                return `
+                    <div style="padding:6px 8px;border-radius:7px;background:${tema.surface};border:1px solid ${tema.cardBorder};display:flex;flex-direction:column;gap:3px;">
+                        <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">
+                            <strong style="font-size:11px;color:${tema.text};">${escaparHtmlChangelog(modNome)}</strong>
+                            ${badgeScopeHtml(item.scope)}
+                        </div>
+                        <div style="font-size:11px;color:${tema.muted};line-height:1.4;">${escaparHtmlChangelog(txt)}</div>
+                    </div>
+                `;
+            }).join('');
+
+            return `
+                <div style="background:${tema.card};border:1px solid ${tema.cardBorder};border-radius:9px;padding:8px 10px;display:flex;flex-direction:column;gap:6px;">
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;border-bottom:1px solid ${tema.cardBorder};padding-bottom:5px;">
+                        <strong style="font-size:12px;color:${tema.accent};">v${escaparHtmlChangelog(rel.version)}</strong>
+                        ${rel.date ? `<span style="font-size:10px;color:${tema.muted};">${escaparHtmlChangelog(rel.date)}</span>` : ''}
+                    </div>
+                    ${itensHtml}
+                </div>
+            `;
+        }).join('');
+
+        const tituloJanela = modoHistorico
+            ? `📜 ${tUtils('Histórico de atualizações', 'Update History')}`
+            : `✨ ${tUtils('Novidades da atualização', 'What\'s New in This Update')}`;
+
+        modal.innerHTML = `
+          <div class="pmu-cl-hdr" style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;background:${tema.headerBg};border-bottom:1px solid ${tema.border};cursor:move;user-select:none;">
+            <div style="display:flex;flex-direction:column;gap:1px;min-width:0;">
+              <span style="font-size:13px;font-weight:700;color:${tema.text};">${tituloJanela}</span>
+              ${subtitleText ? `<span style="font-size:10.5px;color:${tema.muted};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escaparHtmlChangelog(subtitleText)}</span>` : ''}
+            </div>
+            <button id="pmu-cl-close-x" type="button" style="width:24px;height:24px;border-radius:6px;border:1px solid ${tema.border};background:${tema.surface};color:${tema.text};font-weight:700;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;">✕</button>
+          </div>
+          <div style="padding:10px 12px;overflow-y:auto;display:flex;flex-direction:column;gap:8px;flex:1;">
+            ${releasesHtml}
+          </div>
+          <div style="padding:8px 12px;border-top:1px solid ${tema.border};background:${tema.headerBg};display:flex;justify-content:flex-end;">
+            <button id="pmu-cl-close-btn" type="button" style="padding:6px 14px;border-radius:7px;border:none;background:${tema.primaryBtn};color:#ffffff;font-size:11.5px;font-weight:700;cursor:pointer;">✅ ${modoHistorico ? tUtils('Fechar', 'Close') : tUtils('Entendi', 'Got it')}</button>
+          </div>
+        `;
+
+        (document.body || document.documentElement).appendChild(modal);
+        modal.querySelector('#pmu-cl-close-x')?.addEventListener('click', fecharModalChangelog);
+        modal.querySelector('#pmu-cl-close-btn')?.addEventListener('click', fecharModalChangelog);
+
+        const hdrCl = modal.querySelector('.pmu-cl-hdr');
+        if (hdrCl) {
+            hdrCl.addEventListener('mousedown', e => {
+                if (e.target && e.target.closest && e.target.closest('button')) return;
+                const startX = e.clientX;
+                const startY = e.clientY;
+                const rect = modal.getBoundingClientRect();
+                modal.style.transform = 'none';
+                modal.style.left = `${rect.left}px`;
+                modal.style.top = `${rect.top}px`;
+                const origLeft = rect.left;
+                const origTop = rect.top;
+                const onMove = (ev) => {
+                    modal.style.left = `${Math.max(4, Math.min(window.innerWidth - rect.width - 4, origLeft + ev.clientX - startX))}px`;
+                    modal.style.top = `${Math.max(4, Math.min(window.innerHeight - 40, origTop + ev.clientY - startY))}px`;
+                };
+                const onUp = () => {
+                    document.removeEventListener('mousemove', onMove);
+                    document.removeEventListener('mouseup', onUp);
+                };
+                document.addEventListener('mousemove', onMove);
+                document.addEventListener('mouseup', onUp);
+            });
+        }
+    }
+
     function abrirOuAlternarModalConfig() {
         if (document.getElementById(MODAL_CONFIG_ID)) {
             fecharModalConfig();
@@ -1265,8 +1423,12 @@ function montarJanelaPrincipal() {
         if (!modalEscBound) {
             modalEscBound = true;
             document.addEventListener('keydown', ev => {
-                if (ev.key === 'Escape' && document.getElementById(MODAL_CONFIG_ID)) {
-                    fecharModalConfig();
+                if (ev.key === 'Escape') {
+                    if (document.getElementById(MODAL_CHANGELOG_ID)) {
+                        fecharModalChangelog();
+                    } else if (document.getElementById(MODAL_CONFIG_ID)) {
+                        fecharModalConfig();
+                    }
                 }
             });
         }
@@ -3052,6 +3214,77 @@ function montarJanelaPrincipal() {
     if (salvoAposPonte && modulosPorId.has(salvoAposPonte) && !idModuloMontadoAtual) {
         ativarModuloPorId(salvoAposPonte, selectModulo, caixaDescricao);
     }
+
+    // Verificação unificada de changelog pós-atualização (Básico + Complementos)
+    const hostCl = obterHostCompartilhado();
+    hostCl.__pmUtilsChangelogPendencias = hostCl.__pmUtilsChangelogPendencias || {};
+    try {
+        const pendBasico = verificarPendenciaAtualizacao('basico', VERSAO_SCRIPT);
+        if (pendBasico && pendBasico.changed) {
+            hostCl.__pmUtilsChangelogPendencias.basico = {
+                ...pendBasico,
+                markSeen: () => salvarUltimaVersaoVista('basico', VERSAO_SCRIPT)
+            };
+        }
+    } catch (_) {}
+
+    const pendenciasConsumidas = {};
+    let changelogBootPronto = false;
+    const exibirChangelogPendente = () => {
+        if (!changelogBootPronto) return;
+        const pMap = hostCl.__pmUtilsChangelogPendencias || {};
+        const pBas = pMap.basico || pendenciasConsumidas.basico || null;
+        const pComp = pMap.complementos || pendenciasConsumidas.complementos || null;
+        const haNova = (pMap.basico && !pMap.basico.consumed) || (pMap.complementos && !pMap.complementos.consumed);
+        if (!haNova) return;
+
+        if (pMap.basico) {
+            pendenciasConsumidas.basico = pMap.basico;
+            pMap.basico.consumed = true;
+            try { if (typeof pMap.basico.markSeen === 'function') pMap.basico.markSeen(); } catch (_) {}
+        }
+        if (pMap.complementos) {
+            pendenciasConsumidas.complementos = pMap.complementos;
+            pMap.complementos.consumed = true;
+            try { if (typeof pMap.complementos.markSeen === 'function') pMap.complementos.markSeen(); } catch (_) {}
+        }
+
+        const releases = filtrarNotasAtualizacao({
+            basico: pBas,
+            complementos: pComp
+        });
+        if (!releases.length) return;
+
+        const partesSub = [];
+        if (pBas) {
+            partesSub.push(
+                pBas.fromVersion
+                    ? `${tUtils('Básico', 'Core')}: v${pBas.fromVersion} → v${pBas.toVersion}`
+                    : `${tUtils('Básico', 'Core')}: v${pBas.toVersion}`
+            );
+        }
+        if (pComp) {
+            partesSub.push(
+                pComp.fromVersion
+                    ? `${tUtils('Complementos', 'Add-ons')}: v${pComp.fromVersion} → v${pComp.toVersion}`
+                    : `${tUtils('Complementos', 'Add-ons')}: v${pComp.toVersion}`
+            );
+        }
+        abrirModalChangelog({
+            releases,
+            subtitleText: partesSub.join(' · '),
+            modoHistorico: false
+        });
+    };
+
+    const tBootCl = setTimeout(() => {
+        changelogBootPronto = true;
+        exibirChangelogPendente();
+    }, 450);
+    if (typeof tBootCl?.unref === 'function') tBootCl.unref();
+
+    document.addEventListener('popmundo-utils:changelog-pending', exibirChangelogPendente);
+    window.addEventListener('popmundo-utils:changelog-pending', exibirChangelogPendente);
 }
 
 if (document.readyState === 'loading') {

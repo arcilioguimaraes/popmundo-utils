@@ -2706,13 +2706,14 @@ function formatarTextoAntecipadoCalendario(ev, compactDays = false, incluirDono 
                 { rel, nome: nomeSp }
             );
         });
-        const extrasTxt = outrosItems.length
-            ? ` (+ ${outrosItems.map(obterNomeItemCalendario).join(', ')})`
-            : '';
+        const outrosNomes = outrosItems.length ? outrosItems.map(obterNomeItemCalendario).join(', ') : '';
+        const extrasTxt = outrosNomes ? ` (+ ${outrosNomes})` : '';
         return {
             faltaTxt,
             dataParte,
-            corpo: `${spFrases.join(' ')}${extrasTxt}`,
+            corpo: `${spFrases.join('\n')}${extrasTxt}`,
+            spFrases,
+            outrosNomes,
             temSpouseCompleto: true
         };
     }
@@ -2725,6 +2726,8 @@ function formatarTextoAntecipadoCalendario(ev, compactDays = false, incluirDono 
         faltaTxt,
         dataParte,
         corpo: `${nomes}${dicaFrank}`,
+        spFrases: [],
+        outrosNomes: '',
         temSpouseCompleto: false
     };
 }
@@ -2732,7 +2735,7 @@ function formatarTextoAntecipadoCalendario(ev, compactDays = false, incluirDono 
 /**
  * Monta os blocos de Calendário (hoje + aviso prévio) para envio no Telegram no máximo 1 vez por dia/etapa.
  */
-export function montarNotificacoesCalendarioTelegram(cal, sentCache = {}, earlyAlertDays = 2, domDoc = null, agoraMs = Date.now(), spouseInfo = null, scopeId = 'all') {
+export function montarNotificacoesCalendarioTelegram(cal, sentCache = {}, earlyAlertDays = 2, domDoc = null, agoraMs = Date.now(), spouseInfo = null, scopeId = 'all', opcoes = {}) {
     if (!cal) return { linhas: [], chaves: [], jaEnviadosHoje: 0, ultimoEnvioMs: 0 };
     const linhas = [];
     const chaves = [];
@@ -2748,19 +2751,43 @@ export function montarNotificacoesCalendarioTelegram(cal, sentCache = {}, earlyA
             .sort();
         return ids.length ? `:sp=${ids.join('|')}` : '';
     };
+    const coveredSet = opcoes?.coveredTodaySpouses instanceof Set
+        ? opcoes.coveredTodaySpouses
+        : (Array.isArray(opcoes?.coveredTodaySpouses) ? new Set(opcoes.coveredTodaySpouses) : null);
 
     const { todayEvent } = obterEventoHojeCalendario(cal, domDoc, agoraMs, spouseInfo);
     if (todayEvent?.items?.length) {
-        const calScope = todayEvent.items.some(it => it.isSpouseBirthday) ? (scopeId || 'all') : 'acc';
-        const chaveHoje = `cal-today:${diaEnvioIso}:${calScope}:${todayEvent.dateIso}${spTag(todayEvent.items)}`;
-        if (naoEnviadoAinda(chaveHoje)) {
-            chaves.push(chaveHoje);
-            const nomes = todayEvent.items.map(obterNomeItemCalendario).join(', ');
-            const dicas = obterDicasEventosDiaCalendario(todayEvent).map(d => `${d.icon} ${d.text}`).join(' ');
-            linhas.push(`<b>📅 ${escaparHtml(fmtUtils('Hoje (Dia {d} · {data})', 'Today (Day {d} · {data})', { d: todayEvent.day, data: todayEvent.dateStr }))}</b>\n• ${escaparHtml(nomes)}${dicas ? `\n${escaparHtml(dicas)}` : ''}`);
-        } else {
-            jaEnviadosHoje++;
-            ultimoEnvioMs = Math.max(ultimoEnvioMs, Number(sentCache[chaveHoje] || 0));
+        const itemsHojeFiltrados = coveredSet && coveredSet.size > 0
+            ? todayEvent.items.filter(it => {
+                if (!it.isSpouseBirthday) return true;
+                const ownerNorm = normalizarComparacao(it.ownerCharName || '');
+                const spNorm = normalizarComparacao(it.spouseName || '');
+                const kName = `${ownerNorm}::${spNorm}`;
+                const kId = it.spouseId ? `${ownerNorm}::id:${it.spouseId}` : '';
+                if (coveredSet.has(kName) || (kId && coveredSet.has(kId))) return false;
+                if (!ownerNorm && spNorm && coveredSet.has(`::${spNorm}`)) return false;
+                return true;
+            })
+            : todayEvent.items;
+
+        if (itemsHojeFiltrados.length > 0) {
+            const todayEvEfetivo = {
+                ...todayEvent,
+                items: itemsHojeFiltrados,
+                isSpouseBirthday: itemsHojeFiltrados.some(it => it.isSpouseBirthday),
+                isFrankDay: itemsHojeFiltrados.some(it => it.isFrankDay)
+            };
+            const calScope = todayEvEfetivo.items.some(it => it.isSpouseBirthday) ? (scopeId || 'all') : 'acc';
+            const chaveHoje = `cal-today:${diaEnvioIso}:${calScope}:${todayEvEfetivo.dateIso}${spTag(todayEvEfetivo.items)}`;
+            if (naoEnviadoAinda(chaveHoje)) {
+                chaves.push(chaveHoje);
+                const nomes = todayEvEfetivo.items.map(obterNomeItemCalendario).join(', ');
+                const dicas = obterDicasEventosDiaCalendario(todayEvEfetivo).map(d => `${d.icon} ${d.text}`).join(' ');
+                linhas.push(`<b>📅 ${escaparHtml(fmtUtils('Hoje (Dia {d} · {data})', 'Today (Day {d} · {data})', { d: todayEvEfetivo.day, data: todayEvEfetivo.dateStr }))}</b>\n• ${escaparHtml(nomes)}${dicas ? `\n${escaparHtml(dicas)}` : ''}`);
+            } else {
+                jaEnviadosHoje++;
+                ultimoEnvioMs = Math.max(ultimoEnvioMs, Number(sentCache[chaveHoje] || 0));
+            }
         }
     }
 
@@ -2773,9 +2800,18 @@ export function montarNotificacoesCalendarioTelegram(cal, sentCache = {}, earlyA
             if (naoEnviadoAinda(chaveEarly)) {
                 chaves.push(chaveEarly);
                 const infoEv = formatarTextoAntecipadoCalendario(ev, false, true);
-                const ic = ev.isFrankDay ? '🏛️' : (ev.isSpouseBirthday ? '🎂' : '⏳');
-                const sep = infoEv.temSpouseCompleto ? ' ' : ': ';
-                earlyLines.push(`• ${ic} ${escaparHtml(infoEv.faltaTxt)} (${escaparHtml(infoEv.dataParte)})${sep}${escaparHtml(infoEv.corpo)}`);
+                if (infoEv.spFrases && infoEv.spFrases.length > 0) {
+                    infoEv.spFrases.forEach(fr => {
+                        earlyLines.push(`• 🎂 ${escaparHtml(infoEv.faltaTxt)} (${escaparHtml(infoEv.dataParte)}) ${escaparHtml(fr)}`);
+                    });
+                    if (infoEv.outrosNomes) {
+                        earlyLines.push(`• ⏳ ${escaparHtml(infoEv.faltaTxt)} (${escaparHtml(infoEv.dataParte)}): ${escaparHtml(infoEv.outrosNomes)}`);
+                    }
+                } else {
+                    const ic = ev.isFrankDay ? '🏛️' : (ev.isSpouseBirthday ? '🎂' : '⏳');
+                    const sep = infoEv.temSpouseCompleto ? ' ' : ': ';
+                    earlyLines.push(`• ${ic} ${escaparHtml(infoEv.faltaTxt)} (${escaparHtml(infoEv.dataParte)})${sep}${escaparHtml(infoEv.corpo)}`);
+                }
             } else {
                 jaEnviadosHoje++;
                 ultimoEnvioMs = Math.max(ultimoEnvioMs, Number(sentCache[chaveEarly] || 0));
@@ -4420,11 +4456,23 @@ export const ModuloMonitor = (() => {
             return !ultimo || (agora - ultimo) >= cooldownMs;
         };
 
+        const coveredTodaySpouses = new Set();
         if (cfg.telegramNotifyAlerts && Array.isArray(snap?.chars)) {
             snap.chars.forEach(c => {
                 const alertas = Array.isArray(c.alerts) ? c.alerts : [];
                 const novosChar = [];
                 alertas.forEach(al => {
+                    if (al.type === 'spouse_birthday') {
+                        const ownerNorm = normalizarComparacao(c.name || '');
+                        const targetNorm = normalizarComparacao(al.target || '');
+                        if (targetNorm) {
+                            coveredTodaySpouses.add(`${ownerNorm}::${targetNorm}`);
+                            coveredTodaySpouses.add(`::${targetNorm}`);
+                        }
+                        if (al.spouseId) {
+                            coveredTodaySpouses.add(`${ownerNorm}::id:${al.spouseId}`);
+                        }
+                    }
                     const bucket = al.type === 'health_low' || al.type === 'mood_low'
                         ? String(Math.floor(Number(al.value || 0) / 10))
                         : String(al.target || al.date || '');
@@ -4474,7 +4522,8 @@ export const ModuloMonitor = (() => {
                     document,
                     agora,
                     todosSpousesConta.length ? { spouses: todosSpousesConta } : null,
-                    'all'
+                    'all',
+                    { coveredTodaySpouses }
                 );
                 calJaEnviadosHoje = Number(calTg.jaEnviadosHoje || 0);
                 calUltimoEnvioMs = Number(calTg.ultimoEnvioMs || 0);
@@ -5457,8 +5506,17 @@ export const ModuloMonitor = (() => {
             if (calEarlyAtivo?.alerts?.length) {
                 const estEarly = corAlerta('warn', tema.isLight);
                 const linhas = calEarlyAtivo.alerts.map(e => {
-                    const ic = e.isFrankDay ? '🏛️' : (e.isSpouseBirthday ? '🎂' : '⏳');
                     const infoEv = formatarTextoAntecipadoCalendario(e, true, true);
+                    if (infoEv.spFrases && infoEv.spFrases.length > 0) {
+                        const itensHtml = infoEv.spFrases.map(fr =>
+                            `<div>🎂 <strong>${escaparHtml(infoEv.faltaTxt)}</strong> (Dia ${e.day}) ${escaparHtml(fr)}</div>`
+                        );
+                        if (infoEv.outrosNomes) {
+                            itensHtml.push(`<div>⏳ <strong>${escaparHtml(infoEv.faltaTxt)}</strong> (Dia ${e.day}): ${escaparHtml(infoEv.outrosNomes)}</div>`);
+                        }
+                        return itensHtml.join('');
+                    }
+                    const ic = e.isFrankDay ? '🏛️' : (e.isSpouseBirthday ? '🎂' : '⏳');
                     const sep = infoEv.temSpouseCompleto ? ' ' : ': ';
                     return `<div>${ic} <strong>${escaparHtml(infoEv.faltaTxt)}</strong> (Dia ${e.day})${sep}${escaparHtml(infoEv.corpo)}</div>`;
                 }).join('');
