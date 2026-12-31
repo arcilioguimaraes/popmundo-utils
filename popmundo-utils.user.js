@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Popmundo Utils
 // @namespace    http://tampermonkey.net/
-// @version      1.7.118
+// @version      1.7.122
 // @description  Núcleo do Popmundo Utils (PT/EN), temas, visual adaptado, botão Guias, Monitor, BestAppearance, YouTube Mini Player e suporte a Popmundo Utils - Complementos.
 // @author       Arcilio Guimarães
 // @match        https://*.popmundo.com/*
@@ -29706,6 +29706,8 @@
   }
   var MONITOR_STYLES_ID = "pm-utils-monitor-styles";
   var CALENDAR_BANNER_ID = "pm-monitor-calendar-ingame-alert";
+  var MONITOR_SCAN_BANNER_ID = "pm-monitor-scan-ingame-banner";
+  var AUTO_SCAN_BOOT_DELAY_MS = 1e4;
   var HEALTH_MOOD_THRESHOLD = 80;
   var BH_COOLDOWN_DAYS = 60;
   var MAX_DIARY_PAGES = 2;
@@ -31992,6 +31994,7 @@ ${earlyLines.join("\n")}`);
   var ModuloMonitor = (() => {
     let temaAtual = null;
     let emVarredura = false;
+    let varreduraEhAuto = false;
     let emTrocaChar = false;
     let cancelarSolicitado = false;
     let progressoTexto = "";
@@ -32484,6 +32487,91 @@ ${earlyLines.join("\n")}`);
       })();
       return calendarFetchPromise;
     }
+    function inserirBannerTopoJogoMonitor(bannerEl, priorizarTopoAbsoluto = false) {
+      const notifEl = document.getElementById("ppm-notifications");
+      const contentEl = document.getElementById("ppm-content") || document.querySelector?.("#ctl00_cphLeftColumn");
+      if (contentEl && typeof contentEl.insertBefore === "function" && contentEl.children?.length) {
+        const primeiro = contentEl.children[0];
+        if (!priorizarTopoAbsoluto && primeiro?.id === MONITOR_SCAN_BANNER_ID) {
+          contentEl.insertBefore(bannerEl, primeiro.nextSibling || null);
+        } else {
+          contentEl.insertBefore(bannerEl, primeiro);
+        }
+      } else if (notifEl && notifEl.parentNode && typeof notifEl.parentNode.insertBefore === "function") {
+        notifEl.parentNode.insertBefore(bannerEl, notifEl);
+      } else if (contentEl && typeof contentEl.appendChild === "function") {
+        contentEl.appendChild(bannerEl);
+      } else {
+        bannerEl.style.position = "fixed";
+        bannerEl.style.top = priorizarTopoAbsoluto ? "10px" : "58px";
+        bannerEl.style.left = "50%";
+        bannerEl.style.transform = "translateX(-50%)";
+        bannerEl.style.zIndex = "2147483645";
+        bannerEl.style.maxWidth = "640px";
+        bannerEl.style.width = "calc(100vw - 32px)";
+        document.body.appendChild(bannerEl);
+      }
+    }
+    function renderizarBannerVarreduraNoJogo() {
+      const existente = document.getElementById(MONITOR_SCAN_BANNER_ID);
+      if (!emVarredura || typeof document === "undefined" || !document.body) {
+        if (existente && existente.parentNode) existente.parentNode.removeChild(existente);
+        return;
+      }
+      const tituloMsg = varreduraEhAuto ? tUtils("🔄 Auto-varredura do Monitor em andamento (não navegue até concluir)...", "🔄 Monitor auto-scan in progress (do not navigate until finished)...") : tUtils("🔄 Varredura do Monitor em andamento (não navegue até concluir)...", "🔄 Monitor scan in progress (do not navigate until finished)...");
+      if (existente) {
+        const msgEl = existente.querySelector("#pm-monitor-scan-banner-msg");
+        const progEl = existente.querySelector("#pm-monitor-scan-banner-prog");
+        if (msgEl) msgEl.textContent = tituloMsg;
+        if (progEl) {
+          progEl.textContent = progressoTexto || "";
+          progEl.style.display = progressoTexto ? "block" : "none";
+        }
+        return;
+      }
+      const tema = obterTema();
+      const isLight = Boolean(tema.isLight);
+      const bg = isLight ? "#fef3c7" : "rgba(120, 53, 15, 0.94)";
+      const border = isLight ? "#d97706" : "#fbbf24";
+      const txtColor = isLight ? "#78350f" : "#fef3c7";
+      const btnBg = isLight ? "#fde68a" : "rgba(245, 158, 11, 0.25)";
+      const banner = document.createElement("div");
+      banner.id = MONITOR_SCAN_BANNER_ID;
+      banner.style.cssText = [
+        "display:flex",
+        "align-items:center",
+        "justify-content:space-between",
+        "gap:10px",
+        "flex-wrap:wrap",
+        "padding:8px 12px",
+        "margin:0 0 8px 0",
+        "border-radius:8px",
+        `background:${bg}`,
+        `border:1px solid ${border}`,
+        `border-left:4px solid ${border}`,
+        `color:${txtColor}`,
+        'font-family:"Segoe UI",system-ui,-apple-system,Arial,sans-serif',
+        "font-size:12px",
+        "line-height:1.35",
+        "box-sizing:border-box",
+        "box-shadow:0 3px 10px rgba(0,0,0,0.18)"
+      ].join(";");
+      banner.innerHTML = `
+            <div style="flex:1;min-width:220px;">
+                <div id="pm-monitor-scan-banner-msg" style="font-weight:700;">${escaparHtml(tituloMsg)}</div>
+                <div id="pm-monitor-scan-banner-prog" style="margin-top:2px;font-size:11px;opacity:0.92;display:${progressoTexto ? "block" : "none"};">${escaparHtml(progressoTexto || "")}</div>
+            </div>
+            <button type="button" id="pm-monitor-scan-banner-stop" style="padding:4px 9px;border-radius:6px;font-size:11px;font-weight:700;cursor:pointer;background:${btnBg};color:${txtColor};border:1px solid ${border};flex-shrink:0;">⏹ ${escaparHtml(tUtils("Parar", "Stop"))}</button>
+        `;
+      inserirBannerTopoJogoMonitor(banner, true);
+      const btnStop = banner.querySelector("#pm-monitor-scan-banner-stop");
+      if (btnStop) {
+        btnStop.onclick = () => {
+          cancelarSolicitado = true;
+          atualizarProgresso(tUtils("Cancelando e restaurando personagem...", "Cancelling and restoring character..."));
+        };
+      }
+    }
     function renderizarAvisoCalendarioNoJogo() {
       const antigo = document.getElementById(CALENDAR_BANNER_ID);
       if (antigo && antigo.parentNode) {
@@ -32604,23 +32692,7 @@ ${earlyLines.join("\n")}`);
                 <button type="button" id="pm-cal-alert-dismiss" title="${escaparHtml(tUtils("Dispensar aviso hoje", "Dismiss today"))}" style="padding:4px 8px;border-radius:6px;font-size:11px;font-weight:700;cursor:pointer;background:transparent;color:${txtColor};border:1px solid ${border};">✕</button>
             </div>
         `;
-      const notifEl = document.getElementById("ppm-notifications");
-      const contentEl = document.getElementById("ppm-content") || document.querySelector?.("#ctl00_cphLeftColumn");
-      if (contentEl && typeof contentEl.insertBefore === "function" && contentEl.children?.length) {
-        contentEl.insertBefore(banner, contentEl.children[0]);
-      } else if (notifEl && notifEl.parentNode && typeof notifEl.parentNode.insertBefore === "function") {
-        notifEl.parentNode.insertBefore(banner, notifEl);
-      } else if (contentEl && typeof contentEl.appendChild === "function") {
-        contentEl.appendChild(banner);
-      } else {
-        banner.style.position = "fixed";
-        banner.style.top = "10px";
-        banner.style.left = "50%";
-        banner.style.transform = "translateX(-50%)";
-        banner.style.zIndex = "2147483640";
-        banner.style.maxWidth = "640px";
-        document.body.appendChild(banner);
-      }
+      inserirBannerTopoJogoMonitor(banner, false);
       const btnOpen = banner.querySelector("#pm-cal-alert-open");
       if (btnOpen) {
         btnOpen.onclick = () => {
@@ -32938,6 +33010,7 @@ ${earlyLines.join("\n")}`);
     }
     function atualizarProgresso(texto) {
       progressoTexto = texto || "";
+      renderizarBannerVarreduraNoJogo();
       renderizarMonitor();
     }
     function lerContextoDropdown(doc) {
@@ -33495,8 +33568,10 @@ ${linhasEnviar.join("\n\n")}`;
         return;
       }
       emVarredura = true;
+      varreduraEhAuto = Boolean(opts && opts.auto);
       cancelarSolicitado = false;
       erroTexto = "";
+      renderizarBannerVarreduraNoJogo();
       atualizarProgresso(tUtils("Identificando personagens da conta...", "Detecting account characters..."));
       const urlCharBase = new URL("/World/Popmundo.aspx/Character", location.origin).href;
       let resultados = [];
@@ -33722,8 +33797,10 @@ ${linhasEnviar.join("\n\n")}`;
           liberarLockAutoVarredura();
         }
         emVarredura = false;
+        varreduraEhAuto = false;
         cancelarSolicitado = false;
         progressoTexto = "";
+        renderizarBannerVarreduraNoJogo();
         renderizarMonitor();
       }
     }
@@ -34714,10 +34791,16 @@ ${escaparHtml(tUtils("Teste de conexão Telegram realizado com sucesso!", "Teleg
     }
     function setTema(tema) {
       if (tema) temaAtual = tema;
+      if (document.getElementById(MONITOR_SCAN_BANNER_ID)) {
+        const b = document.getElementById(MONITOR_SCAN_BANNER_ID);
+        if (b && b.parentNode) b.parentNode.removeChild(b);
+        renderizarBannerVarreduraNoJogo();
+      }
       if (document.getElementById(CALENDAR_BANNER_ID)) renderizarAvisoCalendarioNoJogo();
       if (estaAberto()) renderizarMonitor();
     }
     function setIdioma() {
+      if (document.getElementById(MONITOR_SCAN_BANNER_ID)) renderizarBannerVarreduraNoJogo();
       if (document.getElementById(CALENDAR_BANNER_ID)) renderizarAvisoCalendarioNoJogo();
       if (estaAberto()) renderizarMonitor();
     }
@@ -34747,7 +34830,8 @@ ${escaparHtml(tUtils("Teste de conexão Telegram realizado com sucesso!", "Teleg
       renderizarAvisoCalendarioNoJogo();
       descobrirEBuscarCalendario(false);
       sincronizarConjugeAtivoBackground(false);
-      setTimeout(verificarAutoVarreduraAgendada, 2500);
+      const bootTimer = setTimeout(verificarAutoVarreduraAgendada, AUTO_SCAN_BOOT_DELAY_MS);
+      if (bootTimer && typeof bootTimer.unref === "function") bootTimer.unref();
       if (!calendarHooksInstalled && typeof document !== "undefined") {
         calendarHooksInstalled = true;
         if (typeof document.addEventListener === "function") {
@@ -34784,7 +34868,7 @@ ${escaparHtml(tUtils("Teste de conexão Telegram realizado com sucesso!", "Teleg
   })();
 
   // src/main.js
-  var VERSAO_SCRIPT = "1.7.118";
+  var VERSAO_SCRIPT = "1.7.122";
   var STORAGE_KEY_MODULO_ATIVO = "popmundo_utils_modulo_ativo_v1";
   var STORAGE_KEY_PAINEL_MIN = "popmundo_utils_painel_min_v1";
   var STORAGE_KEY_PAINEL_POS = "popmundo_utils_painel_pos_v1";

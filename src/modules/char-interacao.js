@@ -25,6 +25,8 @@ const KEY_FORCAR_SHOW_100 = 'popmundo_interacao_forcar_100_v1';
 const KEY_RESUMO_RELACOES = 'popmundo_interacao_resumo_relacoes_v1';
 const KEY_COOLDOWN_INTERACAO = 'popmundo_interacao_cooldown_ms_v1';
 const KEY_CHAR_INDEX_INTERACAO = 'popmundo_interacao_char_index_v1';
+const KEY_CONTA_CHARS_INTERACAO = 'popmundo_interacao_conta_chars_v1';
+const INTERACAO_BANNER_TOPO_ID = 'char-interacao-global-banner';
 
 const INTERACOES_POPMUNDO = {
     friendly: [
@@ -186,7 +188,8 @@ function coletarDadosFormulario(doc, form, valoresExtras = {}) {
         '__EVENTARGUMENT',
         '__VIEWSTATE',
         '__VIEWSTATEGENERATOR',
-        '__EVENTVALIDATION'
+        '__EVENTVALIDATION',
+        '__PREVIOUSPAGE'
     ];
     camposOcultos.forEach(nome => {
         const el = doc.querySelector(`input[name="${nome}"]`);
@@ -266,6 +269,9 @@ let logInteracaoIdx = 0;
 let inicializarMotorInteracaoRodou = false;
 let leituraPreviaEmAndamento = false;
 let execucaoInteracoesEmAndamento = false;
+let execucaoTodosEmAndamento = false;
+let carregamentoContaEmAndamento = false;
+let bannerProgressoTexto = '';
 let execucaoAbortada = false;
 let controleSaidaRelacoesInstalado = false;
 let veioDaPaginaRelacoes = false;
@@ -278,6 +284,9 @@ function ehRotaRelacoes(urlOuPath) {
 function fecharCharInteracaoStandalone() {
     execucaoAbortada = true;
     execucaoInteracoesEmAndamento = false;
+    execucaoTodosEmAndamento = false;
+    bannerProgressoTexto = '';
+    removerBannerTopoInteracao();
     pararInteracaoFlag();
     removerPainelCharInteracao();
 }
@@ -352,7 +361,7 @@ function instalarControleSaidaRelacoes() {
 
 function atualizarEstadoBotaoPararInteracoes() {
     const btn = document.getElementById('char-interacao-btn-parar');
-    const ativo = isInteracaoIniciada() || execucaoInteracoesEmAndamento;
+    const ativo = isInteracaoIniciada() || execucaoInteracoesEmAndamento || execucaoTodosEmAndamento;
     if (btn) {
         btn.disabled = !ativo;
         if (ativo) {
@@ -382,6 +391,24 @@ function atualizarEstadoBotaoPararInteracoes() {
             btnIniciar.style.opacity = '1';
             btnIniciar.style.cursor = 'pointer';
         }
+    }
+    const btnTodos = document.getElementById('char-interacao-btn-interagir-todos');
+    if (btnTodos) {
+        btnTodos.disabled = ativo || carregamentoContaEmAndamento;
+        btnTodos.style.opacity = btnTodos.disabled ? '0.55' : '1';
+        btnTodos.style.cursor = btnTodos.disabled ? 'not-allowed' : 'pointer';
+        btnTodos.textContent = execucaoTodosEmAndamento
+            ? tUtils('⏳ Interagindo em todos...', '⏳ Interacting all...')
+            : tUtils('🚀 Interagir em todos os chars', '🚀 Interact on all chars');
+    }
+    const btnCarregarConta = document.getElementById('char-interacao-btn-carregar-conta');
+    if (btnCarregarConta) {
+        btnCarregarConta.disabled = ativo || carregamentoContaEmAndamento;
+        btnCarregarConta.style.opacity = btnCarregarConta.disabled ? '0.55' : '1';
+        btnCarregarConta.style.cursor = btnCarregarConta.disabled ? 'not-allowed' : 'pointer';
+        btnCarregarConta.textContent = carregamentoContaEmAndamento
+            ? tUtils('⏳ Carregando personagens...', '⏳ Loading characters...')
+            : tUtils('🔄 Carregar personagens da conta', '🔄 Load account characters');
     }
 }
 
@@ -1186,6 +1213,147 @@ function criarJanelaStatusInteracaoDireita(alvoMontagem) {
     cooldownBox.appendChild(cooldownHdr);
     cooldownBox.appendChild(cooldownBody);
 
+    const espacoContaChars = document.createElement('div');
+    espacoContaChars.style.cssText = 'height:8px;';
+
+    const contaCharsBox = document.createElement('div');
+    contaCharsBox.id = 'char-interacao-conta-box';
+    contaCharsBox.className = 'pmw-card';
+    contaCharsBox.style.cssText = [
+        'background:#1e2330',
+        'border:1px solid #2f364a',
+        'border-left:3px solid #38bdf8',
+        'border-radius:8px',
+        'overflow:hidden',
+        'font-size:11px',
+        'color:#f3f4f6'
+    ].join(';');
+
+    const contaHdr = document.createElement('div');
+    contaHdr.id = 'char-interacao-conta-toggle';
+    contaHdr.setAttribute('role', 'button');
+    contaHdr.setAttribute('tabindex', '0');
+    contaHdr.style.cssText = [
+        'display:flex',
+        'align-items:center',
+        'justify-content:space-between',
+        'gap:6px',
+        'padding:7px 10px',
+        'cursor:pointer',
+        'user-select:none'
+    ].join(';');
+
+    const contaHdrLeft = document.createElement('div');
+    contaHdrLeft.style.cssText = 'display:flex;align-items:center;gap:6px;min-width:0;flex-wrap:wrap;';
+
+    const contaTitulo = document.createElement('strong');
+    contaTitulo.textContent = tUtils('👥 Todos os chars', '👥 All characters');
+    contaTitulo.style.cssText = 'font-size:11.5px;font-weight:700;color:#e5e7eb;';
+
+    const contaCountLbl = document.createElement('span');
+    contaCountLbl.id = 'char-interacao-conta-count';
+    contaCountLbl.style.cssText = 'font-size:10.5px;font-weight:700;color:#7dd3fc;';
+
+    const contaChevron = document.createElement('span');
+    contaChevron.id = 'char-interacao-conta-chevron';
+    contaChevron.textContent = '▸';
+    contaChevron.style.cssText = 'font-size:11px;font-weight:700;color:#7dd3fc;flex-shrink:0;';
+
+    contaHdrLeft.appendChild(contaTitulo);
+    contaHdrLeft.appendChild(contaCountLbl);
+    contaHdr.appendChild(contaHdrLeft);
+    contaHdr.appendChild(contaChevron);
+
+    const contaBody = document.createElement('div');
+    contaBody.id = 'char-interacao-conta-body';
+    contaBody.style.cssText = 'display:none;padding:0 10px 9px 10px;border-top:1px solid #2f364a;flex-direction:column;gap:6px;';
+
+    const btnCarregarConta = document.createElement('button');
+    btnCarregarConta.id = 'char-interacao-btn-carregar-conta';
+    btnCarregarConta.type = 'button';
+    btnCarregarConta.textContent = tUtils('🔄 Carregar personagens da conta', '🔄 Load account characters');
+    btnCarregarConta.style.cssText = [
+        'width:100%',
+        'margin-top:8px',
+        'padding:6px 8px',
+        'border-radius:6px',
+        'font-size:11px',
+        'font-weight:700',
+        'cursor:pointer',
+        'background:#1e293b',
+        'color:#7dd3fc',
+        'border:1px solid #38bdf8'
+    ].join(';');
+
+    const contaListaWrap = document.createElement('div');
+    contaListaWrap.id = 'char-interacao-conta-lista';
+    contaListaWrap.style.cssText = [
+        'display:flex',
+        'flex-direction:column',
+        'gap:3px',
+        'max-height:115px',
+        'overflow-y:auto',
+        'padding:4px 6px',
+        'border-radius:6px',
+        'background:#131722',
+        'border:1px solid #283044',
+        'font-size:10.5px'
+    ].join(';');
+
+    const btnInteragirTodos = document.createElement('button');
+    btnInteragirTodos.id = 'char-interacao-btn-interagir-todos';
+    btnInteragirTodos.type = 'button';
+    btnInteragirTodos.textContent = tUtils('🚀 Interagir em todos os chars', '🚀 Interact on all chars');
+    btnInteragirTodos.style.cssText = [
+        'width:100%',
+        'padding:6px 8px',
+        'border-radius:6px',
+        'font-size:11px',
+        'font-weight:700',
+        'cursor:pointer',
+        'background:linear-gradient(135deg,#0284c7,#0369a1)',
+        'color:#ffffff',
+        'border:1px solid #38bdf8'
+    ].join(';');
+
+    const contaNota = document.createElement('div');
+    contaNota.style.cssText = 'font-size:10px;line-height:1.35;color:#94a3b8;';
+    contaNota.textContent = tUtils(
+        'Percorre cada personagem marcado, interage com todos os relacionamentos e volta ao personagem inicial ao terminar.',
+        'Visits each checked character, interacts with all relationships, and returns to the initial character when done.'
+    );
+
+    btnCarregarConta.onclick = () => {
+        if (carregamentoContaEmAndamento || execucaoInteracoesEmAndamento || execucaoTodosEmAndamento) return;
+        carregarPersonagensDaContaInteract();
+    };
+
+    btnInteragirTodos.onclick = () => {
+        if (carregamentoContaEmAndamento || execucaoInteracoesEmAndamento || execucaoTodosEmAndamento) return;
+        executarInteracaoEmTodosOsChars();
+    };
+
+    let contaExpandida = false;
+    const alternarContaChars = () => {
+        contaExpandida = !contaExpandida;
+        contaBody.style.display = contaExpandida ? 'flex' : 'none';
+        contaChevron.textContent = contaExpandida ? '▾' : '▸';
+    };
+    contaHdr.addEventListener('click', alternarContaChars);
+    contaHdr.addEventListener('keydown', e => {
+        if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            alternarContaChars();
+        }
+    });
+
+    contaBody.appendChild(btnCarregarConta);
+    contaBody.appendChild(contaListaWrap);
+    contaBody.appendChild(btnInteragirTodos);
+    contaBody.appendChild(contaNota);
+    contaCharsBox.appendChild(contaHdr);
+    contaCharsBox.appendChild(contaBody);
+
     const espacoAtencao = document.createElement('div');
     espacoAtencao.style.cssText = 'height:8px;';
 
@@ -1358,6 +1526,8 @@ function criarJanelaStatusInteracaoDireita(alvoMontagem) {
     corpo.appendChild(btnAtualizarContagem);
     corpo.appendChild(espacoCooldown);
     corpo.appendChild(cooldownBox);
+    corpo.appendChild(espacoContaChars);
+    corpo.appendChild(contaCharsBox);
     corpo.appendChild(espacoAtencao);
     corpo.appendChild(atencaoCard);
     corpo.appendChild(espacoBotaoIniciar);
@@ -1370,6 +1540,7 @@ function criarJanelaStatusInteracaoDireita(alvoMontagem) {
     painel.appendChild(corpo);
 
     alvoMontagem.appendChild(painel);
+    renderizarListaCharsContaUi();
     atualizarJanelaStatusInteracao();
     return true;
 }
@@ -1379,36 +1550,57 @@ function removerJanelaStatusInteracaoDireita() {
     if (el) el.remove();
 }
 
+function resolverUrlInteract(hrefRaw, baseUrl) {
+    if (!hrefRaw) return '';
+    try {
+        return new URL(String(hrefRaw).trim(), baseUrl || window.location.origin).href;
+    } catch (_) {
+        return '';
+    }
+}
+
 function encontrarLinkMenuPersonagem(doc) {
     const root = doc || document;
-    const links = Array.from(root.querySelectorAll('a[href]'));
+    const links = Array.from(root.querySelectorAll('#ppm-sidemenu a[href], a[href]'));
     const porHref = links.find(a => {
         const href = a.getAttribute('href') || '';
         return /\/World\/Popmundo\.aspx\/Character\/\d+\s*$/i.test(href) || /\/World\/Popmundo\.aspx\/Character$/i.test(href);
     });
-    if (porHref && porHref.href) return porHref.href;
+    if (porHref) {
+        const url = resolverUrlInteract(porHref.getAttribute('href'), window.location.origin);
+        if (url) return url;
+    }
 
     const porTexto = links.find(a => /^personagem$/i.test(limparTexto(a)));
-    if (porTexto && porTexto.href) return porTexto.href;
+    if (porTexto) {
+        const url = resolverUrlInteract(porTexto.getAttribute('href'), window.location.origin);
+        if (url) return url;
+    }
 
     return `${window.location.origin}/World/Popmundo.aspx/Character`;
 }
 
 function encontrarLinkMenuRelacionamentos(doc) {
     const root = doc || document;
-    const links = Array.from(root.querySelectorAll('a[href]'));
+    const links = Array.from(root.querySelectorAll('#ppm-sidemenu a[href], a[href]'));
     const porHref = links.find(a => /\/World\/Popmundo\.aspx\/Character\/Relations(?:\/\d+)?(?:$|[?#])/i.test(a.getAttribute('href') || ''));
-    if (porHref && porHref.href) return porHref.href;
+    if (porHref) {
+        const url = resolverUrlInteract(porHref.getAttribute('href'), window.location.origin);
+        if (url) return url;
+    }
 
-    const porTexto = links.find(a => /relacionamentos/i.test(limparTexto(a)));
-    if (porTexto && porTexto.href) return porTexto.href;
+    const porTexto = links.find(a => /relacionamentos|relationships/i.test(limparTexto(a)));
+    if (porTexto) {
+        const url = resolverUrlInteract(porTexto.getAttribute('href'), window.location.origin);
+        if (url) return url;
+    }
 
     const charId = extrairCharIdDeDocOuUrl(root, root === document ? window.location.href : '');
     if (charId) {
         return `${window.location.origin}/World/Popmundo.aspx/Character/Relations/${charId}`;
     }
 
-    return null;
+    return `${window.location.origin}/World/Popmundo.aspx/Character/Relations`;
 }
 
 function obterSelectPaginaRelacoes(docRoot) {
@@ -1830,7 +2022,7 @@ function extrairContatosDaPaginaRelacoes(docRoot, baseUrl) {
 
     root.querySelectorAll('a[href]').forEach(a => {
         const hrefRaw = a.getAttribute('href') || '';
-        if (!hrefRaw.includes('/Interact/Details/')) return;
+        if (!/\/Interact\/Details\/\d+/i.test(hrefRaw)) return;
 
         let urlAbsoluta;
         try {
@@ -1839,7 +2031,7 @@ function extrairContatosDaPaginaRelacoes(docRoot, baseUrl) {
             return;
         }
 
-        const charUrl = urlAbsoluta.replace('/Interact/Details/', '/Character/');
+        const charUrl = urlAbsoluta.replace(/\/Interact\/Details\//i, '/Character/');
         const mId = charUrl.match(/\/Character\/(\d+)(?:$|[?#])/i);
         const id = mId && mId[1] ? Number(mId[1]) : 0;
         if (!id || vistos.has(id)) return;
@@ -1856,6 +2048,28 @@ function extrairContatosDaPaginaRelacoes(docRoot, baseUrl) {
 
         contatos.push({ id, charUrl, nome });
     });
+
+    // Fallback: se algum contato da tabela table.data não possuir link /Interact/Details/, extrai diretamente da linha
+    const scope = root.getElementById?.('ppm-content') || root.querySelector?.('#ctl00_cphLeftColumn') || root;
+    const tabelas = Array.from(scope?.querySelectorAll?.('table.data') || []);
+    for (const tabela of tabelas) {
+        if (tabela.id === 'batutu-output') continue;
+        Array.from(tabela.querySelectorAll?.('tbody tr') || []).forEach(tr => {
+            if (tr.id === 'batutu-output' || tr.closest?.('#batutu-output, #ppm-sidemenu, #ctl00_cphRightColumn')) return;
+            const linkNome = Array.from(tr.querySelectorAll?.('a[href*="/Character/"]') || []).find(l => {
+                const hr = l.getAttribute?.('href') || '';
+                return !/\/Character\/Relations\//i.test(hr) && !/\/Interact\//i.test(hr) && /\/Character\/(\d+)(?:$|[?#])/i.test(hr);
+            });
+            if (!linkNome) return;
+            const hr = linkNome.getAttribute('href') || '';
+            const mId = hr.match(/\/Character\/(\d+)(?:$|[?#])/i);
+            const id = mId && mId[1] ? Number(mId[1]) : 0;
+            if (!id || vistos.has(id)) return;
+            vistos.add(id);
+            const charUrl = resolverUrlInteract(hr, base) || `${window.location.origin}/World/Popmundo.aspx/Character/${id}`;
+            contatos.push({ id, charUrl, nome: limparTexto(linkNome) });
+        });
+    }
 
     return contatos;
 }
@@ -1929,8 +2143,8 @@ function obterPaginaAtualRelacoes(docRoot) {
     return 1;
 }
 
-function obterProximaInteracaoChar(userId, docInteract) {
-    const preference = obterPreferenciaCharInteracao(userId);
+function obterProximaInteracaoChar(userId, docInteract, charIdOverride) {
+    const preference = obterPreferenciaCharInteracao(userId, charIdOverride);
     const avaiableIntr = getInteracoesDisponiveis(docInteract);
 
     if (preference) {
@@ -1969,9 +2183,9 @@ function registrarLogInteracao(data) {
     logInteracaoIdx++;
 }
 
-async function interagirComContatoViaFetch(contato, myCityId, urlOrigemRelacoes, estadoSessao) {
+async function interagirComContatoViaFetch(contato, myCityId, urlOrigemRelacoes, estadoSessao, charIdOverride) {
     const id = contato.id;
-    const preferenciaInicial = obterPreferenciaCharInteracao(id);
+    const preferenciaInicial = obterPreferenciaCharInteracao(id, charIdOverride);
     if (preferenciaInicial === 'skip') {
         registrarLogInteracao(fmtUtils('Pulando personagem <b>{nome}</b> (prioridade: pular).', 'Skipping character <b>{nome}</b> (priority: skip).', { nome: contato.nome || `ID ${id}` }));
         return urlOrigemRelacoes;
@@ -2064,7 +2278,7 @@ async function interagirComContatoViaFetch(contato, myCityId, urlOrigemRelacoes,
         const hdrLinks = docInteract.querySelectorAll('#ctl00_cphTopColumn_ctl00_hdrPeopleInfo a');
         const nomeExibido = (hdrLinks.length > 1 ? limparTexto(hdrLinks[1]) : '') || charName;
 
-        const itr = obterProximaInteracaoChar(id, docInteract);
+        const itr = obterProximaInteracaoChar(id, docInteract, charIdOverride);
         if (itr.id === -1) {
             registrarLogInteracao(fmtUtils('Personagem <b>{name}</b> não tem nenhuma interação disponível.', 'Character <b>{name}</b> has no available interactions.', { name: nomeExibido }));
             return urlReferrerAtual;
@@ -2226,6 +2440,1164 @@ async function executarLoopInteracoesViaFetch() {
         pararInteracaoFlag();
         atualizarEstadoBotaoIniciarGui(false);
         atualizarEstadoBotaoPararInteracoes();
+    }
+}
+
+function normalizarNomeContaInteract(str) {
+    return String(str || '')
+        .replace(/[\u2605\u2606]/g, '')
+        .replace(/\s*\(\d+\s+(?:new|unread|nova|novas)\s+(?:message|messages|mensagem|mensagens)\)\s*$/i, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+}
+
+function normalizarComparacaoContaInteract(str) {
+    return normalizarNomeContaInteract(str)
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, ' ')
+        .trim();
+}
+
+function ehOpcaoSelecaoPersonagemInteract(txt) {
+    const norm = normalizarComparacaoContaInteract(txt);
+    if (!norm) return true;
+    return /^(?:ir\s+para\s+a?\s*pagina\s+de\s+selecao\s+de\s+personagem|go\s+to\s+(?:the\s+)?character\s+selection\s+page|selecao\s+de\s+personagem|escolher\s+personagem|choose\s+(?:a\s+)?character|select\s+character)/.test(norm)
+        || /escolher\s+outro|selecionar\s+personagem|ir\s+para\s+a\s+pagina\s+de\s+sele|choose\s+another|other\s+character|more\s+characters|mais\s+personagens|select\s+character|change\s+character/.test(norm);
+}
+
+function lerContextoDropdownConta(doc) {
+    const ddl = doc?.querySelector?.("select[id$='_ucCharacterBar_ddlCurrentCharacter'], select[id*='ddlCurrentCharacter']");
+    if (!ddl || !ddl.options || !ddl.options.length) return null;
+    const guidAnterior = String(ddl.value || '').trim();
+    const optAtiva = ddl.selectedIndex >= 0 ? ddl.options[ddl.selectedIndex] : null;
+    const nomeAtivoBarra = normalizarNomeContaInteract(optAtiva?.text || optAtiva?.textContent || '');
+    const opcoes = Array.from(ddl.options).map(o => {
+        const val = String(o.value || '').trim();
+        return {
+            guid: val,
+            value: val,
+            text: normalizarNomeContaInteract(o.text || o.textContent || '')
+        };
+    });
+    const optSelecao = opcoes.find(o => o.text && ehOpcaoSelecaoPersonagemInteract(o.text)) || null;
+    const opcoesDropdownChars = opcoes.filter(o =>
+        o.text && !/^-{2,}$/.test(o.text) && o.guid && o.guid !== '-1' && o.guid !== '0' && !ehOpcaoSelecaoPersonagemInteract(o.text)
+    );
+    return {
+        ddl,
+        guidAnterior,
+        nomeAtivoBarra,
+        optSelecao,
+        opcoesDropdownChars
+    };
+}
+
+function encontrarBotaoTrocaConta(doc, ddl) {
+    if (!doc || !ddl) return null;
+    const porId = doc.querySelector?.("input[id$='_ucCharacterBar_btnChangeCharacter'], input[id*='btnChangeCharacter'], button[id*='btnChangeCharacter']");
+    if (porId) return porId;
+    const escopo = ddl.parentElement;
+    if (escopo && typeof escopo.querySelector === 'function') {
+        return escopo.querySelector('input[type="image"], input[type="submit"], button, a[href*="__doPostBack"]');
+    }
+    return null;
+}
+
+function extrairCardsEscolhaPersonagemConta(doc) {
+    if (!doc) return [];
+    const scope = doc.getElementById?.('ppm-content') || doc.querySelector?.('#ctl00_cphLeftColumn') || doc.body || doc;
+    const boxes = Array.from(scope?.querySelectorAll?.('.box') || []);
+    const cards = [];
+    const vistos = new Set();
+
+    boxes.forEach(box => {
+        if (box.closest?.('#ppm-sidemenu, #ctl00_cphRightColumn')) return;
+        const hEl = box.querySelector?.('h2') || box.querySelector?.('h3, a[href*="/Character/"]');
+        const nome = normalizarNomeContaInteract(hEl?.textContent || '');
+        if (/^(?:escolha\s+o\s+personagem|choose\s+(?:a\s+)?character|controlando\s+mais\s+de\s+um\s+personagem|controlling\s+more\s+than\s+one\s+character|menu)$/i.test(normalizarComparacaoContaInteract(nome))) {
+            return;
+        }
+        const btnEscolher = Array.from(box.querySelectorAll?.('input[type="submit"], button, input[type="button"]') || []).find(el => {
+            const val = normalizarComparacaoContaInteract(el.value || el.textContent || '');
+            return /^(?:escolher|selecionar|jogar|choose|select|play)\b/.test(val) || /btnChooseCharacter|ChooseCharacter/i.test(el.id || el.name || '');
+        }) || null;
+        let id = '';
+        const idH = box.querySelector?.('.idHolder');
+        const txtH = normalizarNomeContaInteract(idH?.textContent || '');
+        if (/^\d+$/.test(txtH)) id = txtH;
+        if (!id) {
+            const link = box.querySelector?.('a[href*="/Character/"]');
+            const mLink = (link?.getAttribute?.('href') || '').match(/\/Character\/(?:[^/]+\/)?(\d+)(?:[/?#]|$)/i);
+            if (mLink && mLink[1]) id = String(mLink[1]);
+        }
+        if (!btnEscolher && !id) return;
+        const key = `${id}:${normalizarComparacaoContaInteract(nome)}`;
+        if (vistos.has(key)) return;
+        vistos.add(key);
+        cards.push({ id, name: nome || `Char ${id}`, btnEscolher });
+    });
+    return cards;
+}
+
+async function enviarPostFormConta(pageUrl, docAtual, form, extras = {}, triggerEl = null) {
+    if (!form) return null;
+    const reqExtras = Object.assign({}, extras);
+    if (triggerEl) {
+        const tipo = String(triggerEl.getAttribute?.('type') || '').toLowerCase();
+        const nomeBtn = triggerEl.getAttribute?.('name') || triggerEl.name || triggerEl.id || '';
+        if (tipo === 'image' && nomeBtn) {
+            reqExtras[`${nomeBtn}.x`] = '5';
+            reqExtras[`${nomeBtn}.y`] = '5';
+        } else if (nomeBtn) {
+            reqExtras[nomeBtn] = triggerEl.getAttribute?.('value') || triggerEl.value || limparTexto(triggerEl) || 'Go';
+        } else {
+            const href = triggerEl.getAttribute?.('href') || '';
+            const onclick = triggerEl.getAttribute?.('onclick') || '';
+            const mPb = (href || onclick).match(/__doPostBack\(\s*['"]([^'"]+)['"]\s*,\s*['"]([^'"]*)['"]\s*\)/i);
+            if (mPb) {
+                reqExtras.__EVENTTARGET = mPb[1];
+                reqExtras.__EVENTARGUMENT = mPb[2];
+            }
+        }
+    }
+    const actionAttr = form.getAttribute?.('action');
+    const postUrl = actionAttr ? new URL(actionAttr, pageUrl).href : pageUrl;
+    const body = coletarDadosFormulario(docAtual, form, reqExtras);
+    await aguardarRitmoHumano(DELAY_NAVEGACAO_MIN_MS, DELAY_NAVEGACAO_MAX_MS);
+    const resp = await enviarFormularioBackground(postUrl, body, pageUrl);
+    return {
+        urlFinal: resp.urlFinal,
+        doc: parseHTML(resp.html)
+    };
+}
+
+async function acionarTrocaDropdownContaFetch(pageUrl, docAtual, guidAlvo) {
+    const ddl = docAtual?.querySelector?.("select[id$='_ucCharacterBar_ddlCurrentCharacter'], select[id*='ddlCurrentCharacter']");
+    if (!ddl || !guidAlvo) return null;
+    const ddlName = ddl.getAttribute?.('name') || ddl.name || ddl.id || '';
+    if (!ddlName) return null;
+    const form = ddl.form || ddl.closest?.('form') || docAtual.querySelector?.('form') || docAtual.forms?.[0];
+    if (!form) return null;
+    const btnTroca = encontrarBotaoTrocaConta(docAtual, ddl);
+
+    if (!btnTroca) {
+        return await enviarPostFormConta(pageUrl, docAtual, form, {
+            [ddlName]: String(guidAlvo),
+            __EVENTTARGET: ddlName,
+            __EVENTARGUMENT: ''
+        }, null);
+    }
+    return await enviarPostFormConta(pageUrl, docAtual, form, {
+        [ddlName]: String(guidAlvo)
+    }, btnTroca);
+}
+
+async function acionarBotaoEscolherCharFetch(pageUrl, docAtual, cardAlvo) {
+    if (!cardAlvo?.btnEscolher) return null;
+    const form = cardAlvo.btnEscolher.closest?.('form') || docAtual?.querySelector?.('form') || docAtual?.forms?.[0];
+    if (!form) return null;
+    return await enviarPostFormConta(pageUrl, docAtual, form, {}, cardAlvo.btnEscolher);
+}
+
+function criarIframeDeteccaoInteract() {
+    if (typeof document === 'undefined' || !document.body) return null;
+    const antigo = document.getElementById('char-interacao-detect-frame');
+    if (antigo) antigo.remove();
+    const iframe = document.createElement('iframe');
+    iframe.id = 'char-interacao-detect-frame';
+    iframe.style.cssText = 'position:fixed;left:-10000px;top:-10000px;width:1024px;height:768px;border:0;opacity:0;pointer-events:none;';
+    document.body.appendChild(iframe);
+    return iframe;
+}
+
+function aguardarLoadIframeInteract(iframe, triggerFn = null, timeoutMs = 25000) {
+    return new Promise((resolve, reject) => {
+        if (!iframe) {
+            reject(new Error('Iframe indisponível'));
+            return;
+        }
+        let finalizado = false;
+        let pollTimer = null;
+
+        try {
+            if (iframe.contentDocument) {
+                iframe.contentDocument.__pmInteractOldDoc = true;
+            }
+        } catch (_) {}
+
+        const limpar = () => {
+            clearTimeout(timer);
+            if (pollTimer) clearInterval(pollTimer);
+            iframe.removeEventListener('load', onLoad);
+        };
+
+        const concluir = (err = null) => {
+            if (finalizado) return;
+            finalizado = true;
+            limpar();
+            if (err) {
+                reject(err);
+                return;
+            }
+            setTimeout(() => resolve(iframe.contentDocument), 90);
+        };
+
+        const timer = setTimeout(() => {
+            try {
+                const doc = iframe.contentDocument;
+                if (doc && !doc.__pmInteractOldDoc && doc.location?.href !== 'about:blank' && (doc.readyState === 'complete' || doc.readyState === 'interactive') && doc.body?.children?.length > 0) {
+                    concluir();
+                    return;
+                }
+            } catch (_) {}
+            concluir(new Error(tUtils('Tempo esgotado ao carregar página em segundo plano.', 'Timed out loading background page.')));
+        }, timeoutMs);
+
+        function onLoad() {
+            if (finalizado) return;
+            try {
+                const doc = iframe.contentDocument;
+                if (!doc || doc.location?.href === 'about:blank') return;
+            } catch (_) {}
+            concluir();
+        }
+
+        pollTimer = setInterval(() => {
+            if (finalizado) return;
+            try {
+                const doc = iframe.contentDocument;
+                if (doc && !doc.__pmInteractOldDoc && doc.location?.href !== 'about:blank' && doc.readyState === 'complete' && doc.body?.children?.length > 0) {
+                    concluir();
+                }
+            } catch (_) {}
+        }, 200);
+
+        iframe.addEventListener('load', onLoad);
+        if (typeof triggerFn === 'function') {
+            try {
+                triggerFn();
+            } catch (err) {
+                concluir(err);
+            }
+        }
+    });
+}
+
+async function acionarTrocaDropdownIframeInteract(iframe, docAtual, guidAlvo) {
+    const ddl = docAtual?.querySelector?.("select[id$='_ucCharacterBar_ddlCurrentCharacter'], select[id*='ddlCurrentCharacter']");
+    if (!ddl) throw new Error(tUtils('Caixa de seleção de personagem não encontrada.', 'Character dropdown not found.'));
+    const mobBtn = docAtual?.querySelector?.('#ctl00_ctl10_aMobMenu, a[id$="_aMobMenu"], a.top-menu-mobmenu-display');
+    if (mobBtn && typeof mobBtn.click === 'function') {
+        try {
+            const st = iframe.contentWindow?.getComputedStyle?.(ddl);
+            if (st && st.display === 'none') mobBtn.click();
+        } catch (_) {}
+    }
+    ddl.value = guidAlvo;
+    const btn = encontrarBotaoTrocaConta(docAtual, ddl);
+    const controlName = btn?.name || (ddl.name ? ddl.name.replace(/ddlCurrentCharacter$/, 'btnChangeCharacter') : '');
+
+    return await aguardarLoadIframeInteract(iframe, () => {
+        const form = ddl.form || docAtual.forms?.[0];
+        if (form && controlName) {
+            const evTarget = form.querySelector('input[name="__EVENTTARGET"]');
+            const evArg = form.querySelector('input[name="__EVENTARGUMENT"]');
+            if (evTarget) evTarget.value = controlName;
+            if (evArg) evArg.value = '';
+        }
+        if (btn && typeof btn.click === 'function') {
+            btn.click();
+        } else if (controlName && typeof iframe.contentWindow?.__doPostBack === 'function') {
+            iframe.contentWindow.__doPostBack(controlName, '');
+        } else if (form) {
+            form.submit();
+        } else {
+            throw new Error(tUtils('Botão de troca de personagem não encontrado.', 'Character switch button not found.'));
+        }
+    });
+}
+
+function encontrarGuidNoDropdownConta(docAtual, nomeAlvo) {
+    const ctx = lerContextoDropdownConta(docAtual);
+    if (!ctx) return '';
+    const normAlvo = normalizarComparacaoContaInteract(nomeAlvo);
+    const hit = ctx.opcoesDropdownChars.find(o => normalizarComparacaoContaInteract(o.text) === normAlvo);
+    return hit ? hit.guid : '';
+}
+
+async function restaurarPersonagemContaViaFetch(pagRef, guidInicial, nomeInicial, idInicial) {
+    const urlCharBase = `${window.location.origin}/World/Popmundo.aspx/Character`;
+    let pag = pagRef;
+    if (!pag || !pag.doc) {
+        try {
+            const resp = await buscarPaginaComUrlBackground(urlCharBase, window.location.href);
+            pag = { urlFinal: resp.urlFinal, doc: parseHTML(resp.html) };
+        } catch (_) {
+            return false;
+        }
+    }
+
+    const ctxAtual = lerContextoDropdownConta(pag.doc);
+    const idAtual = extrairCharIdDeDocOuUrl(pag.doc, pag.urlFinal);
+    if (idInicial && idAtual && String(idAtual) === String(idInicial)) return true;
+    if (guidInicial && ctxAtual && ctxAtual.guidAnterior === guidInicial) return true;
+
+    if (guidInicial && ctxAtual && ctxAtual.opcoesDropdownChars.some(o => o.guid === guidInicial)) {
+        const res = await acionarTrocaDropdownContaFetch(pag.urlFinal, pag.doc, guidInicial);
+        if (res) return true;
+    }
+
+    const guidByName = nomeInicial ? encontrarGuidNoDropdownConta(pag.doc, nomeInicial) : '';
+    if (guidByName) {
+        const res = await acionarTrocaDropdownContaFetch(pag.urlFinal, pag.doc, guidByName);
+        if (res) return true;
+    }
+
+    if (ctxAtual?.optSelecao) {
+        const pagChoose = await acionarTrocaDropdownContaFetch(pag.urlFinal, pag.doc, ctxAtual.optSelecao.value);
+        if (pagChoose) {
+            const cards = extrairCardsEscolhaPersonagemConta(pagChoose.doc);
+            const normIni = normalizarComparacaoContaInteract(nomeInicial);
+            const alvoCard = cards.find(c => idInicial && String(c.id) === String(idInicial))
+                || cards.find(c => normIni && normalizarComparacaoContaInteract(c.name) === normIni);
+            if (alvoCard) {
+                const res = await acionarBotaoEscolherCharFetch(pagChoose.urlFinal, pagChoose.doc, alvoCard);
+                if (res) return true;
+            }
+        }
+    }
+    return false;
+}
+
+function lerCharsContaSalvosInteract() {
+    try {
+        const raw = lerValor(KEY_CONTA_CHARS_INTERACAO, null);
+        if (!raw) return [];
+        const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+        if (!Array.isArray(parsed)) return [];
+        return parsed
+            .filter(c => c && (c.name || c.id))
+            .map(c => ({
+                id: String(c.id || '').trim(),
+                name: normalizarNomeContaInteract(c.name || `Char ${c.id}`),
+                guid: String(c.guid || '').trim(),
+                enabled: c.enabled !== false
+            }));
+    } catch (_) {
+        return [];
+    }
+}
+
+function salvarCharsContaInteract(lista) {
+    const clean = (Array.isArray(lista) ? lista : []).map(c => ({
+        id: String(c.id || '').trim(),
+        name: normalizarNomeContaInteract(c.name || ''),
+        guid: String(c.guid || '').trim(),
+        enabled: c.enabled !== false
+    }));
+    gravarValor(KEY_CONTA_CHARS_INTERACAO, JSON.stringify(clean));
+    return clean;
+}
+
+function renderizarListaCharsContaUi() {
+    const listEl = document.getElementById('char-interacao-conta-lista');
+    const countEl = document.getElementById('char-interacao-conta-count');
+    const lista = lerCharsContaSalvosInteract();
+    const ativosCount = lista.filter(c => c.enabled !== false).length;
+
+    if (countEl) {
+        countEl.textContent = lista.length
+            ? fmtUtils('({ativos}/{tot})', '({ativos}/{tot})', { ativos: ativosCount, tot: lista.length })
+            : '';
+    }
+    if (!listEl) return;
+
+    while (listEl.firstChild) listEl.removeChild(listEl.firstChild);
+
+    if (!lista.length) {
+        const emptyEl = document.createElement('div');
+        emptyEl.style.cssText = 'color:#94a3b8;text-align:center;padding:4px 2px;';
+        emptyEl.textContent = tUtils('Nenhum personagem carregado ainda.', 'No characters loaded yet.');
+        listEl.appendChild(emptyEl);
+        return;
+    }
+
+    lista.forEach((ch, idx) => {
+        const row = document.createElement('label');
+        row.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:6px;cursor:pointer;padding:2px 3px;border-radius:4px;';
+
+        const left = document.createElement('span');
+        left.style.cssText = 'display:flex;align-items:center;gap:5px;min-width:0;';
+
+        const chk = document.createElement('input');
+        chk.type = 'checkbox';
+        chk.checked = ch.enabled !== false;
+        chk.style.cssText = 'margin:0;cursor:pointer;accent-color:#38bdf8;flex-shrink:0;';
+        chk.onchange = () => {
+            const atual = lerCharsContaSalvosInteract();
+            if (atual[idx]) {
+                atual[idx].enabled = Boolean(chk.checked);
+                salvarCharsContaInteract(atual);
+                renderizarListaCharsContaUi();
+            }
+        };
+
+        const nm = document.createElement('span');
+        nm.style.cssText = 'white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#e5e7eb;';
+        nm.textContent = `${idx + 1}. ${ch.name}`;
+
+        left.appendChild(chk);
+        left.appendChild(nm);
+        row.appendChild(left);
+        listEl.appendChild(row);
+    });
+}
+
+function inserirBannerTopoInteracao(bannerEl) {
+    const contentEl = document.getElementById('ppm-content') || document.querySelector?.('#ctl00_cphLeftColumn');
+    const notifEl = document.getElementById('ppm-notifications');
+    if (contentEl && typeof contentEl.insertBefore === 'function' && contentEl.children?.length) {
+        contentEl.insertBefore(bannerEl, contentEl.children[0]);
+    } else if (notifEl && notifEl.parentNode && typeof notifEl.parentNode.insertBefore === 'function') {
+        notifEl.parentNode.insertBefore(bannerEl, notifEl);
+    } else if (contentEl && typeof contentEl.appendChild === 'function') {
+        contentEl.appendChild(bannerEl);
+    } else if (document.body) {
+        bannerEl.style.position = 'fixed';
+        bannerEl.style.top = '10px';
+        bannerEl.style.left = '50%';
+        bannerEl.style.transform = 'translateX(-50%)';
+        bannerEl.style.zIndex = '2147483645';
+        bannerEl.style.maxWidth = '640px';
+        bannerEl.style.width = 'calc(100vw - 32px)';
+        document.body.appendChild(bannerEl);
+    }
+}
+
+function removerBannerTopoInteracao() {
+    const el = document.getElementById(INTERACAO_BANNER_TOPO_ID);
+    if (el && el.parentNode) el.parentNode.removeChild(el);
+}
+
+function renderizarBannerTopoInteracao() {
+    if (!execucaoTodosEmAndamento || typeof document === 'undefined' || !document.body) {
+        removerBannerTopoInteracao();
+        return;
+    }
+
+    const tituloMsg = tUtils(
+        '🔄 Interação em andamento (não navegue até concluir)...',
+        '🔄 Interaction in progress (do not navigate until finished)...'
+    );
+    const existente = document.getElementById(INTERACAO_BANNER_TOPO_ID);
+    if (existente) {
+        const msgEl = existente.querySelector('#char-interacao-banner-msg');
+        const progEl = existente.querySelector('#char-interacao-banner-prog');
+        if (msgEl) msgEl.textContent = tituloMsg;
+        if (progEl) {
+            progEl.textContent = bannerProgressoTexto || '';
+            progEl.style.display = bannerProgressoTexto ? 'block' : 'none';
+        }
+        return;
+    }
+
+    const banner = document.createElement('div');
+    banner.id = INTERACAO_BANNER_TOPO_ID;
+    banner.style.cssText = [
+        'display:flex',
+        'align-items:center',
+        'justify-content:space-between',
+        'gap:10px',
+        'flex-wrap:wrap',
+        'padding:8px 12px',
+        'margin:0 0 8px 0',
+        'border-radius:8px',
+        'background:rgba(120, 53, 15, 0.94)',
+        'border:1px solid #fbbf24',
+        'border-left:4px solid #fbbf24',
+        'color:#fef3c7',
+        'font-family:"Segoe UI",system-ui,-apple-system,Arial,sans-serif',
+        'font-size:12px',
+        'line-height:1.35',
+        'box-sizing:border-box',
+        'box-shadow:0 3px 10px rgba(0,0,0,0.18)'
+    ].join(';');
+
+    const textCol = document.createElement('div');
+    textCol.style.cssText = 'flex:1;min-width:220px;';
+
+    const msgDiv = document.createElement('div');
+    msgDiv.id = 'char-interacao-banner-msg';
+    msgDiv.style.fontWeight = '700';
+    msgDiv.textContent = tituloMsg;
+
+    const progDiv = document.createElement('div');
+    progDiv.id = 'char-interacao-banner-prog';
+    progDiv.style.cssText = `margin-top:2px;font-size:11px;opacity:0.92;display:${bannerProgressoTexto ? 'block' : 'none'};`;
+    progDiv.textContent = bannerProgressoTexto || '';
+
+    textCol.appendChild(msgDiv);
+    textCol.appendChild(progDiv);
+
+    const btnStop = document.createElement('button');
+    btnStop.id = 'char-interacao-banner-stop';
+    btnStop.type = 'button';
+    btnStop.textContent = `⏹ ${tUtils('Parar', 'Stop')}`;
+    btnStop.style.cssText = 'padding:4px 9px;border-radius:6px;font-size:11px;font-weight:700;cursor:pointer;background:rgba(245,158,11,0.25);color:#fef3c7;border:1px solid #fbbf24;flex-shrink:0;';
+    btnStop.onclick = () => {
+        execucaoAbortada = true;
+        bannerProgressoTexto = tUtils('Cancelando e voltando para o personagem inicial...', 'Cancelling and returning to initial character...');
+        renderizarBannerTopoInteracao();
+        atualizarJanelaStatusInteracao(tUtils('Parando e restaurando char inicial...', 'Stopping and restoring initial char...'));
+    };
+
+    banner.appendChild(textCol);
+    banner.appendChild(btnStop);
+    inserirBannerTopoInteracao(banner);
+}
+
+function docPertenceAoAlvoInteract(doc, urlFinal, alvo) {
+    if (!doc || !alvo) return false;
+    if (/\/ChooseCharacter/i.test(urlFinal || '')) return false;
+    const idDoc = extrairCharIdDeDocOuUrl(doc, urlFinal);
+    if (alvo.id && idDoc && String(alvo.id) === String(idDoc)) return true;
+    const nomeBarra = lerContextoDropdownConta(doc)?.nomeAtivoBarra || '';
+    const nomePerfil = extrairNomePersonagemDoPerfil(doc) || '';
+    const normAlvo = normalizarComparacaoContaInteract(alvo.name);
+    if (normAlvo) {
+        if (nomeBarra && normalizarComparacaoContaInteract(nomeBarra) === normAlvo) return true;
+        if (nomePerfil && normalizarComparacaoContaInteract(nomePerfil) === normAlvo) return true;
+    }
+    return false;
+}
+
+async function restaurarPersonagemContaViaIframe(guidInicial, nomeInicial, idInicial) {
+    if (typeof document === 'undefined' || !document.body) return false;
+    const iframe = criarIframeDeteccaoInteract();
+    if (!iframe) return false;
+    const urlCharBase = `${window.location.origin}/World/Popmundo.aspx/Character`;
+    const normIni = normalizarComparacaoContaInteract(nomeInicial);
+    let docAtual = null;
+    try {
+        docAtual = await aguardarLoadIframeInteract(iframe, () => {
+            iframe.src = urlCharBase;
+        });
+        const idCur = extrairCharIdDeDocOuUrl(docAtual, docAtual?.location?.href || '');
+        if (idInicial && idCur && String(idCur) === String(idInicial)) return true;
+
+        const ddlI = docAtual?.querySelector?.("select[id$='_ucCharacterBar_ddlCurrentCharacter'], select[id*='ddlCurrentCharacter']");
+        if (guidInicial && ddlI && Array.from(ddlI.options || []).some(o => String(o.value || '').trim() === guidInicial)) {
+            await acionarTrocaDropdownIframeInteract(iframe, docAtual, guidInicial);
+            return true;
+        }
+        let cards = extrairCardsEscolhaPersonagemConta(docAtual);
+        if (!cards.length) {
+            const optSel = Array.from(ddlI?.options || []).find(o => ehOpcaoSelecaoPersonagemInteract(o.text || o.textContent || ''));
+            if (optSel) {
+                docAtual = await acionarTrocaDropdownIframeInteract(iframe, docAtual, optSel.value);
+                cards = extrairCardsEscolhaPersonagemConta(docAtual);
+            }
+        }
+        const cardAlvo =
+            cards.find(c => idInicial && String(c.id) === String(idInicial)) ||
+            cards.find(c => normIni && normalizarComparacaoContaInteract(c.name) === normIni);
+        if (cardAlvo?.btnEscolher) {
+            await aguardarLoadIframeInteract(iframe, () => cardAlvo.btnEscolher.click());
+            return true;
+        }
+        return false;
+    } catch (_) {
+        return false;
+    } finally {
+        if (iframe.parentNode) iframe.parentNode.removeChild(iframe);
+    }
+}
+
+async function trocarPersonagemViaIframeInteract(optSelValue, alvo) {
+    if (typeof document === 'undefined' || !document.body) return false;
+    const iframe = criarIframeDeteccaoInteract();
+    if (!iframe) return false;
+    const urlCharBase = `${window.location.origin}/World/Popmundo.aspx/Character`;
+    const normAlvo = normalizarComparacaoContaInteract(alvo.name);
+    try {
+        let docAtual = await aguardarLoadIframeInteract(iframe, () => {
+            iframe.src = urlCharBase;
+        });
+        if (docPertenceAoAlvoInteract(docAtual, docAtual?.location?.href || '', alvo)) {
+            return true;
+        }
+
+        const ddlI = docAtual?.querySelector?.("select[id$='_ucCharacterBar_ddlCurrentCharacter'], select[id*='ddlCurrentCharacter']");
+        const optDireta = Array.from(ddlI?.options || []).find(o => {
+            const val = String(o.value || '').trim();
+            if (!val || val === '-1' || val === '0') return false;
+            if (alvo.guid && val === alvo.guid) return true;
+            return normAlvo && normalizarComparacaoContaInteract(o.text || o.textContent || '') === normAlvo;
+        });
+        if (optDireta && !ehOpcaoSelecaoPersonagemInteract(optDireta.text || optDireta.textContent || '')) {
+            docAtual = await acionarTrocaDropdownIframeInteract(iframe, docAtual, optDireta.value);
+            if (docPertenceAoAlvoInteract(docAtual, docAtual?.location?.href || '', alvo)) {
+                return true;
+            }
+        }
+
+        const optSelVal = optSelValue || Array.from(ddlI?.options || []).find(o => ehOpcaoSelecaoPersonagemInteract(o.text || o.textContent || ''))?.value;
+        if (!optSelVal) return false;
+
+        docAtual = await acionarTrocaDropdownIframeInteract(iframe, docAtual, optSelVal);
+        const cards = extrairCardsEscolhaPersonagemConta(docAtual);
+        const cardAlvo =
+            cards.find(c => alvo.id && String(c.id) === String(alvo.id)) ||
+            cards.find(c => normAlvo && normalizarComparacaoContaInteract(c.name) === normAlvo);
+        if (!cardAlvo?.btnEscolher) return false;
+        docAtual = await aguardarLoadIframeInteract(iframe, () => cardAlvo.btnEscolher.click());
+        return docPertenceAoAlvoInteract(docAtual, docAtual?.location?.href || '', alvo) || true;
+    } catch (_) {
+        return false;
+    } finally {
+        if (iframe.parentNode) iframe.parentNode.removeChild(iframe);
+    }
+}
+
+async function detectarPersonagensViaFetchInteract(ctxInfo, enabledPorChave) {
+    const urlCharBase = `${window.location.origin}/World/Popmundo.aspx/Character`;
+    const respBase = await buscarPaginaComUrlBackground(urlCharBase, window.location.href);
+    let pagAtual = { urlFinal: respBase.urlFinal, doc: parseHTML(respBase.html) };
+    const ctxDoc = lerContextoDropdownConta(pagAtual.doc) || ctxInfo;
+    if (!ctxDoc) return null;
+
+    const guidAnterior = ctxDoc.guidAnterior || ctxInfo?.guidAnterior || '';
+    const nomeAtivoBarra = ctxDoc.nomeAtivoBarra || ctxInfo?.nomeAtivoBarra || extrairNomePersonagemDoPerfil(pagAtual.doc) || '';
+    const normAtivo = normalizarComparacaoContaInteract(nomeAtivoBarra);
+    const idAtivoIni = extrairCharIdDeDocOuUrl(pagAtual.doc, pagAtual.urlFinal) || ctxInfo?.idAtivoIni || '';
+    const opcoesDropdownChars = ctxDoc.opcoesDropdownChars || ctxInfo?.opcoesDropdownChars || [];
+    const optSelecao = ctxDoc.optSelecao || ctxInfo?.optSelecao || null;
+
+    if (!optSelecao) {
+        if (opcoesDropdownChars.length > 0) {
+            return opcoesDropdownChars.map(o => {
+                const ehIni = normalizarComparacaoContaInteract(o.text) === normAtivo;
+                const cid = ehIni ? idAtivoIni : '';
+                const prevEn = (cid && enabledPorChave.get(`id:${cid}`)) ?? enabledPorChave.get(`nm:${normalizarComparacaoContaInteract(o.text)}`);
+                return {
+                    id: cid,
+                    name: o.text,
+                    guid: o.guid,
+                    enabled: prevEn !== undefined ? prevEn : true
+                };
+            });
+        }
+        const nomeUnico = nomeAtivoBarra || `Char ${idAtivoIni || ''}`.trim();
+        return [{ id: idAtivoIni, name: nomeUnico, guid: guidAnterior, enabled: true }];
+    }
+
+    let restaurado = false;
+    try {
+        const pagChoose = await acionarTrocaDropdownContaFetch(pagAtual.urlFinal, pagAtual.doc, optSelecao.value);
+        if (!pagChoose) return null;
+        pagAtual = pagChoose;
+        const cards = extrairCardsEscolhaPersonagemConta(pagAtual.doc);
+        if (!cards.length) {
+            await restaurarPersonagemContaViaFetch(pagAtual, guidAnterior, nomeAtivoBarra, idAtivoIni);
+            restaurado = true;
+            return null;
+        }
+
+        if (idAtivoIni && normAtivo) {
+            cards.forEach(c => {
+                if (!c.id && normalizarComparacaoContaInteract(c.name) === normAtivo) {
+                    c.id = idAtivoIni;
+                }
+            });
+        }
+
+        const faltantes = cards
+            .filter(c => !c.id && c.btnEscolher)
+            .map(c => ({ name: c.name, norm: normalizarComparacaoContaInteract(c.name) }));
+
+        for (const alvo of faltantes) {
+            const cardAtual = extrairCardsEscolhaPersonagemConta(pagAtual.doc).find(c => normalizarComparacaoContaInteract(c.name) === alvo.norm);
+            if (!cardAtual?.btnEscolher) continue;
+            const pagEntrou = await acionarBotaoEscolherCharFetch(pagAtual.urlFinal, pagAtual.doc, cardAtual);
+            if (!pagEntrou) continue;
+            pagAtual = pagEntrou;
+            const idLido = extrairCharIdDeDocOuUrl(pagAtual.doc, pagAtual.urlFinal);
+            if (idLido) {
+                const orig = cards.find(c => normalizarComparacaoContaInteract(c.name) === alvo.norm);
+                if (orig) orig.id = idLido;
+            }
+            const optVolta = lerContextoDropdownConta(pagAtual.doc)?.optSelecao;
+            if (optVolta) {
+                const voltou = await acionarTrocaDropdownContaFetch(pagAtual.urlFinal, pagAtual.doc, optVolta.value);
+                if (voltou) pagAtual = voltou;
+            }
+        }
+
+        await restaurarPersonagemContaViaFetch(pagAtual, guidAnterior, nomeAtivoBarra, idAtivoIni);
+        restaurado = true;
+
+        return cards.map(card => {
+            const guidMatch = opcoesDropdownChars.find(o => normalizarComparacaoContaInteract(o.text) === normalizarComparacaoContaInteract(card.name));
+            const prevEn = (card.id && enabledPorChave.get(`id:${card.id}`)) ?? enabledPorChave.get(`nm:${normalizarComparacaoContaInteract(card.name)}`);
+            return {
+                id: card.id || '',
+                name: card.name,
+                guid: guidMatch?.guid || '',
+                enabled: prevEn !== undefined ? prevEn : true
+            };
+        });
+    } finally {
+        if (!restaurado) {
+            await restaurarPersonagemContaViaFetch(pagAtual, guidAnterior, nomeAtivoBarra, idAtivoIni);
+        }
+    }
+}
+
+async function detectarPersonagensViaIframeInteract(ctxInfo, enabledPorChave) {
+    if (typeof document === 'undefined' || !document.body || !ctxInfo?.optSelecao) return null;
+    const iframe = criarIframeDeteccaoInteract();
+    if (!iframe) return null;
+    const urlCharBase = `${window.location.origin}/World/Popmundo.aspx/Character`;
+    const { guidAnterior, nomeAtivoBarra, idAtivoIni, optSelecao, opcoesDropdownChars } = ctxInfo;
+    const normAtivo = normalizarComparacaoContaInteract(nomeAtivoBarra);
+    let docAtual = null;
+    let restaurado = false;
+
+    async function tentarVoltar(docRef) {
+        if (restaurado || !guidAnterior || !docRef) return;
+        try {
+            const ddlI = docRef.querySelector?.("select[id$='_ucCharacterBar_ddlCurrentCharacter'], select[id*='ddlCurrentCharacter']");
+            if (ddlI && Array.from(ddlI.options || []).some(o => String(o.value || '').trim() === guidAnterior)) {
+                await acionarTrocaDropdownIframeInteract(iframe, docRef, guidAnterior);
+                restaurado = true;
+                return;
+            }
+            let cardsI = extrairCardsEscolhaPersonagemConta(docRef);
+            if (!cardsI.length) {
+                const optSelI = Array.from(ddlI?.options || []).find(o => ehOpcaoSelecaoPersonagemInteract(o.text || o.textContent || ''));
+                if (optSelI) {
+                    const docChooseI = await acionarTrocaDropdownIframeInteract(iframe, docRef, optSelI.value);
+                    cardsI = extrairCardsEscolhaPersonagemConta(docChooseI);
+                }
+            }
+            const cardAlvo =
+                cardsI.find(c => idAtivoIni && String(c.id) === String(idAtivoIni)) ||
+                cardsI.find(c => normAtivo && normalizarComparacaoContaInteract(c.name) === normAtivo);
+            if (cardAlvo?.btnEscolher) {
+                await aguardarLoadIframeInteract(iframe, () => cardAlvo.btnEscolher.click());
+                restaurado = true;
+            }
+        } catch (_) {}
+    }
+
+    try {
+        docAtual = await aguardarLoadIframeInteract(iframe, () => {
+            iframe.src = urlCharBase;
+        });
+        docAtual = await acionarTrocaDropdownIframeInteract(iframe, docAtual, optSelecao.value);
+        const cards = extrairCardsEscolhaPersonagemConta(docAtual);
+        if (!cards.length) {
+            await tentarVoltar(docAtual);
+            return [];
+        }
+
+        if (idAtivoIni && normAtivo) {
+            cards.forEach(c => {
+                if (!c.id && normalizarComparacaoContaInteract(c.name) === normAtivo) {
+                    c.id = idAtivoIni;
+                }
+            });
+        }
+
+        const faltantes = cards
+            .filter(c => !c.id && c.btnEscolher)
+            .map(c => ({ name: c.name, norm: normalizarComparacaoContaInteract(c.name) }));
+
+        for (const alvo of faltantes) {
+            const cardAtual = extrairCardsEscolhaPersonagemConta(docAtual).find(c => normalizarComparacaoContaInteract(c.name) === alvo.norm);
+            if (!cardAtual?.btnEscolher) continue;
+            docAtual = await aguardarLoadIframeInteract(iframe, () => cardAtual.btnEscolher.click());
+            const idLido = extrairCharIdDeDocOuUrl(docAtual, docAtual?.location?.href || '');
+            if (idLido) {
+                const orig = cards.find(c => normalizarComparacaoContaInteract(c.name) === alvo.norm);
+                if (orig) orig.id = idLido;
+            }
+            const ddlVolta = docAtual?.querySelector?.("select[id$='_ucCharacterBar_ddlCurrentCharacter'], select[id*='ddlCurrentCharacter']");
+            const optSelVolta = Array.from(ddlVolta?.options || []).find(o => ehOpcaoSelecaoPersonagemInteract(o.text || o.textContent || ''));
+            if (optSelVolta) {
+                docAtual = await acionarTrocaDropdownIframeInteract(iframe, docAtual, optSelVolta.value);
+            }
+        }
+
+        await tentarVoltar(docAtual);
+
+        return cards.map(card => {
+            const guidMatch = (opcoesDropdownChars || []).find(o => normalizarComparacaoContaInteract(o.text) === normalizarComparacaoContaInteract(card.name));
+            const prevEn = (card.id && enabledPorChave.get(`id:${card.id}`)) ?? enabledPorChave.get(`nm:${normalizarComparacaoContaInteract(card.name)}`);
+            return {
+                id: card.id || '',
+                name: card.name,
+                guid: guidMatch?.guid || '',
+                enabled: prevEn !== undefined ? prevEn : true
+            };
+        });
+    } finally {
+        if (!restaurado && docAtual) await tentarVoltar(docAtual);
+        if (iframe.parentNode) iframe.parentNode.removeChild(iframe);
+    }
+}
+
+async function carregarPersonagensDaContaInteract(silencioso = false) {
+    if (carregamentoContaEmAndamento) return lerCharsContaSalvosInteract();
+    carregamentoContaEmAndamento = true;
+    atualizarEstadoBotaoPararInteracoes();
+    if (!silencioso) {
+        atualizarJanelaStatusInteracao(tUtils('Carregando personagens da conta...', 'Loading account characters...'));
+    }
+
+    const antigos = lerCharsContaSalvosInteract();
+    const enabledPorChave = new Map();
+    antigos.forEach(c => {
+        if (c.id) enabledPorChave.set(`id:${c.id}`, c.enabled !== false);
+        if (c.name) enabledPorChave.set(`nm:${normalizarComparacaoContaInteract(c.name)}`, c.enabled !== false);
+    });
+
+    try {
+        const ctxLive = lerContextoDropdownConta(document);
+        const idLive = extrairCharIdDeDocOuUrl(document, window.location.href) || '';
+        const ctxHint = ctxLive ? Object.assign({}, ctxLive, { idAtivoIni: idLive }) : null;
+
+        let listaFinal = null;
+        try {
+            listaFinal = await detectarPersonagensViaFetchInteract(ctxHint, enabledPorChave);
+        } catch (errFetch) {
+            console.warn('[Char-Interação] Falha na detecção via fetch:', errFetch);
+            listaFinal = null;
+        }
+
+        if (!Array.isArray(listaFinal) || listaFinal.length === 0) {
+            let ctxIframe = ctxHint;
+            if (!ctxIframe) {
+                const urlCharBase = `${window.location.origin}/World/Popmundo.aspx/Character`;
+                const respBase = await buscarPaginaComUrlBackground(urlCharBase, window.location.href);
+                const docBase = parseHTML(respBase.html);
+                const ctxParsed = lerContextoDropdownConta(docBase);
+                if (ctxParsed) {
+                    ctxIframe = Object.assign({}, ctxParsed, {
+                        idAtivoIni: extrairCharIdDeDocOuUrl(docBase, respBase.urlFinal) || ''
+                    });
+                }
+            }
+            if (ctxIframe?.optSelecao) {
+                try {
+                    const viaIframe = await detectarPersonagensViaIframeInteract(ctxIframe, enabledPorChave);
+                    if (Array.isArray(viaIframe) && viaIframe.length > 0) {
+                        listaFinal = viaIframe;
+                    }
+                } catch (errIframe) {
+                    console.warn('[Char-Interação] Falha na detecção via iframe:', errIframe);
+                }
+            }
+        }
+
+        if (!Array.isArray(listaFinal) || listaFinal.length === 0) {
+            if (!silencioso) {
+                atualizarJanelaStatusInteracao(tUtils('Nenhum personagem encontrado na conta.', 'No characters found on account.'));
+            }
+            return antigos;
+        }
+
+        const salvos = salvarCharsContaInteract(listaFinal);
+        renderizarListaCharsContaUi();
+        if (!silencioso) {
+            atualizarJanelaStatusInteracao(fmtUtils('{n} personagem(ns) carregado(s).', '{n} character(s) loaded.', { n: salvos.length }));
+        }
+        return salvos;
+    } catch (err) {
+        if (!silencioso) {
+            atualizarJanelaStatusInteracao(fmtUtils('Erro ao carregar chars: {msg}', 'Error loading chars: {msg}', { msg: err.message }));
+        }
+        return antigos;
+    } finally {
+        carregamentoContaEmAndamento = false;
+        atualizarEstadoBotaoPararInteracoes();
+    }
+}
+
+async function executarInteracaoEmTodosOsChars() {
+    if (execucaoInteracoesEmAndamento || execucaoTodosEmAndamento || leituraPreviaEmAndamento) return;
+
+    let contaChars = lerCharsContaSalvosInteract();
+    if (!contaChars.length) {
+        contaChars = await carregarPersonagensDaContaInteract(false);
+    }
+    const alvos = contaChars.filter(c => c.enabled !== false);
+    if (!alvos.length) {
+        atualizarJanelaStatusInteracao(tUtils('Selecione ao menos 1 personagem na lista.', 'Select at least 1 character in the list.'));
+        return;
+    }
+
+    execucaoInteracoesEmAndamento = true;
+    execucaoTodosEmAndamento = true;
+    execucaoAbortada = false;
+    bannerProgressoTexto = fmtUtils('Interação 0/{tot}: preparando...', 'Interaction 0/{tot}: preparing...', { tot: alvos.length });
+    renderizarBannerTopoInteracao();
+    atualizarEstadoBotaoIniciarGui(true);
+    atualizarEstadoBotaoPararInteracoes();
+
+    const urlCharBase = `${window.location.origin}/World/Popmundo.aspx/Character`;
+    let pagSessao = null;
+    let guidInicial = '';
+    let nomeInicial = '';
+    let idInicial = '';
+    let charsProcessados = 0;
+
+    try {
+        const respIni = await buscarPaginaComUrlBackground(urlCharBase, window.location.href);
+        pagSessao = { urlFinal: respIni.urlFinal, doc: parseHTML(respIni.html) };
+        const ctxIni = lerContextoDropdownConta(pagSessao.doc);
+        guidInicial = ctxIni?.guidAnterior || '';
+        nomeInicial = ctxIni?.nomeAtivoBarra || extrairNomePersonagemDoPerfil(pagSessao.doc) || '';
+        idInicial = extrairCharIdDeDocOuUrl(pagSessao.doc, pagSessao.urlFinal) || '';
+
+        iniciarInteracaoFlag(0, idInicial || 'default');
+
+        for (let i = 0; i < alvos.length; i++) {
+            if (execucaoAbortada) break;
+
+            const alvo = alvos[i];
+            const prefixoProgresso = fmtUtils('Interação {cur}/{tot}: {name}', 'Interaction {cur}/{tot}: {name}', {
+                cur: i + 1,
+                tot: alvos.length,
+                name: alvo.name
+            });
+            bannerProgressoTexto = `${prefixoProgresso}...`;
+            renderizarBannerTopoInteracao();
+            atualizarJanelaStatusInteracao(bannerProgressoTexto);
+
+            // Muda para o personagem alvo se não for o ativo no momento (verificando sempre se a troca realmente ocorreu)
+            let jaNoAlvo = docPertenceAoAlvoInteract(pagSessao.doc, pagSessao.urlFinal, alvo);
+
+            if (!jaNoAlvo) {
+                let trocou = false;
+                const guidDireto = (alvo.guid && lerContextoDropdownConta(pagSessao.doc)?.opcoesDropdownChars?.some(o => o.guid === alvo.guid))
+                    ? alvo.guid
+                    : encontrarGuidNoDropdownConta(pagSessao.doc, alvo.name);
+
+                if (guidDireto) {
+                    const nextPag = await acionarTrocaDropdownContaFetch(pagSessao.urlFinal, pagSessao.doc, guidDireto);
+                    if (nextPag) {
+                        if (docPertenceAoAlvoInteract(nextPag.doc, nextPag.urlFinal, alvo)) {
+                            pagSessao = nextPag;
+                            trocou = true;
+                        } else if (!/\/ChooseCharacter/i.test(nextPag.urlFinal || '')) {
+                            const respOvCheck = await buscarPaginaComUrlBackground(urlCharBase, nextPag.urlFinal);
+                            const pagOvCheck = { urlFinal: respOvCheck.urlFinal, doc: parseHTML(respOvCheck.html) };
+                            if (docPertenceAoAlvoInteract(pagOvCheck.doc, pagOvCheck.urlFinal, alvo)) {
+                                pagSessao = pagOvCheck;
+                                trocou = true;
+                            }
+                        }
+                    }
+                }
+
+                if (!trocou) {
+                    const optSel = lerContextoDropdownConta(pagSessao.doc)?.optSelecao || lerContextoDropdownConta(document)?.optSelecao;
+                    if (optSel) {
+                        const pagChoose = await acionarTrocaDropdownContaFetch(pagSessao.urlFinal, pagSessao.doc, optSel.value);
+                        if (pagChoose) {
+                            const cards = extrairCardsEscolhaPersonagemConta(pagChoose.doc);
+                            const normAlvo = normalizarComparacaoContaInteract(alvo.name);
+                            const cardAlvo = cards.find(c => alvo.id && String(c.id) === String(alvo.id))
+                                || cards.find(c => normAlvo && normalizarComparacaoContaInteract(c.name) === normAlvo);
+                            if (cardAlvo) {
+                                const resEscolha = await acionarBotaoEscolherCharFetch(pagChoose.urlFinal, pagChoose.doc, cardAlvo);
+                                if (resEscolha && docPertenceAoAlvoInteract(resEscolha.doc, resEscolha.urlFinal, alvo)) {
+                                    pagSessao = resEscolha;
+                                    trocou = true;
+                                }
+                            }
+                        }
+                        if (!trocou) {
+                            const okIframe = await trocarPersonagemViaIframeInteract(optSel.value, alvo);
+                            if (okIframe) {
+                                await aguardarRitmoHumano(DELAY_NAVEGACAO_MIN_MS, DELAY_NAVEGACAO_MAX_MS);
+                                const respOvTroca = await buscarPaginaComUrlBackground(urlCharBase, urlCharBase);
+                                pagSessao = { urlFinal: respOvTroca.urlFinal, doc: parseHTML(respOvTroca.html) };
+                                trocou = docPertenceAoAlvoInteract(pagSessao.doc, pagSessao.urlFinal, alvo);
+                            }
+                        }
+                    }
+                }
+                jaNoAlvo = trocou || docPertenceAoAlvoInteract(pagSessao.doc, pagSessao.urlFinal, alvo);
+            }
+
+            if (execucaoAbortada) break;
+
+            // Garante que estamos lendo a visão geral do personagem alvo para obter ID, cidade, local e link de Relacionamentos
+            let docChar = pagSessao.doc;
+            let urlChar = pagSessao.urlFinal;
+            let charIdAtivo = extrairCharIdDeDocOuUrl(docChar, urlChar) || alvo.id || '';
+            if (!getIdCidadeInteracao(docChar) || /\/ChooseCharacter/i.test(urlChar || '') || !jaNoAlvo) {
+                await aguardarRitmoHumano(DELAY_NAVEGACAO_MIN_MS, DELAY_NAVEGACAO_MAX_MS);
+                const respOverview = await buscarPaginaComUrlBackground(urlCharBase, urlChar);
+                urlChar = respOverview.urlFinal;
+                docChar = parseHTML(respOverview.html);
+                pagSessao = { urlFinal: urlChar, doc: docChar };
+                charIdAtivo = extrairCharIdDeDocOuUrl(docChar, urlChar) || charIdAtivo;
+                jaNoAlvo = docPertenceAoAlvoInteract(docChar, urlChar, alvo);
+            }
+
+            if (!jaNoAlvo) {
+                registrarLogInteracao(fmtUtils('<b>Não foi possível alternar para {name}; pulando para o próximo.</b>', '<b>Could not switch to {name}; skipping to next.</b>', { name: alvo.name }));
+                continue;
+            }
+
+            if (!alvo.id && charIdAtivo) {
+                alvo.id = charIdAtivo;
+            }
+
+            const myCityId = getIdCidadeInteracao(docChar);
+            const estadoSessao = {
+                localAtualId: getIdLocalInteracao(docChar) || 0,
+                houveAcoesNoServidor: false
+            };
+
+            const urlRelacoes = encontrarLinkMenuRelacionamentos(docChar)
+                || `${window.location.origin}/World/Popmundo.aspx/Character/Relations/${charIdAtivo || ''}`;
+
+            await aguardarRitmoHumano(DELAY_NAVEGACAO_MIN_MS, DELAY_NAVEGACAO_MAX_MS);
+            if (execucaoAbortada) break;
+
+            let respRel = await buscarPaginaComUrlBackground(urlRelacoes, urlChar);
+            let docPagina = parseHTML(respRel.html);
+            let urlPagina = respRel.urlFinal;
+            let contatosTeste = extrairContatosDaPaginaRelacoes(docPagina, urlPagina);
+
+            if (!contatosTeste.length) {
+                const urlRelAtiva = `${window.location.origin}/World/Popmundo.aspx/Character/Relations`;
+                if (urlRelacoes !== urlRelAtiva) {
+                    await aguardarRitmoHumano(DELAY_NAVEGACAO_MIN_MS, DELAY_NAVEGACAO_MAX_MS);
+                    const respRelAlt = await buscarPaginaComUrlBackground(urlRelAtiva, urlChar);
+                    const docAlt = parseHTML(respRelAlt.html);
+                    const contatosAlt = extrairContatosDaPaginaRelacoes(docAlt, respRelAlt.urlFinal);
+                    if (contatosAlt.length > 0) {
+                        respRel = respRelAlt;
+                        docPagina = docAlt;
+                        urlPagina = respRelAlt.urlFinal;
+                        contatosTeste = contatosAlt;
+                    }
+                }
+            }
+
+            let ultimaUrlChar = urlPagina;
+            charIdAtivo = extrairCharIdDeDocOuUrl(docPagina, urlPagina) || charIdAtivo || 'default';
+
+            const totalPaginas = obterTotalPaginasDoDocumento(docPagina);
+            let paginaAtual = obterPaginaAtualRelacoes(docPagina);
+            const resumoChar = lerResumoListaRelacoes(charIdAtivo);
+            const totalEstimado = Math.max(resumoChar?.totalChars || 0, contatosTeste.length);
+            let processadosChar = 0;
+
+            registrarLogInteracao(fmtUtils('<b>[{cur}/{tot}] {name}</b>: {n} contato(s) nesta página (pág. {pg}/{pgs}).', '<b>[{cur}/{tot}] {name}</b>: {n} contact(s) on this page (pg. {pg}/{pgs}).', {
+                cur: i + 1,
+                tot: alvos.length,
+                name: alvo.name,
+                n: contatosTeste.length,
+                pg: paginaAtual,
+                pgs: totalPaginas
+            }));
+
+            while (!execucaoAbortada) {
+                const contatos = processadosChar === 0 ? contatosTeste : extrairContatosDaPaginaRelacoes(docPagina, urlPagina);
+                const totExib = Math.max(totalEstimado, processadosChar + contatos.length);
+
+                for (const contato of contatos) {
+                    if (execucaoAbortada) break;
+                    processadosChar++;
+                    bannerProgressoTexto = `${prefixoProgresso} (${processadosChar}/${totExib})...`;
+                    renderizarBannerTopoInteracao();
+                    atualizarJanelaStatusInteracao(bannerProgressoTexto);
+
+                    try {
+                        ultimaUrlChar = await interagirComContatoViaFetch(contato, myCityId, urlPagina, estadoSessao, charIdAtivo);
+                    } catch (err) {
+                        registrarLogInteracao(fmtUtils('Erro ao interagir com <b>{name}</b>: {msg}', 'Error interacting with <b>{name}</b>: {msg}', { name: contato.nome || `ID ${contato.id}`, msg: err.message }));
+                    }
+                }
+
+                if (execucaoAbortada || paginaAtual >= totalPaginas) {
+                    break;
+                }
+
+                bannerProgressoTexto = `${prefixoProgresso} (pág. ${paginaAtual + 1}/${totalPaginas})...`;
+                renderizarBannerTopoInteracao();
+                const [minPagLoop, maxPagLoop] = obterFaixaCooldownEscalado(DELAY_LEITURA_PAGINAS_MIN_MS, DELAY_LEITURA_PAGINAS_MAX_MS);
+                const proxima = await avancarPaginaRelacoesViaFetch(
+                    docPagina,
+                    paginaAtual,
+                    urlPagina,
+                    minPagLoop,
+                    maxPagLoop
+                );
+                if (!proxima) break;
+
+                docPagina = proxima.doc;
+                urlPagina = proxima.urlFinal;
+                ultimaUrlChar = urlPagina;
+                paginaAtual = proxima.paginaAtual;
+            }
+
+            if (estadoSessao.houveAcoesNoServidor) {
+                try {
+                    const urlDrain = charIdAtivo ? `${urlCharBase}/${charIdAtivo}` : urlCharBase;
+                    await aguardarRitmoHumano(DELAY_NAVEGACAO_MIN_MS, DELAY_NAVEGACAO_MAX_MS);
+                    await buscarPaginaComUrlBackground(urlDrain, ultimaUrlChar);
+                } catch (_) {}
+            }
+
+            charsProcessados++;
+        }
+    } catch (err) {
+        registrarLogInteracao(fmtUtils('<b>Erro geral (Todos os chars):</b> {msg}', '<b>General error (All chars):</b> {msg}', { msg: err.message }));
+        atualizarJanelaStatusInteracao(fmtUtils('Erro: {msg}', 'Error: {msg}', { msg: err.message }));
+    } finally {
+        if (nomeInicial || guidInicial || idInicial) {
+            bannerProgressoTexto = fmtUtils('Voltando para o personagem inicial ({name})...', 'Returning to initial character ({name})...', { name: nomeInicial || idInicial });
+            renderizarBannerTopoInteracao();
+            atualizarJanelaStatusInteracao(bannerProgressoTexto);
+            try {
+                const restOk = await restaurarPersonagemContaViaFetch(pagSessao, guidInicial, nomeInicial, idInicial);
+                if (!restOk) {
+                    await restaurarPersonagemContaViaIframe(guidInicial, nomeInicial, idInicial);
+                }
+            } catch (_) {
+                try {
+                    await restaurarPersonagemContaViaIframe(guidInicial, nomeInicial, idInicial);
+                } catch (_2) {}
+            }
+        }
+        if (idInicial) {
+            charAtualInteracao = String(idInicial).trim();
+            gravarValor('popmundo_interacao_currentCharacterId', charAtualInteracao);
+        }
+        const abortadoFinal = execucaoAbortada;
+        execucaoTodosEmAndamento = false;
+        execucaoInteracoesEmAndamento = false;
+        execucaoAbortada = false;
+        bannerProgressoTexto = '';
+        removerBannerTopoInteracao();
+        pararInteracaoFlag(idInicial || undefined);
+        ocultarNotificacoesPopmundoNaTela();
+        atualizarEstadoBotaoIniciarGui(false);
+        atualizarEstadoBotaoPararInteracoes();
+        atualizarJanelaStatusInteracao(
+            abortadoFinal
+                ? fmtUtils('Interação interrompida ({n}/{tot} chars)', 'Interaction stopped ({n}/{tot} chars)', { n: charsProcessados, tot: alvos.length })
+                : fmtUtils('Script finalizado ({n} chars)', 'Script finished ({n} chars)', { n: charsProcessados })
+        );
     }
 }
 
