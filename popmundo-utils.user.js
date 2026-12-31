@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Popmundo Utils
 // @namespace    http://tampermonkey.net/
-// @version      1.7.122
+// @version      1.7.123
 // @description  Núcleo do Popmundo Utils (PT/EN), temas, visual adaptado, botão Guias, Monitor, BestAppearance, YouTube Mini Player e suporte a Popmundo Utils - Complementos.
 // @author       Arcilio Guimarães
 // @match        https://*.popmundo.com/*
@@ -34868,7 +34868,7 @@ ${escaparHtml(tUtils("Teste de conexão Telegram realizado com sucesso!", "Teleg
   })();
 
   // src/main.js
-  var VERSAO_SCRIPT = "1.7.122";
+  var VERSAO_SCRIPT = "1.7.123";
   var STORAGE_KEY_MODULO_ATIVO = "popmundo_utils_modulo_ativo_v1";
   var STORAGE_KEY_PAINEL_MIN = "popmundo_utils_painel_min_v1";
   var STORAGE_KEY_PAINEL_POS = "popmundo_utils_painel_pos_v1";

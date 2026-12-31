@@ -129,6 +129,9 @@ function inicializarComplementos() {
     const modColetor = modulosExtras.find(m => m && m.id === 'char-coletor-autografos');
     const modBlog = modulosExtras.find(m => m && m.id === 'char-controle-blog');
     const modInteracao = modulosExtras.find(m => m && m.id === 'char-interacao');
+    if (modInteracao && typeof modInteracao.inicializarPassivoNotificacoes === 'function') {
+        modInteracao.inicializarPassivoNotificacoes();
+    }
     const modPichador = modulosExtras.find(m => m && m.id === 'char-pichador');
     const modUsoItens = modulosExtras.find(m => m && m.id === 'char-uso-itens');
     const modCiaConvites = modulosExtras.find(m => m && m.id === 'cia-convites-bandas');
