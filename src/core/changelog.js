@@ -15,6 +15,19 @@ const CHAVES_USO_PREVIO_UTILS = [
 
 export const CHANGELOG_RELEASES = [
     {
+        version: '1.7.127',
+        date: '2027-01-01',
+        entries: [
+            {
+                scope: 'basico',
+                modulePt: 'Monitor',
+                moduleEn: 'Monitor',
+                pt: 'Notificações de alertas de personagens no Telegram agora são registradas por dia e enviadas no máximo 1 vez por dia por alerta (sem repetir aniversário de cônjuge/noivo(a) ou avisos a cada verificação).',
+                en: 'Character alert Telegram notifications are now tracked per day and sent at most once per day per alert (no longer repeating spouse/fiancé(e) birthdays or alerts on every scan).'
+            }
+        ]
+    },
+    {
         version: '1.7.126',
         date: '2027-01-01',
         entries: [

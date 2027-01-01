@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Popmundo Utils
 // @namespace    http://tampermonkey.net/
-// @version      1.7.126
+// @version      1.7.127
 // @description  Núcleo do Popmundo Utils (PT/EN), temas, visual adaptado, botão Guias, Monitor, BestAppearance, YouTube Mini Player e suporte a Popmundo Utils - Complementos.
 // @author       Arcilio Guimarães
 // @match        https://*.popmundo.com/*
@@ -1524,6 +1524,19 @@
     "popmundo_tg_quests_v1"
   ];
   var CHANGELOG_RELEASES = [
+    {
+      version: "1.7.127",
+      date: "2027-01-01",
+      entries: [
+        {
+          scope: "basico",
+          modulePt: "Monitor",
+          moduleEn: "Monitor",
+          pt: "Notificações de alertas de personagens no Telegram agora são registradas por dia e enviadas no máximo 1 vez por dia por alerta (sem repetir aniversário de cônjuge/noivo(a) ou avisos a cada verificação).",
+          en: "Character alert Telegram notifications are now tracked per day and sent at most once per day per alert (no longer repeating spouse/fiancé(e) birthdays or alerts on every scan)."
+        }
+      ]
+    },
     {
       version: "1.7.126",
       date: "2027-01-01",
@@ -32225,6 +32238,131 @@
       temSpouseCompleto: false
     };
   }
+  function descreverAlerta(alerta) {
+    const quando = alerta.date || alerta.time ? ` (${[alerta.date, alerta.time].filter(Boolean).join(" ")})` : "";
+    switch (alerta.type) {
+      case "health_low":
+        return {
+          icon: "❤️",
+          severity: "danger",
+          text: fmtUtils("Saúde abaixo de 80% ({val}%)", "Health below 80% ({val}%)", { val: alerta.value })
+        };
+      case "mood_low":
+        return {
+          icon: "😊",
+          severity: "warn",
+          text: fmtUtils("Humor abaixo de 80% ({val}%)", "Mood below 80% ({val}%)", { val: alerta.value })
+        };
+      case "focus_bored":
+        return {
+          icon: "⚠️",
+          severity: "warn",
+          text: fmtUtils(
+            'Objetivo de carreira repetitivo ("Saco...") — troque o foco.{quando}',
+            'Repetitive career focus ("Boring...") — change focus.{quando}',
+            { quando }
+          )
+        };
+      case "composition_done":
+        return {
+          icon: "🎵",
+          severity: "warn",
+          text: fmtUtils(
+            "Composição concluída ({alvo}) — troque o foco de carreira.{quando}",
+            "Composition finished ({alvo}) — change career focus.{quando}",
+            { alvo: alerta.target || "—", quando }
+          )
+        };
+      case "skill_expert":
+        return {
+          icon: "🎓",
+          severity: "warn",
+          text: fmtUtils(
+            "Habilidade completa / Expert ({alvo}) — troque o foco ou para outra habilidade.{quando}",
+            "Skill completed / Expert ({alvo}) — change focus or study another skill.{quando}",
+            { alvo: alerta.target || "—", quando }
+          )
+        };
+      case "bh_ready":
+        return {
+          icon: "🎼",
+          severity: "info",
+          text: fmtUtils(
+            "Já pode compor música BH! (Última BH: {alvo} em {data} — há {dias} dias)",
+            "Ready to compose a BH song! (Last BH: {alvo} on {data} — {dias} days ago)",
+            { alvo: alerta.target || "BH", data: alerta.date || "—", dias: alerta.daysSince ?? 60 }
+          )
+        };
+      case "spouse_birthday":
+        return {
+          icon: "🎂",
+          severity: "info",
+          text: alerta.isEngaged ? fmtUtils(
+            "Hoje é aniversário do(a) seu(sua) noivo(a) {alvo}! Dê um bolo de aniversário para a pessoa amada e um cartão de aniversário.",
+            "Today is your fiancé(e) {alvo}'s birthday! Give a birthday cake and a birthday card to your loved one.",
+            { alvo: alerta.target || "" }
+          ) : fmtUtils(
+            "Hoje é aniversário do(a) seu cônjuge {alvo}! Dê um bolo de aniversário para a pessoa amada e um cartão de aniversário.",
+            "Today is your spouse {alvo}'s birthday! Give a birthday cake and a birthday card to your loved one.",
+            { alvo: alerta.target || "" }
+          )
+        };
+      default:
+        return {
+          icon: "⚠️",
+          severity: "warn",
+          text: escaparHtml(alerta.type || "")
+        };
+    }
+  }
+  function montarAlertasPersonagemTelegram(snap, sentCache = {}, domDoc = null, agoraMs = Date.now()) {
+    const linhas = [];
+    const chaves = [];
+    const coveredTodaySpouses = /* @__PURE__ */ new Set();
+    let jaEnviadosHoje = 0;
+    let ultimoEnvioMs = 0;
+    if (!Array.isArray(snap?.chars)) {
+      return { linhas, chaves, coveredTodaySpouses, jaEnviadosHoje, ultimoEnvioMs };
+    }
+    const dLoc = new Date(agoraMs);
+    const diaLocalIso = `${dLoc.getFullYear()}-${String(dLoc.getMonth() + 1).padStart(2, "0")}-${String(dLoc.getDate()).padStart(2, "0")}`;
+    const infoDia = obterInfoRelogioPopmundoAtual(domDoc, agoraMs);
+    const diaJogoIso = infoDia?.cityTodayIso || diaLocalIso;
+    snap.chars.forEach((c) => {
+      const alertas = Array.isArray(c.alerts) ? c.alerts : [];
+      const novosChar = [];
+      alertas.forEach((al) => {
+        if (al.type === "spouse_birthday") {
+          const ownerNorm = normalizarComparacao(c.name || "");
+          const targetNorm = normalizarComparacao(al.target || "");
+          if (targetNorm) {
+            coveredTodaySpouses.add(`${ownerNorm}::${targetNorm}`);
+            coveredTodaySpouses.add(`::${targetNorm}`);
+          }
+          if (al.spouseId) {
+            coveredTodaySpouses.add(`${ownerNorm}::id:${al.spouseId}`);
+          }
+        }
+        const diaChave = al.type === "spouse_birthday" ? diaJogoIso : diaLocalIso;
+        const bucket = al.type === "health_low" || al.type === "mood_low" ? "" : String(al.target || al.date || "");
+        const chave = `char:${diaChave}:${c.id || normalizarComparacao(c.name)}:${al.type}:${bucket}`;
+        const ultimo = Number(sentCache?.[chave] || 0);
+        if (!ultimo) {
+          chaves.push(chave);
+          const d = descreverAlerta(al);
+          novosChar.push(`• ${d.icon} ${escaparHtml(d.text)}`);
+        } else {
+          jaEnviadosHoje++;
+          ultimoEnvioMs = Math.max(ultimoEnvioMs, ultimo);
+        }
+      });
+      if (novosChar.length) {
+        linhas.push(`<b>👤 ${escaparHtml(c.name)}</b>
+${novosChar.join("\n")}`);
+      }
+    });
+    return { linhas, chaves, coveredTodaySpouses, jaEnviadosHoje, ultimoEnvioMs };
+  }
   function montarNotificacoesCalendarioTelegram(cal, sentCache = {}, earlyAlertDays = 2, domDoc = null, agoraMs = Date.now(), spouseInfo = null, scopeId = "all", opcoes = {}) {
     if (!cal) return { linhas: [], chaves: [], jaEnviadosHoje: 0, ultimoEnvioMs: 0 };
     const linhas = [];
@@ -33897,13 +34035,11 @@ ${earlyLines.join("\n")}`);
         };
         return;
       }
-      const cooldownMs = Math.max(5, cfg.telegramMinGapMin) * 60 * 1e3;
       const agora = Date.now();
       const sentCacheRaw = lerStorage(STORAGE_KEY_MONITOR_TG_SENT, {});
       const sentCache = sentCacheRaw && typeof sentCacheRaw === "object" && !Array.isArray(sentCacheRaw) ? { ...sentCacheRaw } : {};
       Object.keys(sentCache).forEach((k) => {
-        const maxAgeMs = k.startsWith("cal-") ? 72 * 3600 * 1e3 : 48 * 3600 * 1e3;
-        if (typeof sentCache[k] !== "number" || agora - sentCache[k] > maxAgeMs) {
+        if (typeof sentCache[k] !== "number" || agora - sentCache[k] > 72 * 3600 * 1e3) {
           delete sentCache[k];
         }
       });
@@ -33911,40 +34047,16 @@ ${earlyLines.join("\n")}`);
       const chavesParaMarcar = [];
       let calJaEnviadosHoje = 0;
       let calUltimoEnvioMs = 0;
-      const podeEnviarChave = (chave) => {
-        const ultimo = Number(sentCache[chave] || 0);
-        return !ultimo || agora - ultimo >= cooldownMs;
-      };
-      const coveredTodaySpouses = /* @__PURE__ */ new Set();
+      let coveredTodaySpouses = /* @__PURE__ */ new Set();
       if (cfg.telegramNotifyAlerts && Array.isArray(snap?.chars)) {
-        snap.chars.forEach((c) => {
-          const alertas = Array.isArray(c.alerts) ? c.alerts : [];
-          const novosChar = [];
-          alertas.forEach((al) => {
-            if (al.type === "spouse_birthday") {
-              const ownerNorm = normalizarComparacao(c.name || "");
-              const targetNorm = normalizarComparacao(al.target || "");
-              if (targetNorm) {
-                coveredTodaySpouses.add(`${ownerNorm}::${targetNorm}`);
-                coveredTodaySpouses.add(`::${targetNorm}`);
-              }
-              if (al.spouseId) {
-                coveredTodaySpouses.add(`${ownerNorm}::id:${al.spouseId}`);
-              }
-            }
-            const bucket = al.type === "health_low" || al.type === "mood_low" ? String(Math.floor(Number(al.value || 0) / 10)) : String(al.target || al.date || "");
-            const chave = `char:${c.id || normalizarComparacao(c.name)}:${al.type}:${bucket}`;
-            if (podeEnviarChave(chave)) {
-              chavesParaMarcar.push(chave);
-              const d = descreverAlerta(al);
-              novosChar.push(`• ${d.icon} ${escaparHtml(d.text)}`);
-            }
-          });
-          if (novosChar.length) {
-            linhasEnviar.push(`<b>👤 ${escaparHtml(c.name)}</b>
-${novosChar.join("\n")}`);
-          }
-        });
+        const charsTg = montarAlertasPersonagemTelegram(snap, sentCache, document, agora);
+        coveredTodaySpouses = charsTg.coveredTodaySpouses;
+        calJaEnviadosHoje += Number(charsTg.jaEnviadosHoje || 0);
+        calUltimoEnvioMs = Math.max(calUltimoEnvioMs, Number(charsTg.ultimoEnvioMs || 0));
+        if (charsTg.linhas.length) {
+          linhasEnviar.push(...charsTg.linhas);
+          chavesParaMarcar.push(...charsTg.chaves);
+        }
       }
       if (cfg.telegramNotifyCalendar) {
         let cal = carregarCalendarioCache();
@@ -33984,8 +34096,8 @@ ${novosChar.join("\n")}`);
             "all",
             { coveredTodaySpouses }
           );
-          calJaEnviadosHoje = Number(calTg.jaEnviadosHoje || 0);
-          calUltimoEnvioMs = Number(calTg.ultimoEnvioMs || 0);
+          calJaEnviadosHoje += Number(calTg.jaEnviadosHoje || 0);
+          calUltimoEnvioMs = Math.max(calUltimoEnvioMs, Number(calTg.ultimoEnvioMs || 0));
           if (calTg.linhas.length) {
             linhasEnviar.push(...calTg.linhas);
             chavesParaMarcar.push(...calTg.chaves);
@@ -34332,83 +34444,6 @@ ${linhasEnviar.join("\n\n")}`;
         return `${hh}:${mm}:${ss}`;
       } catch (_) {
         return "—";
-      }
-    }
-    function descreverAlerta(alerta) {
-      const quando = alerta.date || alerta.time ? ` (${[alerta.date, alerta.time].filter(Boolean).join(" ")})` : "";
-      switch (alerta.type) {
-        case "health_low":
-          return {
-            icon: "❤️",
-            severity: "danger",
-            text: fmtUtils("Saúde abaixo de 80% ({val}%)", "Health below 80% ({val}%)", { val: alerta.value })
-          };
-        case "mood_low":
-          return {
-            icon: "😊",
-            severity: "warn",
-            text: fmtUtils("Humor abaixo de 80% ({val}%)", "Mood below 80% ({val}%)", { val: alerta.value })
-          };
-        case "focus_bored":
-          return {
-            icon: "⚠️",
-            severity: "warn",
-            text: fmtUtils(
-              'Objetivo de carreira repetitivo ("Saco...") — troque o foco.{quando}',
-              'Repetitive career focus ("Boring...") — change focus.{quando}',
-              { quando }
-            )
-          };
-        case "composition_done":
-          return {
-            icon: "🎵",
-            severity: "warn",
-            text: fmtUtils(
-              "Composição concluída ({alvo}) — troque o foco de carreira.{quando}",
-              "Composition finished ({alvo}) — change career focus.{quando}",
-              { alvo: alerta.target || "—", quando }
-            )
-          };
-        case "skill_expert":
-          return {
-            icon: "🎓",
-            severity: "warn",
-            text: fmtUtils(
-              "Habilidade completa / Expert ({alvo}) — troque o foco ou para outra habilidade.{quando}",
-              "Skill completed / Expert ({alvo}) — change focus or study another skill.{quando}",
-              { alvo: alerta.target || "—", quando }
-            )
-          };
-        case "bh_ready":
-          return {
-            icon: "🎼",
-            severity: "info",
-            text: fmtUtils(
-              "Já pode compor música BH! (Última BH: {alvo} em {data} — há {dias} dias)",
-              "Ready to compose a BH song! (Last BH: {alvo} on {data} — {dias} days ago)",
-              { alvo: alerta.target || "BH", data: alerta.date || "—", dias: alerta.daysSince ?? 60 }
-            )
-          };
-        case "spouse_birthday":
-          return {
-            icon: "🎂",
-            severity: "info",
-            text: alerta.isEngaged ? fmtUtils(
-              "Hoje é aniversário do(a) seu(sua) noivo(a) {alvo}! Dê um bolo de aniversário para a pessoa amada e um cartão de aniversário.",
-              "Today is your fiancé(e) {alvo}'s birthday! Give a birthday cake and a birthday card to your loved one.",
-              { alvo: alerta.target || "" }
-            ) : fmtUtils(
-              "Hoje é aniversário do(a) seu cônjuge {alvo}! Dê um bolo de aniversário para a pessoa amada e um cartão de aniversário.",
-              "Today is your spouse {alvo}'s birthday! Give a birthday cake and a birthday card to your loved one.",
-              { alvo: alerta.target || "" }
-            )
-          };
-        default:
-          return {
-            icon: "⚠️",
-            severity: "warn",
-            text: escaparHtml(alerta.type || "")
-          };
       }
     }
     function corBadgeVital(val, isLight) {
@@ -34873,7 +34908,7 @@ ${linhasEnviar.join("\n\n")}`;
                     <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:10px;">
                         <label style="display:inline-flex;align-items:center;gap:4px;cursor:pointer;"><input type="checkbox" id="pm-mon-cfg-tg-alerts" ${cfgMonRender.telegramNotifyAlerts ? "checked" : ""}> ${escaparHtml(tUtils("Alertas de chars", "Char alerts"))}</label>
                         <label style="display:inline-flex;align-items:center;gap:4px;cursor:pointer;"><input type="checkbox" id="pm-mon-cfg-tg-cal" ${cfgMonRender.telegramNotifyCalendar ? "checked" : ""}> ${escaparHtml(tUtils("Calendário", "Calendar"))}</label>
-                        <label style="display:inline-flex;align-items:center;gap:4px;margin-left:auto;">${escaparHtml(tUtils("Cooldown (m):", "Cooldown (m):"))}<input type="number" id="pm-mon-cfg-tg-gap" min="5" max="720" value="${cfgMonRender.telegramMinGapMin}" style="width:46px;padding:2px 4px;border-radius:4px;border:1px solid ${tema.border};background:${tema.inputBg};color:${tema.text};font-size:10px;"></label>
+                        <span style="margin-left:auto;font-size:9.5px;color:${tema.muted};">${escaparHtml(tUtils("Envio: 1x/dia por aviso", "Limit: 1x/day per alert"))}</span>
                     </div>
                     <div style="display:flex;align-items:center;gap:6px;">
                         <button type="button" id="pm-mon-cfg-tg-test" style="padding:3px 8px;border-radius:5px;font-size:10.5px;font-weight:700;cursor:pointer;${btnSecCss}">📨 ${escaparHtml(tUtils("Testar Telegram", "Test Telegram"))}</button>
@@ -35404,7 +35439,7 @@ ${escaparHtml(tUtils("Teste de conexão Telegram realizado com sucesso!", "Teleg
   })();
 
   // src/main.js
-  var VERSAO_SCRIPT = true ? "1.7.126" : "1.7.125";
+  var VERSAO_SCRIPT = true ? "1.7.127" : "1.7.125";
   var STORAGE_KEY_MODULO_ATIVO = "popmundo_utils_modulo_ativo_v1";
   var STORAGE_KEY_PAINEL_MIN = "popmundo_utils_painel_min_v1";
   var STORAGE_KEY_PAINEL_POS = "popmundo_utils_painel_pos_v1";
