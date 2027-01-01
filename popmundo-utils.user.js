@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Popmundo Utils
 // @namespace    http://tampermonkey.net/
-// @version      1.7.125
+// @version      1.7.126
 // @description  Núcleo do Popmundo Utils (PT/EN), temas, visual adaptado, botão Guias, Monitor, BestAppearance, YouTube Mini Player e suporte a Popmundo Utils - Complementos.
 // @author       Arcilio Guimarães
 // @match        https://*.popmundo.com/*
@@ -1524,6 +1524,19 @@
     "popmundo_tg_quests_v1"
   ];
   var CHANGELOG_RELEASES = [
+    {
+      version: "1.7.126",
+      date: "2027-01-01",
+      entries: [
+        {
+          scope: "basico",
+          modulePt: "Monitor",
+          moduleEn: "Monitor",
+          pt: "A auto-varredura não roda mais na tela de login nem logo ao entrar: após escolher um personagem, exibe uma barra dando opção de executar agora ou adiar/agendar entre 5 e 30 minutos (executando automaticamente após o tempo escolhido).",
+          en: "Auto-scan no longer runs on the login screen or immediately on entry: after selecting a character, shows an in-page banner to run now or defer/schedule for 5–30 minutes (executing automatically once that time elapses)."
+        }
+      ]
+    },
     {
       version: "1.7.125",
       date: "2026-12-31",
@@ -29973,7 +29986,10 @@
   var MONITOR_STYLES_ID = "pm-utils-monitor-styles";
   var CALENDAR_BANNER_ID = "pm-monitor-calendar-ingame-alert";
   var MONITOR_SCAN_BANNER_ID = "pm-monitor-scan-ingame-banner";
-  var AUTO_SCAN_BOOT_DELAY_MS = 1e4;
+  var MONITOR_AUTOSCAN_PROMPT_ID = "pm-monitor-autoscan-prompt-banner";
+  var SESSION_KEY_MONITOR_AUTOSCAN_OK = "pm_utils_monitor_autoscan_session_ok_v1";
+  var AUTO_SCAN_BOOT_DELAY_MS = 1500;
+  var AUTO_SCAN_STALE_DEFER_MS = 60 * 60 * 1e3;
   var HEALTH_MOOD_THRESHOLD = 80;
   var BH_COOLDOWN_DAYS = 60;
   var MAX_DIARY_PAGES = 2;
@@ -32871,6 +32887,156 @@ ${earlyLines.join("\n")}`);
         };
       }
     }
+    let autoScanDeferTimer = null;
+    function estaNaTelaLoginOuSemCharAtivo(doc = document) {
+      if (!doc || typeof doc.querySelector !== "function") return true;
+      const path = String(typeof location !== "undefined" && location.pathname || "").toLowerCase();
+      if (/\/(?:login|default|portal|register|choosecharacter)\.aspx/i.test(path) || /\/choosecharacter\b|\/login\b/i.test(path)) {
+        return true;
+      }
+      if (doc.querySelector('input[type="password"]')) {
+        return true;
+      }
+      const ctx = lerContextoDropdown(doc);
+      const nomeBarra = String(ctx?.nomeAtivoBarra || "").trim();
+      const guidBarra = String(ctx?.guidAnterior || "").trim();
+      if (ctx && guidBarra && guidBarra !== "0" && guidBarra !== "-1" && nomeBarra && !ehOpcaoSelecaoPersonagem(nomeBarra)) {
+        return false;
+      }
+      const sidemenu = doc.getElementById?.("ppm-sidemenu") || doc.querySelector?.("#ppm-sidemenu");
+      if (sidemenu && sidemenu.querySelector?.('a[href*="/Character/"]')) {
+        return false;
+      }
+      return true;
+    }
+    function lerSessaoAutoScanAutorizada() {
+      try {
+        if (typeof sessionStorage !== "undefined") {
+          return sessionStorage.getItem(SESSION_KEY_MONITOR_AUTOSCAN_OK) === "1";
+        }
+      } catch (_) {
+      }
+      return false;
+    }
+    function marcarSessaoAutoScanAutorizada(ativa = true) {
+      try {
+        if (typeof sessionStorage !== "undefined") {
+          if (ativa) sessionStorage.setItem(SESSION_KEY_MONITOR_AUTOSCAN_OK, "1");
+          else sessionStorage.removeItem(SESSION_KEY_MONITOR_AUTOSCAN_OK);
+        }
+      } catch (_) {
+      }
+    }
+    function removerBannerPromptAutoVarredura() {
+      const el = typeof document !== "undefined" ? document.getElementById(MONITOR_AUTOSCAN_PROMPT_ID) : null;
+      if (el && el.parentNode) el.parentNode.removeChild(el);
+    }
+    function agendarTimerAutoScanAdiado(delayMs) {
+      if (autoScanDeferTimer) {
+        clearTimeout(autoScanDeferTimer);
+        autoScanDeferTimer = null;
+      }
+      const waitMs = Math.max(500, Number(delayMs) || 0);
+      autoScanDeferTimer = setTimeout(() => {
+        autoScanDeferTimer = null;
+        verificarAutoVarreduraAgendada();
+      }, waitMs);
+      if (autoScanDeferTimer && typeof autoScanDeferTimer.unref === "function") {
+        autoScanDeferTimer.unref();
+      }
+    }
+    function renderizarBannerPromptAutoVarreduraNoJogo() {
+      if (typeof document === "undefined" || !document.body) return;
+      if (emVarredura || estaNaTelaLoginOuSemCharAtivo(document)) {
+        removerBannerPromptAutoVarredura();
+        return;
+      }
+      if (document.getElementById(MONITOR_AUTOSCAN_PROMPT_ID)) return;
+      const cfg = lerConfigMonitor();
+      const snap = carregarSnapshot();
+      const ultimaMs = Number(snap?.scannedAtMs || 0);
+      const infoUltima = ultimaMs > 0 ? fmtUtils("Última varredura há {m} min.", "Last scan {m} min ago.", { m: Math.max(1, Math.round((Date.now() - ultimaMs) / 6e4)) }) : tUtils("Nenhuma varredura registrada ainda.", "No scan recorded yet.");
+      const tema = obterTema();
+      const isLight = Boolean(tema.isLight);
+      const bg = isLight ? "#eff6ff" : "rgba(15, 23, 42, 0.94)";
+      const border = isLight ? "#2563eb" : "#38bdf8";
+      const txtColor = isLight ? "#1e3a8a" : "#e0f2fe";
+      const mutedColor = isLight ? "#475569" : "#94a3b8";
+      const pillBg = isLight ? "#dbeafe" : "rgba(56, 189, 248, 0.18)";
+      const inputBg = isLight ? "#ffffff" : "#1e293b";
+      const primaryBg = isLight ? "#2563eb" : "#0284c7";
+      const banner = document.createElement("div");
+      banner.id = MONITOR_AUTOSCAN_PROMPT_ID;
+      banner.style.cssText = [
+        "display:flex",
+        "align-items:center",
+        "justify-content:space-between",
+        "gap:10px",
+        "flex-wrap:wrap",
+        "padding:8px 12px",
+        "margin:0 0 8px 0",
+        "border-radius:8px",
+        `background:${bg}`,
+        `border:1px solid ${border}`,
+        `border-left:4px solid ${border}`,
+        `color:${txtColor}`,
+        'font-family:"Segoe UI",system-ui,-apple-system,Arial,sans-serif',
+        "font-size:12px",
+        "line-height:1.35",
+        "box-sizing:border-box",
+        "box-shadow:0 3px 10px rgba(0,0,0,0.18)"
+      ].join(";");
+      const opcoesMin = [5, 10, 15, 20, 25, 30];
+      const opcoesHtml = opcoesMin.map(
+        (m) => `<option value="${m}" ${m === 10 ? "selected" : ""}>${fmtUtils("{m} min", "{m} min", { m })}</option>`
+      ).join("");
+      banner.innerHTML = `
+            <div style="flex:1;min-width:220px;">
+                <div style="font-weight:700;">🔄 ${escaparHtml(tUtils("Auto-varredura do Monitor pronta para iniciar", "Monitor auto-scan is ready to run"))}</div>
+                <div style="margin-top:2px;font-size:11px;color:${mutedColor};">${escaparHtml(infoUltima)} ${escaparHtml(tUtils("Deseja executar agora ou programar para daqui a alguns minutos?", "Run now or schedule it for a few minutes from now?"))}</div>
+            </div>
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;flex-shrink:0;">
+                <button type="button" id="pm-mon-prompt-run-now" style="padding:5px 10px;border-radius:6px;font-size:11px;font-weight:700;cursor:pointer;background:${primaryBg};color:#ffffff;border:none;">▶ ${escaparHtml(tUtils("Executar agora", "Run now"))}</button>
+                <select id="pm-mon-prompt-delay" style="padding:4px 6px;border-radius:6px;font-size:11px;font-weight:600;background:${inputBg};color:${txtColor};border:1px solid ${border};cursor:pointer;">${opcoesHtml}</select>
+                <button type="button" id="pm-mon-prompt-defer" style="padding:5px 9px;border-radius:6px;font-size:11px;font-weight:700;cursor:pointer;background:${pillBg};color:${txtColor};border:1px solid ${border};">⏱️ ${escaparHtml(tUtils("Executar após tempo", "Schedule"))}</button>
+                <button type="button" id="pm-mon-prompt-dismiss" title="${escaparHtml(tUtils("Agora não", "Not now"))}" style="padding:4px 8px;border-radius:6px;font-size:11px;font-weight:700;cursor:pointer;background:transparent;color:${txtColor};border:1px solid ${border};">✕</button>
+            </div>
+        `;
+      inserirBannerTopoJogoMonitor(banner, false);
+      banner.querySelector("#pm-mon-prompt-run-now")?.addEventListener("click", () => {
+        removerBannerPromptAutoVarredura();
+        const nowClick = Date.now();
+        marcarSessaoAutoScanAutorizada(true);
+        salvarLockAutoVarredura({
+          owner: tabLockId,
+          startedAtMs: nowClick,
+          deferUntilMs: 0,
+          deferAutoRun: false
+        });
+        executarVarreduraConta({ auto: true });
+      });
+      banner.querySelector("#pm-mon-prompt-defer")?.addEventListener("click", () => {
+        const sel = banner.querySelector("#pm-mon-prompt-delay");
+        const mins = Math.max(5, Math.min(30, parseInt(sel?.value || "10", 10) || 10));
+        const delayMs = mins * 60 * 1e3;
+        const targetMs = Date.now() + delayMs;
+        salvarLockAutoVarredura({
+          deferUntilMs: targetMs,
+          deferAutoRun: true,
+          deferLabelMin: mins
+        });
+        removerBannerPromptAutoVarredura();
+        agendarTimerAutoScanAdiado(delayMs);
+      });
+      banner.querySelector("#pm-mon-prompt-dismiss")?.addEventListener("click", () => {
+        const intervalMs = Math.max(5, cfg.autoScanIntervalMin) * 60 * 1e3;
+        salvarLockAutoVarredura({
+          deferUntilMs: Date.now() + intervalMs,
+          deferAutoRun: false
+        });
+        removerBannerPromptAutoVarredura();
+      });
+    }
     function renderizarAvisoCalendarioNoJogo() {
       const antigo = document.getElementById(CALENDAR_BANNER_ID);
       if (antigo && antigo.parentNode) {
@@ -33857,16 +34023,53 @@ ${linhasEnviar.join("\n\n")}`;
     function verificarAutoVarreduraAgendada() {
       if (emVarredura || emTrocaChar) return;
       const cfg = lerConfigMonitor();
-      if (!cfg.autoScanEnabled) return;
+      if (!cfg.autoScanEnabled) {
+        removerBannerPromptAutoVarredura();
+        return;
+      }
       if (typeof document === "undefined" || !document.body) return;
-      if (/\/Login\.aspx/i.test(location.pathname || "") || document.querySelector('#ctl00_cphLeftColumn input[type="password"]')) return;
+      if (estaNaTelaLoginOuSemCharAtivo(document)) {
+        removerBannerPromptAutoVarredura();
+        return;
+      }
       const now = Date.now();
+      const lock = lerLockAutoVarredura();
+      const deferUntilMs = Number(lock?.deferUntilMs || 0);
+      const deferAutoRun = Boolean(lock?.deferAutoRun);
+      if (deferUntilMs > 0) {
+        if (now < deferUntilMs) {
+          removerBannerPromptAutoVarredura();
+          if (deferAutoRun && !autoScanDeferTimer) {
+            agendarTimerAutoScanAdiado(deferUntilMs - now);
+          }
+          return;
+        }
+        if (deferAutoRun && now - deferUntilMs <= AUTO_SCAN_STALE_DEFER_MS) {
+          removerBannerPromptAutoVarredura();
+          if (lock?.owner && lock.owner !== tabLockId && lock.startedAtMs && now - lock.startedAtMs < 5 * 60 * 1e3) {
+            return;
+          }
+          marcarSessaoAutoScanAutorizada(true);
+          salvarLockAutoVarredura({
+            owner: tabLockId,
+            startedAtMs: now,
+            deferUntilMs: 0,
+            deferAutoRun: false
+          });
+          executarVarreduraConta({ auto: true });
+          return;
+        }
+        salvarLockAutoVarredura({ deferUntilMs: 0, deferAutoRun: false });
+      }
       const intervalMs = Math.max(5, cfg.autoScanIntervalMin) * 60 * 1e3;
       const snap = carregarSnapshot();
-      const lock = lerLockAutoVarredura();
       const ultimaExec = Math.max(Number(snap?.scannedAtMs || 0), Number(lock?.lastCompletedAtMs || 0));
       if (ultimaExec > 0 && now - ultimaExec < intervalMs) return;
       if (lock?.owner && lock.owner !== tabLockId && lock.startedAtMs && now - lock.startedAtMs < 5 * 60 * 1e3) {
+        return;
+      }
+      if (!lerSessaoAutoScanAutorizada()) {
+        renderizarBannerPromptAutoVarreduraNoJogo();
         return;
       }
       salvarLockAutoVarredura({ owner: tabLockId, startedAtMs: now });
@@ -33874,11 +34077,14 @@ ${linhasEnviar.join("\n\n")}`;
     }
     async function executarVarreduraConta(opts = {}) {
       if (emVarredura) return;
-      if (/\/Login\.aspx/i.test(location.pathname || "") || document.querySelector('#ctl00_cphLeftColumn input[type="password"]')) {
-        erroTexto = tUtils("Faça login no Popmundo para usar o Monitor.", "Log in to Popmundo to use the Monitor.");
+      if (estaNaTelaLoginOuSemCharAtivo(document)) {
+        erroTexto = tUtils("Faça login e selecione um personagem no Popmundo para usar o Monitor.", "Log in and select a character in Popmundo to use the Monitor.");
         renderizarMonitor();
         return;
       }
+      removerBannerPromptAutoVarredura();
+      marcarSessaoAutoScanAutorizada(true);
+      salvarLockAutoVarredura({ deferUntilMs: 0, deferAutoRun: false });
       emVarredura = true;
       varreduraEhAuto = Boolean(opts && opts.auto);
       cancelarSolicitado = false;
@@ -35117,11 +35323,19 @@ ${escaparHtml(tUtils("Teste de conexão Telegram realizado com sucesso!", "Teleg
         if (b && b.parentNode) b.parentNode.removeChild(b);
         renderizarBannerVarreduraNoJogo();
       }
+      if (document.getElementById(MONITOR_AUTOSCAN_PROMPT_ID)) {
+        removerBannerPromptAutoVarredura();
+        renderizarBannerPromptAutoVarreduraNoJogo();
+      }
       if (document.getElementById(CALENDAR_BANNER_ID)) renderizarAvisoCalendarioNoJogo();
       if (estaAberto()) renderizarMonitor();
     }
     function setIdioma() {
       if (document.getElementById(MONITOR_SCAN_BANNER_ID)) renderizarBannerVarreduraNoJogo();
+      if (document.getElementById(MONITOR_AUTOSCAN_PROMPT_ID)) {
+        removerBannerPromptAutoVarredura();
+        renderizarBannerPromptAutoVarreduraNoJogo();
+      }
       if (document.getElementById(CALENDAR_BANNER_ID)) renderizarAvisoCalendarioNoJogo();
       if (estaAberto()) renderizarMonitor();
     }
@@ -35183,13 +35397,14 @@ ${escaparHtml(tUtils("Teste de conexão Telegram realizado com sucesso!", "Teleg
       estaAberto,
       restaurarSeAberto,
       escanear: executarVarreduraConta,
+      verificarAutoVarredura: verificarAutoVarreduraAgendada,
       setTema,
       setIdioma
     };
   })();
 
   // src/main.js
-  var VERSAO_SCRIPT = true ? "1.7.125" : "1.7.125";
+  var VERSAO_SCRIPT = true ? "1.7.126" : "1.7.125";
   var STORAGE_KEY_MODULO_ATIVO = "popmundo_utils_modulo_ativo_v1";
   var STORAGE_KEY_PAINEL_MIN = "popmundo_utils_painel_min_v1";
   var STORAGE_KEY_PAINEL_POS = "popmundo_utils_painel_pos_v1";

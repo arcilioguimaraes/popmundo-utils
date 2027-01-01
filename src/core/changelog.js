@@ -15,6 +15,19 @@ const CHAVES_USO_PREVIO_UTILS = [
 
 export const CHANGELOG_RELEASES = [
     {
+        version: '1.7.126',
+        date: '2027-01-01',
+        entries: [
+            {
+                scope: 'basico',
+                modulePt: 'Monitor',
+                moduleEn: 'Monitor',
+                pt: 'A auto-varredura não roda mais na tela de login nem logo ao entrar: após escolher um personagem, exibe uma barra dando opção de executar agora ou adiar/agendar entre 5 e 30 minutos (executando automaticamente após o tempo escolhido).',
+                en: 'Auto-scan no longer runs on the login screen or immediately on entry: after selecting a character, shows an in-page banner to run now or defer/schedule for 5–30 minutes (executing automatically once that time elapses).'
+            }
+        ]
+    },
+    {
         version: '1.7.125',
         date: '2026-12-31',
         entries: [
