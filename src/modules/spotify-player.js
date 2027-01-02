@@ -102,6 +102,18 @@ export const ModuloSpotifyPlayer = (() => {
         return `${window.location.origin}/World/Popmundo.aspx/Character`;
     }
 
+    function getAllServerRedirectUris() {
+        const current = getDefaultRedirectUri();
+        const hosts = ['www', '73', '74', '75', '76'];
+        const list = [current];
+        const proto = (typeof window !== 'undefined' && window.location && window.location.protocol === 'http:') ? 'http:' : 'https:';
+        hosts.forEach(h => {
+            const url = `${proto}//${h}.popmundo.com/World/Popmundo.aspx/Character`;
+            if (!list.includes(url)) list.push(url);
+        });
+        return list;
+    }
+
     function loadConfig() {
         const saved = storeGet(KEYS.CONFIG, {}) || {};
         return {
@@ -380,6 +392,15 @@ export const ModuloSpotifyPlayer = (() => {
         try {
             await exchangeCodeForToken(code, pkce);
             setStatus(tUtils('Conta Spotify conectada com sucesso!', 'Spotify account connected!'), false);
+            if (pkce.returnUrl && /^https?:\/\//i.test(pkce.returnUrl)) {
+                try {
+                    const ret = new URL(pkce.returnUrl);
+                    if (ret.origin !== window.location.origin) {
+                        window.location.replace(ret.href);
+                        return true;
+                    }
+                } catch (_) {}
+            }
         } catch (err) {
             setStatus(fmtUtils('Erro ao autenticar no Spotify: {msg}', 'Spotify auth failed: {msg}', { msg: err.message }), true);
         }
@@ -1453,6 +1474,7 @@ export const ModuloSpotifyPlayer = (() => {
     function renderSetupHtml() {
         const cfg = loadConfig();
         const suggestedUri = getDefaultRedirectUri();
+        const allUris = getAllServerRedirectUris();
         const tema = obterTema();
         const isDark = !tema.isLight;
         return `
@@ -1466,11 +1488,20 @@ export const ModuloSpotifyPlayer = (() => {
                 </div>
                 <div style="font-size:10.5px;color:${tema.muted || '#94a3b8'};line-height:1.45;background:${tema.surface || '#131722'};padding:7px 8px;border-radius:6px;border:1px solid ${tema.cardBorder || '#262e42'};">
                     <div>1. ${escapeHtml(tUtils('Acesse', 'Open'))} <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener noreferrer" style="color:${isDark ? '#86efac' : '#15803d'};font-weight:700;">developer.spotify.com/dashboard ↗</a> ${escapeHtml(tUtils('e clique em Create app.', 'and click Create app.'))}</div>
-                    <div>2. ${escapeHtml(tUtils('Em Redirect URIs, adicione exatamente:', 'Under Redirect URIs, add exactly:'))}</div>
+                    <div>2. ${escapeHtml(tUtils('Em Redirect URIs, o Spotify exige URL exata (sem "*"), mas depois de conectado funciona em todos os servidores:', 'In Redirect URIs, Spotify requires exact URLs (no "*"), though once connected it works across all servers:'))}</div>
                     <div style="display:flex;gap:4px;margin:4px 0;">
                         <input type="text" id="pmsp-setup-uri" class="pmsp-input" value="${escapeHtml(cfg.redirectUri || suggestedUri)}" style="font-size:10px;padding:4px 6px;">
-                        <button type="button" class="pmsp-btn-sec" id="pmsp-copy-uri" style="white-space:nowrap;">📋</button>
+                        <button type="button" class="pmsp-btn-sec" id="pmsp-copy-uri" title="${escapeHtml(tUtils('Copiar esta URL', 'Copy this URL'))}" style="white-space:nowrap;">📋</button>
                     </div>
+                    <div style="display:flex;gap:4px;margin:4px 0;">
+                        <button type="button" class="pmsp-btn-sec" id="pmsp-copy-all-uris" style="flex:1;font-size:10px;padding:4px 6px;">📋 ${escapeHtml(tUtils('Copiar todos os servidores (73, 74, 75, 76, www)', 'Copy all servers (73, 74, 75, 76, www)'))}</button>
+                    </div>
+                    <details id="pmsp-setup-uris-all" style="margin:4px 0;">
+                        <summary style="cursor:pointer;font-size:10px;color:${isDark ? '#86efac' : '#15803d'};user-select:none;">${escapeHtml(tUtils('Ver lista completa de URLs dos servidores', 'View full server URL list'))} (${allUris.length})</summary>
+                        <div style="margin-top:4px;display:flex;flex-direction:column;gap:3px;">
+                            ${allUris.map(u => `<div style="font-size:9.5px;word-break:break-all;padding:2px 4px;border-radius:4px;background:rgba(255,255,255,0.04);">${escapeHtml(u)}</div>`).join('')}
+                        </div>
+                    </details>
                     <div>3. ${escapeHtml(tUtils('Marque "Web API", copie o Client ID e cole abaixo:', 'Check "Web API", copy the Client ID, and paste below:'))}</div>
                 </div>
                 <label style="display:flex;flex-direction:column;gap:3px;">
@@ -1788,6 +1819,12 @@ export const ModuloSpotifyPlayer = (() => {
                 saveConfig({ redirectUri: val });
                 try { navigator.clipboard?.writeText(val); } catch (_) {}
                 setStatus(tUtils('Redirect URI copiada!', 'Redirect URI copied!'), false);
+            });
+            bodyEl.querySelector('#pmsp-copy-all-uris')?.addEventListener('click', () => {
+                const all = getAllServerRedirectUris();
+                const txt = all.join('\n');
+                try { navigator.clipboard?.writeText(txt); } catch (_) {}
+                setStatus(fmtUtils('{n} Redirect URIs copiadas! Adicione todas no app do Spotify.', '{n} Redirect URIs copied! Add all of them in your Spotify app.', { n: all.length }), false);
             });
             bodyEl.querySelector('#pmsp-btn-connect')?.addEventListener('click', () => {
                 const cid = String(bodyEl.querySelector('#pmsp-setup-clientid')?.value || '').trim();

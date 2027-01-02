@@ -73,7 +73,7 @@ const AUTO_SCAN_STALE_DEFER_MS = 60 * 60 * 1000;
 const HEALTH_MOOD_THRESHOLD = 80;
 const BH_COOLDOWN_DAYS = 60;
 const MAX_DIARY_PAGES = 2;
-const MAX_SONGS_UNCACHED_PER_CHAR = 15;
+const MAX_SONGS_UNCACHED_PER_CHAR = 20;
 const SAFE_REQ_MIN_MS = 950;
 const SAFE_REQ_MAX_MS = 1300;
 const CALENDAR_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
@@ -1238,6 +1238,25 @@ export function calcularDiasCalendarioDesde(dateStr, nowOpt = null) {
     return Math.floor((endUtc - startUtc) / 86400000);
 }
 
+function detectarIconeVendaMusicaRow(tr) {
+    if (!tr || !tr.querySelectorAll) return false;
+    const imgs = Array.from(tr.querySelectorAll('img') || []);
+    return imgs.some(img => {
+        const meta = `${img.getAttribute?.('src') || ''} ${img.getAttribute?.('alt') || ''} ${img.getAttribute?.('title') || ''}`;
+        if (/\b(?:note|music|song|nota)\b/i.test(meta) && !/money|bag|coin|sale|sell|saco|cash|dollar|gold/i.test(meta)) {
+            return false;
+        }
+        return /money|bag|coin|sale|sell|market|cash|dollar|currency|saco|venda|dinheiro/i.test(meta);
+    });
+}
+
+function extrairDataEscritaLinhaMusica(tr) {
+    if (!tr) return '';
+    const txt = limparTexto(tr.textContent);
+    const m = /\b(\d{1,2}\/\d{1,2}\/\d{4}|\d{4}-\d{1,2}-\d{1,2})\b/.exec(txt);
+    return m ? m[1] : '';
+}
+
 /**
  * Extrai a lista ordenada (mais recente -> mais antiga) de músicas finalizadas em /Character/Songs.
  * Ignora a caixa "Compondo músicas" (em andamento).
@@ -1257,9 +1276,10 @@ export function extrairListaMusicasPersonagem(docSongs, baseUrl = 'https://www.p
         if (a.closest?.('h2, thead, th, .pager, .pagination, [id*="Pager"], #ppm-sidemenu, #ctl00_cphRightColumn')) continue;
 
         const parentBox = a.closest?.('.box');
+        let tituloBox = '';
         if (parentBox) {
             const h2Box = parentBox.querySelector?.('h2');
-            const tituloBox = limparTexto(h2Box?.textContent);
+            tituloBox = limparTexto(h2Box?.textContent);
             if (tituloBox && /compondo\s+m[úu]sicas|composing\s+songs|menu|filtrar|filter|op[çc][õo]es|options/i.test(tituloBox)) {
                 continue;
             }
@@ -1278,8 +1298,8 @@ export function extrairListaMusicasPersonagem(docSongs, baseUrl = 'https://www.p
         } else if (!ignorarRotaExataRe.test(href)) {
             const emTabelaOuBoxMusicas = Boolean(a.closest?.('table') || (
                 parentBox &&
-                /m[úu]sicas\s+novas|new\s+songs|repert[óo]rio|repertoire|m[úu]sicas\s+lan[çc]adas|released\s+songs|can[çc][õo]es|songs/i.test(
-                    limparTexto(parentBox.querySelector?.('h2')?.textContent)
+                /m[úu]sicas\s+novas|new\s+songs|repert[óo]rio|repertoire|m[úu]sicas\s+lan[çc]adas|released\s+songs|m[úu]sicas\s+conhecidas|known\s+songs|can[çc][õo]es|songs/i.test(
+                    tituloBox
                 )
             ));
             if (emTabelaOuBoxMusicas) {
@@ -1298,7 +1318,23 @@ export function extrairListaMusicasPersonagem(docSongs, baseUrl = 'https://www.p
         try {
             url = new URL(href, baseUrl).href;
         } catch (_) { /* ignore */ }
-        out.push({ songId, name, url });
+
+        const tr = a.closest?.('tr');
+        const writtenDate = extrairDataEscritaLinhaMusica(tr);
+        const parsedUtc = writtenDate ? parseDataCalendarioUtc(writtenDate) : NaN;
+        const writtenUtc = Number.isFinite(parsedUtc) ? parsedUtc : null;
+        const forSale = detectarIconeVendaMusicaRow(tr);
+        const section = (writtenUtc !== null || /conhecid|known/i.test(tituloBox)) ? 'known' : 'new';
+
+        out.push({
+            songId,
+            name,
+            url,
+            forSale,
+            writtenDate,
+            writtenUtc,
+            section
+        });
     }
 
     return out;
@@ -1371,6 +1407,110 @@ export function extrairDetalhesMusicaMonitor(docSong, fallbackName = '') {
         writtenDate,
         authorName,
         authorId
+    };
+}
+
+/**
+ * Avalia qual é a BH (26/26) própria mais recente de uma lista de músicas, evitando que
+ * músicas antigas paradas em "Músicas novas prontas para o lançamento" (ou à venda)
+ * mascarem uma BH composta mais recentemente em "Músicas conhecidas".
+ */
+export async function resolverMelhorBhPorMusicas(lista, {
+    cache = {},
+    fetchDetalhes = null,
+    age = null,
+    charId = '',
+    charName = '',
+    maxUncached = MAX_SONGS_UNCACHED_PER_CHAR,
+    nowOpt = null,
+    shouldCancel = null
+} = {}) {
+    if (typeof age === 'number' && age < 16) {
+        return { bhStatus: avaliarBhPersonagem(null, nowOpt, age), cacheAlterado: false };
+    }
+    if (!Array.isArray(lista) || !lista.length) {
+        return {
+            bhStatus: { status: 'none', age, songName: '', writtenDate: '', daysSince: null, daysRemaining: null, ready: false, totalSongs: 0 },
+            cacheAlterado: false
+        };
+    }
+
+    const normChar = normalizarComparacao(charName || '');
+    const strCharId = String(charId || '').trim();
+    const avaliarCandidataBh = (info) => {
+        if (!info || !info.isBh || !info.writtenDate) return null;
+        const autorConfere =
+            (!info.authorId && !info.authorName) ||
+            (strCharId && info.authorId && strCharId === String(info.authorId)) ||
+            (normChar && info.authorName && normalizarComparacao(info.authorName) === normChar);
+        if (!autorConfere) return null;
+        const writtenUtc = parseDataCalendarioUtc(info.writtenDate);
+        if (!Number.isFinite(writtenUtc)) return null;
+        return { info, writtenUtc };
+    };
+
+    let melhor = null;
+    const atualizarMelhor = (info) => {
+        const cand = avaliarCandidataBh(info);
+        if (!cand) return;
+        if (!melhor || cand.writtenUtc > melhor.writtenUtc) {
+            melhor = cand;
+        }
+    };
+
+    const semCache = [];
+    for (const item of lista) {
+        const cached = cache[item.songId] || null;
+        const cacheValido = cached && typeof cached.mel === 'number' && typeof cached.letN === 'number';
+        if (cacheValido) {
+            atualizarMelhor(cached);
+        } else {
+            semCache.push(item);
+        }
+    }
+
+    // Prioridade: 1) Novas sem ícone de venda -> 2) Conhecidas (ordenadas por data) -> 3) Novas à venda (💰)
+    const filaOrdenada = [
+        ...semCache.filter(it => it.section !== 'known' && !it.forSale),
+        ...semCache.filter(it => it.section === 'known'),
+        ...semCache.filter(it => it.section !== 'known' && it.forSale)
+    ];
+
+    let cacheAlterado = false;
+    let fetchesSemCache = 0;
+
+    for (const item of filaOrdenada) {
+        if (typeof shouldCancel === 'function' && shouldCancel()) break;
+        if (item.section === 'known' && item.writtenUtc !== null && melhor && item.writtenUtc <= melhor.writtenUtc) {
+            continue;
+        }
+        if (fetchesSemCache >= maxUncached) break;
+        fetchesSemCache += 1;
+
+        const parsed = typeof fetchDetalhes === 'function' ? await fetchDetalhes(item) : null;
+        if (!parsed) continue;
+
+        const info = {
+            songId: item.songId,
+            name: parsed.name || item.name,
+            mel: parsed.mel,
+            letN: parsed.letN,
+            isBh: parsed.isBh,
+            writtenDate: parsed.writtenDate || item.writtenDate || '',
+            authorName: parsed.authorName || '',
+            authorId: parsed.authorId || ''
+        };
+        cache[item.songId] = info;
+        cacheAlterado = true;
+        atualizarMelhor(info);
+    }
+
+    if (melhor) {
+        return { bhStatus: avaliarBhPersonagem(melhor.info, nowOpt, age), cacheAlterado };
+    }
+    return {
+        bhStatus: { status: 'none', age, songName: '', writtenDate: '', daysSince: null, daysRemaining: null, ready: false, totalSongs: lista.length },
+        cacheAlterado
     };
 }
 
@@ -4402,50 +4542,21 @@ export const ModuloMonitor = (() => {
         }
 
         const cache = carregarCacheMusicas();
-        let cacheAlterado = false;
-        let fetchesSemCache = 0;
-        const normChar = normalizarComparacao(overviewInfo?.name || '');
-        const charId = String(overviewInfo?.id || '').trim();
-
-        for (const item of lista) {
-            if (cancelarSolicitado) break;
-            let info = cache[item.songId] || null;
-            const cacheValido = info && typeof info.mel === 'number' && typeof info.letN === 'number';
-            if (!cacheValido) {
-                if (fetchesSemCache >= MAX_SONGS_UNCACHED_PER_CHAR) break;
-                fetchesSemCache += 1;
+        const { bhStatus, cacheAlterado } = await resolverMelhorBhPorMusicas(lista, {
+            cache,
+            age,
+            charId: String(overviewInfo?.id || '').trim(),
+            charName: overviewInfo?.name || '',
+            maxUncached: MAX_SONGS_UNCACHED_PER_CHAR,
+            shouldCancel: () => cancelarSolicitado,
+            fetchDetalhes: async (item) => {
                 const pagSong = await buscarDocFetch(item.url);
-                const parsed = extrairDetalhesMusicaMonitor(pagSong.doc, item.name);
-                if (parsed) {
-                    info = {
-                        songId: item.songId,
-                        name: parsed.name || item.name,
-                        mel: parsed.mel,
-                        letN: parsed.letN,
-                        isBh: parsed.isBh,
-                        writtenDate: parsed.writtenDate || '',
-                        authorName: parsed.authorName || '',
-                        authorId: parsed.authorId || ''
-                    };
-                    cache[item.songId] = info;
-                    cacheAlterado = true;
-                }
+                return extrairDetalhesMusicaMonitor(pagSong.doc, item.name);
             }
-            if (!info || !info.isBh) continue;
-
-            // Garante que a BH foi composta pelo próprio personagem (caso haja música adquirida)
-            const autorConfere =
-                (!info.authorId && !info.authorName) ||
-                (charId && info.authorId && charId === String(info.authorId)) ||
-                (normChar && info.authorName && normalizarComparacao(info.authorName) === normChar);
-            if (!autorConfere) continue;
-
-            if (cacheAlterado) salvarCacheMusicas(cache);
-            return avaliarBhPersonagem(info, null, age);
-        }
+        });
 
         if (cacheAlterado) salvarCacheMusicas(cache);
-        return { status: 'none', age, songName: '', writtenDate: '', daysSince: null, daysRemaining: null, ready: false, totalSongs: lista.length };
+        return bhStatus;
     }
 
     function montarRegistroPersonagem(overview, nomeFallback, diaryAnalysis, isCurrent, bhStatus = null, spouseInfo = null) {

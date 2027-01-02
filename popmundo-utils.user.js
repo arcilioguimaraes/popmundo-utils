@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Popmundo Utils
 // @namespace    http://tampermonkey.net/
-// @version      1.7.152
+// @version      1.7.154
 // @description  Núcleo do Popmundo Utils (PT/EN), temas, visual adaptado, botão Guias, Monitor, Spotify Player, YouTube Player & Mini Player, BestAppearance e suporte a Popmundo Utils - Complementos.
 // @author       Arcilio Guimarães
 // @match        https://*.popmundo.com/*
@@ -1563,6 +1563,39 @@
     "popmundo_tg_quests_v1"
   ];
   var CHANGELOG_RELEASES = [
+    {
+      version: "1.7.154",
+      date: "2027-01-02",
+      entries: [
+        {
+          scope: "base",
+          modulePt: "Monitor",
+          moduleEn: "Monitor",
+          pt: 'Corrigida a identificação da última BH em personagens que mantêm músicas antigas ou à venda em "Músicas novas prontas para o lançamento": o Monitor agora compara todas as BHs encontradas pela data real de composição ("Escrita em") e prioriza músicas novas não anunciadas e "Músicas conhecidas", garantindo que uma BH mais recente não seja mascarada por uma antiga.',
+          en: 'Fixed latest BH detection for characters with older or for-sale songs sitting in "New songs ready for release": Monitor now compares authored BHs by composition date ("Written on") and prioritizes regular new songs and "Known songs" so a recent BH is never masked by an older unreleased/for-sale one.'
+        },
+        {
+          scope: "complementos",
+          modulePt: "Char - Interação",
+          moduleEn: "Char - Interaction",
+          pt: 'Caixa "Somente por telefone" (minimizável e expansível) adicionada com opção para usar no Iniciar, seleção independente de personagens com "Selecionar todos" / "Desmarcar todos" e botão "Ligar nos chars marcados" (não muda de local e tenta na ordem 1ª Ligar para papear ▸ 2ª Fofocar ao telefone ▸ 3ª Passar trote), além de "Selecionar todos" / "Desmarcar todos" em "Todos os chars".',
+          en: 'Collapsible "Phone only" section added with Start-button toggle, independent character checklist with "Select all" / "Unselect all", and "Call on checked chars" button (no location moves; strictly tries 1st Chat by phone ▸ 2nd Gossip on the phone ▸ 3rd Prank call), plus "Select all" / "Unselect all" in "All chars".'
+        }
+      ]
+    },
+    {
+      version: "1.7.153",
+      date: "2027-01-02",
+      entries: [
+        {
+          scope: "base",
+          modulePt: "Spotify Player",
+          moduleEn: "Spotify Player",
+          pt: "Tela de conexão do Spotify Player atualizada com botão para copiar de uma vez as Redirect URIs de todos os servidores do Popmundo (73, 74, 75, 76 e www) e redirecionamento automático de volta ao servidor de origem após autenticar quando necessário.",
+          en: "Updated Spotify Player setup screen with one-click copy for all Popmundo server Redirect URIs (73, 74, 75, 76, and www) and automatic post-login redirect back to the originating server when needed."
+        }
+      ]
+    },
     {
       version: "1.7.152",
       date: "2027-01-02",
@@ -32022,7 +32055,7 @@
   var HEALTH_MOOD_THRESHOLD = 80;
   var BH_COOLDOWN_DAYS = 60;
   var MAX_DIARY_PAGES = 2;
-  var MAX_SONGS_UNCACHED_PER_CHAR = 15;
+  var MAX_SONGS_UNCACHED_PER_CHAR = 20;
   var SAFE_REQ_MIN_MS = 950;
   var SAFE_REQ_MAX_MS = 1300;
   var CALENDAR_CACHE_TTL_MS = 6 * 60 * 60 * 1e3;
@@ -33003,6 +33036,23 @@
     if (!Number.isFinite(endUtc)) return null;
     return Math.floor((endUtc - startUtc) / 864e5);
   }
+  function detectarIconeVendaMusicaRow(tr) {
+    if (!tr || !tr.querySelectorAll) return false;
+    const imgs = Array.from(tr.querySelectorAll("img") || []);
+    return imgs.some((img) => {
+      const meta = `${img.getAttribute?.("src") || ""} ${img.getAttribute?.("alt") || ""} ${img.getAttribute?.("title") || ""}`;
+      if (/\b(?:note|music|song|nota)\b/i.test(meta) && !/money|bag|coin|sale|sell|saco|cash|dollar|gold/i.test(meta)) {
+        return false;
+      }
+      return /money|bag|coin|sale|sell|market|cash|dollar|currency|saco|venda|dinheiro/i.test(meta);
+    });
+  }
+  function extrairDataEscritaLinhaMusica(tr) {
+    if (!tr) return "";
+    const txt = limparTexto(tr.textContent);
+    const m = /\b(\d{1,2}\/\d{1,2}\/\d{4}|\d{4}-\d{1,2}-\d{1,2})\b/.exec(txt);
+    return m ? m[1] : "";
+  }
   function extrairListaMusicasPersonagem(docSongs, baseUrl = "https://www.popmundo.com") {
     if (!docSongs) return [];
     const scope = docSongs.querySelector?.("#ppm-content, #ctl00_cphLeftColumn") || docSongs.body || docSongs;
@@ -33015,9 +33065,10 @@
     for (const a of links) {
       if (a.closest?.('h2, thead, th, .pager, .pagination, [id*="Pager"], #ppm-sidemenu, #ctl00_cphRightColumn')) continue;
       const parentBox = a.closest?.(".box");
+      let tituloBox = "";
       if (parentBox) {
         const h2Box = parentBox.querySelector?.("h2");
-        const tituloBox = limparTexto(h2Box?.textContent);
+        tituloBox = limparTexto(h2Box?.textContent);
         if (tituloBox && /compondo\s+m[úu]sicas|composing\s+songs|menu|filtrar|filter|op[çc][õo]es|options/i.test(tituloBox)) {
           continue;
         }
@@ -33031,8 +33082,8 @@
       if (m) {
         songId = String(m[1] || m[2] || "");
       } else if (!ignorarRotaExataRe.test(href)) {
-        const emTabelaOuBoxMusicas = Boolean(a.closest?.("table") || parentBox && /m[úu]sicas\s+novas|new\s+songs|repert[óo]rio|repertoire|m[úu]sicas\s+lan[çc]adas|released\s+songs|can[çc][õo]es|songs/i.test(
-          limparTexto(parentBox.querySelector?.("h2")?.textContent)
+        const emTabelaOuBoxMusicas = Boolean(a.closest?.("table") || parentBox && /m[úu]sicas\s+novas|new\s+songs|repert[óo]rio|repertoire|m[úu]sicas\s+lan[çc]adas|released\s+songs|m[úu]sicas\s+conhecidas|known\s+songs|can[çc][õo]es|songs/i.test(
+          tituloBox
         ));
         if (emTabelaOuBoxMusicas) {
           const mNum = /[\/=](\d+)(?:[/?#&]|$)/.exec(href);
@@ -33050,7 +33101,21 @@
         url = new URL(href, baseUrl).href;
       } catch (_) {
       }
-      out.push({ songId, name, url });
+      const tr = a.closest?.("tr");
+      const writtenDate = extrairDataEscritaLinhaMusica(tr);
+      const parsedUtc = writtenDate ? parseDataCalendarioUtc(writtenDate) : NaN;
+      const writtenUtc = Number.isFinite(parsedUtc) ? parsedUtc : null;
+      const forSale = detectarIconeVendaMusicaRow(tr);
+      const section = writtenUtc !== null || /conhecid|known/i.test(tituloBox) ? "known" : "new";
+      out.push({
+        songId,
+        name,
+        url,
+        forSale,
+        writtenDate,
+        writtenUtc,
+        section
+      });
     }
     return out;
   }
@@ -33110,6 +33175,91 @@
       writtenDate,
       authorName,
       authorId
+    };
+  }
+  async function resolverMelhorBhPorMusicas(lista, {
+    cache = {},
+    fetchDetalhes = null,
+    age = null,
+    charId = "",
+    charName = "",
+    maxUncached = MAX_SONGS_UNCACHED_PER_CHAR,
+    nowOpt = null,
+    shouldCancel = null
+  } = {}) {
+    if (typeof age === "number" && age < 16) {
+      return { bhStatus: avaliarBhPersonagem(null, nowOpt, age), cacheAlterado: false };
+    }
+    if (!Array.isArray(lista) || !lista.length) {
+      return {
+        bhStatus: { status: "none", age, songName: "", writtenDate: "", daysSince: null, daysRemaining: null, ready: false, totalSongs: 0 },
+        cacheAlterado: false
+      };
+    }
+    const normChar = normalizarComparacao(charName || "");
+    const strCharId = String(charId || "").trim();
+    const avaliarCandidataBh = (info) => {
+      if (!info || !info.isBh || !info.writtenDate) return null;
+      const autorConfere = !info.authorId && !info.authorName || strCharId && info.authorId && strCharId === String(info.authorId) || normChar && info.authorName && normalizarComparacao(info.authorName) === normChar;
+      if (!autorConfere) return null;
+      const writtenUtc = parseDataCalendarioUtc(info.writtenDate);
+      if (!Number.isFinite(writtenUtc)) return null;
+      return { info, writtenUtc };
+    };
+    let melhor = null;
+    const atualizarMelhor = (info) => {
+      const cand = avaliarCandidataBh(info);
+      if (!cand) return;
+      if (!melhor || cand.writtenUtc > melhor.writtenUtc) {
+        melhor = cand;
+      }
+    };
+    const semCache = [];
+    for (const item of lista) {
+      const cached = cache[item.songId] || null;
+      const cacheValido = cached && typeof cached.mel === "number" && typeof cached.letN === "number";
+      if (cacheValido) {
+        atualizarMelhor(cached);
+      } else {
+        semCache.push(item);
+      }
+    }
+    const filaOrdenada = [
+      ...semCache.filter((it) => it.section !== "known" && !it.forSale),
+      ...semCache.filter((it) => it.section === "known"),
+      ...semCache.filter((it) => it.section !== "known" && it.forSale)
+    ];
+    let cacheAlterado = false;
+    let fetchesSemCache = 0;
+    for (const item of filaOrdenada) {
+      if (typeof shouldCancel === "function" && shouldCancel()) break;
+      if (item.section === "known" && item.writtenUtc !== null && melhor && item.writtenUtc <= melhor.writtenUtc) {
+        continue;
+      }
+      if (fetchesSemCache >= maxUncached) break;
+      fetchesSemCache += 1;
+      const parsed = typeof fetchDetalhes === "function" ? await fetchDetalhes(item) : null;
+      if (!parsed) continue;
+      const info = {
+        songId: item.songId,
+        name: parsed.name || item.name,
+        mel: parsed.mel,
+        letN: parsed.letN,
+        isBh: parsed.isBh,
+        writtenDate: parsed.writtenDate || item.writtenDate || "",
+        authorName: parsed.authorName || "",
+        authorId: parsed.authorId || ""
+      };
+      cache[item.songId] = info;
+      cacheAlterado = true;
+      atualizarMelhor(info);
+    }
+    if (melhor) {
+      return { bhStatus: avaliarBhPersonagem(melhor.info, nowOpt, age), cacheAlterado };
+    }
+    return {
+      bhStatus: { status: "none", age, songName: "", writtenDate: "", daysSince: null, daysRemaining: null, ready: false, totalSongs: lista.length },
+      cacheAlterado
     };
   }
   function avaliarBhPersonagem(bhSong, nowOpt = null, age = null) {
@@ -35728,42 +35878,20 @@ ${earlyLines.join("\n")}`);
         return { status: "none", age, songName: "", writtenDate: "", daysSince: null, daysRemaining: null, ready: false, totalSongs: 0 };
       }
       const cache = carregarCacheMusicas();
-      let cacheAlterado = false;
-      let fetchesSemCache = 0;
-      const normChar = normalizarComparacao(overviewInfo?.name || "");
-      const charId = String(overviewInfo?.id || "").trim();
-      for (const item of lista) {
-        if (cancelarSolicitado) break;
-        let info = cache[item.songId] || null;
-        const cacheValido = info && typeof info.mel === "number" && typeof info.letN === "number";
-        if (!cacheValido) {
-          if (fetchesSemCache >= MAX_SONGS_UNCACHED_PER_CHAR) break;
-          fetchesSemCache += 1;
+      const { bhStatus, cacheAlterado } = await resolverMelhorBhPorMusicas(lista, {
+        cache,
+        age,
+        charId: String(overviewInfo?.id || "").trim(),
+        charName: overviewInfo?.name || "",
+        maxUncached: MAX_SONGS_UNCACHED_PER_CHAR,
+        shouldCancel: () => cancelarSolicitado,
+        fetchDetalhes: async (item) => {
           const pagSong = await buscarDocFetch(item.url);
-          const parsed = extrairDetalhesMusicaMonitor(pagSong.doc, item.name);
-          if (parsed) {
-            info = {
-              songId: item.songId,
-              name: parsed.name || item.name,
-              mel: parsed.mel,
-              letN: parsed.letN,
-              isBh: parsed.isBh,
-              writtenDate: parsed.writtenDate || "",
-              authorName: parsed.authorName || "",
-              authorId: parsed.authorId || ""
-            };
-            cache[item.songId] = info;
-            cacheAlterado = true;
-          }
+          return extrairDetalhesMusicaMonitor(pagSong.doc, item.name);
         }
-        if (!info || !info.isBh) continue;
-        const autorConfere = !info.authorId && !info.authorName || charId && info.authorId && charId === String(info.authorId) || normChar && info.authorName && normalizarComparacao(info.authorName) === normChar;
-        if (!autorConfere) continue;
-        if (cacheAlterado) salvarCacheMusicas(cache);
-        return avaliarBhPersonagem(info, null, age);
-      }
+      });
       if (cacheAlterado) salvarCacheMusicas(cache);
-      return { status: "none", age, songName: "", writtenDate: "", daysSince: null, daysRemaining: null, ready: false, totalSongs: lista.length };
+      return bhStatus;
     }
     function montarRegistroPersonagem(overview, nomeFallback, diaryAnalysis, isCurrent, bhStatus = null, spouseInfo = null) {
       const info = {
@@ -37573,6 +37701,17 @@ ${escaparHtml(tUtils("Teste de conexão Telegram realizado com sucesso!", "Teleg
     function getDefaultRedirectUri() {
       return `${window.location.origin}/World/Popmundo.aspx/Character`;
     }
+    function getAllServerRedirectUris() {
+      const current = getDefaultRedirectUri();
+      const hosts = ["www", "73", "74", "75", "76"];
+      const list = [current];
+      const proto = typeof window !== "undefined" && window.location && window.location.protocol === "http:" ? "http:" : "https:";
+      hosts.forEach((h) => {
+        const url = `${proto}//${h}.popmundo.com/World/Popmundo.aspx/Character`;
+        if (!list.includes(url)) list.push(url);
+      });
+      return list;
+    }
     function loadConfig() {
       const saved = storeGet(KEYS2.CONFIG, {}) || {};
       return {
@@ -37818,6 +37957,16 @@ ${escaparHtml(tUtils("Teste de conexão Telegram realizado com sucesso!", "Teleg
       try {
         await exchangeCodeForToken(code, pkce);
         setStatus(tUtils("Conta Spotify conectada com sucesso!", "Spotify account connected!"), false);
+        if (pkce.returnUrl && /^https?:\/\//i.test(pkce.returnUrl)) {
+          try {
+            const ret = new URL(pkce.returnUrl);
+            if (ret.origin !== window.location.origin) {
+              window.location.replace(ret.href);
+              return true;
+            }
+          } catch (_) {
+          }
+        }
       } catch (err) {
         setStatus(fmtUtils("Erro ao autenticar no Spotify: {msg}", "Spotify auth failed: {msg}", { msg: err.message }), true);
       }
@@ -38798,6 +38947,7 @@ ${escaparHtml(tUtils("Teste de conexão Telegram realizado com sucesso!", "Teleg
     function renderSetupHtml() {
       const cfg = loadConfig();
       const suggestedUri = getDefaultRedirectUri();
+      const allUris = getAllServerRedirectUris();
       const tema = obterTema();
       const isDark = !tema.isLight;
       return `
@@ -38811,11 +38961,20 @@ ${escaparHtml(tUtils("Teste de conexão Telegram realizado com sucesso!", "Teleg
                 </div>
                 <div style="font-size:10.5px;color:${tema.muted || "#94a3b8"};line-height:1.45;background:${tema.surface || "#131722"};padding:7px 8px;border-radius:6px;border:1px solid ${tema.cardBorder || "#262e42"};">
                     <div>1. ${escapeHtml(tUtils("Acesse", "Open"))} <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener noreferrer" style="color:${isDark ? "#86efac" : "#15803d"};font-weight:700;">developer.spotify.com/dashboard ↗</a> ${escapeHtml(tUtils("e clique em Create app.", "and click Create app."))}</div>
-                    <div>2. ${escapeHtml(tUtils("Em Redirect URIs, adicione exatamente:", "Under Redirect URIs, add exactly:"))}</div>
+                    <div>2. ${escapeHtml(tUtils('Em Redirect URIs, o Spotify exige URL exata (sem "*"), mas depois de conectado funciona em todos os servidores:', 'In Redirect URIs, Spotify requires exact URLs (no "*"), though once connected it works across all servers:'))}</div>
                     <div style="display:flex;gap:4px;margin:4px 0;">
                         <input type="text" id="pmsp-setup-uri" class="pmsp-input" value="${escapeHtml(cfg.redirectUri || suggestedUri)}" style="font-size:10px;padding:4px 6px;">
-                        <button type="button" class="pmsp-btn-sec" id="pmsp-copy-uri" style="white-space:nowrap;">📋</button>
+                        <button type="button" class="pmsp-btn-sec" id="pmsp-copy-uri" title="${escapeHtml(tUtils("Copiar esta URL", "Copy this URL"))}" style="white-space:nowrap;">📋</button>
                     </div>
+                    <div style="display:flex;gap:4px;margin:4px 0;">
+                        <button type="button" class="pmsp-btn-sec" id="pmsp-copy-all-uris" style="flex:1;font-size:10px;padding:4px 6px;">📋 ${escapeHtml(tUtils("Copiar todos os servidores (73, 74, 75, 76, www)", "Copy all servers (73, 74, 75, 76, www)"))}</button>
+                    </div>
+                    <details id="pmsp-setup-uris-all" style="margin:4px 0;">
+                        <summary style="cursor:pointer;font-size:10px;color:${isDark ? "#86efac" : "#15803d"};user-select:none;">${escapeHtml(tUtils("Ver lista completa de URLs dos servidores", "View full server URL list"))} (${allUris.length})</summary>
+                        <div style="margin-top:4px;display:flex;flex-direction:column;gap:3px;">
+                            ${allUris.map((u) => `<div style="font-size:9.5px;word-break:break-all;padding:2px 4px;border-radius:4px;background:rgba(255,255,255,0.04);">${escapeHtml(u)}</div>`).join("")}
+                        </div>
+                    </details>
                     <div>3. ${escapeHtml(tUtils('Marque "Web API", copie o Client ID e cole abaixo:', 'Check "Web API", copy the Client ID, and paste below:'))}</div>
                 </div>
                 <label style="display:flex;flex-direction:column;gap:3px;">
@@ -39104,6 +39263,15 @@ ${escaparHtml(tUtils("Teste de conexão Telegram realizado com sucesso!", "Teleg
           }
           setStatus(tUtils("Redirect URI copiada!", "Redirect URI copied!"), false);
         });
+        bodyEl.querySelector("#pmsp-copy-all-uris")?.addEventListener("click", () => {
+          const all = getAllServerRedirectUris();
+          const txt = all.join("\n");
+          try {
+            navigator.clipboard?.writeText(txt);
+          } catch (_) {
+          }
+          setStatus(fmtUtils("{n} Redirect URIs copiadas! Adicione todas no app do Spotify.", "{n} Redirect URIs copied! Add all of them in your Spotify app.", { n: all.length }), false);
+        });
         bodyEl.querySelector("#pmsp-btn-connect")?.addEventListener("click", () => {
           const cid = String(bodyEl.querySelector("#pmsp-setup-clientid")?.value || "").trim();
           const ruri = String(bodyEl.querySelector("#pmsp-setup-uri")?.value || getDefaultRedirectUri()).trim();
@@ -39381,7 +39549,7 @@ ${escaparHtml(tUtils("Teste de conexão Telegram realizado com sucesso!", "Teleg
   })();
 
   // src/main.js
-  var VERSAO_SCRIPT = true ? "1.7.152" : "1.7.125";
+  var VERSAO_SCRIPT = true ? "1.7.154" : "1.7.125";
   var STORAGE_KEY_MODULO_ATIVO = "popmundo_utils_modulo_ativo_v1";
   var STORAGE_KEY_PAINEL_MIN = "popmundo_utils_painel_min_v1";
   var STORAGE_KEY_PAINEL_POS = "popmundo_utils_painel_pos_v1";

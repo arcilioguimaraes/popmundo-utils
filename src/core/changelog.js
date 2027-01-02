@@ -15,6 +15,39 @@ const CHAVES_USO_PREVIO_UTILS = [
 
 export const CHANGELOG_RELEASES = [
     {
+        version: '1.7.154',
+        date: '2027-01-02',
+        entries: [
+            {
+                scope: 'base',
+                modulePt: 'Monitor',
+                moduleEn: 'Monitor',
+                pt: 'Corrigida a identificação da última BH em personagens que mantêm músicas antigas ou à venda em "Músicas novas prontas para o lançamento": o Monitor agora compara todas as BHs encontradas pela data real de composição ("Escrita em") e prioriza músicas novas não anunciadas e "Músicas conhecidas", garantindo que uma BH mais recente não seja mascarada por uma antiga.',
+                en: 'Fixed latest BH detection for characters with older or for-sale songs sitting in "New songs ready for release": Monitor now compares authored BHs by composition date ("Written on") and prioritizes regular new songs and "Known songs" so a recent BH is never masked by an older unreleased/for-sale one.'
+            },
+            {
+                scope: 'complementos',
+                modulePt: 'Char - Interação',
+                moduleEn: 'Char - Interaction',
+                pt: 'Caixa "Somente por telefone" (minimizável e expansível) adicionada com opção para usar no Iniciar, seleção independente de personagens com "Selecionar todos" / "Desmarcar todos" e botão "Ligar nos chars marcados" (não muda de local e tenta na ordem 1ª Ligar para papear ▸ 2ª Fofocar ao telefone ▸ 3ª Passar trote), além de "Selecionar todos" / "Desmarcar todos" em "Todos os chars".',
+                en: 'Collapsible "Phone only" section added with Start-button toggle, independent character checklist with "Select all" / "Unselect all", and "Call on checked chars" button (no location moves; strictly tries 1st Chat by phone ▸ 2nd Gossip on the phone ▸ 3rd Prank call), plus "Select all" / "Unselect all" in "All chars".'
+            }
+        ]
+    },
+    {
+        version: '1.7.153',
+        date: '2027-01-02',
+        entries: [
+            {
+                scope: 'base',
+                modulePt: 'Spotify Player',
+                moduleEn: 'Spotify Player',
+                pt: 'Tela de conexão do Spotify Player atualizada com botão para copiar de uma vez as Redirect URIs de todos os servidores do Popmundo (73, 74, 75, 76 e www) e redirecionamento automático de volta ao servidor de origem após autenticar quando necessário.',
+                en: 'Updated Spotify Player setup screen with one-click copy for all Popmundo server Redirect URIs (73, 74, 75, 76, and www) and automatic post-login redirect back to the originating server when needed.'
+            }
+        ]
+    },
+    {
         version: '1.7.152',
         date: '2027-01-02',
         entries: [

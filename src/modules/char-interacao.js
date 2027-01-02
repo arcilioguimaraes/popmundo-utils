@@ -27,8 +27,15 @@ const KEY_COOLDOWN_INTERACAO = 'popmundo_interacao_cooldown_ms_v1';
 const KEY_CHAR_INDEX_INTERACAO = 'popmundo_interacao_char_index_v1';
 const KEY_CONTA_CHARS_INTERACAO = 'popmundo_interacao_conta_chars_v1';
 const KEY_AGRUPAR_NOTIFS_INTERACAO = 'popmundo_interacao_agrupar_notif_v1';
+const KEY_SOMENTE_TELEFONE_INTERACAO = 'popmundo_interacao_somente_telefone_v1';
 const INTERACAO_BANNER_TOPO_ID = 'char-interacao-global-banner';
 const NOTIF_COMPACT_INTERACAO_ID = 'pm-interacao-resumo-topo';
+
+const INTERACOES_SOMENTE_TELEFONE = [
+    { id: 24, name: 'Ligar para papear' },
+    { id: 121, name: 'Fofocar ao telefone' },
+    { id: 26, name: 'Passar trote' }
+];
 
 const INTERACOES_POPMUNDO = {
     friendly: [
@@ -272,6 +279,8 @@ let inicializarMotorInteracaoRodou = false;
 let leituraPreviaEmAndamento = false;
 let execucaoInteracoesEmAndamento = false;
 let execucaoTodosEmAndamento = false;
+let execucaoTelefoneTodosEmAndamento = false;
+let forcarSomenteTelefoneNaSessao = false;
 let carregamentoContaEmAndamento = false;
 let bannerProgressoTexto = '';
 let execucaoAbortada = false;
@@ -399,19 +408,61 @@ function atualizarEstadoBotaoPararInteracoes() {
         btnTodos.disabled = ativo || carregamentoContaEmAndamento;
         btnTodos.style.opacity = btnTodos.disabled ? '0.55' : '1';
         btnTodos.style.cursor = btnTodos.disabled ? 'not-allowed' : 'pointer';
-        btnTodos.textContent = execucaoTodosEmAndamento
+        btnTodos.textContent = (execucaoTodosEmAndamento && !execucaoTelefoneTodosEmAndamento)
             ? tUtils('⏳ Interagindo em todos...', '⏳ Interacting all...')
             : tUtils('🚀 Interagir em todos os chars', '🚀 Interact on all chars');
     }
-    const btnCarregarConta = document.getElementById('char-interacao-btn-carregar-conta');
-    if (btnCarregarConta) {
-        btnCarregarConta.disabled = ativo || carregamentoContaEmAndamento;
-        btnCarregarConta.style.opacity = btnCarregarConta.disabled ? '0.55' : '1';
-        btnCarregarConta.style.cursor = btnCarregarConta.disabled ? 'not-allowed' : 'pointer';
-        btnCarregarConta.textContent = carregamentoContaEmAndamento
+    const btnTelTodos = document.getElementById('char-interacao-btn-telefone-todos');
+    if (btnTelTodos) {
+        btnTelTodos.disabled = ativo || carregamentoContaEmAndamento;
+        btnTelTodos.style.opacity = btnTelTodos.disabled ? '0.55' : '1';
+        btnTelTodos.style.cursor = btnTelTodos.disabled ? 'not-allowed' : 'pointer';
+        btnTelTodos.textContent = execucaoTelefoneTodosEmAndamento
+            ? tUtils('⏳ Ligando em todos...', '⏳ Calling all...')
+            : tUtils('📞 Ligar nos chars marcados', '📞 Call on checked chars');
+    }
+    const botoesCarregarIds = ['char-interacao-btn-carregar-conta', 'char-interacao-tel-btn-carregar'];
+    for (const idBtn of botoesCarregarIds) {
+        const b = document.getElementById(idBtn);
+        if (!b) continue;
+        b.disabled = ativo || carregamentoContaEmAndamento;
+        b.style.opacity = b.disabled ? '0.55' : '1';
+        b.style.cursor = b.disabled ? 'not-allowed' : 'pointer';
+        b.textContent = carregamentoContaEmAndamento
             ? tUtils('⏳ Carregando personagens...', '⏳ Loading characters...')
             : tUtils('🔄 Carregar personagens da conta', '🔄 Load account characters');
     }
+    const botoesSelecaoIds = [
+        'char-interacao-btn-selecionar-todos',
+        'char-interacao-btn-desmarcar-todos',
+        'char-interacao-tel-btn-selecionar-todos',
+        'char-interacao-tel-btn-desmarcar-todos'
+    ];
+    for (const idBtn of botoesSelecaoIds) {
+        const b = document.getElementById(idBtn);
+        if (!b) continue;
+        b.disabled = ativo || carregamentoContaEmAndamento;
+        b.style.opacity = b.disabled ? '0.55' : '1';
+        b.style.cursor = b.disabled ? 'not-allowed' : 'pointer';
+    }
+    const chkTelefone = document.getElementById('char-interacao-somente-telefone-chk');
+    if (chkTelefone) {
+        chkTelefone.disabled = ativo;
+        chkTelefone.style.cursor = ativo ? 'not-allowed' : 'pointer';
+    }
+}
+
+function lerFlagSalvaSomenteTelefone() {
+    const v = String(lerValor(KEY_SOMENTE_TELEFONE_INTERACAO, 'false') || 'false').toLowerCase();
+    return v === 'true' || v === '1' || v === 'sim';
+}
+
+function lerSomenteTelefoneInteracao() {
+    return forcarSomenteTelefoneNaSessao || lerFlagSalvaSomenteTelefone();
+}
+
+function gravarSomenteTelefoneInteracao(ativo) {
+    gravarValor(KEY_SOMENTE_TELEFONE_INTERACAO, ativo ? 'true' : 'false');
 }
 
 function atualizarEstadoBotaoIniciarGui(emExecucao) {
@@ -1270,70 +1321,153 @@ function criarJanelaStatusInteracaoDireita(alvoMontagem) {
     contaBody.id = 'char-interacao-conta-body';
     contaBody.style.cssText = 'display:none;padding:0 10px 9px 10px;border-top:1px solid #2f364a;flex-direction:column;gap:6px;';
 
-    const btnCarregarConta = document.createElement('button');
-    btnCarregarConta.id = 'char-interacao-btn-carregar-conta';
-    btnCarregarConta.type = 'button';
-    btnCarregarConta.textContent = tUtils('🔄 Carregar personagens da conta', '🔄 Load account characters');
-    btnCarregarConta.style.cssText = [
-        'width:100%',
-        'margin-top:8px',
-        'padding:6px 8px',
-        'border-radius:6px',
-        'font-size:11px',
-        'font-weight:700',
-        'cursor:pointer',
-        'background:#1e293b',
-        'color:#7dd3fc',
-        'border:1px solid #38bdf8'
-    ].join(';');
+    const criarPainelListaCharsModo = ({
+        idBtnCarregar,
+        idBtnSelecionarTodos,
+        idBtnDesmarcarTodos,
+        idLista,
+        idBtnExecutar,
+        campoFlag,
+        textoBotaoExecutar,
+        bgBotaoExecutar,
+        bordaBotaoExecutar,
+        notaTexto,
+        aoExecutar
+    }) => {
+        const frag = [];
 
-    const contaListaWrap = document.createElement('div');
-    contaListaWrap.id = 'char-interacao-conta-lista';
-    contaListaWrap.style.cssText = [
-        'display:flex',
-        'flex-direction:column',
-        'gap:3px',
-        'max-height:115px',
-        'overflow-y:auto',
-        'padding:4px 6px',
-        'border-radius:6px',
-        'background:#131722',
-        'border:1px solid #283044',
-        'font-size:10.5px'
-    ].join(';');
+        const btnCarregar = document.createElement('button');
+        btnCarregar.id = idBtnCarregar;
+        btnCarregar.type = 'button';
+        btnCarregar.textContent = tUtils('🔄 Carregar personagens da conta', '🔄 Load account characters');
+        btnCarregar.style.cssText = [
+            'width:100%',
+            'margin-top:8px',
+            'padding:6px 8px',
+            'border-radius:6px',
+            'font-size:11px',
+            'font-weight:700',
+            'cursor:pointer',
+            'background:#1e293b',
+            'color:#7dd3fc',
+            'border:1px solid #38bdf8'
+        ].join(';');
+        btnCarregar.onclick = () => {
+            if (carregamentoContaEmAndamento || execucaoInteracoesEmAndamento || execucaoTodosEmAndamento) return;
+            carregarPersonagensDaContaInteract();
+        };
+        frag.push(btnCarregar);
 
-    const btnInteragirTodos = document.createElement('button');
-    btnInteragirTodos.id = 'char-interacao-btn-interagir-todos';
-    btnInteragirTodos.type = 'button';
-    btnInteragirTodos.textContent = tUtils('🚀 Interagir em todos os chars', '🚀 Interact on all chars');
-    btnInteragirTodos.style.cssText = [
-        'width:100%',
-        'padding:6px 8px',
-        'border-radius:6px',
-        'font-size:11px',
-        'font-weight:700',
-        'cursor:pointer',
-        'background:linear-gradient(135deg,#0284c7,#0369a1)',
-        'color:#ffffff',
-        'border:1px solid #38bdf8'
-    ].join(';');
+        const selecaoRow = document.createElement('div');
+        selecaoRow.style.cssText = 'display:flex;align-items:center;gap:6px;';
 
-    const contaNota = document.createElement('div');
-    contaNota.style.cssText = 'font-size:10px;line-height:1.35;color:#94a3b8;';
-    contaNota.textContent = tUtils(
-        'Percorre cada personagem marcado, interage com todos os relacionamentos e volta ao personagem inicial ao terminar.',
-        'Visits each checked character, interacts with all relationships, and returns to the initial character when done.'
-    );
+        const aplicarSelecaoTodos = (marcar) => {
+            if (isInteracaoIniciada() || execucaoInteracoesEmAndamento || carregamentoContaEmAndamento) return;
+            const listaAtual = lerCharsContaSalvosInteract();
+            if (!listaAtual.length) return;
+            salvarCharsContaInteract(listaAtual.map(c => ({ ...c, [campoFlag]: marcar })));
+            renderizarListaCharsContaUi();
+        };
 
-    btnCarregarConta.onclick = () => {
-        if (carregamentoContaEmAndamento || execucaoInteracoesEmAndamento || execucaoTodosEmAndamento) return;
-        carregarPersonagensDaContaInteract();
+        const btnSelTodos = document.createElement('button');
+        btnSelTodos.id = idBtnSelecionarTodos;
+        btnSelTodos.type = 'button';
+        btnSelTodos.textContent = tUtils('☑ Selecionar todos', '☑ Select all');
+        btnSelTodos.style.cssText = [
+            'flex:1',
+            'padding:5px 7px',
+            'border-radius:6px',
+            'font-size:10.5px',
+            'font-weight:700',
+            'cursor:pointer',
+            'background:#1e293b',
+            'color:#7dd3fc',
+            'border:1px solid #38bdf8'
+        ].join(';');
+        btnSelTodos.onclick = () => aplicarSelecaoTodos(true);
+
+        const btnDesmTodos = document.createElement('button');
+        btnDesmTodos.id = idBtnDesmarcarTodos;
+        btnDesmTodos.type = 'button';
+        btnDesmTodos.textContent = tUtils('☐ Desmarcar todos', '☐ Unselect all');
+        btnDesmTodos.style.cssText = [
+            'flex:1',
+            'padding:5px 7px',
+            'border-radius:6px',
+            'font-size:10.5px',
+            'font-weight:700',
+            'cursor:pointer',
+            'background:#232836',
+            'color:#cbd5e1',
+            'border:1px solid #3c4354'
+        ].join(';');
+        btnDesmTodos.onclick = () => aplicarSelecaoTodos(false);
+
+        selecaoRow.appendChild(btnSelTodos);
+        selecaoRow.appendChild(btnDesmTodos);
+        frag.push(selecaoRow);
+
+        const listaWrap = document.createElement('div');
+        listaWrap.id = idLista;
+        listaWrap.style.cssText = [
+            'display:flex',
+            'flex-direction:column',
+            'gap:3px',
+            'max-height:115px',
+            'overflow-y:auto',
+            'padding:4px 6px',
+            'border-radius:6px',
+            'background:#131722',
+            'border:1px solid #283044',
+            'font-size:10.5px'
+        ].join(';');
+        frag.push(listaWrap);
+
+        const btnExec = document.createElement('button');
+        btnExec.id = idBtnExecutar;
+        btnExec.type = 'button';
+        btnExec.textContent = textoBotaoExecutar;
+        btnExec.style.cssText = [
+            'width:100%',
+            'padding:6px 8px',
+            'border-radius:6px',
+            'font-size:11px',
+            'font-weight:700',
+            'cursor:pointer',
+            `background:${bgBotaoExecutar}`,
+            'color:#ffffff',
+            `border:1px solid ${bordaBotaoExecutar}`
+        ].join(';');
+        btnExec.onclick = () => {
+            if (carregamentoContaEmAndamento || execucaoInteracoesEmAndamento || execucaoTodosEmAndamento) return;
+            aoExecutar();
+        };
+        frag.push(btnExec);
+
+        const notaEl = document.createElement('div');
+        notaEl.style.cssText = 'font-size:10px;line-height:1.35;color:#94a3b8;';
+        notaEl.textContent = notaTexto;
+        frag.push(notaEl);
+
+        return frag;
     };
 
-    btnInteragirTodos.onclick = () => {
-        if (carregamentoContaEmAndamento || execucaoInteracoesEmAndamento || execucaoTodosEmAndamento) return;
-        executarInteracaoEmTodosOsChars();
-    };
+    const contaElementos = criarPainelListaCharsModo({
+        idBtnCarregar: 'char-interacao-btn-carregar-conta',
+        idBtnSelecionarTodos: 'char-interacao-btn-selecionar-todos',
+        idBtnDesmarcarTodos: 'char-interacao-btn-desmarcar-todos',
+        idLista: 'char-interacao-conta-lista',
+        idBtnExecutar: 'char-interacao-btn-interagir-todos',
+        campoFlag: 'enabled',
+        textoBotaoExecutar: tUtils('🚀 Interagir em todos os chars', '🚀 Interact on all chars'),
+        bgBotaoExecutar: 'linear-gradient(135deg,#0284c7,#0369a1)',
+        bordaBotaoExecutar: '#38bdf8',
+        notaTexto: tUtils(
+            'Percorre cada personagem marcado, interage com todos os relacionamentos e volta ao personagem inicial ao terminar.',
+            'Visits each checked character, interacts with all relationships, and returns to the initial character when done.'
+        ),
+        aoExecutar: () => executarInteracaoEmTodosOsChars({ modoTelefone: false })
+    });
 
     let contaExpandida = false;
     const alternarContaChars = () => {
@@ -1349,10 +1483,7 @@ function criarJanelaStatusInteracaoDireita(alvoMontagem) {
         }
     });
 
-    contaBody.appendChild(btnCarregarConta);
-    contaBody.appendChild(contaListaWrap);
-    contaBody.appendChild(btnInteragirTodos);
-    contaBody.appendChild(contaNota);
+    contaElementos.forEach(el => contaBody.appendChild(el));
     contaCharsBox.appendChild(contaHdr);
     contaCharsBox.appendChild(contaBody);
 
@@ -1521,11 +1652,137 @@ function criarJanelaStatusInteracaoDireita(alvoMontagem) {
         'letter-spacing:0.3px'
     ].join(';');
 
+    const espacoSomenteTelefone = document.createElement('div');
+    espacoSomenteTelefone.style.cssText = 'height:10px;';
+
+    const somenteTelefoneBox = document.createElement('div');
+    somenteTelefoneBox.id = 'char-interacao-telefone-box';
+    somenteTelefoneBox.className = 'pmw-card';
+    somenteTelefoneBox.style.cssText = [
+        'background:#1e2330',
+        'border:1px solid #2f364a',
+        'border-left:3px solid #22c55e',
+        'border-radius:8px',
+        'overflow:hidden',
+        'font-size:11px',
+        'color:#f3f4f6'
+    ].join(';');
+
+    const somenteTelefoneHdr = document.createElement('div');
+    somenteTelefoneHdr.id = 'char-interacao-telefone-toggle';
+    somenteTelefoneHdr.setAttribute('role', 'button');
+    somenteTelefoneHdr.setAttribute('tabindex', '0');
+    somenteTelefoneHdr.style.cssText = [
+        'display:flex',
+        'align-items:center',
+        'justify-content:space-between',
+        'gap:6px',
+        'padding:7px 10px',
+        'cursor:pointer',
+        'user-select:none'
+    ].join(';');
+
+    const somenteTelefoneHdrLeft = document.createElement('div');
+    somenteTelefoneHdrLeft.style.cssText = 'display:flex;align-items:center;gap:6px;min-width:0;flex-wrap:wrap;';
+
+    const somenteTelefoneTitulo = document.createElement('strong');
+    somenteTelefoneTitulo.textContent = tUtils('📞 Somente por telefone', '📞 Phone only');
+    somenteTelefoneTitulo.style.cssText = 'font-size:11.5px;font-weight:700;color:#e5e7eb;';
+
+    const somenteTelefoneCountLbl = document.createElement('span');
+    somenteTelefoneCountLbl.id = 'char-interacao-telefone-count';
+    somenteTelefoneCountLbl.style.cssText = 'font-size:10.5px;font-weight:700;color:#4ade80;';
+
+    const somenteTelefoneChevron = document.createElement('span');
+    somenteTelefoneChevron.id = 'char-interacao-telefone-chevron';
+    somenteTelefoneChevron.textContent = '▸';
+    somenteTelefoneChevron.style.cssText = 'font-size:11px;font-weight:700;color:#4ade80;flex-shrink:0;';
+
+    somenteTelefoneHdrLeft.appendChild(somenteTelefoneTitulo);
+    somenteTelefoneHdrLeft.appendChild(somenteTelefoneCountLbl);
+    somenteTelefoneHdr.appendChild(somenteTelefoneHdrLeft);
+    somenteTelefoneHdr.appendChild(somenteTelefoneChevron);
+
+    const somenteTelefoneBody = document.createElement('div');
+    somenteTelefoneBody.id = 'char-interacao-telefone-body';
+    somenteTelefoneBody.style.cssText = 'display:none;padding:0 10px 9px 10px;border-top:1px solid #2f364a;flex-direction:column;gap:6px;';
+
+    const somenteTelefoneLbl = document.createElement('label');
+    somenteTelefoneLbl.htmlFor = 'char-interacao-somente-telefone-chk';
+    somenteTelefoneLbl.style.cssText = 'display:flex;align-items:center;gap:7px;margin-top:8px;cursor:pointer;font-weight:700;font-size:11px;color:#e5e7eb;';
+
+    const chkSomenteTelefone = document.createElement('input');
+    chkSomenteTelefone.type = 'checkbox';
+    chkSomenteTelefone.id = 'char-interacao-somente-telefone-chk';
+    chkSomenteTelefone.checked = lerFlagSalvaSomenteTelefone();
+    chkSomenteTelefone.style.cssText = 'margin:0;cursor:pointer;accent-color:#22c55e;flex-shrink:0;';
+
+    const somenteTelefoneTxt = document.createElement('span');
+    somenteTelefoneTxt.textContent = tUtils('Usar telefone ao clicar em Iniciar', 'Use phone when clicking Start');
+
+    somenteTelefoneLbl.appendChild(chkSomenteTelefone);
+    somenteTelefoneLbl.appendChild(somenteTelefoneTxt);
+
+    const somenteTelefoneDesc = document.createElement('div');
+    somenteTelefoneDesc.style.cssText = 'font-size:10px;line-height:1.35;color:#cbd5e1;';
+    somenteTelefoneDesc.textContent = tUtils(
+        'Não muda de local. Tenta só: 1ª Ligar para papear ▸ 2ª Fofocar ao telefone ▸ 3ª Passar trote.',
+        'Does not change locations. Only tries: 1st Chat by phone ▸ 2nd Gossip on the phone ▸ 3rd Prank call.'
+    );
+
+    chkSomenteTelefone.addEventListener('change', () => {
+        if (isInteracaoIniciada() || execucaoInteracoesEmAndamento) {
+            chkSomenteTelefone.checked = lerFlagSalvaSomenteTelefone();
+            return;
+        }
+        gravarSomenteTelefoneInteracao(chkSomenteTelefone.checked);
+        renderizarListaCharsContaUi();
+    });
+
+    const telElementos = criarPainelListaCharsModo({
+        idBtnCarregar: 'char-interacao-tel-btn-carregar',
+        idBtnSelecionarTodos: 'char-interacao-tel-btn-selecionar-todos',
+        idBtnDesmarcarTodos: 'char-interacao-tel-btn-desmarcar-todos',
+        idLista: 'char-interacao-tel-lista',
+        idBtnExecutar: 'char-interacao-btn-telefone-todos',
+        campoFlag: 'phoneEnabled',
+        textoBotaoExecutar: tUtils('📞 Ligar nos chars marcados', '📞 Call on checked chars'),
+        bgBotaoExecutar: 'linear-gradient(135deg,#16a34a,#15803d)',
+        bordaBotaoExecutar: '#22c55e',
+        notaTexto: tUtils(
+            'Percorre cada personagem marcado, liga para os relacionamentos sem sair do local e volta ao personagem inicial ao terminar.',
+            'Visits each checked character, calls relationships without changing locations, and returns to the initial character when done.'
+        ),
+        aoExecutar: () => executarInteracaoEmTodosOsChars({ modoTelefone: true })
+    });
+
+    let somenteTelefoneExpandido = false;
+    const alternarSomenteTelefone = () => {
+        somenteTelefoneExpandido = !somenteTelefoneExpandido;
+        somenteTelefoneBody.style.display = somenteTelefoneExpandido ? 'flex' : 'none';
+        somenteTelefoneChevron.textContent = somenteTelefoneExpandido ? '▾' : '▸';
+    };
+    somenteTelefoneHdr.addEventListener('click', alternarSomenteTelefone);
+    somenteTelefoneHdr.addEventListener('keydown', e => {
+        if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            alternarSomenteTelefone();
+        }
+    });
+
+    somenteTelefoneBody.appendChild(somenteTelefoneLbl);
+    somenteTelefoneBody.appendChild(somenteTelefoneDesc);
+    telElementos.forEach(el => somenteTelefoneBody.appendChild(el));
+    somenteTelefoneBox.appendChild(somenteTelefoneHdr);
+    somenteTelefoneBox.appendChild(somenteTelefoneBody);
+
     corpo.appendChild(statusBox);
     corpo.appendChild(espacoContadores);
     corpo.appendChild(contadoresBox);
     corpo.appendChild(espacoBtnAtualizar);
     corpo.appendChild(btnAtualizarContagem);
+    corpo.appendChild(espacoSomenteTelefone);
+    corpo.appendChild(somenteTelefoneBox);
     corpo.appendChild(espacoCooldown);
     corpo.appendChild(cooldownBox);
     corpo.appendChild(espacoContaChars);
@@ -2365,10 +2622,20 @@ function obterProximaInteracaoChar(userId, docInteract, charIdOverride) {
     const preference = obterPreferenciaCharInteracao(userId, charIdOverride);
     const avaiableIntr = getInteracoesDisponiveis(docInteract);
 
-    if (preference) {
-        if (preference === 'skip') {
-            return { id: -1, name: '' };
+    if (preference === 'skip') {
+        return { id: -1, name: '' };
+    }
+
+    if (lerSomenteTelefoneInteracao()) {
+        for (const interaction of INTERACOES_SOMENTE_TELEFONE) {
+            if (avaiableIntr.includes(String(interaction.id))) {
+                return { id: interaction.id, name: interaction.name };
+            }
         }
+        return { id: -1, name: '' };
+    }
+
+    if (preference) {
         if (INTERACOES_POPMUNDO[preference]) {
             for (const interaction of INTERACOES_POPMUNDO[preference]) {
                 if (avaiableIntr.includes(String(interaction.id))) {
@@ -2401,6 +2668,96 @@ function registrarLogInteracao(data) {
     logInteracaoIdx++;
 }
 
+async function executarEnvioInteracaoNaPaginaViaFetch({ docInteract, respInteract, itr, nomeExibido, isPhone, urlReferrerFallback, estadoSessao }) {
+    const ddl = docInteract.querySelector('#ctl00_cphTopColumn_ctl00_ddlInteractionTypes');
+    const intrBtn = docInteract.querySelector('#ctl00_cphTopColumn_ctl00_btnInteract');
+    const form = (intrBtn && intrBtn.closest('form')) || (ddl && ddl.closest('form')) || docInteract.querySelector('form');
+
+    if (!ddl || !intrBtn || intrBtn.disabled || !form) {
+        registrarLogInteracao(fmtUtils('Personagem <b>{name}</b> não tem nenhuma interação disponível.', 'Character <b>{name}</b> has no available interactions.', { name: nomeExibido }));
+        return { ok: false, urlReferrer: urlReferrerFallback, respInteract };
+    }
+
+    const nomeDdl = ddl.getAttribute('name') || ddl.id;
+    const nomeBtn = intrBtn.getAttribute('name') || intrBtn.id;
+    if (!nomeDdl || !nomeBtn) {
+        registrarLogInteracao(fmtUtils('Não foi possível montar o envio da interação com <b>{name}</b>.', 'Could not submit interaction with <b>{name}</b>.', { name: nomeExibido }));
+        return { ok: false, urlReferrer: urlReferrerFallback, respInteract };
+    }
+
+    const nomeAcaoTela = limparTexto(ddl.querySelector(`option[value="${itr.id}"]`)) || itr.name;
+    registrarLogInteracao(
+        isPhone
+            ? fmtUtils('<b>Ligando {acao} para o personagem {name}</b>', '<b>Calling ({acao}) character {name}</b>', { acao: nomeAcaoTela, name: nomeExibido })
+            : fmtUtils('<b>Interagindo {acao} com o personagem {name}</b>', '<b>Interacting ({acao}) with character {name}</b>', { acao: nomeAcaoTela, name: nomeExibido })
+    );
+
+    const valorBtn = intrBtn.getAttribute('value') || limparTexto(intrBtn) || 'Interact';
+    const extras = {
+        [nomeDdl]: String(itr.id),
+        [nomeBtn]: valorBtn
+    };
+
+    const actionAttr = form.getAttribute('action');
+    const postUrl = actionAttr ? new URL(actionAttr, respInteract.urlFinal).href : respInteract.urlFinal;
+    const body = coletarDadosFormulario(docInteract, form, extras);
+
+    // Pausa humana dedicada ao POST que efetivamente registra a interação no servidor
+    const [postMin, postMax] = obterFaixaCooldownEscalado(DELAY_POST_INTERACAO_MIN_MS, DELAY_POST_INTERACAO_MAX_MS, COOLDOWN_MIN_MS);
+    await aguardarRitmoHumano(postMin, postMax);
+    if (execucaoAbortada) return { ok: false, urlReferrer: urlReferrerFallback, respInteract };
+
+    const novaResp = await enviarFormularioBackground(postUrl, body, respInteract.urlFinal);
+    if (estadoSessao) estadoSessao.houveAcoesNoServidor = true;
+    return { ok: true, urlReferrer: novaResp.urlFinal, respInteract: novaResp };
+}
+
+async function executarInteracoesSomenteTelefoneViaFetch({ id, charName, myCityId, locId, urlReferrerInicial, estadoSessao, charIdOverride }) {
+    let urlReferrerAtual = urlReferrerInicial;
+
+    const [navMin, navMax] = obterFaixaCooldownEscalado(DELAY_NAVEGACAO_MIN_MS, DELAY_NAVEGACAO_MAX_MS, 200);
+    await aguardarRitmoHumano(navMin, navMax);
+    if (execucaoAbortada) return urlReferrerAtual;
+
+    const phoneUrl = `${window.location.origin}/World/Popmundo.aspx/Interact/Phone/${id}`;
+    let respInteract = await buscarPaginaComUrlBackground(phoneUrl, urlReferrerAtual);
+    urlReferrerAtual = respInteract.urlFinal;
+
+    if (obterProximaInteracaoChar(id, parseHTML(respInteract.html), charIdOverride).id === -1
+        && myCityId === locId?.targetCityId
+        && !isNaN(locId?.locId) && locId.locId > 0
+        && estadoSessao?.localAtualId === locId.locId) {
+        const sameLocaleUrl = `${window.location.origin}/World/Popmundo.aspx/Interact/${id}`;
+        respInteract = await buscarPaginaComUrlBackground(sameLocaleUrl, urlReferrerAtual);
+        urlReferrerAtual = respInteract.urlFinal;
+    }
+
+    const docInteract = parseHTML(respInteract.html);
+    const hdrLinks = docInteract.querySelectorAll('#ctl00_cphTopColumn_ctl00_hdrPeopleInfo a');
+    const nomeExibido = (hdrLinks.length > 1 ? limparTexto(hdrLinks[1]) : '') || charName;
+
+    const itr = obterProximaInteracaoChar(id, docInteract, charIdOverride);
+    if (itr.id === -1) {
+        registrarLogInteracao(fmtUtils(
+            'Personagem <b>{name}</b> não tem opções de ligação disponíveis (papear/fofocar/trote).',
+            'Character <b>{name}</b> has no phone call options available.',
+            { name: nomeExibido }
+        ));
+        return urlReferrerAtual;
+    }
+
+    const envio = await executarEnvioInteracaoNaPaginaViaFetch({
+        docInteract,
+        respInteract,
+        itr,
+        nomeExibido,
+        isPhone: true,
+        urlReferrerFallback: urlReferrerAtual,
+        estadoSessao
+    });
+    return envio.urlReferrer;
+}
+
 async function interagirComContatoViaFetch(contato, myCityId, urlOrigemRelacoes, estadoSessao, charIdOverride) {
     const id = contato.id;
     const preferenciaInicial = obterPreferenciaCharInteracao(id, charIdOverride);
@@ -2422,6 +2779,19 @@ async function interagirComContatoViaFetch(contato, myCityId, urlOrigemRelacoes,
     const locId = getIdLocalInteracao(docPerfil);
     const locName = getNomeLocalInteracao(docPerfil);
     const targetCityId = getIdCidadeInteracao(docPerfil);
+
+    if (lerSomenteTelefoneInteracao()) {
+        if (isNaN(id) || id <= 0) return urlReferrerAtual;
+        return await executarInteracoesSomenteTelefoneViaFetch({
+            id,
+            charName,
+            myCityId,
+            locId: { locId, targetCityId },
+            urlReferrerInicial: urlReferrerAtual,
+            estadoSessao,
+            charIdOverride
+        });
+    }
 
     if (isNaN(locId) || isNaN(id) || locId === 0 || targetCityId === 0) {
         return urlReferrerAtual;
@@ -2506,47 +2876,18 @@ async function interagirComContatoViaFetch(contato, myCityId, urlOrigemRelacoes,
             return urlReferrerAtual;
         }
 
-        const ddl = docInteract.querySelector('#ctl00_cphTopColumn_ctl00_ddlInteractionTypes');
-        const intrBtn = docInteract.querySelector('#ctl00_cphTopColumn_ctl00_btnInteract');
-        const form = (intrBtn && intrBtn.closest('form')) || (ddl && ddl.closest('form')) || docInteract.querySelector('form');
-
-        if (!ddl || !intrBtn || intrBtn.disabled || !form) {
-            registrarLogInteracao(fmtUtils('Personagem <b>{name}</b> não tem nenhuma interação disponível.', 'Character <b>{name}</b> has no available interactions.', { name: nomeExibido }));
-            return urlReferrerAtual;
-        }
-
-        const nomeDdl = ddl.getAttribute('name') || ddl.id;
-        const nomeBtn = intrBtn.getAttribute('name') || intrBtn.id;
-        if (!nomeDdl || !nomeBtn) {
-            registrarLogInteracao(fmtUtils('Não foi possível montar o envio da interação com <b>{name}</b>.', 'Could not submit interaction with <b>{name}</b>.', { name: nomeExibido }));
-            return urlReferrerAtual;
-        }
-
-        const nomeAcaoTela = limparTexto(ddl.querySelector(`option[value="${itr.id}"]`)) || itr.name;
-        registrarLogInteracao(
-            isPhone
-                ? fmtUtils('<b>Ligando {acao} para o personagem {name}</b>', '<b>Calling ({acao}) character {name}</b>', { acao: nomeAcaoTela, name: nomeExibido })
-                : fmtUtils('<b>Interagindo {acao} com o personagem {name}</b>', '<b>Interacting ({acao}) with character {name}</b>', { acao: nomeAcaoTela, name: nomeExibido })
-        );
-
-        const valorBtn = intrBtn.getAttribute('value') || limparTexto(intrBtn) || 'Interact';
-        const extras = {
-            [nomeDdl]: String(itr.id),
-            [nomeBtn]: valorBtn
-        };
-
-        const actionAttr = form.getAttribute('action');
-        const postUrl = actionAttr ? new URL(actionAttr, respInteract.urlFinal).href : respInteract.urlFinal;
-        const body = coletarDadosFormulario(docInteract, form, extras);
-
-        // Pausa humana dedicada ao POST que efetivamente registra a interação no servidor
-        const [postMin, postMax] = obterFaixaCooldownEscalado(DELAY_POST_INTERACAO_MIN_MS, DELAY_POST_INTERACAO_MAX_MS, COOLDOWN_MIN_MS);
-        await aguardarRitmoHumano(postMin, postMax);
-        if (execucaoAbortada) return urlReferrerAtual;
-
-        respInteract = await enviarFormularioBackground(postUrl, body, respInteract.urlFinal);
-        urlReferrerAtual = respInteract.urlFinal;
-        if (estadoSessao) estadoSessao.houveAcoesNoServidor = true;
+        const envio = await executarEnvioInteracaoNaPaginaViaFetch({
+            docInteract,
+            respInteract,
+            itr,
+            nomeExibido,
+            isPhone,
+            urlReferrerFallback: urlReferrerAtual,
+            estadoSessao
+        });
+        if (!envio.ok) return envio.urlReferrer;
+        respInteract = envio.respInteract;
+        urlReferrerAtual = envio.urlReferrer;
     }
 
     return urlReferrerAtual;
@@ -3001,7 +3342,8 @@ function lerCharsContaSalvosInteract() {
                 id: String(c.id || '').trim(),
                 name: normalizarNomeContaInteract(c.name || `Char ${c.id}`),
                 guid: String(c.guid || '').trim(),
-                enabled: c.enabled !== false
+                enabled: c.enabled !== false,
+                phoneEnabled: c.phoneEnabled !== false
             }));
     } catch (_) {
         return [];
@@ -3013,22 +3355,24 @@ function salvarCharsContaInteract(lista) {
         id: String(c.id || '').trim(),
         name: normalizarNomeContaInteract(c.name || ''),
         guid: String(c.guid || '').trim(),
-        enabled: c.enabled !== false
+        enabled: c.enabled !== false,
+        phoneEnabled: c.phoneEnabled !== false
     }));
     gravarValor(KEY_CONTA_CHARS_INTERACAO, JSON.stringify(clean));
     return clean;
 }
 
-function renderizarListaCharsContaUi() {
-    const listEl = document.getElementById('char-interacao-conta-lista');
-    const countEl = document.getElementById('char-interacao-conta-count');
+function renderizarListaCharsPorCampoUi({ listElId, countElId, campoFlag, accentColor, sufixoExtra = '' }) {
+    const listEl = document.getElementById(listElId);
+    const countEl = document.getElementById(countElId);
     const lista = lerCharsContaSalvosInteract();
-    const ativosCount = lista.filter(c => c.enabled !== false).length;
+    const ativosCount = lista.filter(c => c[campoFlag] !== false).length;
 
     if (countEl) {
-        countEl.textContent = lista.length
+        const baseCount = lista.length
             ? fmtUtils('({ativos}/{tot})', '({ativos}/{tot})', { ativos: ativosCount, tot: lista.length })
             : '';
+        countEl.textContent = [baseCount, sufixoExtra].filter(Boolean).join(' · ');
     }
     if (!listEl) return;
 
@@ -3051,12 +3395,12 @@ function renderizarListaCharsContaUi() {
 
         const chk = document.createElement('input');
         chk.type = 'checkbox';
-        chk.checked = ch.enabled !== false;
-        chk.style.cssText = 'margin:0;cursor:pointer;accent-color:#38bdf8;flex-shrink:0;';
+        chk.checked = ch[campoFlag] !== false;
+        chk.style.cssText = `margin:0;cursor:pointer;accent-color:${accentColor};flex-shrink:0;`;
         chk.onchange = () => {
             const atual = lerCharsContaSalvosInteract();
             if (atual[idx]) {
-                atual[idx].enabled = Boolean(chk.checked);
+                atual[idx][campoFlag] = Boolean(chk.checked);
                 salvarCharsContaInteract(atual);
                 renderizarListaCharsContaUi();
             }
@@ -3070,6 +3414,23 @@ function renderizarListaCharsContaUi() {
         left.appendChild(nm);
         row.appendChild(left);
         listEl.appendChild(row);
+    });
+}
+
+function renderizarListaCharsContaUi() {
+    renderizarListaCharsPorCampoUi({
+        listElId: 'char-interacao-conta-lista',
+        countElId: 'char-interacao-conta-count',
+        campoFlag: 'enabled',
+        accentColor: '#38bdf8'
+    });
+    const telefoneAtivoIniciar = lerFlagSalvaSomenteTelefone();
+    renderizarListaCharsPorCampoUi({
+        listElId: 'char-interacao-tel-lista',
+        countElId: 'char-interacao-telefone-count',
+        campoFlag: 'phoneEnabled',
+        accentColor: '#22c55e',
+        sufixoExtra: telefoneAtivoIniciar ? tUtils('Ativo', 'On') : ''
     });
 }
 
@@ -3527,6 +3888,19 @@ async function carregarPersonagensDaContaInteract(silencioso = false) {
             return antigos;
         }
 
+        const phoneEnabledPorChave = new Map();
+        antigos.forEach(c => {
+            if (c.id) phoneEnabledPorChave.set(`id:${c.id}`, c.phoneEnabled !== false);
+            if (c.name) phoneEnabledPorChave.set(`nm:${normalizarComparacaoContaInteract(c.name)}`, c.phoneEnabled !== false);
+        });
+        listaFinal = listaFinal.map(c => {
+            const norm = normalizarComparacaoContaInteract(c.name || '');
+            const prevPhone = (c.id && phoneEnabledPorChave.has(`id:${c.id}`))
+                ? phoneEnabledPorChave.get(`id:${c.id}`)
+                : (norm && phoneEnabledPorChave.has(`nm:${norm}`) ? phoneEnabledPorChave.get(`nm:${norm}`) : true);
+            return { ...c, phoneEnabled: prevPhone };
+        });
+
         const salvos = salvarCharsContaInteract(listaFinal);
         renderizarListaCharsContaUi();
         if (!silencioso) {
@@ -3544,14 +3918,17 @@ async function carregarPersonagensDaContaInteract(silencioso = false) {
     }
 }
 
-async function executarInteracaoEmTodosOsChars() {
+async function executarInteracaoEmTodosOsChars(opts = {}) {
     if (execucaoInteracoesEmAndamento || execucaoTodosEmAndamento || leituraPreviaEmAndamento) return;
+
+    const modoTelefone = Boolean(opts && opts.modoTelefone);
+    const campoAlvo = modoTelefone ? 'phoneEnabled' : 'enabled';
 
     let contaChars = lerCharsContaSalvosInteract();
     if (!contaChars.length) {
         contaChars = await carregarPersonagensDaContaInteract(false);
     }
-    const alvos = contaChars.filter(c => c.enabled !== false);
+    const alvos = contaChars.filter(c => c[campoAlvo] !== false);
     if (!alvos.length) {
         atualizarJanelaStatusInteracao(tUtils('Selecione ao menos 1 personagem na lista.', 'Select at least 1 character in the list.'));
         return;
@@ -3559,8 +3936,12 @@ async function executarInteracaoEmTodosOsChars() {
 
     execucaoInteracoesEmAndamento = true;
     execucaoTodosEmAndamento = true;
+    execucaoTelefoneTodosEmAndamento = modoTelefone;
+    forcarSomenteTelefoneNaSessao = modoTelefone;
     execucaoAbortada = false;
-    bannerProgressoTexto = fmtUtils('Interação 0/{tot}: preparando...', 'Interaction 0/{tot}: preparing...', { tot: alvos.length });
+    bannerProgressoTexto = modoTelefone
+        ? fmtUtils('Ligação 0/{tot}: preparando...', 'Phone call 0/{tot}: preparing...', { tot: alvos.length })
+        : fmtUtils('Interação 0/{tot}: preparando...', 'Interaction 0/{tot}: preparing...', { tot: alvos.length });
     renderizarBannerTopoInteracao();
     atualizarEstadoBotaoIniciarGui(true);
     atualizarEstadoBotaoPararInteracoes();
@@ -3802,6 +4183,8 @@ async function executarInteracaoEmTodosOsChars() {
             gravarValor('popmundo_interacao_currentCharacterId', charAtualInteracao);
         }
         const abortadoFinal = execucaoAbortada;
+        forcarSomenteTelefoneNaSessao = false;
+        execucaoTelefoneTodosEmAndamento = false;
         execucaoTodosEmAndamento = false;
         execucaoInteracoesEmAndamento = false;
         execucaoAbortada = false;
