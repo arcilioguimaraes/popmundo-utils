@@ -2,7 +2,7 @@ import { parseHTML } from '../core/dom.js';
 import { criarJanelaModuloDireita } from '../core/window.js';
 import { tUtils, fmtUtils } from '../core/i18n.js';
 import { fetchComFilaGlobal } from '../core/request-queue.js';
-import { MARCOS_CONQUISTA_TURNE, calcularProgressoTurne } from '../core/band-utils.js';
+import { lerTemaUtils } from '../core/theme.js';
 
 // =========================================================================
 // MÓDULO ISOLADO 1: Banda - Capturador de shows (janela própria à direita)
@@ -70,29 +70,40 @@ export function criarModuloCapturadorShows() {
         if (divEstrelas && divEstrelas.getAttribute('title')) {
             return divEstrelas.getAttribute('title').replace(/\s+(?:de\s+5\s+estrelas|of\s+5\s+stars)/i, '').trim();
         }
+        const mDraw = /drawStarCount\([^,]+,[^,]+,[^,]+,\s*["']([^"']+)["']/i.exec(String(container.innerHTML || ''));
+        if (mDraw && mDraw[1]) {
+            return mDraw[1].replace(/\s+(?:de\s+5\s+estrelas|of\s+5\s+stars)/i, '').trim();
+        }
         return limparTextoLocal(container);
     }
 
-    function obterValorPorRotulo(containerSeletor, rotuloAlvo) {
-        const root = document.querySelector(containerSeletor);
-        if (!root) return '';
-        const linhas = root.querySelectorAll('tr');
-        for (const tr of linhas) {
-            const tds = tr.querySelectorAll('td');
-            if (tds.length >= 2) {
-                const rotulo = limparTextoLocal(tds[0]).replace(/:$/, '').toLowerCase();
-                if (rotulo === rotuloAlvo.toLowerCase()) {
-                    return limparTextoLocal(tds[1]);
+    function encontrarCelulaPorRotulo(containerSeletor, rotulosAlvo) {
+        const alvos = (Array.isArray(rotulosAlvo) ? rotulosAlvo : [rotulosAlvo])
+            .map(r => String(r || '').replace(/:$/, '').trim().toLowerCase());
+        const roots = document.querySelectorAll(containerSeletor);
+        for (const root of roots) {
+            const linhas = root.querySelectorAll('tr');
+            for (const tr of linhas) {
+                const cells = tr.querySelectorAll('td, th');
+                if (cells.length >= 2) {
+                    const rotulo = limparTextoLocal(cells[0]).replace(/:$/, '').trim().toLowerCase();
+                    if (alvos.includes(rotulo)) {
+                        return cells[1];
+                    }
                 }
             }
         }
-        return '';
+        return null;
+    }
+
+    function obterValorPorRotulo(containerSeletor, rotuloAlvo) {
+        return limparTextoLocal(encontrarCelulaPorRotulo(containerSeletor, rotuloAlvo));
     }
 
     function extrairResenhaSetlist() {
         const boxSetlist = document.querySelector('[id$="_divSetlistRating"], #ctl00_cphLeftColumn_ctl01_divSetlistRating');
-        if (!boxSetlist) return '';
-        const celulaNota = boxSetlist.querySelector('td:last-child');
+        const celulaNota = boxSetlist?.querySelector('td:last-child')
+            || encontrarCelulaPorRotulo('#ppm-content .box table, #ppm-content .box, .box table, table', ['Resenha do setlist', 'Setlist review', 'Setlist rating']);
         return obterEstrelas(celulaNota);
     }
 
@@ -515,6 +526,159 @@ export function criarModuloCapturadorShows() {
         URL.revokeObjectURL(url);
     }
 
+    function escaparHtmlLocal(str) {
+        return String(str ?? '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
+    const MODAL_CAPTURAS_ID = 'pm-shows-capturados-modal-backdrop';
+
+    function fecharModalVisualizarCapturas() {
+        const modal = document.getElementById(MODAL_CAPTURAS_ID);
+        if (modal && modal.parentNode) {
+            modal.parentNode.removeChild(modal);
+        }
+    }
+
+    function abrirModalVisualizarCapturas(shows, onExportarClick) {
+        fecharModalVisualizarCapturas();
+        if (!document.body) return;
+
+        const tema = lerTemaUtils();
+        const isDark = !tema.isLight;
+        const bgModal = tema.bg || '#181b22';
+        const hdrBg = tema.headerBg || tema.surface || '#232732';
+        const surface = tema.surface || '#131722';
+        const cardBg = tema.card || '#1e2330';
+        const border = tema.border || '#3c4459';
+        const cardBorder = tema.cardBorder || '#2f364a';
+        const text = tema.text || '#f8fafc';
+        const muted = tema.muted || '#94a3b8';
+
+        const backdrop = document.createElement('div');
+        backdrop.id = MODAL_CAPTURAS_ID;
+        backdrop.style.cssText = [
+            'position:fixed',
+            'inset:0',
+            'z-index:2147483647',
+            'background:rgba(0,0,0,0.68)',
+            'display:flex',
+            'align-items:center',
+            'justify-content:center',
+            'padding:16px',
+            'box-sizing:border-box',
+            'font-family:"Segoe UI",system-ui,-apple-system,Arial,sans-serif'
+        ].join(';');
+
+        const box = document.createElement('div');
+        box.style.cssText = [
+            'width:min(1080px, 95vw)',
+            'max-height:88vh',
+            `background:${bgModal}`,
+            `color:${text}`,
+            `border:1px solid ${border}`,
+            'border-radius:12px',
+            'box-shadow:0 16px 40px rgba(0,0,0,0.6)',
+            'display:flex',
+            'flex-direction:column',
+            'overflow:hidden',
+            'font-size:12px',
+            `color-scheme:${isDark ? 'dark' : 'light'}`
+        ].join(';');
+
+        const colunas = [
+            { key: 'artista', label: tUtils('Artista', 'Artist') },
+            { key: 'local', label: tUtils('Local', 'Venue') },
+            { key: 'cidade', label: tUtils('Cidade', 'City') },
+            { key: 'horario', label: tUtils('Horário', 'Time') },
+            { key: 'publico', label: tUtils('Público', 'Audience') },
+            { key: 'lucros_artista', label: tUtils('Lucros', 'Profit') },
+            { key: 'equipamento_palco', label: tUtils('Equipamento', 'Equipment') },
+            { key: 'exposicao_midia', label: tUtils('Mídia', 'Media') },
+            { key: 'preco_ingresso', label: tUtils('Ingresso', 'Ticket') },
+            { key: 'musicas_tocadas', label: tUtils('Músicas', 'Songs') },
+            { key: 'nota_show', label: tUtils('Nota', 'Rating') },
+            { key: 'resenha_setlist', label: tUtils('Setlist', 'Setlist') },
+            { key: 'avaliacao_integrantes', label: tUtils('Integrantes', 'Members') }
+        ];
+
+        box.innerHTML = `
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;background:${hdrBg};border-bottom:1px solid ${cardBorder};flex-wrap:wrap;">
+                <div style="display:flex;align-items:center;gap:8px;">
+                    <strong style="font-size:14px;color:${tema.headerText || text};">📋 ${escaparHtmlLocal(tUtils('Shows Capturados', 'Captured Shows'))}</strong>
+                    <span id="pm-shows-modal-count" style="padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;background:rgba(56,189,248,0.18);color:${isDark ? '#7dd3fc' : '#0369a1'};border:1px solid rgba(56,189,248,0.45);">${shows.length}</span>
+                </div>
+                <div style="display:flex;align-items:center;gap:8px;flex:1;justify-content:flex-end;flex-wrap:wrap;">
+                    <input type="search" id="pm-shows-modal-filter" placeholder="🔍 ${escaparHtmlLocal(tUtils('Filtrar por artista, cidade, local, horário...', 'Filter by artist, city, venue, time...'))}" style="min-width:220px;max-width:340px;flex:1;padding:5px 9px;border-radius:6px;border:1px solid ${border};background:${surface};color:${text};font-size:11.5px;">
+                    <button type="button" id="pm-shows-modal-csv" style="padding:6px 12px;border-radius:7px;border:1px solid #258464;background:#164e3b;color:#ffffff;font-size:11.5px;font-weight:700;cursor:pointer;white-space:nowrap;">📥 ${escaparHtmlLocal(tUtils('Exportar CSV', 'Export CSV'))}</button>
+                    <button type="button" id="pm-shows-modal-close" style="padding:5px 10px;border-radius:7px;border:1px solid ${isDark ? '#7c3541' : '#fca5a5'};background:${isDark ? '#3a1f24' : '#fee2e2'};color:${isDark ? '#fecdd3' : '#991b1b'};font-size:12px;font-weight:700;cursor:pointer;">✕ ${escaparHtmlLocal(tUtils('Fechar', 'Close'))}</button>
+                </div>
+            </div>
+            <div id="pm-shows-modal-body" style="flex:1;min-height:0;overflow:auto;padding:10px 14px;background:${bgModal};"></div>
+        `;
+
+        const bodyWrap = box.querySelector('#pm-shows-modal-body');
+        const filterInput = box.querySelector('#pm-shows-modal-filter');
+        const countBadge = box.querySelector('#pm-shows-modal-count');
+
+        const renderTable = (termoRaw = '') => {
+            const termo = String(termoRaw || '').trim().toLowerCase();
+            const filtrados = termo
+                ? shows.filter(s => colunas.some(c => String(s?.[c.key] || '').toLowerCase().includes(termo)))
+                : shows;
+            if (countBadge) {
+                countBadge.textContent = termo ? `${filtrados.length}/${shows.length}` : `${shows.length}`;
+            }
+            if (!filtrados.length) {
+                bodyWrap.innerHTML = `<div style="padding:24px;text-align:center;color:${muted};">${escaparHtmlLocal(tUtils('Nenhum show encontrado para o filtro informado.', 'No shows found matching your filter.'))}</div>`;
+                return;
+            }
+            const ths = [
+                `<th style="padding:6px 8px;text-align:center;border-bottom:1px solid ${border};background:${cardBg};position:sticky;top:0;">#</th>`,
+                ...colunas.map(c => `<th style="padding:6px 8px;text-align:left;border-bottom:1px solid ${border};background:${cardBg};white-space:nowrap;position:sticky;top:0;">${escaparHtmlLocal(c.label)}</th>`),
+                `<th style="padding:6px 8px;text-align:center;border-bottom:1px solid ${border};background:${cardBg};white-space:nowrap;position:sticky;top:0;">${escaparHtmlLocal(tUtils('Link', 'Link'))}</th>`
+            ].join('');
+
+            const trs = filtrados.map((sh, idx) => {
+                const rowBg = idx % 2 === 0 ? surface : cardBg;
+                const tds = [
+                    `<td style="padding:5px 8px;text-align:center;border-bottom:1px solid ${cardBorder};color:${muted};">${idx + 1}</td>`,
+                    ...colunas.map(c => {
+                        const val = String(sh?.[c.key] ?? '').trim();
+                        const minW = c.key === 'avaliacao_integrantes' ? 'min-width:190px;' : (c.key === 'horario' || c.key === 'local' ? 'min-width:110px;' : '');
+                        return `<td style="padding:5px 8px;border-bottom:1px solid ${cardBorder};${minW}vertical-align:top;">${val ? escaparHtmlLocal(val) : `<span style="color:${muted};">—</span>`}</td>`;
+                    }),
+                    `<td style="padding:5px 8px;text-align:center;border-bottom:1px solid ${cardBorder};white-space:nowrap;">${sh?.url ? `<a href="${escaparHtmlLocal(sh.url)}" target="_blank" rel="noopener noreferrer" style="color:#38bdf8;font-weight:700;text-decoration:none;">↗</a>` : '—'}</td>`
+                ].join('');
+                return `<tr style="background:${rowBg};">${tds}</tr>`;
+            }).join('');
+
+            bodyWrap.innerHTML = `
+                <table style="width:100%;border-collapse:collapse;font-size:11px;line-height:1.35;">
+                    <thead><tr>${ths}</tr></thead>
+                    <tbody>${trs}</tbody>
+                </table>
+            `;
+        };
+
+        renderTable('');
+        filterInput?.addEventListener('input', (e) => renderTable(e.target.value));
+        box.querySelector('#pm-shows-modal-csv')?.addEventListener('click', () => {
+            if (typeof onExportarClick === 'function') onExportarClick();
+        });
+        box.querySelector('#pm-shows-modal-close')?.addEventListener('click', fecharModalVisualizarCapturas);
+        backdrop.addEventListener('click', (e) => {
+            if (e.target === backdrop) fecharModalVisualizarCapturas();
+        });
+
+        backdrop.appendChild(box);
+        document.body.appendChild(backdrop);
+    }
+
     function criarSeparador() {
         const sep = document.createElement('div');
         sep.style.cssText = 'height:1px;background:#3a4257;margin:10px 0;';
@@ -683,7 +847,7 @@ export function criarModuloCapturadorShows() {
         const cardAprofundada = criarCardSecao();
 
         const fraseCapturaAprofundada = document.createElement('div');
-        fraseCapturaAprofundada.textContent = tUtils('CAPTURA APROFUNDADA', 'RANGE CAPTURE');
+        fraseCapturaAprofundada.textContent = tUtils('CAPTURA RECENTE', 'RECENT CAPTURE');
         fraseCapturaAprofundada.style.cssText = [
             'font-size:11px',
             'font-weight:700',
@@ -804,9 +968,28 @@ export function criarModuloCapturadorShows() {
         }
 
         const linhaExportacao = document.createElement('div');
-        linhaExportacao.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px;';
+        linhaExportacao.style.cssText = 'display:flex;flex-direction:column;gap:6px;';
+
+        const btnVisualizarCapturas = document.createElement('button');
+        btnVisualizarCapturas.id = 'pm-shows-btn-visualizar';
+        btnVisualizarCapturas.type = 'button';
+        btnVisualizarCapturas.textContent = tUtils('📋 Visualizar Capturas', '📋 View Captures');
+        btnVisualizarCapturas.style.cssText = [
+            'display:none',
+            'width:100%',
+            'padding:6px 10px',
+            'cursor:pointer',
+            'background:#1e3a5f',
+            'color:#bfdbfe',
+            'border:1px solid #3b82f6',
+            'border-radius:7px',
+            'font-size:12px',
+            'font-weight:700',
+            'text-align:center'
+        ].join(';');
 
         const btnExportar = document.createElement('button');
+        btnExportar.id = 'pm-shows-btn-exportar';
         btnExportar.type = 'button';
         btnExportar.textContent = tUtils('Exportar CSV', 'Export CSV');
         btnExportar.style.cssText = [
@@ -902,15 +1085,17 @@ export function criarModuloCapturadorShows() {
             }
             atualizarEstadoBotaoCapturar();
             atualizarBotoesContinuar();
-            if (typeof atualizarPainelTurne === 'function') {
-                atualizarPainelTurne();
+            const emExecucao = Boolean(fila && fila.ativo);
+            btnVisualizarCapturas.style.display = (total > 0 && !emExecucao) ? 'block' : 'none';
+            if (total > 0) {
+                btnVisualizarCapturas.textContent = fmtUtils('📋 Visualizar Capturas ({n})', '📋 View Captures ({n})', { n: total });
             }
         }
 
         function concluirCapturaComAviso(statusCurto) {
             atualizarInterface(statusCurto);
             mostrarAviso(
-                tUtils('Captura concluída! Agora clique em "Exportar CSV" para salvar a captura.', 'Capture finished! Click "Export CSV" to save the capture.'),
+                tUtils('Captura concluída! Clique em "Visualizar Capturas" ou em "Exportar CSV".', 'Capture finished! Click "View Captures" or "Export CSV".'),
                 'sucesso',
                 0
             );
@@ -1261,7 +1446,7 @@ export function criarModuloCapturadorShows() {
             }
         };
 
-        btnExportar.onclick = () => {
+        const executarExportacaoCSV = () => {
             const lista = carregarShows();
             if (!lista.length) {
                 mostrarAviso(tUtils('Nenhum show salvo ainda para exportar.', 'No saved shows to export yet.'), 'alerta');
@@ -1269,6 +1454,17 @@ export function criarModuloCapturadorShows() {
             }
             exportarCSV(lista);
             mostrarAviso(fmtUtils('Arquivo CSV exportado com {n} show(s).', 'CSV file exported with {n} show(s).', { n: lista.length }), 'sucesso');
+        };
+
+        btnExportar.onclick = executarExportacaoCSV;
+
+        btnVisualizarCapturas.onclick = () => {
+            const lista = carregarShows();
+            if (!lista.length) {
+                mostrarAviso(tUtils('Nenhum show capturado ainda para visualizar.', 'No captured shows to view yet.'), 'alerta');
+                return;
+            }
+            abrirModalVisualizarCapturas(lista, executarExportacaoCSV);
         };
 
         linhaOpcoes.appendChild(labelDir);
@@ -1293,64 +1489,7 @@ export function criarModuloCapturadorShows() {
         cardAprofundada.appendChild(selectShowFinal);
         cardAprofundada.appendChild(linhaAcoesCapturaBaixo);
 
-        const cardTurne = criarCardSecao();
-        const hdrTurne = document.createElement('div');
-        hdrTurne.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:6px;';
-        const tituloTurne = document.createElement('span');
-        tituloTurne.textContent = tUtils('🗺️ CONQUISTAS DE TURNÊ (CIDADES)', '🗺️ TOUR ACHIEVEMENTS (CITIES)');
-        tituloTurne.style.cssText = 'font-size:10.5px;font-weight:700;letter-spacing:0.4px;color:#34d399;';
-        const badgeTurne = document.createElement('span');
-        badgeTurne.style.cssText = 'font-size:10.5px;font-weight:700;color:#ffffff;';
-        hdrTurne.appendChild(tituloTurne);
-        hdrTurne.appendChild(badgeTurne);
-
-        const marcosRow = document.createElement('div');
-        marcosRow.style.cssText = 'display:flex;gap:4px;flex-wrap:wrap;margin-bottom:6px;';
-        const resumoTurneEl = document.createElement('div');
-        resumoTurneEl.style.cssText = 'font-size:10.5px;color:#cbd5e1;line-height:1.35;margin-bottom:5px;';
-
-        const detailsFaltantes = document.createElement('details');
-        detailsFaltantes.style.cssText = 'font-size:10px;color:#e5e7eb;';
-        const summaryFaltantes = document.createElement('summary');
-        summaryFaltantes.style.cssText = 'cursor:pointer;font-weight:700;color:#93c5fd;user-select:none;';
-        const listaFaltantesEl = document.createElement('div');
-        listaFaltantesEl.style.cssText = 'margin-top:5px;max-height:92px;overflow-y:auto;background:#151923;border:1px solid #2d3548;border-radius:6px;padding:5px 7px;line-height:1.45;color:#cbd5e1;';
-        detailsFaltantes.appendChild(summaryFaltantes);
-        detailsFaltantes.appendChild(listaFaltantesEl);
-
-        cardTurne.appendChild(hdrTurne);
-        cardTurne.appendChild(marcosRow);
-        cardTurne.appendChild(resumoTurneEl);
-        cardTurne.appendChild(detailsFaltantes);
-
-        function atualizarPainelTurne() {
-            const shows = carregarShows();
-            const prog = calcularProgressoTurne(shows);
-            badgeTurne.textContent = fmtUtils('{n} cidade(s)', '{n} city(ies)', { n: prog.totalVisitadas });
-            marcosRow.innerHTML = MARCOS_CONQUISTA_TURNE.map(m => {
-                const ok = prog.totalVisitadas >= m;
-                const isProx = prog.proximoMarco === m;
-                return `<span style="padding:1px 6px;border-radius:999px;font-size:10px;font-weight:700;background:${ok ? 'rgba(16,185,129,0.24)' : (isProx ? 'rgba(56,189,248,0.18)' : '#232836')};color:${ok ? '#6ee7b7' : (isProx ? '#7dd3fc' : '#94a3b8')};border:1px solid ${ok ? '#10b981' : (isProx ? '#38bdf8' : '#394157')};">${ok ? '✓ ' : ''}${m}</span>`;
-            }).join('');
-
-            if (prog.totalShowsAnalisados === 0) {
-                resumoTurneEl.textContent = tUtils('Capture seus shows para ver cidades visitadas e faltantes.', 'Capture your shows to track visited and missing cities.');
-            } else if (prog.proximoMarco !== null) {
-                resumoTurneEl.textContent = fmtUtils(
-                    'Falta(m) {f} cidade(s) para a conquista de {m} cidades.',
-                    '{f} more city(ies) needed for the {m}-city achievement.',
-                    { f: prog.faltamParaMarco, m: prog.proximoMarco }
-                );
-            } else {
-                resumoTurneEl.textContent = tUtils('Todas as conquistas de Turnê (até 35 cidades) atingidas!', 'All Tour achievements (up to 35 cities) reached!');
-            }
-
-            summaryFaltantes.textContent = fmtUtils('Ver cidades faltantes ({n})', 'View missing cities ({n})', { n: prog.faltantes.length });
-            listaFaltantesEl.textContent = prog.faltantes.length
-                ? prog.faltantes.join(', ')
-                : tUtils('Nenhuma cidade padrão faltando!', 'No standard cities missing!');
-        }
-
+        linhaExportacao.appendChild(btnVisualizarCapturas);
         linhaExportacao.appendChild(btnExportar);
 
         const rodapeAssinatura = document.createElement('div');
@@ -1366,7 +1505,6 @@ export function criarModuloCapturadorShows() {
 
         corpoPainel.appendChild(linhaInfo);
         corpoPainel.appendChild(bannerAviso);
-        corpoPainel.appendChild(cardTurne);
         corpoPainel.appendChild(criarSeparador());
         corpoPainel.appendChild(cardRapida);
         corpoPainel.appendChild(criarSeparador());
@@ -1524,6 +1662,7 @@ export function criarModuloCapturadorShows() {
             elemento: janelaShell.janela,
             desmontar() {
                 cancelarTimerNavegacaoCaptura();
+                fecharModalVisualizarCapturas();
                 if (timerAviso) {
                     clearTimeout(timerAviso);
                     timerAviso = null;

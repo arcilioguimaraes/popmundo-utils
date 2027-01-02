@@ -492,8 +492,11 @@ export function criarModuloCharCasamentos() {
     return {
       isRunning: false,
       marriageUrl: DEFAULT_MARRIAGE_PATH,
+      courthouseUrl: '',
       partnerId: '',
       partnerName: '',
+      partnerEngaged: false,
+      hasUnarrangedEngagement: false,
       weddings: [],
       selectedWeddingKey: '',
       relations: [],
@@ -520,8 +523,11 @@ export function criarModuloCharCasamentos() {
       ...raw,
       isRunning: false,
       marriageUrl: normalizeMarriageUrl(raw.marriageUrl || base.marriageUrl),
+      courthouseUrl: String(raw.courthouseUrl || ''),
       partnerId: String(raw.partnerId || ''),
       partnerName: String(raw.partnerName || ''),
+      partnerEngaged: Boolean(raw.partnerEngaged),
+      hasUnarrangedEngagement: Boolean(raw.hasUnarrangedEngagement),
       weddings: Array.isArray(raw.weddings) ? raw.weddings : [],
       selectedWeddingKey: String(raw.selectedWeddingKey || ''),
       relations: Array.isArray(raw.relations) ? raw.relations : [],
@@ -856,6 +862,25 @@ export function criarModuloCharCasamentos() {
         #${ROOT_ID} .pmw-rel-tag.is-sent { background: rgba(34, 197, 94, 0.18); color: #86efac; }
         #${ROOT_ID} .pmw-rel-tag.is-skip { background: rgba(251, 191, 36, 0.18); color: #fde68a; }
         #${ROOT_ID} .pmw-rel-tag.is-partner { background: rgba(244, 114, 182, 0.18); color: #fbcfe8; }
+        #${ROOT_ID} .pmw-unscheduled-box {
+          display: none;
+          background: rgba(245, 158, 11, 0.14);
+          border: 1px solid rgba(251, 191, 36, 0.45);
+          border-left: 3px solid #f59e0b;
+          border-radius: 7px;
+          padding: 7px 9px;
+          font-size: 11px;
+          color: #fde68a;
+          line-height: 1.38;
+          flex-direction: column;
+          gap: 4px;
+        }
+        #${ROOT_ID} .pmw-unscheduled-box a {
+          color: #fbcfe8;
+          font-weight: 700;
+          text-decoration: underline;
+          align-self: flex-start;
+        }
         #${ROOT_ID} .pmw-status-box {
           background: #11141b;
           border: 1px solid #2b3240;
@@ -1049,23 +1074,83 @@ export function criarModuloCharCasamentos() {
     return list;
   }
 
+  function scrapeEngagedArrangementsFromDoc(doc, meta = {}) {
+    if (!doc) return [];
+    const results = [];
+    const seenIds = new Set();
+    const excludeId = activeChar.id && activeChar.id !== 'default' ? String(activeChar.id) : '';
+
+    const arrangeBtns = Array.from(doc.querySelectorAll(
+      'input[name*="btnArrangeWedding"], input[id*="btnArrangeWedding"], button[id*="btnArrangeWedding"], ' +
+      'input[value*="Organizar cerim"], input[value*="Arrange wedding"], input[value*="Arrange ceremony"]'
+    ));
+
+    arrangeBtns.forEach(btn => {
+      const container = btn.closest ? (btn.closest('tr, .box, li, p') || btn.parentElement) : btn.parentElement;
+      if (!container || !container.querySelectorAll) return;
+      for (const a of container.querySelectorAll('a[href*="/Character/"]')) {
+        const href = a.getAttribute('href') || '';
+        const m = href.match(/\/Character\/(\d+)(?:[/?#]|$)/i);
+        const cid = m?.[1] ? String(m[1]) : '';
+        if (!cid || (excludeId && cid === excludeId) || seenIds.has(cid)) continue;
+        const name = String(a.textContent || '').replace(/\s+/g, ' ').trim();
+        if (!name) continue;
+        seenIds.add(cid);
+        results.push({
+          partnerId: cid,
+          partnerName: name,
+          venueUrl: meta.venueUrl || '',
+          venueName: meta.venueName || ''
+        });
+      }
+    });
+
+    if (results.length) return results;
+
+    const scope = doc.querySelector('#ctl00_cphLeftColumn, #ppm-content') || doc.body;
+    if (!scope || !scope.querySelectorAll) return results;
+
+    const boxTitleRe = /^(?:pessoas com quem voc[êe] pode se casar|people you can marry|marry)\b/i;
+    for (const box of scope.querySelectorAll('.box, div')) {
+      const h2 = box.querySelector ? box.querySelector('h2, h3') : null;
+      if (!h2 || !boxTitleRe.test(String(h2.textContent || '').replace(/\s+/g, ' ').trim())) continue;
+      for (const a of box.querySelectorAll('a[href*="/Character/"]')) {
+        const href = a.getAttribute('href') || '';
+        const m = href.match(/\/Character\/(\d+)(?:[/?#]|$)/i);
+        const cid = m?.[1] ? String(m[1]) : '';
+        if (!cid || (excludeId && cid === excludeId) || seenIds.has(cid)) continue;
+        const name = String(a.textContent || '').replace(/\s+/g, ' ').trim();
+        if (!name) continue;
+        seenIds.add(cid);
+        results.push({
+          partnerId: cid,
+          partnerName: name,
+          venueUrl: meta.venueUrl || '',
+          venueName: meta.venueName || ''
+        });
+      }
+    }
+
+    return results;
+  }
+
   function isGenericMarriageUrl(url) {
     return /^\/World\/Popmundo\.aspx\/Locale\/MarriagePartners\/?$/i.test(String(url || '').trim());
   }
 
   function scrapePartnerFromFamilyDoc(doc, excludeCharId) {
-    if (!doc) return { id: '', name: '' };
+    if (!doc) return { id: '', name: '', isEngaged: false };
     const scope = doc.querySelector('#ctl00_cphLeftColumn, #ppm-content') || doc.body;
-    if (!scope || !scope.querySelectorAll) return { id: '', name: '' };
+    if (!scope || !scope.querySelectorAll) return { id: '', name: '', isEngaged: false };
 
-    const sectionTitleRe = /^(?:c[ôo]njuges?|spouses?|partners?|noiv[oa]s?(?:\(as\))?|noivado|engaged|fianc[ée]e?s?):?$/i;
-    const nextSectionRe = /^(?:pais|parents|irm[ãa]os|siblings|brothers\s+and\s+sisters|filhos?\(?as?\)?|children):?$/i;
+    const sectionTitleRe = /^(?:c[ôo]njuges?|spouses?|partners?|noiv[oa]s?(?:\(as\))?|noivado|engaged|fianc[ée]e?s?)(?:\s*[:(]?\s*\d+\)?\s*)?:?$/i;
+    const nextSectionRe = /^(?:pais|parents|irm[ãa]os|siblings|brothers\s+and\s+sisters|filhos?\(?as?\)?|children)(?:\s*[:(]?\s*\d+\)?\s*)?:?$/i;
     const boxes = Array.from(scope.querySelectorAll('.box, div, section'));
     let engagedMatch = null;
     let spouseFallback = null;
 
     for (const box of boxes) {
-      const headers = Array.from(box.querySelectorAll('h2, h3, h4, h5, strong, b, th, dt'));
+      const headers = Array.from(box.querySelectorAll('h2, h3, h4, h5, strong, b, th, dt, span')).filter(h => !h.closest?.('button, .pm-fam-tabs'));
       const spouseHdr = headers.find(h => sectionTitleRe.test(String(h.textContent || '').replace(/\s+/g, ' ').trim()));
       if (!spouseHdr) continue;
 
@@ -1089,7 +1174,7 @@ export function criarModuloCharCasamentos() {
 
         const cardText = String((a.closest('tr, li, div, p') || a.parentElement || a).textContent || '').replace(/\s+/g, ' ').trim();
         const isEngaged = /\b(?:noiv[oa]s?(?:\(as\))?|engaged|fianc[ée]e?)\b/i.test(cardText);
-        const info = { id: cid, name };
+        const info = { id: cid, name, isEngaged };
         if (isEngaged && !engagedMatch) engagedMatch = info;
         if (!spouseFallback) spouseFallback = info;
       }
@@ -1097,31 +1182,17 @@ export function criarModuloCharCasamentos() {
       if (spouseFallback) return spouseFallback;
     }
 
-    // Fallback: procura links de personagem cujo contexto indique noivado/casamento próximo
-    for (const a of scope.querySelectorAll('a[href*="/Character/"]')) {
-      if (a.closest && a.closest('#ppm-sidemenu, nav, header, footer, h2')) continue;
-      const href = a.getAttribute('href') || '';
-      const m = href.match(/\/Character\/(\d+)(?:[/?#]|$)/i);
-      const cid = m?.[1] ? String(m[1]) : '';
-      if (!cid || (excludeCharId && cid === String(excludeCharId))) continue;
-      const ctx = String((a.closest('tr, li, div, p') || a.parentElement || a).textContent || '').replace(/\s+/g, ' ').trim();
-      if (/\b(?:noiv[oa]s?|engaged|fianc[ée]e?|casamento\s+com|vai\s+(?:se\s+)?casar|wedding\s+with|marry(?:ing)?)\b/i.test(ctx)) {
-        const name = String(a.textContent || '').replace(/\s+/g, ' ').trim();
-        if (name) return { id: cid, name };
-      }
-    }
-
-    return engagedMatch || spouseFallback || { id: '', name: '' };
+    return engagedMatch || spouseFallback || { id: '', name: '', isEngaged: false };
   }
 
   function scrapePartnerFromRelationsDoc(doc, excludeCharId) {
-    if (!doc) return { id: '', name: '' };
+    if (!doc) return { id: '', name: '', isEngaged: false };
     const scope = doc.querySelector('#ctl00_cphLeftColumn, #ppm-content') || doc.body;
-    if (!scope || !scope.querySelectorAll) return { id: '', name: '' };
-    for (const tr of scope.querySelectorAll('tr, li, .box p, .box div')) {
+    if (!scope || !scope.querySelectorAll) return { id: '', name: '', isEngaged: false };
+    for (const tr of scope.querySelectorAll('table tr, .box li')) {
       if (tr.querySelector && tr.querySelector('table')) continue;
       const txt = normalizeText(tr.textContent || '');
-      if (!/\b(?:noiv[oa]|noivado|engaged|fianc[ée]e?|vai\s+(?:se\s+)?casar|wedding|marry)\b/i.test(txt)) continue;
+      if (!/\b(?:noiv[oa]|noivado|engaged|fianc[ée]e?|vai\s+(?:se\s+)?casar|wedding)\b/i.test(txt)) continue;
       const a = tr.querySelector ? tr.querySelector('a[href*="/Character/"]') : null;
       if (!a) continue;
       if (a.closest && a.closest('#ppm-sidemenu, nav, header, footer')) continue;
@@ -1130,12 +1201,34 @@ export function criarModuloCharCasamentos() {
       const cid = m?.[1] ? String(m[1]) : '';
       if (!cid || (excludeCharId && cid === String(excludeCharId))) continue;
       const name = String(a.textContent || '').replace(/\s+/g, ' ').trim();
-      if (name) return { id: cid, name };
+      if (name) return { id: cid, name, isEngaged: /\b(?:noiv[oa]|noivado|engaged|fianc[ée]e?)\b/i.test(txt) };
     }
-    return { id: '', name: '' };
+    return { id: '', name: '', isEngaged: false };
   }
 
   async function refreshPartnerFromFamily() {
+    const arrOnDoc = scrapeEngagedArrangementsFromDoc(document, { venueUrl: detectMarriageUrlInCurrentPage() || '' });
+    if (arrOnDoc.length) {
+      charState.partnerId = arrOnDoc[0].partnerId;
+      charState.partnerName = arrOnDoc[0].partnerName;
+      charState.partnerEngaged = true;
+      charState.hasUnarrangedEngagement = charState.weddings.length === 0;
+      if (arrOnDoc[0].venueUrl) charState.courthouseUrl = arrOnDoc[0].venueUrl;
+      saveCharState(activeChar.id, charState);
+      renderStats();
+      return;
+    }
+
+    const famOnDoc = scrapePartnerFromFamilyDoc(document, activeChar.id);
+    if (famOnDoc && famOnDoc.name) {
+      charState.partnerId = famOnDoc.id;
+      charState.partnerName = famOnDoc.name;
+      charState.partnerEngaged = Boolean(famOnDoc.isEngaged);
+      saveCharState(activeChar.id, charState);
+      renderStats();
+      return;
+    }
+
     if (!activeChar.id || activeChar.id === 'default') return;
     try {
       const { doc } = await fetchDoc(`/World/Popmundo.aspx/Character/Family/${activeChar.id}`);
@@ -1150,6 +1243,7 @@ export function criarModuloCharCasamentos() {
       if (partner && partner.name) {
         charState.partnerId = partner.id;
         charState.partnerName = partner.name;
+        charState.partnerEngaged = Boolean(partner.isEngaged);
         saveCharState(activeChar.id, charState);
         renderStats();
       }
@@ -1332,24 +1426,32 @@ export function criarModuloCharCasamentos() {
       const { doc: firstCatDoc } = await fetchDoc(searchPath);
       if (myToken !== null && !isMounted(myToken)) return out;
 
-      const catSet = new Set();
+      const courthouseCats = [];
+      const otherCats = [];
       const firstTypeDropdown = firstCatDoc.querySelector('#ctl00_cphLeftColumn_ctl00_ddlLocaleType, select[id*="ddlLocaleType"]');
       if (firstTypeDropdown && firstTypeDropdown.options) {
         Array.from(firstTypeDropdown.options).forEach(opt => {
           const val = String(opt.value || '').trim();
           const txt = String(opt.textContent || opt.text || '');
-          if (val && /\b(?:templo|igreja|capela|catedral|santu[áa]rio|prefeitura|tribunal|temple|church|chapel|cathedral|city\s*hall|courthouse|wedding)\b/i.test(txt)) {
-            catSet.add(val);
+          if (!val) return;
+          if (/\b(?:tribunal|courthouse)\b/i.test(txt)) {
+            if (!courthouseCats.includes(val)) courthouseCats.push(val);
+          } else if (/\b(?:templo|igreja|capela|catedral|santu[áa]rio|prefeitura|temple|church|chapel|cathedral|city\s*hall|wedding)\b/i.test(txt)) {
+            if (!otherCats.includes(val)) otherCats.push(val);
           }
         });
       }
-      // 60 = Templo / Temple, 10 = Prefeitura / City Hall (fallback garantido)
-      ['60', '10'].forEach(c => catSet.add(c));
-      const cats = Array.from(catSet);
+      if (!courthouseCats.length && !otherCats.length) {
+        otherCats.push('60', '10');
+      }
+      const cats = [
+        ...courthouseCats.map(id => ({ id, isCourthouse: true })),
+        ...otherCats.map(id => ({ id, isCourthouse: false }))
+      ];
 
       for (let i = 0; i < cats.length; i++) {
         if (myToken !== null && !isMounted(myToken)) break;
-        const catId = cats[i];
+        const catObj = cats[i];
         try {
           const doc = i === 0 ? firstCatDoc : (await fetchDoc(searchPath)).doc;
           const form = doc.querySelector('form');
@@ -1357,7 +1459,7 @@ export function criarModuloCharCasamentos() {
           const findBtn = doc.querySelector('#ctl00_cphLeftColumn_ctl00_btnFind, input[id*="btnFind"], button[id*="btnFind"]');
           if (!form || !typeDropdown || !findBtn) continue;
 
-          typeDropdown.value = String(catId);
+          typeDropdown.value = String(catObj.id);
           const body = serializeAspNetForm(doc, form, findBtn);
           const postRes = await fetchDoc(formActionUrl(form, searchPath), { method: 'POST', body });
           const links = Array.from(postRes.doc.querySelectorAll('#ppm-content table a[href*="/Locale/"], #ctl00_cphLeftColumn table a[href*="/Locale/"]'));
@@ -1369,12 +1471,33 @@ export function criarModuloCharCasamentos() {
             if (seen.has(locId)) continue;
             seen.add(locId);
             const locName = String(a.textContent || '').replace(/\s+/g, ' ').trim() || `Locale #${locId}`;
-            out.push({ id: locId, name: locName, url: `${DEFAULT_MARRIAGE_PATH}/${locId}` });
+            out.push({
+              id: locId,
+              name: locName,
+              isCourthouse: catObj.isCourthouse,
+              localeUrl: `/World/Popmundo.aspx/Locale/${locId}`,
+              url: `${DEFAULT_MARRIAGE_PATH}/${locId}`
+            });
           }
         } catch (_) {}
       }
     } catch (_) {}
     return out;
+  }
+
+  async function resolverMarriageUrlSeguraDoCandidato(c) {
+    if (!c) return '';
+    if (c.isCourthouse) return c.url;
+    if (!c.localeUrl) return c.url;
+    try {
+      const { doc } = await fetchDoc(c.localeUrl);
+      const linkMar = doc.querySelector('#ppm-sidemenu a[href*="/Locale/MarriagePartners/"], a[href*="/Locale/MarriagePartners/"]');
+      const href = linkMar?.getAttribute('href') || '';
+      if (href) {
+        return new URL(href, window.location.origin).pathname;
+      }
+    } catch (_) {}
+    return '';
   }
 
   async function fetchWeddingsList({ allowAutoDiscoveryFallback = false, myToken = null } = {}) {
@@ -1384,13 +1507,21 @@ export function criarModuloCharCasamentos() {
 
     const isGenericUrl = isGenericMarriageUrl(targetUrl);
     let weddings = [];
+    let arrangements = [];
     let lastDoc = null;
     let lastUrl = targetUrl;
+
+    const absorverArranjos = (listaArr) => {
+      if (Array.isArray(listaArr) && listaArr.length) {
+        arrangements.push(...listaArr);
+      }
+    };
 
     if (!isGenericUrl) {
       try {
         const firstRes = await fetchDoc(targetUrl);
         weddings = scrapeWeddingsFromDoc(firstRes.doc, { venueUrl: targetUrl });
+        absorverArranjos(scrapeEngagedArrangementsFromDoc(firstRes.doc, { venueUrl: targetUrl }));
         lastDoc = firstRes.doc;
         lastUrl = firstRes.url;
       } catch (err) {
@@ -1409,18 +1540,34 @@ export function criarModuloCharCasamentos() {
         candidates.push(c);
       };
 
-      const profCands = await detectWeddingLocalesFromProfileAndCalendar(myToken);
-      profCands.forEach(pushCand);
+      const curSideMar = document.querySelector('#ppm-sidemenu a[href*="/Locale/MarriagePartners/"]');
+      if (curSideMar) {
+        const mSide = String(curSideMar.getAttribute('href') || '').match(/\/Locale\/MarriagePartners\/(\d+)/i);
+        if (mSide?.[1]) {
+          pushCand({
+            id: mSide[1],
+            name: '',
+            isCourthouse: true,
+            url: `${DEFAULT_MARRIAGE_PATH}/${mSide[1]}`
+          });
+        }
+      }
 
-      // Só consulta os Templos e Prefeituras da cidade se ainda não achou pelos atalhos diretos
+      const profCands = await detectWeddingLocalesFromProfileAndCalendar(myToken);
+      profCands.forEach(c => pushCand({ ...c, isCourthouse: false }));
+
+      // Só consulta os locais da cidade se ainda não achou pelos atalhos diretos
       let discovered = [];
       for (let i = 0; i < candidates.length; i++) {
         if (myToken !== null && !isMounted(myToken)) break;
         const c = candidates[i];
         setStatus(t(`Verificando local (${i + 1}/${candidates.length})...`, `Checking venue (${i + 1}/${candidates.length})...`));
         try {
-          const r = await fetchDoc(c.url);
-          const found = scrapeWeddingsFromDoc(r.doc, { venueUrl: c.url, venueName: c.name });
+          const urlSegura = c.isCourthouse ? c.url : await resolverMarriageUrlSeguraDoCandidato(c);
+          if (!urlSegura) continue;
+          const r = await fetchDoc(urlSegura);
+          const found = scrapeWeddingsFromDoc(r.doc, { venueUrl: urlSegura, venueName: c.name });
+          absorverArranjos(scrapeEngagedArrangementsFromDoc(r.doc, { venueUrl: urlSegura, venueName: c.name }));
           if (found.length) {
             discovered.push(...found);
             lastDoc = r.doc;
@@ -1430,8 +1577,8 @@ export function criarModuloCharCasamentos() {
         } catch (_) {}
       }
 
-      if (!discovered.length && (myToken === null || isMounted(myToken))) {
-        setStatus(t('Buscando Templos e Prefeituras na cidade...', 'Scanning Temples & City Halls in city...'));
+      if (!discovered.length && !arrangements.length && (myToken === null || isMounted(myToken))) {
+        setStatus(t('Buscando Tribunal de Justiça na cidade...', 'Scanning Courthouses in city...'));
         const cityCands = await detectWeddingLocalesInCurrentCity(myToken);
         const freshCands = cityCands.filter(c => !seenVenue.has(c.url));
         for (let i = 0; i < freshCands.length; i++) {
@@ -1439,13 +1586,18 @@ export function criarModuloCharCasamentos() {
           const c = freshCands[i];
           setStatus(t(`Verificando locais (${i + 1}/${freshCands.length}): ${c.name}...`, `Checking locales (${i + 1}/${freshCands.length}): ${c.name}...`));
           try {
-            const r = await fetchDoc(c.url);
-            const found = scrapeWeddingsFromDoc(r.doc, { venueUrl: c.url, venueName: c.name });
+            const urlSegura = await resolverMarriageUrlSeguraDoCandidato(c);
+            if (!urlSegura) continue;
+            const r = await fetchDoc(urlSegura);
+            const found = scrapeWeddingsFromDoc(r.doc, { venueUrl: urlSegura, venueName: c.name });
+            absorverArranjos(scrapeEngagedArrangementsFromDoc(r.doc, { venueUrl: urlSegura, venueName: c.name }));
             if (found.length) {
               discovered.push(...found);
               lastDoc = r.doc;
               lastUrl = r.url;
               if (found.some(w => w.matchesSelf)) break;
+            } else if (arrangements.length > 0 && c.isCourthouse) {
+              break;
             }
           } catch (_) {}
         }
@@ -1457,15 +1609,30 @@ export function criarModuloCharCasamentos() {
       }
     }
 
-    if (myToken !== null && !isMounted(myToken)) return { weddings, doc: lastDoc, url: lastUrl };
+    if (myToken !== null && !isMounted(myToken)) return { weddings, arrangements, doc: lastDoc, url: lastUrl };
 
     charState.weddings = weddings;
-    if (weddings.length && !weddings.some(w => w.key === charState.selectedWeddingKey && (!w.venueUrl || w.venueUrl === charState.marriageUrl))) {
-      const preferred = weddings.find(w => w.matchesSelf) || weddings[0];
-      charState.selectedWeddingKey = preferred.key;
-      if (preferred.venueUrl) charState.marriageUrl = preferred.venueUrl;
-    } else if (!weddings.length) {
+    if (weddings.length) {
+      charState.hasUnarrangedEngagement = false;
+      if (!weddings.some(w => w.key === charState.selectedWeddingKey && (!w.venueUrl || w.venueUrl === charState.marriageUrl))) {
+        const preferred = weddings.find(w => w.matchesSelf) || weddings[0];
+        charState.selectedWeddingKey = preferred.key;
+        if (preferred.venueUrl) charState.marriageUrl = preferred.venueUrl;
+      }
+    } else {
       charState.selectedWeddingKey = '';
+      if (arrangements.length) {
+        charState.hasUnarrangedEngagement = true;
+        charState.partnerEngaged = true;
+        charState.partnerId = arrangements[0].partnerId || charState.partnerId;
+        charState.partnerName = arrangements[0].partnerName || charState.partnerName;
+        if (arrangements[0].venueUrl) {
+          charState.courthouseUrl = arrangements[0].venueUrl;
+          charState.marriageUrl = arrangements[0].venueUrl;
+        }
+      } else {
+        charState.hasUnarrangedEngagement = false;
+      }
     }
     const chosenW = weddings.find(w => w.key === charState.selectedWeddingKey) || weddings[0];
     if (chosenW) {
@@ -1478,7 +1645,7 @@ export function criarModuloCharCasamentos() {
     saveCharState(activeChar.id, charState);
     renderWeddings();
     renderStats();
-    return { weddings, doc: lastDoc, url: lastUrl };
+    return { weddings, arrangements, doc: lastDoc, url: lastUrl };
   }
 
   async function openWeddingDetails(marriageUrl, weddingKey) {
@@ -1864,6 +2031,28 @@ export function criarModuloCharCasamentos() {
         : `<i class="fa-solid fa-paper-plane"></i><span>${escapeHtml(t('Iniciar envios', 'Start invites'))}</span>`;
     }
 
+    const unscheduledBanner = document.getElementById('pmw-unscheduled-banner');
+    if (unscheduledBanner) {
+      const hasScheduled = Array.isArray(charState.weddings) && charState.weddings.length > 0;
+      const showUnscheduled = !hasScheduled && (charState.hasUnarrangedEngagement || charState.partnerEngaged) && Boolean(charState.partnerName);
+      if (showUnscheduled) {
+        const linkOpen = charState.courthouseUrl
+          ? `<a href="${escapeHtml(charState.courthouseUrl)}">${escapeHtml(t('Abrir Questões de casamento ↗', 'Open Marriage matters ↗'))}</a>`
+          : '';
+        unscheduledBanner.innerHTML = `
+          <div>💍 ${escapeHtml(t(
+            `O casamento com ${charState.partnerName} ainda não está marcado! Organize a cerimônia com data e local no Tribunal de Justiça antes de enviar convites.`,
+            `Your wedding with ${charState.partnerName} is not scheduled yet! Arrange the ceremony date & venue at the Courthouse before sending invites.`
+          ))}</div>
+          ${linkOpen}
+        `;
+        unscheduledBanner.style.display = 'flex';
+      } else {
+        unscheduledBanner.style.display = 'none';
+        unscheduledBanner.innerHTML = '';
+      }
+    }
+
     ['pmw-url-input', 'pmw-fetch-weddings', 'pmw-load-rels', 'pmw-load-partner', 'pmw-copy-rels', 'pmw-import-toggle', 'pmw-import-add', 'pmw-rel-all', 'pmw-rel-pending', 'pmw-rel-none', 'pmw-reset-btn'].forEach(id => {
       const el = document.getElementById(id);
       if (el) el.disabled = Boolean(charState.isRunning || isBusyAction);
@@ -2138,6 +2327,7 @@ export function criarModuloCharCasamentos() {
           <span class="pmw-sel-val" id="pmw-stat-rels">0 / 0</span>
         </div>
         <div class="pmw-pills-row" id="pmw-stat-sent"></div>
+        <div class="pmw-unscheduled-box" id="pmw-unscheduled-banner"></div>
 
         <details class="pmw-card pmw-acc" id="pmw-venue-card" ${venueOpen ? 'open' : ''}>
           <summary>
@@ -2258,10 +2448,15 @@ export function criarModuloCharCasamentos() {
       renderStats();
       setStatus(t('Buscando casamentos...', 'Fetching weddings...'));
       try {
-        const { weddings } = await fetchWeddingsList();
+        const { weddings, arrangements } = await fetchWeddingsList();
         const msg = weddings.length
           ? t(`✅ ${weddings.length} casamento(s) encontrado(s).`, `✅ ${weddings.length} wedding(s) found.`)
-          : t('Nenhum casamento encontrado nesta URL.', 'No weddings found at this URL.');
+          : (arrangements?.length || charState.hasUnarrangedEngagement || charState.partnerEngaged) && charState.partnerName
+            ? t(
+              `💍 Noivo(a) de ${charState.partnerName}, mas o casamento ainda não está marcado.`,
+              `💍 Engaged to ${charState.partnerName}, but the wedding is not scheduled yet.`
+            )
+            : t('Nenhum casamento encontrado nesta URL.', 'No weddings found at this URL.');
         setStatus(msg);
         addLog(msg);
       } catch (err) {
@@ -2588,12 +2783,19 @@ export function criarModuloCharCasamentos() {
         renderStats();
         setStatus(t('Identificando casamento em segundo plano...', 'Detecting wedding in background...'));
         try {
-          const { weddings } = await fetchWeddingsList({ allowAutoDiscoveryFallback: true, myToken });
+          const { weddings, arrangements } = await fetchWeddingsList({ allowAutoDiscoveryFallback: true, myToken });
           if (!isMounted(myToken)) return;
           if (weddings.length) {
             const msg = t(
               `✅ ${weddings.length} casamento(s) identificado(s) automaticamente.`,
               `✅ ${weddings.length} wedding(s) detected automatically.`
+            );
+            setStatus(msg);
+            addLog(msg);
+          } else if ((arrangements?.length || charState.hasUnarrangedEngagement || charState.partnerEngaged) && charState.partnerName) {
+            const msg = t(
+              `💍 Noivo(a) de ${charState.partnerName}, mas o casamento ainda não foi marcado.`,
+              `💍 Engaged to ${charState.partnerName}, but the wedding is not scheduled yet.`
             );
             setStatus(msg);
             addLog(msg);

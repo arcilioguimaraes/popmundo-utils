@@ -15,6 +15,175 @@ const CHAVES_USO_PREVIO_UTILS = [
 
 export const CHANGELOG_RELEASES = [
     {
+        version: '1.7.146',
+        date: '2027-01-02',
+        entries: [
+            {
+                scope: 'ambos',
+                modulePt: 'Atualização & Releases',
+                moduleEn: 'Updates & Releases',
+                pt: 'Configurado @downloadURL dos dois scripts para baixar diretamente via GitHub Releases (permitindo contabilizar downloads e atualizações por versão com automação no GitHub Actions).',
+                en: 'Configured @downloadURL on both userscripts to serve via GitHub Releases (enabling accurate per-version download & update tracking via GitHub Actions).'
+            }
+        ]
+    },
+    {
+        version: '1.7.145',
+        date: '2027-01-02',
+        entries: [
+            {
+                scope: 'complementos',
+                modulePt: 'Char - Convidador de Casamentos',
+                moduleEn: 'Char - Wedding Inviter',
+                pt: 'Identifica a(o) noiva(o) corretamente pelo Tribunal de Justiça ("Pessoas com quem você pode se casar") e pela Árvore/Família, exibe balão específico avisando quando o casamento ainda não está marcado (com atalho para Questões de casamento) e evita requisições indevidas em locais sem casamento.',
+                en: 'Accurately identifies your fiancé(e) from the Courthouse ("People you can marry") and Family page, shows a dedicated notice balloon when the wedding is not scheduled yet (with shortcut link), and avoids invalid requests on non-courthouse venues.'
+            }
+        ]
+    },
+    {
+        version: '1.7.144',
+        date: '2027-01-02',
+        entries: [
+            {
+                scope: 'complementos',
+                modulePt: 'Char - Coletor de autógrafos',
+                moduleEn: 'Char - Autograph collector',
+                pt: 'Adicionadas todas as melhorias ao Coletor de autógrafos: confirmação rápida pela notificação do jogo (reduzindo idas extras ao Diário), barra de progresso e selos dos 5 marcos de conquista (com chave corrigida por personagem e fallback na aba Conquistas), meta automática na sessão ou parada ao desbloquear conquista, status em tempo real de cooldown por livro, contador de chars bloqueados e notificações via Telegram.',
+                en: 'Enhanced Autograph collector with fast confirmation via game notifications (fewer extra Diary fetches), achievement milestone progress bar & 5 milestone badges (with per-character key fix and Achievements page fallback), session goal / stop-on-achievement controls, live book cooldown status, blocked character count, and Telegram notifications.'
+            }
+        ]
+    },
+    {
+        version: '1.7.143',
+        date: '2027-01-02',
+        entries: [
+            {
+                scope: 'complementos',
+                modulePt: 'Char - Assistente de viagem',
+                moduleEn: 'Char - Travel assistant',
+                pt: 'Ao marcar voo padrão, lê o dia e horário atual da cidade no topo do jogo, exibe a hora atual da cidade, bloqueia os horários que já passaram na data selecionada e seleciona automaticamente o próximo horário disponível.',
+                en: 'When booking a regular flight, reads the current city date and clock from the top bar, displays current city time, disables flight times that have already passed for the selected date, and auto-selects the next available slot.'
+            }
+        ]
+    },
+    {
+        version: '1.7.142',
+        date: '2027-01-02',
+        entries: [
+            {
+                scope: 'complementos',
+                modulePt: 'Char - Assistente de viagem',
+                moduleEn: 'Char - Travel assistant',
+                pt: 'Detecta automaticamente personagens do The Great Heist (TGH) via campo "Jogo: The Great Heist" ou menu superior e adapta as opções do Jato VIP para as 5 opções do TGH ("Trazer junto os membros da gangue...", sem opção de groupies), mantendo a opção de membros da gangue bloqueada quando o personagem não fizer parte de uma banda/gangue.',
+                en: 'Automatically detects The Great Heist (TGH) characters via "Game: The Great Heist" or the top menu and adapts VIP Jet options to the 5 TGH options ("Bring along gang members...", without groupies), keeping the gang members option disabled when the character is not in a band/gang.'
+            }
+        ]
+    },
+    {
+        version: '1.7.141',
+        date: '2027-01-02',
+        entries: [
+            {
+                scope: 'complementos',
+                modulePt: 'Char - Assistente de viagem',
+                moduleEn: 'Char - Travel assistant',
+                pt: 'As opções de Jato VIP "Trazer junto os membros da banda..." e "Convidar groupies/passar tempo conversando com fãs" agora ficam automaticamente bloqueadas quando o personagem não faz parte de uma banda (ou quando estiverem desabilitadas na página do Jato VIP).',
+                en: 'VIP Jet options "Bring along band members..." and "Invite groupies / spend time chatting with fans" are now automatically disabled when the character is not in a band (or when disabled on the VIP Jet page).'
+            }
+        ]
+    },
+    {
+        version: '1.7.140',
+        date: '2027-01-02',
+        entries: [
+            {
+                scope: 'ambos',
+                modulePt: 'Temas & Power Boost',
+                moduleEn: 'Themes & Power Boost',
+                pt: 'Corrigido o contraste de texto e fundo nas opções internas (<option>) de caixas de seleção (<select>) em todos os temas (claros, escuros e Padrão), incluindo a seleção de Power Boost.',
+                en: 'Fixed text and background contrast on dropdown (<select> <option>) lists across all themes (light, dark, and Default), including the Power Boost selector.'
+            }
+        ]
+    },
+    {
+        version: '1.7.139',
+        date: '2027-01-02',
+        entries: [
+            {
+                scope: 'complementos',
+                modulePt: 'Banda - Manutenção da banda',
+                moduleEn: 'Band - Band maintenance',
+                pt: 'Ao abrir a janela de "Gerenciar fundos da banda" ou de "Power boost do artista", a outra janela fecha automaticamente caso esteja aberta, evitando sobreposição na tela.',
+                en: 'Opening either the "Manage band funds" or "Artist power boost" modal now automatically closes the other one if open, avoiding overlapping windows.'
+            }
+        ]
+    },
+    {
+        version: '1.7.138',
+        date: '2027-01-01',
+        entries: [
+            {
+                scope: 'complementos',
+                modulePt: 'Banda - Manutenção da banda',
+                moduleEn: 'Band - Band maintenance',
+                pt: 'Adicionado o campo Power Boost (%) no painel da banda e uma janela própria ao clicar nele para escolher o tipo de boost (ex.: ambição ou repertório) e ativar via botão "Usar power boost!" em segundo plano.',
+                en: 'Added the Power Boost (%) card to the band panel and a dedicated modal window on click to select the boost type (e.g. ambition or repertoire) and trigger "Release power boost!" in the background.'
+            }
+        ]
+    },
+    {
+        version: '1.7.137',
+        date: '2027-01-01',
+        entries: [
+            {
+                scope: 'complementos',
+                modulePt: 'Banda - Manutenção da banda',
+                moduleEn: 'Band - Band maintenance',
+                pt: 'Ao visualizar o perfil de outro personagem, o módulo agora consulta o próprio personagem logado (/World/Popmundo.aspx/Character) para exibir e operar corretamente as informações da sua banda.',
+                en: 'When viewing another character\'s profile, the module now resolves your own logged-in character (/World/Popmundo.aspx/Character) to display and manage your own band\'s data.'
+            }
+        ]
+    },
+    {
+        version: '1.7.136',
+        date: '2027-01-01',
+        entries: [
+            {
+                scope: 'complementos',
+                modulePt: 'Banda - Manutenção da banda',
+                moduleEn: 'Band - Band maintenance',
+                pt: 'Corrigida a detecção do ID da banda ao abrir detalhes de um show (/Artist/PerformanceDetails/...), evitando confundir o ID do show com o ID do artista e eliminando o erro "Não há nenhum artista com a id ...".',
+                en: 'Fixed band ID detection on show details pages (/Artist/PerformanceDetails/...), preventing show IDs from being mistaken for artist IDs and eliminating the "No artist with id ..." error.'
+            }
+        ]
+    },
+    {
+        version: '1.7.135',
+        date: '2027-01-01',
+        entries: [
+            {
+                scope: 'complementos',
+                modulePt: 'Banda - Capturador de shows',
+                moduleEn: 'Band - Show capture',
+                pt: 'Corrigida a coleta de "Preço do ingresso" (buscando em todas as caixas da página, não só na primeira) e de "Resenha do setlist" (também por rótulo da linha na tabela além do bloco padrão).',
+                en: 'Fixed extraction of "Ticket price" (scanning all boxes on the page instead of only the first) and "Setlist review" (matching table row label in addition to the default container).'
+            }
+        ]
+    },
+    {
+        version: '1.7.134',
+        date: '2027-01-01',
+        entries: [
+            {
+                scope: 'complementos',
+                modulePt: 'Banda - Capturador de shows',
+                moduleEn: 'Band - Show capture',
+                pt: 'Removido o painel de Conquistas de Turnê do módulo, renomeado "Captura aprofundada" para "Captura recente" e adicionado o botão "Visualizar Capturas" que abre uma janela central com a tabela filtrável de todos os shows capturados e botão "Exportar CSV".',
+                en: 'Removed the Tour Achievements panel from the module, renamed "Range capture" to "Recent capture", and added a "View Captures" button opening a centered searchable table modal of all captured shows with an "Export CSV" button.'
+            }
+        ]
+    },
+    {
         version: '1.7.133',
         date: '2027-01-01',
         entries: [

@@ -94,6 +94,137 @@ function normalizarTextoComparacao(str) {
         .trim();
 }
 
+const REGEX_DIA_HORA_RELOGIO = /\b(Domingo|Segunda(?:-Feira)?|Ter[çc]a(?:-Feira)?|Quarta(?:-Feira)?|Quinta(?:-Feira)?|Sexta(?:-Feira)?|S[áa]bado|Sunday|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday)\s+(\d{1,2}):(\d{2})\b/i;
+
+function extrairIndiceDiaSemanaRelogio(diaTexto) {
+    const t = String(diaTexto || '').trim();
+    if (/^(?:domingo|sunday)$/i.test(t)) return 0;
+    if (/^(?:segunda(?:-feira)?|monday)$/i.test(t)) return 1;
+    if (/^(?:ter[çc]a(?:-feira)?|tuesday)$/i.test(t)) return 2;
+    if (/^(?:quarta(?:-feira)?|wednesday)$/i.test(t)) return 3;
+    if (/^(?:quinta(?:-feira)?|thursday)$/i.test(t)) return 4;
+    if (/^(?:sexta(?:-feira)?|friday)$/i.test(t)) return 5;
+    if (/^(?:s[áa]bado|saturday)$/i.test(t)) return 6;
+    return -1;
+}
+
+function resolverDataIsoUtcPorDiaSemana(diaSemana) {
+    if (diaSemana < 0 || diaSemana > 6) return '';
+    const agora = new Date();
+    const candidatos = [-1, 0, 1].map(offset => new Date(Date.UTC(
+        agora.getUTCFullYear(),
+        agora.getUTCMonth(),
+        agora.getUTCDate() + offset
+    )));
+    const match = candidatos.find(dt => dt.getUTCDay() === diaSemana);
+    if (!match) return '';
+    const y = match.getUTCFullYear();
+    const m = String(match.getUTCMonth() + 1).padStart(2, '0');
+    const d = String(match.getUTCDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+}
+
+function obterDiaHoraAtualCidade(doc = document) {
+    const root = doc || document;
+    if (!root || typeof root.querySelectorAll !== 'function') return null;
+
+    const parseMatchRelogio = (texto) => {
+        const m = String(texto || '').replace(/\s+/g, ' ').trim().match(REGEX_DIA_HORA_RELOGIO);
+        if (!m) return null;
+        const diaSemana = extrairIndiceDiaSemanaRelogio(m[1]);
+        const hora = parseInt(m[2], 10);
+        const minuto = parseInt(m[3], 10);
+        if (diaSemana < 0 || Number.isNaN(hora) || Number.isNaN(minuto) || hora > 23 || minuto > 59) return null;
+        const dataIso = resolverDataIsoUtcPorDiaSemana(diaSemana);
+        return {
+            texto: `${m[1]} ${String(hora).padStart(2, '0')}:${String(minuto).padStart(2, '0')}`,
+            diaSemana,
+            dataIso,
+            hora,
+            minuto,
+            minutosAtuais: hora * 60 + minuto
+        };
+    };
+
+    const adaptados = Array.from(root.querySelectorAll('.pm-cr-top-clock-2l, [data-pm-cr-original-clock]'));
+    for (const el of adaptados) {
+        const orig = el.dataset?.pmCrOriginalClock || el.getAttribute?.('data-pm-cr-original-clock') || '';
+        const parsedOrig = parseMatchRelogio(orig);
+        if (parsedOrig) return parsedOrig;
+
+        const l2 = el.querySelector?.('.pm-cr-clock-l2');
+        const parsedL2 = parseMatchRelogio(limparTexto(l2 || el));
+        if (parsedL2) return parsedL2;
+    }
+
+    const escopoTopo = root.querySelector('#ppm-wrapper, #ppm-header') || root.body || root;
+    const candidatos = Array.from(escopoTopo.querySelectorAll('div, span, a, p, td, strong')).filter(el => {
+        if (el.closest?.('#ppm-content, #ppm-sidemenu, #ppm-footer, .box, .pm-ba-ignore, select, #char-assistente-viagem-painel, [id^="popmundo-modulo-"]')) {
+            return false;
+        }
+        if (el.children && el.children.length > 0) return false;
+        if (!REGEX_DIA_HORA_RELOGIO.test(limparTexto(el))) return false;
+        try {
+            const rect = el.getBoundingClientRect?.();
+            if (rect && typeof rect.top === 'number' && rect.height > 0 && rect.top > 150) return false;
+        } catch (_) {}
+        return true;
+    });
+
+    for (const el of candidatos) {
+        const parsed = parseMatchRelogio(limparTexto(el));
+        if (parsed) return parsed;
+    }
+
+    return null;
+}
+
+function normalizarDataParaIso(valorData) {
+    const str = String(valorData || '').trim();
+    if (!str) return '';
+    const mIso = str.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (mIso) return `${mIso[1]}-${mIso[2]}-${mIso[3]}`;
+
+    const mSlash = str.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+    if (mSlash) {
+        const p1 = parseInt(mSlash[1], 10);
+        const p2 = parseInt(mSlash[2], 10);
+        const ano = mSlash[3];
+        let dia = p1;
+        let mes = p2;
+        if (p1 <= 12 && p2 > 12) {
+            mes = p1;
+            dia = p2;
+        } else if (p1 <= 12 && p2 <= 12 && /^en-us/i.test(localeUtils())) {
+            mes = p1;
+            dia = p2;
+        }
+        return `${ano}-${String(mes).padStart(2, '0')}-${String(dia).padStart(2, '0')}`;
+    }
+    return '';
+}
+
+function extrairMinutosHorarioVoo(horaStr) {
+    const m = String(horaStr || '').trim().match(/^(\d{1,2}):(\d{2})/);
+    if (!m) return null;
+    const h = parseInt(m[1], 10);
+    const min = parseInt(m[2], 10);
+    if (Number.isNaN(h) || Number.isNaN(min)) return null;
+    return h * 60 + min;
+}
+
+function horarioVooJaPassou(horaStr, dataSelecionada, relogioCidade) {
+    if (!relogioCidade || !relogioCidade.dataIso) return false;
+    const dataSelIso = normalizarDataParaIso(dataSelecionada);
+    if (!dataSelIso) return false;
+    if (dataSelIso < relogioCidade.dataIso) return true;
+    if (dataSelIso > relogioCidade.dataIso) return false;
+
+    const minVoo = extrairMinutosHorarioVoo(horaStr);
+    if (minVoo === null) return false;
+    return minVoo <= relogioCidade.minutosAtuais;
+}
+
 function coletarDadosFormulario(doc, form) {
     const body = new URLSearchParams();
     const campos = form.querySelectorAll('input, select, textarea');
@@ -219,6 +350,104 @@ function extrairCidadeDeDocPersonagem(doc) {
         }
     }
     return '';
+}
+
+function detectarJogoTghEmDocumento(doc) {
+    const root = doc || document;
+    if (!root || typeof root.querySelectorAll !== 'function') return null;
+
+    // 1) Campo explícito "Jogo: The Great Heist" / "Jogo: Popmundo" na ficha do personagem
+    const linhasInfo = Array.from(root.querySelectorAll('.pm-cr-info-row, #ctl00_cphLeftColumn tr, #ctl00_cphRightColumn tr, #ppm-content tr'));
+    for (const row of linhasInfo) {
+        if (row.querySelector && row.querySelector('table')) continue;
+        const txt = limparTexto(row);
+        const m = txt.match(/^(?:jogo|game)\s*:?\s*(.+)$/i);
+        if (m && m[1]) {
+            if (/the\s+great\s+heist|\btgh\b/i.test(m[1])) return true;
+            if (/popmundo/i.test(m[1])) return false;
+        }
+    }
+
+    // 2) Formulário de Jato privado já aberto na tela (TGH usa "gangue" e não possui "groupies")
+    const checks = Array.from(root.querySelectorAll('input[type="checkbox"]'));
+    let achouGangue = false;
+    let achouBandaOuGroupies = false;
+    for (const chk of checks) {
+        const norm = normalizarTextoComparacao(obterTextoAssociadoCheckbox(root, chk));
+        if (/membros da gangue|gang members|members of the gang/.test(norm)) achouGangue = true;
+        if (/membros da banda|band members|members of the band|groupies/.test(norm)) achouBandaOuGroupies = true;
+    }
+    if (achouGangue) return true;
+    if (achouBandaOuGroupies) return false;
+
+    // 3) Logo / menubar superior do jogo ("Gangue"/"Gang" no TGH vs "Artista"/"Artist" no Popmundo)
+    const logoTgh = root.querySelector('#ppm-header img[src*="GreatHeist" i], #ppm-header img[alt*="Great Heist" i], #ppm-logo img[src*="GreatHeist" i], #ppm-logo img[alt*="Great Heist" i]');
+    if (logoTgh) return true;
+
+    const linksMenuTopo = Array.from(root.querySelectorAll('#ppm-menubar a, ul#ppm-menubar li a, #ctl00_cphTopColumn a'));
+    if (linksMenuTopo.length > 0) {
+        const textosMenu = linksMenuTopo.map(a => limparTexto(a).toLowerCase());
+        const temGangue = textosMenu.some(t => t === 'gangue' || t === 'gang');
+        const temArtista = textosMenu.some(t => t === 'artista' || t === 'artist');
+        if (temGangue && !temArtista) return true;
+        if (temArtista && !temGangue) return false;
+    }
+
+    return null;
+}
+
+function detectarStatusBandaEmDocPersonagem(doc) {
+    const root = doc || document;
+    if (!root || typeof root.querySelector !== 'function') return null;
+
+    const pres = root.querySelector('.charPresBox .characterPresentation, .characterPresentation');
+    if (pres) {
+        const linksArtista = Array.from(pres.querySelectorAll('a[href*="/Artist/"], a[href*="/Gang/"]')).filter(a => {
+            const href = String(a.getAttribute?.('href') || a.href || '');
+            return /\/(?:Artist|Gang)\/\d+(?:$|[?#\/])/i.test(href);
+        });
+        return linksArtista.length > 0;
+    }
+
+    const sidemenu = root.querySelector('#ppm-sidemenu');
+    if (sidemenu && sidemenu.querySelector('a[href*="/Artist/Equipment/"], a[href*="/Artist/Vehicle/"], a[href*="/Artist/Crew/"]')) {
+        return true;
+    }
+
+    return null;
+}
+
+function ehCheckboxDisabled(chk) {
+    if (!chk) return false;
+    if (chk.disabled) return true;
+    if (typeof chk.getAttribute === 'function' && chk.getAttribute('disabled') !== null) return true;
+    return false;
+}
+
+function detectarOpcoesJatoBloqueadasEmDocJato(doc) {
+    const bloqueadas = new Set();
+    if (!doc || typeof doc.querySelectorAll !== 'function') {
+        return { encontrouFormulario: false, bloqueadas };
+    }
+
+    const checks = Array.from(doc.querySelectorAll('input[type="checkbox"]')).filter(chk => {
+        const idOuNome = `${chk.id || ''} ${chk.name || ''}`.toLowerCase();
+        return !/viewstate|eventvalidation/.test(idOuNome);
+    });
+
+    const assinaturasConhecidas = new Set(['banda', 'criancas', 'groupies', 'dormir', 'comissario', 'filminho']);
+    let reconhecidas = 0;
+
+    checks.forEach(chk => {
+        const sig = obterAssinaturaOpcaoJato(obterTextoAssociadoCheckbox(doc, chk));
+        if (!assinaturasConhecidas.has(sig)) return;
+        reconhecidas++;
+        if (ehCheckboxDisabled(chk)) {
+            bloqueadas.add(sig);
+        }
+    });
+
+    return { encontrouFormulario: reconhecidas >= 2, bloqueadas };
 }
 
 function extrairCidadeDeDocCidade(doc) {
@@ -501,7 +730,7 @@ function obterTextoAssociadoCheckbox(doc, chk) {
 
 function obterAssinaturaOpcaoJato(textoOpcao) {
     const norm = normalizarTextoComparacao(textoOpcao);
-    if (/membros da banda|band members|members of the band/.test(norm)) return 'banda';
+    if (/membros da (?:banda|gangue)|(?:band|gang) members|members of the (?:band|gang)/.test(norm)) return 'banda';
     if (/criancas|children|kids|passageiros deste voo/.test(norm)) return 'criancas';
     if (/groupies|conversando com fas|fans/.test(norm)) return 'groupies';
     if (/dormir um pouco|sleep|nap/.test(norm)) return 'dormir';
@@ -530,7 +759,7 @@ function aplicarOpcoesJatoVipNoDocumento(doc, form, opcoesSelecionadas) {
         let casou = false;
 
         for (const chk of todosChecks) {
-            if (marcados.has(chk)) continue;
+            if (marcados.has(chk) || ehCheckboxDisabled(chk)) continue;
             const textoChk = obterTextoAssociadoCheckbox(doc, chk);
             const assinaturaChk = obterAssinaturaOpcaoJato(textoChk);
             if (assinaturaAlvo && assinaturaChk === assinaturaAlvo) {
@@ -545,7 +774,7 @@ function aplicarOpcoesJatoVipNoDocumento(doc, form, opcoesSelecionadas) {
         if (!casou && item.text) {
             const alvoNorm = normalizarTextoComparacao(item.text);
             for (const chk of todosChecks) {
-                if (marcados.has(chk)) continue;
+                if (marcados.has(chk) || ehCheckboxDisabled(chk)) continue;
                 const chkNorm = normalizarTextoComparacao(obterTextoAssociadoCheckbox(doc, chk));
                 if (chkNorm && (chkNorm.includes(alvoNorm) || alvoNorm.includes(chkNorm))) {
                     chk.checked = true;
@@ -557,7 +786,7 @@ function aplicarOpcoesJatoVipNoDocumento(doc, form, opcoesSelecionadas) {
             }
         }
 
-        if (!casou && typeof item.index === 'number' && todosChecks[item.index] && !marcados.has(todosChecks[item.index])) {
+        if (!casou && typeof item.index === 'number' && todosChecks[item.index] && !marcados.has(todosChecks[item.index]) && !ehCheckboxDisabled(todosChecks[item.index])) {
             todosChecks[item.index].checked = true;
             todosChecks[item.index].dispatchEvent(new Event('change', { bubbles: true }));
             marcados.add(todosChecks[item.index]);
@@ -855,17 +1084,38 @@ function criarPainelViagem(alvoMontagem) {
 
     let cidadeAtual = detectarCidadeAtualConfiavel(document);
     const precisaBuscarCidadeAtual = !cidadeAtual;
+    let personagemTemBanda = ehPaginaPersonagemProprio(document) ? detectarStatusBandaEmDocPersonagem(document) : null;
+    let personagemEhTGH = detectarJogoTghEmDocumento(document);
+    const jatoInfoInicial = detectarOpcoesJatoBloqueadasEmDocJato(document);
+    let opcoesJatoBloqueadas = new Set(jatoInfoInicial.bloqueadas);
+    let jatoCheckboxesAtivos = [];
+    let promessaStatusBanda = null;
     const textoCidadeFallback = tUtils('Cidade atual', 'Current city');
     function obterCidadeExibicao() {
         return cidadeAtual || textoCidadeFallback;
     }
     let cidadesDisponiveis = extrairCidadesDaPagina(document, { permitirFallbackTamanho: ehPaginaCidadePropria() });
-    const datasPadrao = [];
-    for (let i = 0; i < 30; i++) {
-        const d = new Date(Date.now() + i * 86400000);
-        const br = d.toLocaleDateString(localeUtils());
-        datasPadrao.push({ value: br, label: br });
+    let relogioCidadeCache = obterDiaHoraAtualCidade(document);
+
+    function gerarDatasPadraoCidade(relogio) {
+        const lista = [];
+        let baseDate;
+        if (relogio && relogio.dataIso) {
+            const [y, m, d] = relogio.dataIso.split('-').map(n => parseInt(n, 10));
+            baseDate = new Date(y, m - 1, d);
+        } else {
+            const agora = new Date();
+            baseDate = new Date(agora.getFullYear(), agora.getMonth(), agora.getDate());
+        }
+        for (let i = 0; i < 30; i++) {
+            const d = new Date(baseDate.getFullYear(), baseDate.getMonth(), baseDate.getDate() + i);
+            const txt = d.toLocaleDateString(localeUtils());
+            lista.push({ value: txt, label: txt });
+        }
+        return lista;
     }
+
+    const datasPadrao = gerarDatasPadraoCidade(relogioCidadeCache);
 
     const painel = document.createElement('div');
     painel.id = 'char-assistente-viagem-painel';
@@ -1061,6 +1311,10 @@ function criarPainelViagem(alvoMontagem) {
         if (spanBanda) {
             spanBanda.textContent = fmtUtils('Trazer junto os membros da banda que estiverem em {c}', 'Bring along band members currently in {c}', { c: cidadeAtual });
         }
+        const spanGangue = boxOpcoesDinamicas.querySelector('[data-jato-tpl="gangue"]');
+        if (spanGangue) {
+            spanGangue.textContent = fmtUtils('Trazer junto os membros da gangue que estiverem em {c}', 'Bring along gang members currently in {c}', { c: cidadeAtual });
+        }
         const spanCriancas = boxOpcoesDinamicas.querySelector('[data-jato-tpl="criancas"]');
         if (spanCriancas) {
             spanCriancas.textContent = fmtUtils('Trazer junto as crianças que estiverem em {c} e seguindo os passageiros deste voo', 'Bring along children currently in {c} following passengers on this flight', { c: cidadeAtual });
@@ -1071,12 +1325,138 @@ function criarPainelViagem(alvoMontagem) {
         }
     }
 
+    function obterMotivoBloqueioOpcaoJato(signature) {
+        if (!signature) return '';
+        const bloqueadaPorBanda = personagemTemBanda === false && (signature === 'banda' || signature === 'groupies');
+        const bloqueadaPorForm = opcoesJatoBloqueadas.has(signature);
+        if (!bloqueadaPorBanda && !bloqueadaPorForm) return '';
+
+        if (signature === 'banda') {
+            return personagemEhTGH
+                ? tUtils(
+                    'Indisponível: este personagem não faz parte de uma banda/gangue.',
+                    'Unavailable: this character is not in a gang/band.'
+                )
+                : tUtils(
+                    'Indisponível: este personagem não faz parte de uma banda.',
+                    'Unavailable: this character is not in a band.'
+                );
+        }
+        if (signature === 'groupies') {
+            return tUtils(
+                'Indisponível: este personagem não faz parte de uma banda.',
+                'Unavailable: this character is not in a band.'
+            );
+        }
+        return tUtils('Opção indisponível para este personagem.', 'Option unavailable for this character.');
+    }
+
+    function aplicarEstadoBloqueioCheckboxesJato() {
+        jatoCheckboxesAtivos.forEach(item => {
+            const motivo = obterMotivoBloqueioOpcaoJato(item.signature);
+            const bloqueado = Boolean(motivo);
+            item.chk.disabled = bloqueado;
+            if (bloqueado) {
+                item.chk.checked = false;
+                item.chk.style.cursor = 'not-allowed';
+                item.label.style.opacity = '0.48';
+                item.label.style.cursor = 'not-allowed';
+                item.label.title = motivo;
+                item.span.style.color = '#9ca3af';
+            } else {
+                item.chk.style.cursor = 'pointer';
+                item.label.style.opacity = '';
+                item.label.style.cursor = 'pointer';
+                item.label.title = '';
+                item.span.style.color = '';
+            }
+        });
+    }
+
+    function atualizarStatusBandaDeDocPersonagem(docChar) {
+        if (!docChar) return;
+        const ehTghAntes = personagemEhTGH;
+        const detectadoTgh = detectarJogoTghEmDocumento(docChar);
+        if (detectadoTgh !== null) {
+            personagemEhTGH = detectadoTgh;
+        }
+        const detectado = detectarStatusBandaEmDocPersonagem(docChar);
+        if (detectado !== null) {
+            personagemTemBanda = detectado;
+        }
+
+        if (selectForma.value === 'jato_vip' && ehTghAntes !== personagemEhTGH) {
+            const marcadasAntes = new Set(
+                jatoCheckboxesAtivos.filter(i => i.chk.checked && !i.chk.disabled).map(i => i.signature)
+            );
+            renderizarConteudoForma('jato_vip');
+            jatoCheckboxesAtivos.forEach(item => {
+                if (!item.chk.disabled && marcadasAntes.has(item.signature)) {
+                    item.chk.checked = true;
+                }
+            });
+            return;
+        }
+
+        aplicarEstadoBloqueioCheckboxesJato();
+    }
+
+    function sincronizarStatusBandaEmBackground() {
+        const precisaBanda = personagemTemBanda === null && !jatoInfoInicial.encontrouFormulario;
+        const precisaJogo = personagemEhTGH === null;
+        if (!precisaBanda && !precisaJogo) {
+            aplicarEstadoBloqueioCheckboxesJato();
+            return Promise.resolve();
+        }
+        if (promessaStatusBanda) return promessaStatusBanda;
+
+        promessaStatusBanda = (async () => {
+            try {
+                const htmlChar = await buscarPaginaBackground(`${window.location.origin}/World/Popmundo.aspx/Character`);
+                const docChar = parseHTML(htmlChar);
+                atualizarStatusBandaDeDocPersonagem(docChar);
+                if (!cidadeAtual) {
+                    const cidChar = extrairCidadeDeDocPersonagem(docChar);
+                    if (cidChar) sincronizarCidadeAtualNaUi(cidChar);
+                }
+            } catch (_) {
+            } finally {
+                promessaStatusBanda = null;
+            }
+        })();
+
+        return promessaStatusBanda;
+    }
+
+    function atualizarRelogioCidadeDeDoc(docRef) {
+        const novoRelogio = obterDiaHoraAtualCidade(docRef);
+        if (novoRelogio) {
+            relogioCidadeCache = novoRelogio;
+        }
+        return relogioCidadeCache;
+    }
+
     if (!temSelectCidadeNaPaginaAtual || precisaBuscarCidadeAtual) {
         (async () => {
             try {
                 let detectada = '';
                 const htmlCid = await buscarPaginaBackground(obterUrlBaseViagem());
                 const docCid = parseHTML(htmlCid);
+                atualizarRelogioCidadeDeDoc(docCid);
+                if (personagemEhTGH === null) {
+                    const tghCid = detectarJogoTghEmDocumento(docCid);
+                    if (tghCid !== null) {
+                        personagemEhTGH = tghCid;
+                        if (selectForma.value === 'jato_vip') {
+                            renderizarConteudoForma('jato_vip');
+                        }
+                    }
+                }
+                const infoJatoCid = detectarOpcoesJatoBloqueadasEmDocJato(docCid);
+                if (infoJatoCid.encontrouFormulario) {
+                    opcoesJatoBloqueadas = new Set(infoJatoCid.bloqueadas);
+                    aplicarEstadoBloqueioCheckboxesJato();
+                }
                 if (!temSelectCidadeNaPaginaAtual) {
                     const cidadesBg = extrairCidadesDaPagina(docCid, { permitirFallbackTamanho: true });
                     if (cidadesBg.length > 0) {
@@ -1088,7 +1468,9 @@ function criarPainelViagem(alvoMontagem) {
                     detectada = extrairCidadeDeDocCidade(docCid);
                     if (!detectada) {
                         const htmlChar = await buscarPaginaBackground(`${window.location.origin}/World/Popmundo.aspx/Character`);
-                        detectada = extrairCidadeDeDocPersonagem(parseHTML(htmlChar));
+                        const docChar = parseHTML(htmlChar);
+                        atualizarStatusBandaDeDocPersonagem(docChar);
+                        detectada = extrairCidadeDeDocPersonagem(docChar);
                     }
                     if (detectada) {
                         sincronizarCidadeAtualNaUi(detectada);
@@ -1186,6 +1568,7 @@ function criarPainelViagem(alvoMontagem) {
     function renderizarConteudoForma(forma) {
         boxOpcoesDinamicas.innerHTML = '';
         atualizarHorariosVooAtivo = null;
+        jatoCheckboxesAtivos = [];
 
         if (!forma) {
             boxOpcoesDinamicas.style.display = 'none';
@@ -1195,6 +1578,7 @@ function criarPainelViagem(alvoMontagem) {
         boxOpcoesDinamicas.style.display = 'block';
 
         if (forma === 'jato_vip') {
+            sincronizarStatusBandaEmBackground();
             const tituloJato = document.createElement('div');
             tituloJato.style.cssText = 'font-size:11px;font-weight:700;color:#7dd3fc;margin-bottom:8px;';
 
@@ -1209,21 +1593,7 @@ function criarPainelViagem(alvoMontagem) {
             tituloJato.appendChild(spanAvisoDuasOpcoes);
             boxOpcoesDinamicas.appendChild(tituloJato);
 
-            const opcoesJato = [
-                {
-                    tpl: 'banda',
-                    text: fmtUtils('Trazer junto os membros da banda que estiverem em {c}', 'Bring along band members currently in {c}', { c: obterCidadeExibicao() }),
-                    signature: 'banda'
-                },
-                {
-                    tpl: 'criancas',
-                    text: fmtUtils('Trazer junto as crianças que estiverem em {c} e seguindo os passageiros deste voo', 'Bring along children currently in {c} following passengers on this flight', { c: obterCidadeExibicao() }),
-                    signature: 'criancas'
-                },
-                {
-                    text: tUtils('Convidar groupies/passar tempo conversando com fãs', 'Invite groupies / spend time chatting with fans'),
-                    signature: 'groupies'
-                },
+            const opcoesComunsFinais = [
                 {
                     text: tUtils('Dormir um pouco durante o voo', 'Get some sleep during the flight'),
                     signature: 'dormir'
@@ -1237,6 +1607,38 @@ function criarPainelViagem(alvoMontagem) {
                     signature: 'filminho'
                 }
             ];
+
+            const opcoesJato = personagemEhTGH === true
+                ? [
+                    {
+                        tpl: 'gangue',
+                        text: fmtUtils('Trazer junto os membros da gangue que estiverem em {c}', 'Bring along gang members currently in {c}', { c: obterCidadeExibicao() }),
+                        signature: 'banda'
+                    },
+                    {
+                        tpl: 'criancas',
+                        text: fmtUtils('Trazer junto as crianças que estiverem em {c} e seguindo os passageiros deste voo', 'Bring along children currently in {c} following passengers on this flight', { c: obterCidadeExibicao() }),
+                        signature: 'criancas'
+                    },
+                    ...opcoesComunsFinais
+                ]
+                : [
+                    {
+                        tpl: 'banda',
+                        text: fmtUtils('Trazer junto os membros da banda que estiverem em {c}', 'Bring along band members currently in {c}', { c: obterCidadeExibicao() }),
+                        signature: 'banda'
+                    },
+                    {
+                        tpl: 'criancas',
+                        text: fmtUtils('Trazer junto as crianças que estiverem em {c} e seguindo os passageiros deste voo', 'Bring along children currently in {c} following passengers on this flight', { c: obterCidadeExibicao() }),
+                        signature: 'criancas'
+                    },
+                    {
+                        text: tUtils('Convidar groupies/passar tempo conversando com fãs', 'Invite groupies / spend time chatting with fans'),
+                        signature: 'groupies'
+                    },
+                    ...opcoesComunsFinais
+                ];
 
             const itensCheckbox = [];
 
@@ -1267,11 +1669,16 @@ function criarPainelViagem(alvoMontagem) {
                 boxOpcoesDinamicas.appendChild(label);
                 itensCheckbox.push({
                     chk,
+                    label,
+                    span,
                     index: idx,
                     text: opcaoObj.text,
                     signature: opcaoObj.signature
                 });
             });
+
+            jatoCheckboxesAtivos = itensCheckbox;
+            aplicarEstadoBloqueioCheckboxesJato();
 
             const btnViajar = criarBotaoViajar(tUtils('Viajar', 'Travel'));
             btnViajar.onclick = async () => {
@@ -1283,7 +1690,7 @@ function criarPainelViagem(alvoMontagem) {
                 }
 
                 const opcoesSelecionadas = itensCheckbox
-                    .filter(item => item.chk.checked)
+                    .filter(item => !item.chk.disabled && item.chk.checked)
                     .map(item => ({
                         index: item.index,
                         text: item.text,
@@ -1413,8 +1820,14 @@ function criarPainelViagem(alvoMontagem) {
             }
 
             const lblHora = document.createElement('div');
-            lblHora.textContent = tUtils('Horário:', 'Time:');
-            lblHora.style.cssText = 'font-size:11px;font-weight:600;color:#f3f4f6;margin-bottom:4px;';
+            lblHora.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:11px;font-weight:600;color:#f3f4f6;margin-bottom:4px;';
+            const spanLblHora = document.createElement('span');
+            spanLblHora.textContent = tUtils('Horário:', 'Time:');
+            const spanHoraCidade = document.createElement('span');
+            spanHoraCidade.id = 'cav-relogio-cidade';
+            spanHoraCidade.style.cssText = 'font-size:10px;font-weight:500;color:#94a3b8;';
+            lblHora.appendChild(spanLblHora);
+            lblHora.appendChild(spanHoraCidade);
 
             const selectHora = document.createElement('select');
             selectHora.style.cssText = [
@@ -1429,26 +1842,61 @@ function criarPainelViagem(alvoMontagem) {
                 'box-sizing:border-box'
             ].join(';');
 
-            function popularSelectHorarios(listaHorarios) {
+            let ultimosHorariosBrutos = [...HORARIOS_VOO_PADRAO];
+
+            function popularSelectHorarios(listaHorarios, opcoes = {}) {
+                if (Array.isArray(listaHorarios) && listaHorarios.length > 0) {
+                    ultimosHorariosBrutos = [...listaHorarios];
+                }
+                const relogioAtual = atualizarRelogioCidadeDeDoc(document) || relogioCidadeCache;
+                spanHoraCidade.textContent = relogioAtual
+                    ? fmtUtils('Agora na cidade: {h}', 'City time now: {h}', { h: relogioAtual.texto })
+                    : '';
+
                 const valorAnterior = selectHora.value;
                 selectHora.innerHTML = '';
-                listaHorarios.forEach(hora => {
+
+                let primeiroDisponivel = '';
+                let selecaoAnteriorDisponivel = false;
+
+                ultimosHorariosBrutos.forEach(hora => {
+                    const passou = horarioVooJaPassou(hora, selectData.value, relogioAtual);
                     const opt = document.createElement('option');
                     opt.value = hora;
-                    opt.textContent = hora;
+                    opt.textContent = passou
+                        ? fmtUtils('{h} (já passou)', '{h} (passed)', { h: hora })
+                        : hora;
+                    opt.disabled = passou;
                     opt.style.backgroundColor = '#232733';
-                    opt.style.color = '#ffffff';
+                    opt.style.color = passou ? '#6b7280' : '#ffffff';
                     selectHora.appendChild(opt);
+
+                    if (!passou) {
+                        if (!primeiroDisponivel) primeiroDisponivel = hora;
+                        if (valorAnterior && valorAnterior === hora) {
+                            selecaoAnteriorDisponivel = true;
+                        }
+                    }
                 });
-                if (valorAnterior && listaHorarios.includes(valorAnterior)) {
+
+                if (selecaoAnteriorDisponivel) {
                     selectHora.value = valorAnterior;
+                } else if (primeiroDisponivel) {
+                    selectHora.value = primeiroDisponivel;
+                } else if (opcoes.autoAvancarDataSemHorarios && selectData.options && selectData.options.length > 1) {
+                    const idxAtual = selectData.selectedIndex >= 0 ? selectData.selectedIndex : 0;
+                    if (idxAtual + 1 < selectData.options.length) {
+                        selectData.selectedIndex = idxAtual + 1;
+                        selectData.value = selectData.options[idxAtual + 1].value;
+                        popularSelectHorarios(ultimosHorariosBrutos, { autoAvancarDataSemHorarios: false });
+                    }
                 }
             }
 
             const datasNaTelaAtual = extrairDatasDaTelaVoo(document);
             const horariosNaTelaAtual = extrairHorariosDaTelaVoo(document);
-            popularSelectDatas(datasNaTelaAtual.length > 0 ? datasNaTelaAtual : datasPadrao);
-            popularSelectHorarios(horariosNaTelaAtual.length > 0 ? horariosNaTelaAtual : HORARIOS_VOO_PADRAO);
+            popularSelectDatas(datasNaTelaAtual.length > 0 ? datasNaTelaAtual : gerarDatasPadraoCidade(atualizarRelogioCidadeDeDoc(document) || relogioCidadeCache));
+            popularSelectHorarios(horariosNaTelaAtual.length > 0 ? horariosNaTelaAtual : HORARIOS_VOO_PADRAO, { autoAvancarDataSemHorarios: true });
 
             async function lerHorariosAtualizados() {
                 if (viagemRodando) return;
@@ -1465,12 +1913,20 @@ function criarPainelViagem(alvoMontagem) {
                         dataAtualEscolhida,
                         obterCidadeExibicao()
                     );
+                    if (sync.docVoo) {
+                        atualizarRelogioCidadeDeDoc(sync.docVoo);
+                    }
                     if (sync.datas.length > 0) {
                         popularSelectDatas(sync.datas);
                     }
                     if (sync.horarios.length > 0) {
                         popularSelectHorarios(sync.horarios);
-                        statusBox.textContent = fmtUtils('Horários atualizados ({h}).', 'Updated times ({h}).', { h: sync.horarios.join(', ') });
+                        const horariosDisponiveis = Array.from(selectHora.options || [])
+                            .filter(o => !o.disabled)
+                            .map(o => o.value);
+                        statusBox.textContent = horariosDisponiveis.length > 0
+                            ? fmtUtils('Horários disponíveis ({h}).', 'Available times ({h}).', { h: horariosDisponiveis.join(', ') })
+                            : tUtils('Todos os horários desta data já passaram.', 'All flight times for this date have already passed.');
                     } else {
                         popularSelectHorarios(HORARIOS_VOO_PADRAO);
                         statusBox.textContent = fmtUtils('Cidade atual detectada: {c}', 'Detected current city: {c}', { c: obterCidadeExibicao() });
@@ -1483,6 +1939,7 @@ function criarPainelViagem(alvoMontagem) {
 
             atualizarHorariosVooAtivo = lerHorariosAtualizados;
             selectData.onchange = () => {
+                popularSelectHorarios(ultimosHorariosBrutos, { autoAvancarDataSemHorarios: false });
                 lerHorariosAtualizados();
             };
             lerHorariosAtualizados();
@@ -1493,6 +1950,15 @@ function criarPainelViagem(alvoMontagem) {
                 const cidadeDestino = selectCidade.value;
                 if (!cidadeDestino) {
                     statusBox.textContent = tUtils('Selecione a cidade de destino.', 'Select the destination city.');
+                    return;
+                }
+
+                const optHoraSelecionada = Array.from(selectHora.options || []).find(o => o.value === selectHora.value) || null;
+                if (!selectHora.value || !optHoraSelecionada || optHoraSelecionada.disabled || horarioVooJaPassou(selectHora.value, selectData.value, atualizarRelogioCidadeDeDoc(document) || relogioCidadeCache)) {
+                    statusBox.textContent = tUtils(
+                        'Este horário de voo já passou na cidade atual. Selecione um horário futuro ou a próxima data.',
+                        'This flight time has already passed in the current city. Select a future time or the next date.'
+                    );
                     return;
                 }
 

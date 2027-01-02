@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Popmundo Utils - Complementos
 // @namespace    http://tampermonkey.net/
-// @version      1.7.133
+// @version      1.7.146
 // @description  Módulos complementares do Popmundo Utils (Bandas, Personagem, Companhias, Joystick de Mapas, Skate, Uso de Itens, Pichador, etc.). Requer o script base Popmundo Utils.
 // @author       Arcilio Guimarães
 // @match        https://*.popmundo.com/*
@@ -13,11 +13,12 @@
 // @grant        GM_addValueChangeListener
 // @grant        GM_xmlhttpRequest
 // @grant        unsafeWindow
+// @connect      api.telegram.org
 // @connect      docs.google.com
 // @connect      googleusercontent.com
 // @connect      *.googleusercontent.com
 // @updateURL    https://raw.githubusercontent.com/arcilioguimaraes/popmundo-utils/main/popmundo-utils-complementos.user.js
-// @downloadURL  https://raw.githubusercontent.com/arcilioguimaraes/popmundo-utils/main/popmundo-utils-complementos.user.js
+// @downloadURL  https://github.com/arcilioguimaraes/popmundo-utils/releases/latest/download/popmundo-utils-complementos.user.js
 // @run-at       document-idle
 // ==/UserScript==
 
@@ -588,179 +589,209 @@
     return primeira;
   }
 
-  // src/core/band-utils.js
-  var MARCOS_CONQUISTA_TURNE = [5, 10, 15, 25, 35];
-  var CIDADES_TURNE_POPMUNDO = [
-    { pt: "Amsterdã", en: "Amsterdam", aliases: ["amsterda", "amsterdam"] },
-    { pt: "Antuérpia", en: "Antwerp", aliases: ["antuerpia", "antwerp"] },
-    { pt: "Atenas", en: "Athens", aliases: ["atenas", "athens"] },
-    { pt: "Barcelona", en: "Barcelona", aliases: ["barcelona"] },
-    { pt: "Belgrado", en: "Belgrade", aliases: ["belgrado", "belgrade"] },
-    { pt: "Berlim", en: "Berlin", aliases: ["berlim", "berlin"] },
-    { pt: "Brasília", en: "Brasília", aliases: ["brasilia"] },
-    { pt: "Bruxelas", en: "Brussels", aliases: ["bruxelas", "brussels"] },
-    { pt: "Bucareste", en: "Bucharest", aliases: ["bucareste", "bucharest"] },
-    { pt: "Budapeste", en: "Budapest", aliases: ["budapeste", "budapest"] },
-    { pt: "Buenos Aires", en: "Buenos Aires", aliases: ["buenos aires"] },
-    { pt: "Chicago", en: "Chicago", aliases: ["chicago"] },
-    { pt: "Cidade do México", en: "Mexico City", aliases: ["cidade do mexico", "mexico city"] },
-    { pt: "Copenhague", en: "Copenhagen", aliases: ["copenhague", "copenhagen"] },
-    { pt: "Dublin", en: "Dublin", aliases: ["dublin"] },
-    { pt: "Edimburgo", en: "Edinburgh", aliases: ["edimburgo", "edinburgh"] },
-    { pt: "Estocolmo", en: "Stockholm", aliases: ["estocolmo", "stockholm"] },
-    { pt: "Glasgow", en: "Glasgow", aliases: ["glasgow"] },
-    { pt: "Hamburgo", en: "Hamburg", aliases: ["hamburgo", "hamburg"] },
-    { pt: "Helsinque", en: "Helsinki", aliases: ["helsinque", "helsinki"] },
-    { pt: "Istambul", en: "Istanbul", aliases: ["istambul", "istanbul"] },
-    { pt: "Joanesburgo", en: "Johannesburg", aliases: ["joanesburgo", "johannesburg"] },
-    { pt: "Lisboa", en: "Lisbon", aliases: ["lisboa", "lisbon"] },
-    { pt: "Londres", en: "London", aliases: ["londres", "london"] },
-    { pt: "Los Angeles", en: "Los Angeles", aliases: ["los angeles"] },
-    { pt: "Madri", en: "Madrid", aliases: ["madri", "madrid"] },
-    { pt: "Melbourne", en: "Melbourne", aliases: ["melbourne"] },
-    { pt: "Milão", en: "Milan", aliases: ["milao", "milan"] },
-    { pt: "Montreal", en: "Montreal", aliases: ["montreal"] },
-    { pt: "Moscou", en: "Moscow", aliases: ["moscou", "moscow"] },
-    { pt: "Munique", en: "Munich", aliases: ["munique", "munich"] },
-    { pt: "Nashville", en: "Nashville", aliases: ["nashville"] },
-    { pt: "Nova York", en: "New York", aliases: ["nova york", "new york", "nyc"] },
-    { pt: "Oslo", en: "Oslo", aliases: ["oslo"] },
-    { pt: "Paris", en: "Paris", aliases: ["paris"] },
-    { pt: "Praga", en: "Prague", aliases: ["praga", "prague"] },
-    { pt: "Reykjavík", en: "Reykjavík", aliases: ["reykjavik"] },
-    { pt: "Rio de Janeiro", en: "Rio de Janeiro", aliases: ["rio de janeiro"] },
-    { pt: "Roma", en: "Rome", aliases: ["roma", "rome"] },
-    { pt: "São Paulo", en: "São Paulo", aliases: ["sao paulo"] },
-    { pt: "Seul", en: "Seoul", aliases: ["seul", "seoul"] },
-    { pt: "Sydney", en: "Sydney", aliases: ["sydney"] },
-    { pt: "Tóquio", en: "Tokyo", aliases: ["toquio", "tokyo"] },
-    { pt: "Toronto", en: "Toronto", aliases: ["toronto"] },
-    { pt: "Tromsø", en: "Tromsø", aliases: ["tromso", "tromsø"] },
-    { pt: "Varsóvia", en: "Warsaw", aliases: ["varsovia", "warsaw"] },
-    { pt: "Viena", en: "Vienna", aliases: ["viena", "vienna"] },
-    { pt: "Zurique", en: "Zurich", aliases: ["zurique", "zurich"] }
+  // src/core/theme.js
+  var STORAGE_KEY_TEMA_UTILS = "pm_utils_tema_v1";
+  var TEMAS_PREDEFINIDOS = [
+    {
+      id: "padrao",
+      nomePt: "Padrão",
+      nomeEn: "Default",
+      bg: "#181b22",
+      surface: "#232732",
+      accent: "#3b82f6",
+      text: "#ffffff",
+      primaryBtn: "#2563eb"
+    },
+    {
+      id: "oled",
+      nomePt: "Preto OLED",
+      nomeEn: "OLED Black",
+      bg: "#0b0d12",
+      surface: "#141821",
+      accent: "#60a5fa",
+      text: "#f8fafc",
+      primaryBtn: "#2563eb"
+    },
+    {
+      id: "azul-noturno",
+      nomePt: "Azul Noturno",
+      nomeEn: "Midnight Blue",
+      bg: "#0f172a",
+      surface: "#1e293b",
+      accent: "#38bdf8",
+      text: "#f8fafc",
+      primaryBtn: "#0284c7"
+    },
+    {
+      id: "roxo",
+      nomePt: "Roxo Noturno",
+      nomeEn: "Night Purple",
+      bg: "#18122b",
+      surface: "#261e40",
+      accent: "#a855f7",
+      text: "#f8fafc",
+      primaryBtn: "#7c3aed"
+    },
+    {
+      id: "rosa-pastel",
+      nomePt: "Rosa Pastel",
+      nomeEn: "Pastel Rose",
+      bg: "#fdf2f8",
+      surface: "#fce7f3",
+      accent: "#db2777",
+      text: "#4a1533",
+      primaryBtn: "#db2777"
+    },
+    {
+      id: "rosa-bebe",
+      nomePt: "Rosa Bebê",
+      nomeEn: "Baby Pink",
+      bg: "#fbd5e5",
+      surface: "#f7bad4",
+      accent: "#db2777",
+      text: "#4a1230",
+      primaryBtn: "#db2777"
+    },
+    {
+      id: "verde",
+      nomePt: "Verde Floresta",
+      nomeEn: "Forest Green",
+      bg: "#0f1f1a",
+      surface: "#172e26",
+      accent: "#10b981",
+      text: "#f8fafc",
+      primaryBtn: "#059669"
+    },
+    {
+      id: "ambar",
+      nomePt: "Âmbar",
+      nomeEn: "Amber",
+      bg: "#181a1f",
+      surface: "#23262e",
+      accent: "#f59e0b",
+      text: "#f8fafc",
+      primaryBtn: "#d97706"
+    },
+    {
+      id: "claro",
+      nomePt: "Claro",
+      nomeEn: "Light",
+      bg: "#f1f5f9",
+      surface: "#e2e8f0",
+      accent: "#2563eb",
+      text: "#0f172a",
+      primaryBtn: "#2563eb"
+    },
+    {
+      id: "popmundo",
+      nomePt: "Popmundo",
+      nomeEn: "Popmundo",
+      bg: "#e4e8eb",
+      surface: "#dce3e7",
+      headerBg: "#7a919c",
+      headerText: "#ffffff",
+      accent: "#1866b4",
+      text: "#1f2933",
+      primaryBtn: "#727272"
+    }
   ];
-  function normCidadeKey(txt) {
-    let s = String(txt || "").trim().toLowerCase();
-    try {
-      s = s.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-    } catch (_) {
+  function normalizarHex(cor, fallback) {
+    const str = String(cor || "").trim();
+    if (/^#[0-9a-fA-F]{6}$/.test(str)) return str.toLowerCase();
+    if (/^#[0-9a-fA-F]{3}$/.test(str)) {
+      const [, r, g, b] = /^#([0-9a-fA-F])([0-9a-fA-F])([0-9a-fA-F])$/.exec(str);
+      return `#${r}${r}${g}${g}${b}${b}`.toLowerCase();
     }
-    return s.replace(/ø/g, "o").replace(/[^a-z0-9]+/g, " ").trim();
+    return fallback;
   }
-  var ALIAS_MAP = (() => {
-    const m = /* @__PURE__ */ new Map();
-    CIDADES_TURNE_POPMUNDO.forEach((c) => {
-      m.set(normCidadeKey(c.pt), c);
-      m.set(normCidadeKey(c.en), c);
-      (c.aliases || []).forEach((a) => m.set(normCidadeKey(a), c));
-    });
-    return m;
-  })();
-  function normalizarCidadeTurne(nomeBruto) {
-    const k = normCidadeKey(nomeBruto);
-    if (!k) return null;
-    const found = ALIAS_MAP.get(k);
-    if (found) return found;
-    for (const [aliasKey, cidadeObj] of ALIAS_MAP.entries()) {
-      if (k.includes(aliasKey)) return cidadeObj;
-    }
-    return null;
-  }
-  function calcularProgressoTurne(shows = [], artistFilter = "") {
-    const listaShows = Array.isArray(shows) ? shows : [];
-    const filterNorm = normCidadeKey(artistFilter);
-    const showsFiltrados = filterNorm ? listaShows.filter((s) => normCidadeKey(s?.artista) === filterNorm) : listaShows;
-    const visitadasMap = /* @__PURE__ */ new Map();
-    const extrasVisitadas = /* @__PURE__ */ new Set();
-    showsFiltrados.forEach((sh) => {
-      const rawCidade = String(sh?.cidade || "").trim();
-      if (!rawCidade || /^[-—]+$/.test(rawCidade)) return;
-      const can = normalizarCidadeTurne(rawCidade);
-      if (can) {
-        visitadasMap.set(can.pt, can);
-      } else {
-        extrasVisitadas.add(rawCidade);
-      }
-    });
-    const visitadas = [
-      ...Array.from(visitadasMap.values()).map((c) => c.pt),
-      ...Array.from(extrasVisitadas.values())
-    ];
-    const faltantes = CIDADES_TURNE_POPMUNDO.filter((c) => !visitadasMap.has(c.pt)).map((c) => c.pt);
-    const totalVisitadas = visitadas.length;
-    const marcosAtingidos = MARCOS_CONQUISTA_TURNE.filter((m) => totalVisitadas >= m);
-    const proximoMarco = MARCOS_CONQUISTA_TURNE.find((m) => totalVisitadas < m) || null;
-    const faltamParaMarco = proximoMarco !== null ? Math.max(0, proximoMarco - totalVisitadas) : 0;
+  function hexParaRgb(hex) {
+    const limpo = normalizarHex(hex, "#181b22").slice(1);
     return {
-      totalShowsAnalisados: showsFiltrados.length,
-      totalVisitadas,
-      visitadas,
-      faltantes,
-      marcosAtingidos,
-      proximoMarco,
-      faltamParaMarco
+      r: parseInt(limpo.slice(0, 2), 16),
+      g: parseInt(limpo.slice(2, 4), 16),
+      b: parseInt(limpo.slice(4, 6), 16)
     };
   }
-  function avaliarEquipamentoPreShow(equipDoc, upcomingDoc = null) {
-    const limpar = (el) => el ? String(el.textContent || "").replace(/\s+/g, " ").trim() : "";
-    let precisaReparo = false;
-    let valorReparo = "";
-    let motivoEquipamento = "";
-    if (equipDoc) {
-      const btnReparo = equipDoc.querySelector?.(
-        'input[id*="btnRepairAll"], button[id*="btnRepairAll"], input[id*="btnRepairEquipment"], button[id*="btnRepairEquipment"]'
-      ) || Array.from(equipDoc.querySelectorAll?.('input[type="submit"], button') || []).find(
-        (el) => /consertar equipamento|repair equipment|repair all|consertar tudo|reparar tudo/i.test(`${el.value || ""} ${el.textContent || ""}`)
-      );
-      const btnDesabilitado = !btnReparo || Boolean(btnReparo.disabled) || String(btnReparo.getAttribute?.("aria-disabled") || "").toLowerCase() === "true" || /\bdisabled\b/i.test(String(btnReparo.className || ""));
-      const scope = equipDoc.querySelector?.("#ctl00_cphLeftColumn, #ppm-content") || equipDoc.body || equipDoc;
-      const textoScope = limpar(scope);
-      const matchCusto = textoScope.match(/(?:ir[áa]\s+custar|will\s+cost(?:\s+you)?)\s+([0-9.,]+\s*(?:M\$|\$|€|£)?)/i);
-      if (matchCusto && matchCusto[1]) {
-        valorReparo = matchCusto[1].trim();
-      }
-      const imgsCond = Array.from(scope.querySelectorAll?.('img[alt], img[title], .progressBar, [title*="%"]') || []);
-      let condicaoBaixa = false;
-      for (const el of imgsCond) {
-        const txt = `${el.getAttribute?.("alt") || ""} ${el.getAttribute?.("title") || ""}`;
-        const mPct = /(\d{1,3})\s*%/.exec(txt);
-        if (mPct && parseInt(mPct[1], 10) < 70) {
-          condicaoBaixa = true;
-          break;
-        }
-      }
-      const textoQuebrado = /\b(?:quebrad[oa]s?|danificad[oa]s?|broken|damaged|in\s+poor\s+condition|em\s+p[eé]ssimo\s+estado)\b/i.test(textoScope);
-      if (btnReparo && !btnDesabilitado || Boolean(valorReparo) || condicaoBaixa || textoQuebrado) {
-        precisaReparo = true;
-        motivoEquipamento = valorReparo ? fmtUtils("Reparo disponível ({cost})", "Repair available ({cost})", { cost: valorReparo }) : tUtils("Equipamento desgastado/danificado", "Equipment worn/damaged");
-      }
-    }
-    let proximoShow = null;
-    if (upcomingDoc) {
-      const linhas = Array.from(upcomingDoc.querySelectorAll?.("table tr") || []);
-      for (const tr of linhas) {
-        const link = tr.querySelector?.('a[href*="PerformanceDetails"]');
-        const tds = tr.querySelectorAll?.("td") || [];
-        if (!link || tds.length < 2) continue;
-        const dataHora = limpar(tds[0]);
-        const localOuCidade = limpar(tds[1]);
-        const cidadeTxt = tds.length >= 3 ? limpar(tds[2]) : localOuCidade;
-        proximoShow = {
-          dataHora,
-          local: localOuCidade,
-          cidade: cidadeTxt,
-          url: link.getAttribute?.("href") || ""
-        };
-        break;
-      }
-    }
+  function rgbParaHex(r, g, b) {
+    const clamp = (n) => Math.max(0, Math.min(255, Math.round(n)));
+    return `#${[clamp(r), clamp(g), clamp(b)].map((v) => v.toString(16).padStart(2, "0")).join("")}`;
+  }
+  function misturarHex(hexA, hexB, pesoB) {
+    const a = hexParaRgb(hexA);
+    const b = hexParaRgb(hexB);
+    return rgbParaHex(
+      a.r * (1 - pesoB) + b.r * pesoB,
+      a.g * (1 - pesoB) + b.g * pesoB,
+      a.b * (1 - pesoB) + b.b * pesoB
+    );
+  }
+  function luminanciaRgb(r, g, b) {
+    return (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  }
+  function luminancia(hex) {
+    const { r, g, b } = hexParaRgb(hex);
+    return luminanciaRgb(r, g, b);
+  }
+  function obterTemaPadrao() {
+    return expandirTema(TEMAS_PREDEFINIDOS[0]);
+  }
+  function expandirTema(base) {
+    const def = TEMAS_PREDEFINIDOS[0];
+    const src = base && typeof base === "object" ? base : def;
+    const bg = normalizarHex(src.bg, def.bg);
+    const surface = normalizarHex(src.surface, def.surface);
+    const accent = normalizarHex(src.accent, def.accent);
+    const text = normalizarHex(src.text, def.text);
+    const primaryBtn = normalizarHex(src.primaryBtn, src.bg === def.bg && !src.primaryBtn ? def.primaryBtn : accent);
+    const hasExplicitHeader = Boolean(src.headerBg);
+    const explicitHeaderBg = hasExplicitHeader ? normalizarHex(src.headerBg, surface) : null;
+    const isLight = luminancia(bg) > 0.55;
+    const { r: ar, g: ag, b: ab } = hexParaRgb(accent);
+    const preset = TEMAS_PREDEFINIDOS.find(
+      (p) => p.bg === bg && p.surface === surface && p.accent === accent && p.text === text && p.primaryBtn === primaryBtn && (!explicitHeaderBg || (p.headerBg || p.surface) === explicitHeaderBg)
+    );
+    const id = preset ? preset.id : src.id === "padrao" && bg === def.bg && surface === def.surface && accent === def.accent && text === def.text && !src.primaryBtn && (!explicitHeaderBg || explicitHeaderBg === def.surface) ? "padrao" : "custom";
+    const headerBg = explicitHeaderBg || (preset && preset.headerBg ? preset.headerBg : surface);
+    const headerIsDark = luminancia(headerBg) < 0.58;
+    const headerText = preset && preset.headerText && (preset.headerBg || preset.surface) === headerBg ? preset.headerText : headerIsDark ? "#ffffff" : text;
+    const headerMuted = headerIsDark ? "rgba(255,255,255,0.82)" : null;
+    const card = id === "padrao" ? "#1e2330" : isLight ? misturarHex("#ffffff", surface, 0.16) : misturarHex(bg, surface, 0.58);
+    const inputBg = id === "padrao" ? "#131720" : isLight ? "#ffffff" : misturarHex(bg, "#000000", 0.24);
+    const border = id === "padrao" ? "#3c4459" : misturarHex(surface, isLight ? "#475569" : "#94a3b8", isLight ? 0.38 : 0.28);
+    const cardBorder = id === "padrao" ? "#2f364a" : misturarHex(card, border, isLight ? 0.72 : 0.65);
+    const muted = id === "padrao" ? "#9ca3af" : misturarHex(text, bg, isLight ? 0.28 : 0.4);
+    const accentText = luminancia(accent) > 0.62 ? "#111827" : "#ffffff";
+    const primaryBtnText = luminancia(primaryBtn) > 0.62 ? "#111827" : "#ffffff";
+    const accentSoft = `rgba(${ar}, ${ag}, ${ab}, ${isLight ? 0.14 : 0.2})`;
     return {
-      precisaReparo,
-      valorReparo,
-      motivoEquipamento,
-      proximoShow
+      id,
+      isPadrao: id === "padrao",
+      isLight,
+      bg,
+      surface,
+      headerBg,
+      headerText,
+      headerMuted: headerMuted || muted,
+      headerIsDark,
+      card,
+      inputBg,
+      border,
+      cardBorder,
+      accent,
+      accentSoft,
+      accentText,
+      primaryBtn,
+      primaryBtnText,
+      text,
+      muted
     };
+  }
+  function lerTemaUtils() {
+    const salvo = lerStorage(STORAGE_KEY_TEMA_UTILS, null);
+    if (!salvo || typeof salvo !== "object") {
+      return obterTemaPadrao();
+    }
+    return expandirTema(salvo);
   }
 
   // src/modules/banda-capturador-shows.js
@@ -823,27 +854,35 @@
       if (divEstrelas && divEstrelas.getAttribute("title")) {
         return divEstrelas.getAttribute("title").replace(/\s+(?:de\s+5\s+estrelas|of\s+5\s+stars)/i, "").trim();
       }
+      const mDraw = /drawStarCount\([^,]+,[^,]+,[^,]+,\s*["']([^"']+)["']/i.exec(String(container.innerHTML || ""));
+      if (mDraw && mDraw[1]) {
+        return mDraw[1].replace(/\s+(?:de\s+5\s+estrelas|of\s+5\s+stars)/i, "").trim();
+      }
       return limparTextoLocal(container);
     }
-    function obterValorPorRotulo(containerSeletor, rotuloAlvo) {
-      const root = document.querySelector(containerSeletor);
-      if (!root) return "";
-      const linhas = root.querySelectorAll("tr");
-      for (const tr of linhas) {
-        const tds = tr.querySelectorAll("td");
-        if (tds.length >= 2) {
-          const rotulo = limparTextoLocal(tds[0]).replace(/:$/, "").toLowerCase();
-          if (rotulo === rotuloAlvo.toLowerCase()) {
-            return limparTextoLocal(tds[1]);
+    function encontrarCelulaPorRotulo(containerSeletor, rotulosAlvo) {
+      const alvos = (Array.isArray(rotulosAlvo) ? rotulosAlvo : [rotulosAlvo]).map((r) => String(r || "").replace(/:$/, "").trim().toLowerCase());
+      const roots = document.querySelectorAll(containerSeletor);
+      for (const root of roots) {
+        const linhas = root.querySelectorAll("tr");
+        for (const tr of linhas) {
+          const cells = tr.querySelectorAll("td, th");
+          if (cells.length >= 2) {
+            const rotulo = limparTextoLocal(cells[0]).replace(/:$/, "").trim().toLowerCase();
+            if (alvos.includes(rotulo)) {
+              return cells[1];
+            }
           }
         }
       }
-      return "";
+      return null;
+    }
+    function obterValorPorRotulo(containerSeletor, rotuloAlvo) {
+      return limparTextoLocal(encontrarCelulaPorRotulo(containerSeletor, rotuloAlvo));
     }
     function extrairResenhaSetlist() {
       const boxSetlist = document.querySelector('[id$="_divSetlistRating"], #ctl00_cphLeftColumn_ctl01_divSetlistRating');
-      if (!boxSetlist) return "";
-      const celulaNota = boxSetlist.querySelector("td:last-child");
+      const celulaNota = boxSetlist?.querySelector("td:last-child") || encontrarCelulaPorRotulo("#ppm-content .box table, #ppm-content .box, .box table, table", ["Resenha do setlist", "Setlist review", "Setlist rating"]);
       return obterEstrelas(celulaNota);
     }
     function extrairCriticaCurta() {
@@ -1200,6 +1239,137 @@
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
     }
+    function escaparHtmlLocal(str) {
+      return String(str ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+    }
+    const MODAL_CAPTURAS_ID = "pm-shows-capturados-modal-backdrop";
+    function fecharModalVisualizarCapturas() {
+      const modal = document.getElementById(MODAL_CAPTURAS_ID);
+      if (modal && modal.parentNode) {
+        modal.parentNode.removeChild(modal);
+      }
+    }
+    function abrirModalVisualizarCapturas(shows, onExportarClick) {
+      fecharModalVisualizarCapturas();
+      if (!document.body) return;
+      const tema = lerTemaUtils();
+      const isDark = !tema.isLight;
+      const bgModal = tema.bg || "#181b22";
+      const hdrBg = tema.headerBg || tema.surface || "#232732";
+      const surface = tema.surface || "#131722";
+      const cardBg = tema.card || "#1e2330";
+      const border = tema.border || "#3c4459";
+      const cardBorder = tema.cardBorder || "#2f364a";
+      const text = tema.text || "#f8fafc";
+      const muted = tema.muted || "#94a3b8";
+      const backdrop = document.createElement("div");
+      backdrop.id = MODAL_CAPTURAS_ID;
+      backdrop.style.cssText = [
+        "position:fixed",
+        "inset:0",
+        "z-index:2147483647",
+        "background:rgba(0,0,0,0.68)",
+        "display:flex",
+        "align-items:center",
+        "justify-content:center",
+        "padding:16px",
+        "box-sizing:border-box",
+        'font-family:"Segoe UI",system-ui,-apple-system,Arial,sans-serif'
+      ].join(";");
+      const box = document.createElement("div");
+      box.style.cssText = [
+        "width:min(1080px, 95vw)",
+        "max-height:88vh",
+        `background:${bgModal}`,
+        `color:${text}`,
+        `border:1px solid ${border}`,
+        "border-radius:12px",
+        "box-shadow:0 16px 40px rgba(0,0,0,0.6)",
+        "display:flex",
+        "flex-direction:column",
+        "overflow:hidden",
+        "font-size:12px",
+        `color-scheme:${isDark ? "dark" : "light"}`
+      ].join(";");
+      const colunas = [
+        { key: "artista", label: tUtils("Artista", "Artist") },
+        { key: "local", label: tUtils("Local", "Venue") },
+        { key: "cidade", label: tUtils("Cidade", "City") },
+        { key: "horario", label: tUtils("Horário", "Time") },
+        { key: "publico", label: tUtils("Público", "Audience") },
+        { key: "lucros_artista", label: tUtils("Lucros", "Profit") },
+        { key: "equipamento_palco", label: tUtils("Equipamento", "Equipment") },
+        { key: "exposicao_midia", label: tUtils("Mídia", "Media") },
+        { key: "preco_ingresso", label: tUtils("Ingresso", "Ticket") },
+        { key: "musicas_tocadas", label: tUtils("Músicas", "Songs") },
+        { key: "nota_show", label: tUtils("Nota", "Rating") },
+        { key: "resenha_setlist", label: tUtils("Setlist", "Setlist") },
+        { key: "avaliacao_integrantes", label: tUtils("Integrantes", "Members") }
+      ];
+      box.innerHTML = `
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;background:${hdrBg};border-bottom:1px solid ${cardBorder};flex-wrap:wrap;">
+                <div style="display:flex;align-items:center;gap:8px;">
+                    <strong style="font-size:14px;color:${tema.headerText || text};">📋 ${escaparHtmlLocal(tUtils("Shows Capturados", "Captured Shows"))}</strong>
+                    <span id="pm-shows-modal-count" style="padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;background:rgba(56,189,248,0.18);color:${isDark ? "#7dd3fc" : "#0369a1"};border:1px solid rgba(56,189,248,0.45);">${shows.length}</span>
+                </div>
+                <div style="display:flex;align-items:center;gap:8px;flex:1;justify-content:flex-end;flex-wrap:wrap;">
+                    <input type="search" id="pm-shows-modal-filter" placeholder="🔍 ${escaparHtmlLocal(tUtils("Filtrar por artista, cidade, local, horário...", "Filter by artist, city, venue, time..."))}" style="min-width:220px;max-width:340px;flex:1;padding:5px 9px;border-radius:6px;border:1px solid ${border};background:${surface};color:${text};font-size:11.5px;">
+                    <button type="button" id="pm-shows-modal-csv" style="padding:6px 12px;border-radius:7px;border:1px solid #258464;background:#164e3b;color:#ffffff;font-size:11.5px;font-weight:700;cursor:pointer;white-space:nowrap;">📥 ${escaparHtmlLocal(tUtils("Exportar CSV", "Export CSV"))}</button>
+                    <button type="button" id="pm-shows-modal-close" style="padding:5px 10px;border-radius:7px;border:1px solid ${isDark ? "#7c3541" : "#fca5a5"};background:${isDark ? "#3a1f24" : "#fee2e2"};color:${isDark ? "#fecdd3" : "#991b1b"};font-size:12px;font-weight:700;cursor:pointer;">✕ ${escaparHtmlLocal(tUtils("Fechar", "Close"))}</button>
+                </div>
+            </div>
+            <div id="pm-shows-modal-body" style="flex:1;min-height:0;overflow:auto;padding:10px 14px;background:${bgModal};"></div>
+        `;
+      const bodyWrap = box.querySelector("#pm-shows-modal-body");
+      const filterInput = box.querySelector("#pm-shows-modal-filter");
+      const countBadge = box.querySelector("#pm-shows-modal-count");
+      const renderTable = (termoRaw = "") => {
+        const termo = String(termoRaw || "").trim().toLowerCase();
+        const filtrados = termo ? shows.filter((s) => colunas.some((c) => String(s?.[c.key] || "").toLowerCase().includes(termo))) : shows;
+        if (countBadge) {
+          countBadge.textContent = termo ? `${filtrados.length}/${shows.length}` : `${shows.length}`;
+        }
+        if (!filtrados.length) {
+          bodyWrap.innerHTML = `<div style="padding:24px;text-align:center;color:${muted};">${escaparHtmlLocal(tUtils("Nenhum show encontrado para o filtro informado.", "No shows found matching your filter."))}</div>`;
+          return;
+        }
+        const ths = [
+          `<th style="padding:6px 8px;text-align:center;border-bottom:1px solid ${border};background:${cardBg};position:sticky;top:0;">#</th>`,
+          ...colunas.map((c) => `<th style="padding:6px 8px;text-align:left;border-bottom:1px solid ${border};background:${cardBg};white-space:nowrap;position:sticky;top:0;">${escaparHtmlLocal(c.label)}</th>`),
+          `<th style="padding:6px 8px;text-align:center;border-bottom:1px solid ${border};background:${cardBg};white-space:nowrap;position:sticky;top:0;">${escaparHtmlLocal(tUtils("Link", "Link"))}</th>`
+        ].join("");
+        const trs = filtrados.map((sh, idx) => {
+          const rowBg = idx % 2 === 0 ? surface : cardBg;
+          const tds = [
+            `<td style="padding:5px 8px;text-align:center;border-bottom:1px solid ${cardBorder};color:${muted};">${idx + 1}</td>`,
+            ...colunas.map((c) => {
+              const val = String(sh?.[c.key] ?? "").trim();
+              const minW = c.key === "avaliacao_integrantes" ? "min-width:190px;" : c.key === "horario" || c.key === "local" ? "min-width:110px;" : "";
+              return `<td style="padding:5px 8px;border-bottom:1px solid ${cardBorder};${minW}vertical-align:top;">${val ? escaparHtmlLocal(val) : `<span style="color:${muted};">—</span>`}</td>`;
+            }),
+            `<td style="padding:5px 8px;text-align:center;border-bottom:1px solid ${cardBorder};white-space:nowrap;">${sh?.url ? `<a href="${escaparHtmlLocal(sh.url)}" target="_blank" rel="noopener noreferrer" style="color:#38bdf8;font-weight:700;text-decoration:none;">↗</a>` : "—"}</td>`
+          ].join("");
+          return `<tr style="background:${rowBg};">${tds}</tr>`;
+        }).join("");
+        bodyWrap.innerHTML = `
+                <table style="width:100%;border-collapse:collapse;font-size:11px;line-height:1.35;">
+                    <thead><tr>${ths}</tr></thead>
+                    <tbody>${trs}</tbody>
+                </table>
+            `;
+      };
+      renderTable("");
+      filterInput?.addEventListener("input", (e) => renderTable(e.target.value));
+      box.querySelector("#pm-shows-modal-csv")?.addEventListener("click", () => {
+        if (typeof onExportarClick === "function") onExportarClick();
+      });
+      box.querySelector("#pm-shows-modal-close")?.addEventListener("click", fecharModalVisualizarCapturas);
+      backdrop.addEventListener("click", (e) => {
+        if (e.target === backdrop) fecharModalVisualizarCapturas();
+      });
+      backdrop.appendChild(box);
+      document.body.appendChild(backdrop);
+    }
     function criarSeparador() {
       const sep = document.createElement("div");
       sep.style.cssText = "height:1px;background:#3a4257;margin:10px 0;";
@@ -1346,7 +1516,7 @@
       ].join(";");
       const cardAprofundada = criarCardSecao();
       const fraseCapturaAprofundada = document.createElement("div");
-      fraseCapturaAprofundada.textContent = tUtils("CAPTURA APROFUNDADA", "RANGE CAPTURE");
+      fraseCapturaAprofundada.textContent = tUtils("CAPTURA RECENTE", "RECENT CAPTURE");
       fraseCapturaAprofundada.style.cssText = [
         "font-size:11px",
         "font-weight:700",
@@ -1450,8 +1620,26 @@
         preencherSelectComShows(selectShowFinal, shows, shows.length > 0 ? shows.length - 1 : 0);
       }
       const linhaExportacao = document.createElement("div");
-      linhaExportacao.style.cssText = "display:flex;flex-wrap:wrap;gap:6px;";
+      linhaExportacao.style.cssText = "display:flex;flex-direction:column;gap:6px;";
+      const btnVisualizarCapturas = document.createElement("button");
+      btnVisualizarCapturas.id = "pm-shows-btn-visualizar";
+      btnVisualizarCapturas.type = "button";
+      btnVisualizarCapturas.textContent = tUtils("📋 Visualizar Capturas", "📋 View Captures");
+      btnVisualizarCapturas.style.cssText = [
+        "display:none",
+        "width:100%",
+        "padding:6px 10px",
+        "cursor:pointer",
+        "background:#1e3a5f",
+        "color:#bfdbfe",
+        "border:1px solid #3b82f6",
+        "border-radius:7px",
+        "font-size:12px",
+        "font-weight:700",
+        "text-align:center"
+      ].join(";");
       const btnExportar = document.createElement("button");
+      btnExportar.id = "pm-shows-btn-exportar";
       btnExportar.type = "button";
       btnExportar.textContent = tUtils("Exportar CSV", "Export CSV");
       btnExportar.style.cssText = [
@@ -1540,14 +1728,16 @@
         }
         atualizarEstadoBotaoCapturar();
         atualizarBotoesContinuar();
-        if (typeof atualizarPainelTurne === "function") {
-          atualizarPainelTurne();
+        const emExecucao = Boolean(fila && fila.ativo);
+        btnVisualizarCapturas.style.display = total > 0 && !emExecucao ? "block" : "none";
+        if (total > 0) {
+          btnVisualizarCapturas.textContent = fmtUtils("📋 Visualizar Capturas ({n})", "📋 View Captures ({n})", { n: total });
         }
       }
       function concluirCapturaComAviso(statusCurto) {
         atualizarInterface(statusCurto);
         mostrarAviso(
-          tUtils('Captura concluída! Agora clique em "Exportar CSV" para salvar a captura.', 'Capture finished! Click "Export CSV" to save the capture.'),
+          tUtils('Captura concluída! Clique em "Visualizar Capturas" ou em "Exportar CSV".', 'Capture finished! Click "View Captures" or "Export CSV".'),
           "sucesso",
           0
         );
@@ -1856,7 +2046,7 @@
           btnProximosShows.disabled = false;
         }
       };
-      btnExportar.onclick = () => {
+      const executarExportacaoCSV = () => {
         const lista = carregarShows();
         if (!lista.length) {
           mostrarAviso(tUtils("Nenhum show salvo ainda para exportar.", "No saved shows to export yet."), "alerta");
@@ -1864,6 +2054,15 @@
         }
         exportarCSV(lista);
         mostrarAviso(fmtUtils("Arquivo CSV exportado com {n} show(s).", "CSV file exported with {n} show(s).", { n: lista.length }), "sucesso");
+      };
+      btnExportar.onclick = executarExportacaoCSV;
+      btnVisualizarCapturas.onclick = () => {
+        const lista = carregarShows();
+        if (!lista.length) {
+          mostrarAviso(tUtils("Nenhum show capturado ainda para visualizar.", "No captured shows to view yet."), "alerta");
+          return;
+        }
+        abrirModalVisualizarCapturas(lista, executarExportacaoCSV);
       };
       linhaOpcoes.appendChild(labelDir);
       linhaOpcoes.appendChild(selectDir);
@@ -1883,55 +2082,7 @@
       cardAprofundada.appendChild(fraseSelecionarShowFinal);
       cardAprofundada.appendChild(selectShowFinal);
       cardAprofundada.appendChild(linhaAcoesCapturaBaixo);
-      const cardTurne = criarCardSecao();
-      const hdrTurne = document.createElement("div");
-      hdrTurne.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:6px;";
-      const tituloTurne = document.createElement("span");
-      tituloTurne.textContent = tUtils("🗺️ CONQUISTAS DE TURNÊ (CIDADES)", "🗺️ TOUR ACHIEVEMENTS (CITIES)");
-      tituloTurne.style.cssText = "font-size:10.5px;font-weight:700;letter-spacing:0.4px;color:#34d399;";
-      const badgeTurne = document.createElement("span");
-      badgeTurne.style.cssText = "font-size:10.5px;font-weight:700;color:#ffffff;";
-      hdrTurne.appendChild(tituloTurne);
-      hdrTurne.appendChild(badgeTurne);
-      const marcosRow = document.createElement("div");
-      marcosRow.style.cssText = "display:flex;gap:4px;flex-wrap:wrap;margin-bottom:6px;";
-      const resumoTurneEl = document.createElement("div");
-      resumoTurneEl.style.cssText = "font-size:10.5px;color:#cbd5e1;line-height:1.35;margin-bottom:5px;";
-      const detailsFaltantes = document.createElement("details");
-      detailsFaltantes.style.cssText = "font-size:10px;color:#e5e7eb;";
-      const summaryFaltantes = document.createElement("summary");
-      summaryFaltantes.style.cssText = "cursor:pointer;font-weight:700;color:#93c5fd;user-select:none;";
-      const listaFaltantesEl = document.createElement("div");
-      listaFaltantesEl.style.cssText = "margin-top:5px;max-height:92px;overflow-y:auto;background:#151923;border:1px solid #2d3548;border-radius:6px;padding:5px 7px;line-height:1.45;color:#cbd5e1;";
-      detailsFaltantes.appendChild(summaryFaltantes);
-      detailsFaltantes.appendChild(listaFaltantesEl);
-      cardTurne.appendChild(hdrTurne);
-      cardTurne.appendChild(marcosRow);
-      cardTurne.appendChild(resumoTurneEl);
-      cardTurne.appendChild(detailsFaltantes);
-      function atualizarPainelTurne() {
-        const shows = carregarShows();
-        const prog = calcularProgressoTurne(shows);
-        badgeTurne.textContent = fmtUtils("{n} cidade(s)", "{n} city(ies)", { n: prog.totalVisitadas });
-        marcosRow.innerHTML = MARCOS_CONQUISTA_TURNE.map((m) => {
-          const ok = prog.totalVisitadas >= m;
-          const isProx = prog.proximoMarco === m;
-          return `<span style="padding:1px 6px;border-radius:999px;font-size:10px;font-weight:700;background:${ok ? "rgba(16,185,129,0.24)" : isProx ? "rgba(56,189,248,0.18)" : "#232836"};color:${ok ? "#6ee7b7" : isProx ? "#7dd3fc" : "#94a3b8"};border:1px solid ${ok ? "#10b981" : isProx ? "#38bdf8" : "#394157"};">${ok ? "✓ " : ""}${m}</span>`;
-        }).join("");
-        if (prog.totalShowsAnalisados === 0) {
-          resumoTurneEl.textContent = tUtils("Capture seus shows para ver cidades visitadas e faltantes.", "Capture your shows to track visited and missing cities.");
-        } else if (prog.proximoMarco !== null) {
-          resumoTurneEl.textContent = fmtUtils(
-            "Falta(m) {f} cidade(s) para a conquista de {m} cidades.",
-            "{f} more city(ies) needed for the {m}-city achievement.",
-            { f: prog.faltamParaMarco, m: prog.proximoMarco }
-          );
-        } else {
-          resumoTurneEl.textContent = tUtils("Todas as conquistas de Turnê (até 35 cidades) atingidas!", "All Tour achievements (up to 35 cities) reached!");
-        }
-        summaryFaltantes.textContent = fmtUtils("Ver cidades faltantes ({n})", "View missing cities ({n})", { n: prog.faltantes.length });
-        listaFaltantesEl.textContent = prog.faltantes.length ? prog.faltantes.join(", ") : tUtils("Nenhuma cidade padrão faltando!", "No standard cities missing!");
-      }
+      linhaExportacao.appendChild(btnVisualizarCapturas);
       linhaExportacao.appendChild(btnExportar);
       const rodapeAssinatura = document.createElement("div");
       rodapeAssinatura.textContent = tUtils("Criado por Arcilio", "Created by Arcilio");
@@ -1945,7 +2096,6 @@
       ].join(";");
       corpoPainel.appendChild(linhaInfo);
       corpoPainel.appendChild(bannerAviso);
-      corpoPainel.appendChild(cardTurne);
       corpoPainel.appendChild(criarSeparador());
       corpoPainel.appendChild(cardRapida);
       corpoPainel.appendChild(criarSeparador());
@@ -2085,6 +2235,7 @@
         elemento: janelaShell.janela,
         desmontar() {
           cancelarTimerNavegacaoCaptura();
+          fecharModalVisualizarCapturas();
           if (timerAviso) {
             clearTimeout(timerAviso);
             timerAviso = null;
@@ -2120,11 +2271,187 @@
     };
   }
 
+  // src/core/band-utils.js
+  var MARCOS_CONQUISTA_TURNE = [5, 10, 15, 25, 35];
+  var CIDADES_TURNE_POPMUNDO = [
+    { pt: "Amsterdã", en: "Amsterdam", aliases: ["amsterda", "amsterdam"] },
+    { pt: "Antuérpia", en: "Antwerp", aliases: ["antuerpia", "antwerp"] },
+    { pt: "Atenas", en: "Athens", aliases: ["atenas", "athens"] },
+    { pt: "Barcelona", en: "Barcelona", aliases: ["barcelona"] },
+    { pt: "Belgrado", en: "Belgrade", aliases: ["belgrado", "belgrade"] },
+    { pt: "Berlim", en: "Berlin", aliases: ["berlim", "berlin"] },
+    { pt: "Brasília", en: "Brasília", aliases: ["brasilia"] },
+    { pt: "Bruxelas", en: "Brussels", aliases: ["bruxelas", "brussels"] },
+    { pt: "Bucareste", en: "Bucharest", aliases: ["bucareste", "bucharest"] },
+    { pt: "Budapeste", en: "Budapest", aliases: ["budapeste", "budapest"] },
+    { pt: "Buenos Aires", en: "Buenos Aires", aliases: ["buenos aires"] },
+    { pt: "Chicago", en: "Chicago", aliases: ["chicago"] },
+    { pt: "Cidade do México", en: "Mexico City", aliases: ["cidade do mexico", "mexico city"] },
+    { pt: "Copenhague", en: "Copenhagen", aliases: ["copenhague", "copenhagen"] },
+    { pt: "Dublin", en: "Dublin", aliases: ["dublin"] },
+    { pt: "Edimburgo", en: "Edinburgh", aliases: ["edimburgo", "edinburgh"] },
+    { pt: "Estocolmo", en: "Stockholm", aliases: ["estocolmo", "stockholm"] },
+    { pt: "Glasgow", en: "Glasgow", aliases: ["glasgow"] },
+    { pt: "Hamburgo", en: "Hamburg", aliases: ["hamburgo", "hamburg"] },
+    { pt: "Helsinque", en: "Helsinki", aliases: ["helsinque", "helsinki"] },
+    { pt: "Istambul", en: "Istanbul", aliases: ["istambul", "istanbul"] },
+    { pt: "Joanesburgo", en: "Johannesburg", aliases: ["joanesburgo", "johannesburg"] },
+    { pt: "Lisboa", en: "Lisbon", aliases: ["lisboa", "lisbon"] },
+    { pt: "Londres", en: "London", aliases: ["londres", "london"] },
+    { pt: "Los Angeles", en: "Los Angeles", aliases: ["los angeles"] },
+    { pt: "Madri", en: "Madrid", aliases: ["madri", "madrid"] },
+    { pt: "Melbourne", en: "Melbourne", aliases: ["melbourne"] },
+    { pt: "Milão", en: "Milan", aliases: ["milao", "milan"] },
+    { pt: "Montreal", en: "Montreal", aliases: ["montreal"] },
+    { pt: "Moscou", en: "Moscow", aliases: ["moscou", "moscow"] },
+    { pt: "Munique", en: "Munich", aliases: ["munique", "munich"] },
+    { pt: "Nashville", en: "Nashville", aliases: ["nashville"] },
+    { pt: "Nova York", en: "New York", aliases: ["nova york", "new york", "nyc"] },
+    { pt: "Oslo", en: "Oslo", aliases: ["oslo"] },
+    { pt: "Paris", en: "Paris", aliases: ["paris"] },
+    { pt: "Praga", en: "Prague", aliases: ["praga", "prague"] },
+    { pt: "Reykjavík", en: "Reykjavík", aliases: ["reykjavik"] },
+    { pt: "Rio de Janeiro", en: "Rio de Janeiro", aliases: ["rio de janeiro"] },
+    { pt: "Roma", en: "Rome", aliases: ["roma", "rome"] },
+    { pt: "São Paulo", en: "São Paulo", aliases: ["sao paulo"] },
+    { pt: "Seul", en: "Seoul", aliases: ["seul", "seoul"] },
+    { pt: "Sydney", en: "Sydney", aliases: ["sydney"] },
+    { pt: "Tóquio", en: "Tokyo", aliases: ["toquio", "tokyo"] },
+    { pt: "Toronto", en: "Toronto", aliases: ["toronto"] },
+    { pt: "Tromsø", en: "Tromsø", aliases: ["tromso", "tromsø"] },
+    { pt: "Varsóvia", en: "Warsaw", aliases: ["varsovia", "warsaw"] },
+    { pt: "Viena", en: "Vienna", aliases: ["viena", "vienna"] },
+    { pt: "Zurique", en: "Zurich", aliases: ["zurique", "zurich"] }
+  ];
+  function normCidadeKey(txt) {
+    let s = String(txt || "").trim().toLowerCase();
+    try {
+      s = s.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    } catch (_) {
+    }
+    return s.replace(/ø/g, "o").replace(/[^a-z0-9]+/g, " ").trim();
+  }
+  var ALIAS_MAP = (() => {
+    const m = /* @__PURE__ */ new Map();
+    CIDADES_TURNE_POPMUNDO.forEach((c) => {
+      m.set(normCidadeKey(c.pt), c);
+      m.set(normCidadeKey(c.en), c);
+      (c.aliases || []).forEach((a) => m.set(normCidadeKey(a), c));
+    });
+    return m;
+  })();
+  function normalizarCidadeTurne(nomeBruto) {
+    const k = normCidadeKey(nomeBruto);
+    if (!k) return null;
+    const found = ALIAS_MAP.get(k);
+    if (found) return found;
+    for (const [aliasKey, cidadeObj] of ALIAS_MAP.entries()) {
+      if (k.includes(aliasKey)) return cidadeObj;
+    }
+    return null;
+  }
+  function calcularProgressoTurne(shows = [], artistFilter = "") {
+    const listaShows = Array.isArray(shows) ? shows : [];
+    const filterNorm = normCidadeKey(artistFilter);
+    const showsFiltrados = filterNorm ? listaShows.filter((s) => normCidadeKey(s?.artista) === filterNorm) : listaShows;
+    const visitadasMap = /* @__PURE__ */ new Map();
+    const extrasVisitadas = /* @__PURE__ */ new Set();
+    showsFiltrados.forEach((sh) => {
+      const rawCidade = String(sh?.cidade || "").trim();
+      if (!rawCidade || /^[-—]+$/.test(rawCidade)) return;
+      const can = normalizarCidadeTurne(rawCidade);
+      if (can) {
+        visitadasMap.set(can.pt, can);
+      } else {
+        extrasVisitadas.add(rawCidade);
+      }
+    });
+    const visitadas = [
+      ...Array.from(visitadasMap.values()).map((c) => c.pt),
+      ...Array.from(extrasVisitadas.values())
+    ];
+    const faltantes = CIDADES_TURNE_POPMUNDO.filter((c) => !visitadasMap.has(c.pt)).map((c) => c.pt);
+    const totalVisitadas = visitadas.length;
+    const marcosAtingidos = MARCOS_CONQUISTA_TURNE.filter((m) => totalVisitadas >= m);
+    const proximoMarco = MARCOS_CONQUISTA_TURNE.find((m) => totalVisitadas < m) || null;
+    const faltamParaMarco = proximoMarco !== null ? Math.max(0, proximoMarco - totalVisitadas) : 0;
+    return {
+      totalShowsAnalisados: showsFiltrados.length,
+      totalVisitadas,
+      visitadas,
+      faltantes,
+      marcosAtingidos,
+      proximoMarco,
+      faltamParaMarco
+    };
+  }
+  function avaliarEquipamentoPreShow(equipDoc, upcomingDoc = null) {
+    const limpar = (el) => el ? String(el.textContent || "").replace(/\s+/g, " ").trim() : "";
+    let precisaReparo = false;
+    let valorReparo = "";
+    let motivoEquipamento = "";
+    if (equipDoc) {
+      const btnReparo = equipDoc.querySelector?.(
+        'input[id*="btnRepairAll"], button[id*="btnRepairAll"], input[id*="btnRepairEquipment"], button[id*="btnRepairEquipment"]'
+      ) || Array.from(equipDoc.querySelectorAll?.('input[type="submit"], button') || []).find(
+        (el) => /consertar equipamento|repair equipment|repair all|consertar tudo|reparar tudo/i.test(`${el.value || ""} ${el.textContent || ""}`)
+      );
+      const btnDesabilitado = !btnReparo || Boolean(btnReparo.disabled) || String(btnReparo.getAttribute?.("aria-disabled") || "").toLowerCase() === "true" || /\bdisabled\b/i.test(String(btnReparo.className || ""));
+      const scope = equipDoc.querySelector?.("#ctl00_cphLeftColumn, #ppm-content") || equipDoc.body || equipDoc;
+      const textoScope = limpar(scope);
+      const matchCusto = textoScope.match(/(?:ir[áa]\s+custar|will\s+cost(?:\s+you)?)\s+([0-9.,]+\s*(?:M\$|\$|€|£)?)/i);
+      if (matchCusto && matchCusto[1]) {
+        valorReparo = matchCusto[1].trim();
+      }
+      const imgsCond = Array.from(scope.querySelectorAll?.('img[alt], img[title], .progressBar, [title*="%"]') || []);
+      let condicaoBaixa = false;
+      for (const el of imgsCond) {
+        const txt = `${el.getAttribute?.("alt") || ""} ${el.getAttribute?.("title") || ""}`;
+        const mPct = /(\d{1,3})\s*%/.exec(txt);
+        if (mPct && parseInt(mPct[1], 10) < 70) {
+          condicaoBaixa = true;
+          break;
+        }
+      }
+      const textoQuebrado = /\b(?:quebrad[oa]s?|danificad[oa]s?|broken|damaged|in\s+poor\s+condition|em\s+p[eé]ssimo\s+estado)\b/i.test(textoScope);
+      if (btnReparo && !btnDesabilitado || Boolean(valorReparo) || condicaoBaixa || textoQuebrado) {
+        precisaReparo = true;
+        motivoEquipamento = valorReparo ? fmtUtils("Reparo disponível ({cost})", "Repair available ({cost})", { cost: valorReparo }) : tUtils("Equipamento desgastado/danificado", "Equipment worn/damaged");
+      }
+    }
+    let proximoShow = null;
+    if (upcomingDoc) {
+      const linhas = Array.from(upcomingDoc.querySelectorAll?.("table tr") || []);
+      for (const tr of linhas) {
+        const link = tr.querySelector?.('a[href*="PerformanceDetails"]');
+        const tds = tr.querySelectorAll?.("td") || [];
+        if (!link || tds.length < 2) continue;
+        const dataHora = limpar(tds[0]);
+        const localOuCidade = limpar(tds[1]);
+        const cidadeTxt = tds.length >= 3 ? limpar(tds[2]) : localOuCidade;
+        proximoShow = {
+          dataHora,
+          local: localOuCidade,
+          cidade: cidadeTxt,
+          url: link.getAttribute?.("href") || ""
+        };
+        break;
+      }
+    }
+    return {
+      precisaReparo,
+      valorReparo,
+      motivoEquipamento,
+      proximoShow
+    };
+  }
+
   // src/modules/banda-manutencao.js
   function criarModuloManutencaoBanda() {
     const COOLDOWN_MS = 1500;
     const ID_JANELA_MODULO = "popmundo-modulo-manutencao-banda";
     const ID_MODAL_FUNDOS = "popmundo-banda-fundos-modal";
+    const ID_MODAL_POWER_BOOST = "popmundo-banda-power-boost-modal";
     let manutencaoRodando = false;
     let instanciaAtiva = null;
     let infoBandaSalva = null;
@@ -2244,9 +2571,10 @@
       const matchFallback = textoGeral.match(/([0-9.,]+\s*(?:M\$|\$|€|£))/i);
       return matchFallback && matchFallback[1] ? matchFallback[1].trim() : "";
     }
-    function extrairIdArtistaDeDocumento(doc, pathnameAtual = "") {
+    function extrairIdArtistaDeDocumento(doc, pathnameAtual = "", permitirConteudoPrincipal = false) {
+      const reRotaArtista = /\/Artist\/(?:(?:Equipment|Vehicle|Crew|PastPerformances|UpcomingPerformances)\/)?(\d+)(?:$|[?#\/])/i;
       if (pathnameAtual) {
-        const matchPath = String(pathnameAtual).match(/\/Artist\/(?:Equipment|Vehicle|Crew|PastPerformances|UpcomingPerformances|PerformanceDetails)?\/?(\d+)(?:$|[?#\/])/i);
+        const matchPath = String(pathnameAtual).match(reRotaArtista);
         if (matchPath && matchPath[1]) return matchPath[1];
       }
       if (!doc) return "";
@@ -2260,39 +2588,60 @@
         const linksMenu = Array.from(doc.querySelectorAll(sel));
         for (const a of linksMenu) {
           const href = String(a.getAttribute("href") || a.href || "");
-          const m = href.match(/\/Artist\/(?:Equipment|Vehicle|Crew|PastPerformances|UpcomingPerformances|PerformanceDetails)?\/?(\d+)(?:$|[?#])/i);
+          const m = href.match(reRotaArtista);
           if (m && m[1]) return m[1];
         }
       }
-      const linksBandaPerfil = Array.from(doc.querySelectorAll('#ctl00_cphLeftColumn a[href*="/Artist/"], #ppm-content a[href*="/Artist/"]'));
-      for (const a of linksBandaPerfil) {
-        const href = String(a.getAttribute("href") || a.href || "");
-        const m = href.match(/\/Artist\/(\d+)(?:$|[?#])/i);
-        if (m && m[1]) return m[1];
+      if (permitirConteudoPrincipal) {
+        const linksBandaPerfil = Array.from(doc.querySelectorAll('#ctl00_cphLeftColumn a[href*="/Artist/"], #ppm-content a[href*="/Artist/"]'));
+        for (const a of linksBandaPerfil) {
+          const href = String(a.getAttribute("href") || a.href || "");
+          const m = href.match(/\/Artist\/(\d+)(?:$|[?#])/i);
+          if (m && m[1]) return m[1];
+        }
       }
       return "";
     }
+    function ehPaginaProprioPersonagem(doc = document, pathnameAtual = window.location.pathname) {
+      if (!doc) return false;
+      const sidemenu = doc.getElementById("ppm-sidemenu");
+      if (sidemenu) {
+        return Boolean(sidemenu.querySelector('a[href*="/Character/Focus"], a[href*="/Character/Improve"], a[href*="/Character/Items"], a[href*="/Character/Economy"]'));
+      }
+      return /^\/World\/Popmundo\.aspx\/Character\/?$/i.test(String(pathnameAtual || ""));
+    }
     function extrairIdPersonagemAtual() {
-      const matchPath = window.location.pathname.match(/\/Character\/(?:Offers|Items|Relationships|Skills|Diary|Economy|Agenda|Attributes|Statistics|Blog|Bookmarks)?\/?(\d+)(?:$|[?#\/])/i);
-      if (matchPath && matchPath[1]) return matchPath[1];
-      const linksMenu = Array.from(document.querySelectorAll('#ppm-sidemenu a[href*="/Character/"], #ctl00_cphRightColumn a[href*="/Character/"], .sidemenu a[href*="/Character/"], .menu a[href*="/Character/"]'));
-      for (const a of linksMenu) {
-        const href = String(a.getAttribute("href") || a.href || "");
-        const m = href.match(/\/Character\/(?:Offers|Items|Relationships|Skills|Diary|Economy|Agenda|Attributes|Statistics|Blog|Bookmarks)?\/?(\d+)(?:$|[?#])/i);
-        if (m && m[1]) return m[1];
+      const selectChar = document.querySelector(
+        '#ctl00_cphTopColumn_ctl00_ddlCharacters, select[id*="ddlCharacter" i], select[name*="ddlCharacter" i], #ppm-header select'
+      );
+      if (selectChar && selectChar.options && selectChar.selectedIndex >= 0) {
+        const opt = selectChar.options[selectChar.selectedIndex];
+        const valOpt = String(opt && opt.value ? opt.value : "").trim();
+        if (/^\d+$/.test(valOpt) && Number(valOpt) > 0) {
+          return valOpt;
+        }
+      }
+      if (ehPaginaProprioPersonagem(document, window.location.pathname)) {
+        const matchPath = window.location.pathname.match(/\/Character\/(?:Offers|Items|Relationships|Skills|Diary|Economy|Agenda|Attributes|Statistics|Blog|Bookmarks)?\/?(\d+)(?:$|[?#\/])/i);
+        if (matchPath && matchPath[1]) return matchPath[1];
+        const linksMenu = Array.from(document.querySelectorAll('#ppm-sidemenu a[href*="/Character/"], #ctl00_cphRightColumn a[href*="/Character/"], .sidemenu a[href*="/Character/"], .menu a[href*="/Character/"]'));
+        for (const a of linksMenu) {
+          const href = String(a.getAttribute("href") || a.href || "");
+          const m = href.match(/\/Character\/(?:Offers|Items|Relationships|Skills|Diary|Economy|Agenda|Attributes|Statistics|Blog|Bookmarks)?\/?(\d+)(?:$|[?#])/i);
+          if (m && m[1]) return m[1];
+        }
       }
       return "";
     }
     function obterChaveContextoAtual() {
       const charId = extrairIdPersonagemAtual();
-      const artistIdDireto = extrairIdArtistaDeDocumento(document, window.location.pathname);
-      return `${charId || "sem-char"}:${artistIdDireto || "sem-artista"}`;
+      const artistIdDireto = extrairIdArtistaDeDocumento(document, window.location.pathname, false);
+      return `${charId || "proprio-char"}:${artistIdDireto || "via-char"}`;
     }
     async function resolverIdArtistaPersonagemAtual() {
-      const artistIdDireto = extrairIdArtistaDeDocumento(document, window.location.pathname);
+      const artistIdDireto = extrairIdArtistaDeDocumento(document, window.location.pathname, false);
       if (artistIdDireto) return artistIdDireto;
-      const charId = extrairIdPersonagemAtual();
-      const urlChar = charId ? new URL(`/World/Popmundo.aspx/Character/${charId}`, window.location.origin).href : new URL("/World/Popmundo.aspx/Character", window.location.origin).href;
+      const urlChar = new URL("/World/Popmundo.aspx/Character", window.location.origin).href;
       try {
         const { html, urlFinal } = await buscarPaginaBackground(urlChar);
         const docChar = parseHTML(html);
@@ -2301,7 +2650,7 @@
           pathnameFinal = new URL(urlFinal, window.location.origin).pathname;
         } catch (_) {
         }
-        const artistIdChar = extrairIdArtistaDeDocumento(docChar, pathnameFinal);
+        const artistIdChar = extrairIdArtistaDeDocumento(docChar, pathnameFinal, true);
         if (artistIdChar) return artistIdChar;
       } catch (_) {
       }
@@ -2326,9 +2675,94 @@
       const rotaComId = artistId ? `${acao.fallbackBase.replace(/\/+$/, "")}/${artistId}` : acao.fallbackBase;
       return new URL(rotaComId, window.location.origin).href;
     }
-    function extrairInfoBandaDoDocumento(doc) {
+    function normalizarPercentualPowerBoost(textoOuNum) {
+      const m = String(textoOuNum ?? "").match(/(\d{1,3})\s*%?/);
+      if (!m || !m[1]) return null;
+      const n = Math.max(0, Math.min(100, parseInt(m[1], 10)));
+      if (Number.isNaN(n)) return null;
+      return `${n}%`;
+    }
+    function extrairPercentualPowerBoost(doc) {
+      if (!doc || typeof doc.querySelector !== "function") return null;
+      const elPct = doc.querySelector(".pm-as-boost-pct");
+      if (elPct) {
+        const pct = normalizarPercentualPowerBoost(limparTextoLocal(elPct));
+        if (pct) return pct;
+      }
+      const elTrack = doc.querySelector(".pm-as-boost-track");
+      if (elTrack) {
+        const attrTitle = elTrack.getAttribute ? elTrack.getAttribute("title") : "";
+        const pctTitle = normalizarPercentualPowerBoost(attrTitle);
+        if (pctTitle) return pctTitle;
+        const fill = elTrack.querySelector ? elTrack.querySelector(".pm-as-boost-fill") : null;
+        const styleAttr = fill && fill.getAttribute ? fill.getAttribute("style") : "";
+        const mWidth = String(styleAttr || "").match(/width\s*:\s*(\d{1,3})\s*%/i);
+        if (mWidth && mWidth[1]) {
+          return normalizarPercentualPowerBoost(mWidth[1]);
+        }
+      }
+      const lnkBoost = doc.querySelector('#ctl00_cphLeftColumn_ctl01_lnkBoost, a[href*="/Artist/Boost"]');
+      if (lnkBoost) {
+        const container = typeof lnkBoost.closest === "function" && lnkBoost.closest(".pm-as-card, tr, .box, td, div") || lnkBoost.parentElement;
+        if (container) {
+          const txtCont = limparTextoLocal(container);
+          const mTxt = txtCont.match(/(\d{1,3})\s*%/);
+          if (mTxt && mTxt[1]) return normalizarPercentualPowerBoost(mTxt[1]);
+          const subEls = container.querySelectorAll ? Array.from(container.querySelectorAll('[title], [aria-valuenow], [style*="%"]')) : [];
+          for (const sub of subEls) {
+            const candidatos = [
+              sub.getAttribute ? sub.getAttribute("title") : "",
+              sub.getAttribute ? sub.getAttribute("aria-valuenow") : "",
+              sub.getAttribute ? sub.getAttribute("style") : ""
+            ];
+            for (const cand of candidatos) {
+              const mCand = String(cand || "").match(/(\d{1,3})\s*%/);
+              if (mCand && mCand[1]) return normalizarPercentualPowerBoost(mCand[1]);
+            }
+          }
+        }
+      }
+      const scope = doc.querySelector("#ctl00_cphLeftColumn, #ppm-content") || doc.body;
+      if (scope && typeof scope.querySelectorAll === "function") {
+        const elementosBoost = Array.from(scope.querySelectorAll('[id*="Boost" i], [class*="boost" i], [class*="progress" i], tr, p, div'));
+        for (const el of elementosBoost) {
+          if (!el || el.children && el.children.length > 6) continue;
+          const txt = limparTextoLocal(el);
+          const attrTitle = el.getAttribute ? el.getAttribute("title") : "";
+          const temContextoBoost = /power\s*boost/i.test(txt) || /boost/i.test(`${el.id || ""} ${el.className || ""}`);
+          if (!temContextoBoost) continue;
+          const mTxt = txt.match(/(\d{1,3})\s*%/);
+          if (mTxt && mTxt[1]) return normalizarPercentualPowerBoost(mTxt[1]);
+          const mTitle = String(attrTitle || "").match(/(\d{1,3})\s*%/);
+          if (mTitle && mTitle[1]) return normalizarPercentualPowerBoost(mTitle[1]);
+          const styleAttr = el.getAttribute ? el.getAttribute("style") : "";
+          const mStyle = String(styleAttr || "").match(/width\s*:\s*(\d{1,3})\s*%/i);
+          if (mStyle && mStyle[1]) return normalizarPercentualPowerBoost(mStyle[1]);
+        }
+      }
+      return null;
+    }
+    function encontrarUrlPowerBoost(doc, artistId = "") {
+      if (doc && typeof doc.querySelector === "function") {
+        const lnkBoost = doc.querySelector('#ctl00_cphLeftColumn_ctl01_lnkBoost, a[href*="/Artist/Boost/"], a[href*="/Artist/Boost"]');
+        if (lnkBoost) {
+          const href = lnkBoost.getAttribute ? lnkBoost.getAttribute("href") || lnkBoost.href : lnkBoost.href;
+          if (href) {
+            try {
+              return new URL(href, window.location.origin).href;
+            } catch (_) {
+            }
+          }
+        }
+      }
+      if (artistId) {
+        return new URL(`/World/Popmundo.aspx/Artist/Boost/${artistId}`, window.location.origin).href;
+      }
+      return "";
+    }
+    function extrairInfoBandaDoDocumento(doc, artistId = "") {
       if (!doc) {
-        return { dinheiro: null, genero: null, ranking: null };
+        return { dinheiro: null, genero: null, ranking: null, powerBoost: null, urlPowerBoost: "" };
       }
       const scope = doc.querySelector("#ctl00_cphLeftColumn, #ppm-content") || doc.body;
       const textoEscopo = limparTextoLocal(scope);
@@ -2375,7 +2809,9 @@
           ranking = `#${matchHash[1].trim()}`;
         }
       }
-      return { dinheiro, genero, ranking };
+      const powerBoost = extrairPercentualPowerBoost(doc);
+      const urlPowerBoost = encontrarUrlPowerBoost(doc, artistId);
+      return { dinheiro, genero, ranking, powerBoost, urlPowerBoost };
     }
     function dinheiroEstaZerado(valorDinheiro) {
       if (!valorDinheiro) return false;
@@ -2654,6 +3090,86 @@
         }
       };
     }
+    function listarCandidatosUrlPowerBoost(artistId, urlDescoberta = "") {
+      const candidatos = [];
+      const adicionar = (u) => {
+        if (!u) return;
+        try {
+          const abs = new URL(u, window.location.origin).href;
+          if (!candidatos.includes(abs)) candidatos.push(abs);
+        } catch (_) {
+        }
+      };
+      adicionar(urlDescoberta);
+      if (artistId) {
+        adicionar(`/World/Popmundo.aspx/Artist/Boost/${artistId}`);
+      }
+      return candidatos;
+    }
+    function analisarPaginaPowerBoost(doc, urlBase = "", percentualFallback = "") {
+      const formGeral = doc.querySelector("form");
+      const selectEl = doc.querySelector('#ctl00_cphLeftColumn_ctl01_ddlBoostType, select[id*="ddlBoostType"], select[name*="ddlBoostType"]');
+      let btnEl = doc.querySelector('#ctl00_cphLeftColumn_ctl01_btnReleaseBoost, input[id*="btnReleaseBoost"], input[name*="btnReleaseBoost"], button[id*="btnReleaseBoost"]');
+      if (!btnEl) {
+        const botoes = Array.from(doc.querySelectorAll('input[type="submit"], input[type="button"], button'));
+        btnEl = botoes.find((el) => /usar\s+power\s+boost|release\s+power\s+boost|use\s+power\s+boost/i.test(`${el.value || ""} ${el.textContent || ""}`)) || null;
+      }
+      const selectName = selectEl ? selectEl.getAttribute("name") || selectEl.getAttribute("id") || "" : "";
+      const btnName = btnEl ? btnEl.getAttribute("name") || btnEl.getAttribute("id") || "" : "";
+      const btnVal = btnEl ? btnEl.getAttribute("value") || limparTextoLocal(btnEl) || "Usar power boost!" : "";
+      const opcoes = selectEl ? Array.from(selectEl.options || []).map((o) => ({
+        value: String(o.value ?? ""),
+        text: limparTextoLocal(o),
+        disabled: Boolean(o.disabled)
+      })) : [];
+      const temOpcaoValida = opcoes.some((o) => o.value !== "" && o.value !== "0" && !o.disabled);
+      const podeUsar = Boolean(
+        selectEl && !selectEl.disabled && btnEl && !botaoEstaDesabilitado(btnEl) && selectName && btnName && temOpcaoValida
+      );
+      const percentual = extrairPercentualPowerBoost(doc) || normalizarPercentualPowerBoost(percentualFallback) || "";
+      let mensagemBloqueio = "";
+      if (!podeUsar) {
+        const caixas = Array.from(doc.querySelectorAll("#ppm-content .box, .box"));
+        for (const c of caixas) {
+          const txt = limparTextoLocal(c);
+          if (/power\s*boost/i.test(txt) && !/power\s*boost\s+atual/i.test(txt)) {
+            mensagemBloqueio = txt;
+            break;
+          }
+        }
+      }
+      return {
+        doc,
+        urlBase,
+        encontrouPagina: Boolean(percentual || selectEl || btnEl || /power\s*boost/i.test(limparTextoLocal(doc.querySelector("#ppm-content") || doc.body))),
+        form: btnEl && btnEl.closest && btnEl.closest("form") || selectEl && selectEl.closest && selectEl.closest("form") || formGeral,
+        percentual,
+        selectName,
+        btnName,
+        btnVal,
+        opcoes,
+        podeUsar,
+        mensagemBloqueio
+      };
+    }
+    function extrairNotificacaoSucessoHtml(htmlResposta) {
+      const docResp = parseHTML(htmlResposta);
+      const seletores = [
+        ".notification-success",
+        ".notificationSuccess",
+        ".notification-real",
+        "#ppm-notifications .notification",
+        "#ctl00_cphTopColumn_ctl00_divNotifications div"
+      ];
+      for (const sel of seletores) {
+        const el = docResp.querySelector(sel);
+        if (el) {
+          const txt = limparTextoLocal(el);
+          if (txt && txt.length > 2) return txt;
+        }
+      }
+      return "";
+    }
     function verificarErroNaRespostaHtml(htmlResposta) {
       const docResp = parseHTML(htmlResposta);
       const validationSummary = docResp.querySelector('.validation-summary-errors, [id*="ValidationSummary"]');
@@ -2857,6 +3373,66 @@
       );
       linhaInfoInferior.appendChild(balaoGenero.balao);
       linhaInfoInferior.appendChild(balaoRanking.balao);
+      const balaoPowerBoost = document.createElement("div");
+      balaoPowerBoost.id = "pm-banda-power-boost-btn";
+      balaoPowerBoost.setAttribute("role", "button");
+      balaoPowerBoost.setAttribute("tabindex", "0");
+      balaoPowerBoost.title = tUtils(
+        "Clique para abrir a janela do Power Boost do artista",
+        "Click to open the artist Power Boost window"
+      );
+      balaoPowerBoost.style.cssText = [
+        "background:rgba(113, 63, 18, 0.22)",
+        "border:1px solid rgba(250, 204, 21, 0.45)",
+        "border-radius:8px",
+        "padding:7px 9px",
+        "margin-bottom:8px",
+        "cursor:pointer",
+        "transition:transform 0.12s ease, filter 0.12s ease"
+      ].join(";");
+      const linhaTopoBoost = document.createElement("div");
+      linhaTopoBoost.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:5px;";
+      const rotuloBoost = document.createElement("span");
+      rotuloBoost.textContent = tUtils("⚡ Power Boost ▾", "⚡ Power Boost ▾");
+      rotuloBoost.style.cssText = "font-size:10.5px;font-weight:700;color:#cbd5e1;";
+      const valorPowerBoostEl = document.createElement("strong");
+      valorPowerBoostEl.id = "pm-banda-power-boost-val";
+      valorPowerBoostEl.textContent = "…";
+      valorPowerBoostEl.style.cssText = "font-size:13px;font-weight:700;color:#facc15;";
+      linhaTopoBoost.appendChild(rotuloBoost);
+      linhaTopoBoost.appendChild(valorPowerBoostEl);
+      const trilhaBoostEl = document.createElement("div");
+      trilhaBoostEl.style.cssText = [
+        "width:100%",
+        "height:6px",
+        "background:#12151d",
+        "border:1px solid rgba(250, 204, 21, 0.35)",
+        "border-radius:999px",
+        "overflow:hidden",
+        "margin-bottom:4px"
+      ].join(";");
+      const preenchimentoBoostEl = document.createElement("div");
+      preenchimentoBoostEl.id = "pm-banda-power-boost-fill";
+      preenchimentoBoostEl.style.cssText = [
+        "width:0%",
+        "height:100%",
+        "background:linear-gradient(90deg, #ca8a04, #facc15)",
+        "transition:width 0.2s ease"
+      ].join(";");
+      trilhaBoostEl.appendChild(preenchimentoBoostEl);
+      const dicaBoostEl = document.createElement("span");
+      dicaBoostEl.textContent = tUtils("Clique para abrir Power Boost", "Click to open Power Boost");
+      dicaBoostEl.style.cssText = "display:block;text-align:center;font-size:9.5px;font-weight:500;color:#94a3b8;";
+      balaoPowerBoost.appendChild(linhaTopoBoost);
+      balaoPowerBoost.appendChild(trilhaBoostEl);
+      balaoPowerBoost.appendChild(dicaBoostEl);
+      balaoPowerBoost.addEventListener("mouseenter", () => {
+        balaoPowerBoost.style.filter = "brightness(1.08)";
+      });
+      balaoPowerBoost.addEventListener("mouseleave", () => {
+        balaoPowerBoost.style.filter = "";
+      });
+      linhaInfoInferior.style.marginBottom = "6px";
       const bannerPreShow = document.createElement("div");
       bannerPreShow.id = "pm-banda-pre-show-alerta";
       bannerPreShow.style.cssText = "display:none;border-radius:7px;padding:6px 9px;margin-bottom:8px;font-size:10.5px;line-height:1.35;font-weight:600;";
@@ -2931,6 +3507,23 @@
         }
         balaoGenero.val.textContent = info.genero || "—";
         balaoRanking.val.textContent = info.ranking || "—";
+        const pctNorm = normalizarPercentualPowerBoost(info.powerBoost);
+        const pctNum = pctNorm ? parseInt(pctNorm, 10) : 0;
+        valorPowerBoostEl.textContent = pctNorm || "—";
+        preenchimentoBoostEl.style.width = `${pctNorm ? pctNum : 0}%`;
+        if (pctNum >= 100) {
+          balaoPowerBoost.style.background = "rgba(161, 98, 7, 0.28)";
+          balaoPowerBoost.style.borderColor = "rgba(250, 204, 21, 0.85)";
+          valorPowerBoostEl.style.color = "#fde047";
+          preenchimentoBoostEl.style.background = "linear-gradient(90deg, #eab308, #fef08a)";
+          dicaBoostEl.textContent = tUtils("Pronto! Clique para usar Power Boost", "Ready! Click to use Power Boost");
+        } else {
+          balaoPowerBoost.style.background = "rgba(113, 63, 18, 0.20)";
+          balaoPowerBoost.style.borderColor = "rgba(250, 204, 21, 0.40)";
+          valorPowerBoostEl.style.color = "#facc15";
+          preenchimentoBoostEl.style.background = "linear-gradient(90deg, #ca8a04, #facc15)";
+          dicaBoostEl.textContent = tUtils("Clique para abrir Power Boost", "Click to open Power Boost");
+        }
         atualizarBannerPreShowETurne(info);
       }
       async function carregarStatusEquipPreShow(artistId) {
@@ -2949,6 +3542,21 @@
           return null;
         }
       }
+      async function carregarPercentualPowerBoostFallback(artistId, urlDescoberta = "") {
+        const candidatos = listarCandidatosUrlPowerBoost(artistId, urlDescoberta);
+        for (const urlBoost of candidatos) {
+          try {
+            const { html, urlFinal } = await buscarPaginaBackground(urlBoost);
+            const docBoost = parseHTML(html);
+            const pct = extrairPercentualPowerBoost(docBoost);
+            if (pct) {
+              return { powerBoost: pct, urlPowerBoost: urlFinal || urlBoost };
+            }
+          } catch (_) {
+          }
+        }
+        return { powerBoost: null, urlPowerBoost: urlDescoberta || "" };
+      }
       async function carregarInfoBandaNaAbertura() {
         const contextoAtual = obterChaveContextoAtual();
         if (infoBandaSalva && infoBandaSalva.contexto === contextoAtual) {
@@ -2961,10 +3569,16 @@
           const naPaginaArtista = /^\/World\/Popmundo\.aspx\/Artist\/\d+(?:$|[?#])/i.test(window.location.pathname);
           const artistIdAtual = await resolverIdArtistaPersonagemAtual();
           if (naPaginaArtista) {
-            const dados2 = extrairInfoBandaDoDocumento(document);
+            const dados2 = extrairInfoBandaDoDocumento(document, artistIdAtual);
             const urlFundos2 = encontrarUrlFundos(document, artistIdAtual);
             infoBandaSalva = { ...dados2, artistId: artistIdAtual || null, urlFundos: urlFundos2, equipStatus: null, contexto: contextoAtual };
             aplicarInfoBanda(infoBandaSalva);
+            if (!infoBandaSalva.powerBoost && artistIdAtual) {
+              const boostFallback = await carregarPercentualPowerBoostFallback(artistIdAtual, infoBandaSalva.urlPowerBoost);
+              if (boostFallback.powerBoost) infoBandaSalva.powerBoost = boostFallback.powerBoost;
+              if (boostFallback.urlPowerBoost) infoBandaSalva.urlPowerBoost = boostFallback.urlPowerBoost;
+              aplicarInfoBanda(infoBandaSalva);
+            }
             if (artistIdAtual) {
               infoBandaSalva.equipStatus = await carregarStatusEquipPreShow(artistIdAtual);
               aplicarInfoBanda(infoBandaSalva);
@@ -2972,34 +3586,44 @@
             return;
           }
           if (!artistIdAtual) {
-            infoBandaSalva = { dinheiro: null, genero: null, ranking: null, artistId: null, urlFundos: "", equipStatus: null, contexto: contextoAtual };
+            infoBandaSalva = { dinheiro: null, genero: null, ranking: null, powerBoost: null, urlPowerBoost: "", artistId: null, urlFundos: "", equipStatus: null, contexto: contextoAtual };
             aplicarInfoBanda(infoBandaSalva);
             return;
           }
           const urlArtista = new URL(`/World/Popmundo.aspx/Artist/${artistIdAtual}`, window.location.origin).href;
           const { html } = await buscarPaginaBackground(urlArtista);
           const docArtista = parseHTML(html);
-          const dados = extrairInfoBandaDoDocumento(docArtista);
+          const dados = extrairInfoBandaDoDocumento(docArtista, artistIdAtual);
           const urlFundos = encontrarUrlFundos(docArtista, artistIdAtual);
           infoBandaSalva = { ...dados, artistId: artistIdAtual, urlFundos, equipStatus: null, contexto: contextoAtual };
           aplicarInfoBanda(infoBandaSalva);
+          if (!infoBandaSalva.powerBoost) {
+            const boostFallback = await carregarPercentualPowerBoostFallback(artistIdAtual, infoBandaSalva.urlPowerBoost);
+            if (boostFallback.powerBoost) infoBandaSalva.powerBoost = boostFallback.powerBoost;
+            if (boostFallback.urlPowerBoost) infoBandaSalva.urlPowerBoost = boostFallback.urlPowerBoost;
+            aplicarInfoBanda(infoBandaSalva);
+          }
           infoBandaSalva.equipStatus = await carregarStatusEquipPreShow(artistIdAtual);
           aplicarInfoBanda(infoBandaSalva);
         } catch (_) {
-          infoBandaSalva = { dinheiro: null, genero: null, ranking: null, artistId: null, urlFundos: "", equipStatus: null, contexto: contextoAtual };
+          infoBandaSalva = { dinheiro: null, genero: null, ranking: null, powerBoost: null, urlPowerBoost: "", artistId: null, urlFundos: "", equipStatus: null, contexto: contextoAtual };
           aplicarInfoBanda(infoBandaSalva);
         } finally {
           infoBandaColetando = false;
         }
       }
-      function fecharModalFundos() {
-        const modalAntigo = document.getElementById(ID_MODAL_FUNDOS);
+      function fecharModalPorId(idModal) {
+        const modalAntigo = document.getElementById(idModal);
         if (modalAntigo && modalAntigo.parentNode) {
           modalAntigo.parentNode.removeChild(modalAntigo);
         }
       }
+      function fecharModalFundos() {
+        fecharModalPorId(ID_MODAL_FUNDOS);
+      }
       async function abrirModalFundos() {
         fecharModalFundos();
+        fecharModalPowerBoost();
         const alvo = document.body || document.documentElement;
         if (!alvo) return;
         const modal = document.createElement("div");
@@ -3283,8 +3907,13 @@
         if (!modalEscBound) {
           modalEscBound = true;
           document.addEventListener("keydown", (ev) => {
-            if (ev.key === "Escape" && document.getElementById(ID_MODAL_FUNDOS)) {
-              fecharModalFundos();
+            if (ev.key === "Escape") {
+              if (document.getElementById(ID_MODAL_FUNDOS)) {
+                fecharModalFundos();
+              }
+              if (document.getElementById(ID_MODAL_POWER_BOOST)) {
+                fecharModalPowerBoost();
+              }
             }
           });
         }
@@ -3536,6 +4165,498 @@
           abrirModalFundos();
         }
       });
+      function fecharModalPowerBoost() {
+        fecharModalPorId(ID_MODAL_POWER_BOOST);
+      }
+      async function abrirModalPowerBoost() {
+        fecharModalPowerBoost();
+        fecharModalFundos();
+        const alvo = document.body || document.documentElement;
+        if (!alvo) return;
+        const modal = document.createElement("div");
+        modal.id = ID_MODAL_POWER_BOOST;
+        modal.setAttribute("data-pm-utils-window", "1");
+        modal.style.cssText = [
+          "position:fixed",
+          "top:50%",
+          "left:50%",
+          "transform:translate(-50%,-50%)",
+          "width:390px",
+          "max-width:calc(100vw - 24px)",
+          "max-height:85vh",
+          "z-index:2147483647",
+          "background:#181b22",
+          "color:#ffffff",
+          "border:1px solid #3c4459",
+          "border-radius:12px",
+          "box-shadow:0 16px 40px rgba(0,0,0,0.65)",
+          "display:flex",
+          "flex-direction:column",
+          "overflow:hidden",
+          'font-family:"Segoe UI",system-ui,-apple-system,Arial,sans-serif',
+          "font-size:12px",
+          "box-sizing:border-box"
+        ].join(";");
+        const hdr = document.createElement("div");
+        hdr.className = "pmw-shell-hdr";
+        hdr.style.cssText = [
+          "display:flex",
+          "align-items:center",
+          "justify-content:space-between",
+          "gap:8px",
+          "padding:10px 12px",
+          "background:#232732",
+          "border-bottom:1px solid #2e3442",
+          "cursor:move",
+          "user-select:none"
+        ].join(";");
+        const hdrLeft = document.createElement("div");
+        hdrLeft.style.cssText = "display:flex;align-items:center;gap:7px;min-width:0;";
+        const hdrIcon = document.createElement("span");
+        hdrIcon.className = "pmw-shell-icon";
+        hdrIcon.textContent = "⚡";
+        hdrIcon.style.cssText = [
+          "width:22px",
+          "height:22px",
+          "border-radius:6px",
+          "background:rgba(250, 204, 21, 0.16)",
+          "border:1px solid rgba(250, 204, 21, 0.45)",
+          "color:#facc15",
+          "display:inline-flex",
+          "align-items:center",
+          "justify-content:center",
+          "font-size:12px",
+          "flex-shrink:0"
+        ].join(";");
+        const hdrTitle = document.createElement("span");
+        hdrTitle.className = "pmw-shell-title";
+        hdrTitle.textContent = tUtils("Power boost do artista", "Artist power boost");
+        hdrTitle.style.cssText = "font-size:13px;font-weight:700;color:#ffffff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;";
+        const btnFecharModal = document.createElement("button");
+        btnFecharModal.id = "pm-banda-boost-close";
+        btnFecharModal.className = "pmw-shell-btn pmw-shell-close";
+        btnFecharModal.type = "button";
+        btnFecharModal.textContent = "×";
+        btnFecharModal.title = tUtils("Fechar", "Close");
+        btnFecharModal.style.cssText = [
+          "width:26px",
+          "height:24px",
+          "display:inline-flex",
+          "align-items:center",
+          "justify-content:center",
+          "background:#3a1f24",
+          "color:#fecdd3",
+          "border:1px solid #7c3541",
+          "border-radius:6px",
+          "font-size:13px",
+          "font-weight:700",
+          "cursor:pointer",
+          "flex-shrink:0"
+        ].join(";");
+        hdrLeft.appendChild(hdrIcon);
+        hdrLeft.appendChild(hdrTitle);
+        hdr.appendChild(hdrLeft);
+        hdr.appendChild(btnFecharModal);
+        const bodyModal = document.createElement("div");
+        bodyModal.style.cssText = "padding:11px 12px;overflow-y:auto;display:flex;flex-direction:column;gap:9px;";
+        const statusModal = document.createElement("div");
+        statusModal.id = "pm-banda-boost-status";
+        statusModal.style.cssText = [
+          "background:#232836",
+          "border:1px solid #394157",
+          "border-left:3px solid #facc15",
+          "border-radius:7px",
+          "padding:6px 9px",
+          "font-size:11px",
+          "font-weight:600",
+          "color:#ffffff"
+        ].join(";");
+        statusModal.textContent = tUtils("Carregando Power Boost do artista...", "Loading artist Power Boost...");
+        function definirStatusBoostModal(texto, tipo = "info") {
+          statusModal.textContent = texto;
+          if (tipo === "erro") {
+            statusModal.style.borderLeftColor = "#f87171";
+          } else if (tipo === "ok") {
+            statusModal.style.borderLeftColor = "#34d399";
+          } else {
+            statusModal.style.borderLeftColor = "#facc15";
+          }
+        }
+        const cardAtual = document.createElement("div");
+        cardAtual.className = "pmw-card";
+        cardAtual.style.cssText = [
+          "background:rgba(113, 63, 18, 0.22)",
+          "border:1px solid rgba(250, 204, 21, 0.45)",
+          "border-radius:9px",
+          "padding:9px 10px",
+          "display:flex",
+          "flex-direction:column",
+          "gap:6px"
+        ].join(";");
+        const topoAtual = document.createElement("div");
+        topoAtual.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:8px;";
+        const lblAtual = document.createElement("span");
+        lblAtual.className = "pmw-stat-lbl";
+        lblAtual.textContent = tUtils("Power boost atual:", "Current power boost:");
+        lblAtual.style.cssText = "font-size:11.5px;font-weight:700;color:#cbd5e1;";
+        const valAtualEl = document.createElement("strong");
+        valAtualEl.id = "pm-banda-boost-pct-modal";
+        valAtualEl.className = "pmw-stat-val";
+        valAtualEl.textContent = infoBandaSalva && infoBandaSalva.powerBoost || "…";
+        valAtualEl.style.cssText = "font-size:14px;font-weight:700;color:#facc15;";
+        topoAtual.appendChild(lblAtual);
+        topoAtual.appendChild(valAtualEl);
+        const barraFundo = document.createElement("div");
+        barraFundo.style.cssText = [
+          "width:100%",
+          "height:10px",
+          "background:#12151d",
+          "border:1px solid rgba(250, 204, 21, 0.4)",
+          "border-radius:999px",
+          "overflow:hidden"
+        ].join(";");
+        const barraFill = document.createElement("div");
+        barraFill.style.cssText = [
+          "width:0%",
+          "height:100%",
+          "background:linear-gradient(90deg, #ca8a04, #facc15)",
+          "transition:width 0.2s ease"
+        ].join(";");
+        barraFundo.appendChild(barraFill);
+        cardAtual.appendChild(topoAtual);
+        cardAtual.appendChild(barraFundo);
+        const cardAcao = document.createElement("div");
+        cardAcao.className = "pmw-card";
+        cardAcao.style.cssText = [
+          "background:rgba(16, 185, 129, 0.10)",
+          "border:1px solid rgba(52, 211, 153, 0.45)",
+          "border-radius:9px",
+          "padding:9px 10px",
+          "display:flex",
+          "flex-direction:column",
+          "gap:8px"
+        ].join(";");
+        const topoAcao = document.createElement("div");
+        topoAcao.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:8px;";
+        const tituloAcao = document.createElement("strong");
+        tituloAcao.textContent = tUtils("Usar Power Boost", "Use Power Boost");
+        tituloAcao.style.cssText = "font-size:12px;font-weight:700;color:#ffffff;";
+        const badgeBoost = document.createElement("span");
+        badgeBoost.className = "pmw-muted";
+        badgeBoost.textContent = "…";
+        badgeBoost.style.cssText = "font-size:10px;font-weight:600;color:#cbd5e1;";
+        topoAcao.appendChild(tituloAcao);
+        topoAcao.appendChild(badgeBoost);
+        const selectBoost = document.createElement("select");
+        selectBoost.id = "pm-banda-boost-select";
+        selectBoost.disabled = true;
+        selectBoost.style.cssText = [
+          "width:100%",
+          "padding:6px 8px",
+          "background:#12151d",
+          "color:#ffffff",
+          "color-scheme:dark",
+          "border:1px solid #3c4459",
+          "border-radius:6px",
+          "font-size:12px",
+          "box-sizing:border-box"
+        ].join(";");
+        function estilizarOpcaoSelectBoost(optEl) {
+          if (!optEl || !optEl.style) return;
+          optEl.style.backgroundColor = "#12151d";
+          optEl.style.color = "#ffffff";
+        }
+        const optPlaceholder = document.createElement("option");
+        optPlaceholder.value = "0";
+        optPlaceholder.textContent = tUtils("Selecione o power boost", "Select the power boost");
+        estilizarOpcaoSelectBoost(optPlaceholder);
+        selectBoost.appendChild(optPlaceholder);
+        const btnUsarBoost = document.createElement("button");
+        btnUsarBoost.id = "pm-banda-boost-submit";
+        btnUsarBoost.className = "pmu-primary-action-btn";
+        btnUsarBoost.type = "button";
+        btnUsarBoost.textContent = tUtils("Usar power boost!", "Release power boost!");
+        btnUsarBoost.disabled = true;
+        btnUsarBoost.style.cssText = [
+          "width:100%",
+          "padding:7px 10px",
+          "background:#047857",
+          "color:#ecfdf5",
+          "border:1px solid #10b981",
+          "border-radius:6px",
+          "font-size:12px",
+          "font-weight:700",
+          "cursor:pointer",
+          "opacity:0.5"
+        ].join(";");
+        const avisoBloqueioBoost = document.createElement("div");
+        avisoBloqueioBoost.style.cssText = [
+          "display:none",
+          "font-size:10.5px",
+          "font-weight:600",
+          "color:#fde68a",
+          "background:rgba(120, 53, 15, 0.30)",
+          "border:1px solid rgba(251, 191, 36, 0.45)",
+          "border-radius:6px",
+          "padding:5px 7px"
+        ].join(";");
+        cardAcao.appendChild(topoAcao);
+        cardAcao.appendChild(selectBoost);
+        cardAcao.appendChild(btnUsarBoost);
+        cardAcao.appendChild(avisoBloqueioBoost);
+        bodyModal.appendChild(statusModal);
+        bodyModal.appendChild(cardAtual);
+        bodyModal.appendChild(cardAcao);
+        modal.appendChild(hdr);
+        modal.appendChild(bodyModal);
+        alvo.appendChild(modal);
+        btnFecharModal.onclick = fecharModalPowerBoost;
+        hdr.addEventListener("mousedown", (e) => {
+          if (e.target && e.target.closest && e.target.closest("button")) return;
+          const startX = e.clientX;
+          const startY = e.clientY;
+          const rect = modal.getBoundingClientRect();
+          modal.style.transform = "none";
+          modal.style.left = `${rect.left}px`;
+          modal.style.top = `${rect.top}px`;
+          const origLeft = rect.left;
+          const origTop = rect.top;
+          const onMove = (ev) => {
+            modal.style.left = `${Math.max(4, Math.min(window.innerWidth - rect.width - 4, origLeft + ev.clientX - startX))}px`;
+            modal.style.top = `${Math.max(4, Math.min(window.innerHeight - 40, origTop + ev.clientY - startY))}px`;
+          };
+          const onUp = () => {
+            document.removeEventListener("mousemove", onMove);
+            document.removeEventListener("mouseup", onUp);
+          };
+          document.addEventListener("mousemove", onMove);
+          document.addEventListener("mouseup", onUp);
+        });
+        if (!modalEscBound) {
+          modalEscBound = true;
+          document.addEventListener("keydown", (ev) => {
+            if (ev.key === "Escape") {
+              if (document.getElementById(ID_MODAL_FUNDOS)) {
+                fecharModalFundos();
+              }
+              if (document.getElementById(ID_MODAL_POWER_BOOST)) {
+                fecharModalPowerBoost();
+              }
+            }
+          });
+        }
+        let estadoBoostAtual = null;
+        let boostEmAndamento = false;
+        let urlBoostAtiva = "";
+        function aplicarEstadoBoostNoModal(estado) {
+          estadoBoostAtual = estado;
+          const pctNorm = normalizarPercentualPowerBoost(estado.percentual || infoBandaSalva && infoBandaSalva.powerBoost);
+          const pctNum = pctNorm ? parseInt(pctNorm, 10) : 0;
+          valAtualEl.textContent = pctNorm || "—";
+          barraFill.style.width = `${pctNorm ? pctNum : 0}%`;
+          if (pctNorm) {
+            if (!infoBandaSalva) {
+              infoBandaSalva = {
+                dinheiro: null,
+                genero: null,
+                ranking: null,
+                powerBoost: pctNorm,
+                urlPowerBoost: urlBoostAtiva,
+                artistId: null,
+                urlFundos: "",
+                contexto: obterChaveContextoAtual()
+              };
+            } else {
+              infoBandaSalva.powerBoost = pctNorm;
+              if (urlBoostAtiva) infoBandaSalva.urlPowerBoost = urlBoostAtiva;
+            }
+            aplicarInfoBanda(infoBandaSalva);
+          }
+          selectBoost.innerHTML = "";
+          if (Array.isArray(estado.opcoes) && estado.opcoes.length > 0) {
+            estado.opcoes.forEach((opt) => {
+              const oEl = document.createElement("option");
+              oEl.value = opt.value;
+              oEl.textContent = opt.text || opt.value;
+              if (opt.disabled) oEl.disabled = true;
+              estilizarOpcaoSelectBoost(oEl);
+              selectBoost.appendChild(oEl);
+            });
+          } else {
+            const oFallback = document.createElement("option");
+            oFallback.value = "0";
+            oFallback.textContent = tUtils("Selecione o power boost", "Select the power boost");
+            estilizarOpcaoSelectBoost(oFallback);
+            selectBoost.appendChild(oFallback);
+          }
+          if (estado.btnVal) {
+            btnUsarBoost.textContent = estado.btnVal;
+          }
+          if (estado.podeUsar) {
+            badgeBoost.textContent = tUtils("Pronto (100%)", "Ready (100%)");
+            selectBoost.disabled = false;
+            btnUsarBoost.disabled = false;
+            btnUsarBoost.style.opacity = "";
+            btnUsarBoost.style.cursor = "pointer";
+            avisoBloqueioBoost.style.display = "none";
+          } else {
+            badgeBoost.textContent = tUtils("Indisponível", "Unavailable");
+            selectBoost.disabled = true;
+            btnUsarBoost.disabled = true;
+            btnUsarBoost.style.opacity = "0.5";
+            btnUsarBoost.style.cursor = "not-allowed";
+            avisoBloqueioBoost.textContent = estado.mensagemBloqueio || tUtils(
+              "Power boost indisponível no momento (precisa estar em 100%).",
+              "Power boost is currently unavailable (must reach 100%)."
+            );
+            avisoBloqueioBoost.style.display = "block";
+          }
+        }
+        async function carregarPaginaPowerBoost(silentStatus = false) {
+          const artistIdAtual = infoBandaSalva && infoBandaSalva.artistId || await resolverIdArtistaPersonagemAtual();
+          if (!artistIdAtual) {
+            definirStatusBoostModal(
+              tUtils("Não foi possível identificar a banda do personagem atual.", "Could not identify the current character band."),
+              "erro"
+            );
+            return null;
+          }
+          const urlDescoberta = infoBandaSalva && infoBandaSalva.urlPowerBoost || encontrarUrlPowerBoost(document, artistIdAtual);
+          const candidatos = listarCandidatosUrlPowerBoost(artistIdAtual, urlDescoberta);
+          let estadoFinal = null;
+          for (const urlCand of candidatos) {
+            try {
+              const { html, urlFinal } = await buscarPaginaBackground(urlCand);
+              const docBoost = parseHTML(html);
+              const estado = analisarPaginaPowerBoost(docBoost, urlFinal || urlCand, infoBandaSalva ? infoBandaSalva.powerBoost : "");
+              estadoFinal = estado;
+              if (estado.encontrouPagina) {
+                urlBoostAtiva = urlFinal || urlCand;
+                if (infoBandaSalva) {
+                  infoBandaSalva.urlPowerBoost = urlBoostAtiva;
+                }
+                break;
+              }
+            } catch (_) {
+            }
+          }
+          if (!estadoFinal) {
+            estadoFinal = {
+              doc: document,
+              urlBase: urlBoostAtiva,
+              encontrouPagina: false,
+              form: null,
+              percentual: infoBandaSalva ? infoBandaSalva.powerBoost : "",
+              selectName: "",
+              btnName: "",
+              btnVal: "",
+              opcoes: [],
+              podeUsar: false,
+              mensagemBloqueio: ""
+            };
+          }
+          aplicarEstadoBoostNoModal(estadoFinal);
+          if (!estadoFinal.encontrouPagina) {
+            definirStatusBoostModal(
+              tUtils("Página de Power Boost não encontrada para esta banda.", "Power Boost page not found for this band."),
+              "erro"
+            );
+            return estadoFinal;
+          }
+          if (!silentStatus) {
+            definirStatusBoostModal(
+              estadoFinal.podeUsar ? tUtils("Pronto. Selecione o power boost desejado e clique em Usar power boost!.", "Ready. Select the desired power boost and click Release power boost!.") : tUtils("Power boost carregado (aguardando atingir 100%).", "Power boost loaded (waiting to reach 100%)."),
+              "info"
+            );
+          }
+          return estadoFinal;
+        }
+        async function executarPowerBoost() {
+          if (boostEmAndamento || !estadoBoostAtual) return;
+          if (!estadoBoostAtual.podeUsar || !estadoBoostAtual.form || !estadoBoostAtual.selectName || !estadoBoostAtual.btnName) {
+            definirStatusBoostModal(
+              tUtils("Formulário de Power Boost indisponível no momento.", "Power Boost form is currently unavailable."),
+              "erro"
+            );
+            return;
+          }
+          const valorSelecionado = String(selectBoost.value ?? "").trim();
+          if (!valorSelecionado || valorSelecionado === "0") {
+            definirStatusBoostModal(
+              tUtils("Selecione uma opção válida de Power Boost antes de enviar.", "Select a valid Power Boost option before submitting."),
+              "erro"
+            );
+            return;
+          }
+          const opcaoTexto = selectBoost.options && selectBoost.selectedIndex >= 0 ? limparTextoLocal(selectBoost.options[selectBoost.selectedIndex]) : valorSelecionado;
+          boostEmAndamento = true;
+          selectBoost.disabled = true;
+          btnUsarBoost.disabled = true;
+          definirStatusBoostModal(
+            tUtils("Ativando Power Boost em segundo plano...", "Activating Power Boost in the background..."),
+            "info"
+          );
+          try {
+            const extras = {
+              [estadoBoostAtual.selectName]: valorSelecionado,
+              [estadoBoostAtual.btnName]: estadoBoostAtual.btnVal || "Usar power boost!"
+            };
+            const body = coletarDadosFormulario(estadoBoostAtual.doc, estadoBoostAtual.form, extras);
+            const urlPost = resolverActionFormulario(estadoBoostAtual.form, estadoBoostAtual.urlBase || urlBoostAtiva);
+            const { html: htmlResp, urlFinal: urlResp } = await enviarFormularioBackground(urlPost, body);
+            const erroResp = verificarErroNaRespostaHtml(htmlResp);
+            if (erroResp) {
+              await carregarPaginaPowerBoost(true);
+              definirStatusBoostModal(erroResp, "erro");
+              registrarLog(`Power Boost erro: ${erroResp}`);
+              return;
+            }
+            const docResp = parseHTML(htmlResp);
+            const novoEstado = analisarPaginaPowerBoost(docResp, urlResp || urlBoostAtiva, "");
+            if (novoEstado.encontrouPagina) {
+              aplicarEstadoBoostNoModal(novoEstado);
+            } else {
+              await carregarPaginaPowerBoost(true);
+            }
+            const notifSucesso = extrairNotificacaoSucessoHtml(htmlResp);
+            const msgOk = notifSucesso || fmtUtils('Power Boost "{opt}" ativado!', 'Power Boost "{opt}" activated!', { opt: opcaoTexto });
+            definirStatusBoostModal(msgOk, "ok");
+            statusBox.textContent = msgOk;
+            registrarLog(msgOk);
+          } catch (err) {
+            const msgErro = err && err.message ? err.message : tUtils("Falha ao usar Power Boost.", "Failed to use Power Boost.");
+            definirStatusBoostModal(msgErro, "erro");
+            registrarLog(msgErro);
+            try {
+              await carregarPaginaPowerBoost(true);
+            } catch (_) {
+            }
+          } finally {
+            boostEmAndamento = false;
+            if (estadoBoostAtual) {
+              aplicarEstadoBoostNoModal(estadoBoostAtual);
+            }
+          }
+        }
+        btnUsarBoost.onclick = () => executarPowerBoost();
+        try {
+          await carregarPaginaPowerBoost(false);
+        } catch (err) {
+          definirStatusBoostModal(
+            err && err.message ? err.message : tUtils("Erro ao carregar Power Boost.", "Error loading Power Boost."),
+            "erro"
+          );
+        }
+      }
+      balaoPowerBoost.addEventListener("click", () => {
+        abrirModalPowerBoost();
+      });
+      balaoPowerBoost.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          abrirModalPowerBoost();
+        }
+      });
       const btnExecutar = document.createElement("button");
       btnExecutar.className = "pmu-primary-action-btn";
       btnExecutar.type = "button";
@@ -3702,6 +4823,7 @@
       corpo.appendChild(statusBox);
       corpo.appendChild(balaoDinheiro);
       corpo.appendChild(linhaInfoInferior);
+      corpo.appendChild(balaoPowerBoost);
       corpo.appendChild(bannerPreShow);
       corpo.appendChild(btnExecutar);
       corpo.appendChild(logArea);
@@ -3716,6 +4838,10 @@
           const modalFundos = document.getElementById(ID_MODAL_FUNDOS);
           if (modalFundos && modalFundos.parentNode) {
             modalFundos.parentNode.removeChild(modalFundos);
+          }
+          const modalBoost = document.getElementById(ID_MODAL_POWER_BOOST);
+          if (modalBoost && modalBoost.parentNode) {
+            modalBoost.parentNode.removeChild(modalBoost);
           }
           janelaShell.destruir();
           if (instanciaAtiva === controlador) {
@@ -3738,8 +4864,8 @@
       },
       get descricao() {
         return tUtils(
-          "Mostra saldo, gênero e ranking da banda, além de consertar equipamentos, transporte e escolher o bônus sobrenatural para entregar à equipe em segundo plano.",
-          "Shows band balance, genre and rank, and repairs equipment, vehicle and delivers the supernatural bonus to the crew in the background."
+          "Mostra saldo, gênero, ranking e Power Boost da banda, além de consertar equipamentos, transporte e escolher o bônus sobrenatural para entregar à equipe em segundo plano.",
+          "Shows band balance, genre, rank and Power Boost, and repairs equipment, vehicle and delivers the supernatural bonus to the crew in the background."
         );
       },
       corDestaque: "#34d399",
@@ -5802,6 +6928,123 @@
     function normalizarTextoComparacao(str) {
       return String(str || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
     }
+    const REGEX_DIA_HORA_RELOGIO = /\b(Domingo|Segunda(?:-Feira)?|Ter[çc]a(?:-Feira)?|Quarta(?:-Feira)?|Quinta(?:-Feira)?|Sexta(?:-Feira)?|S[áa]bado|Sunday|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday)\s+(\d{1,2}):(\d{2})\b/i;
+    function extrairIndiceDiaSemanaRelogio(diaTexto) {
+      const t = String(diaTexto || "").trim();
+      if (/^(?:domingo|sunday)$/i.test(t)) return 0;
+      if (/^(?:segunda(?:-feira)?|monday)$/i.test(t)) return 1;
+      if (/^(?:ter[çc]a(?:-feira)?|tuesday)$/i.test(t)) return 2;
+      if (/^(?:quarta(?:-feira)?|wednesday)$/i.test(t)) return 3;
+      if (/^(?:quinta(?:-feira)?|thursday)$/i.test(t)) return 4;
+      if (/^(?:sexta(?:-feira)?|friday)$/i.test(t)) return 5;
+      if (/^(?:s[áa]bado|saturday)$/i.test(t)) return 6;
+      return -1;
+    }
+    function resolverDataIsoUtcPorDiaSemana(diaSemana) {
+      if (diaSemana < 0 || diaSemana > 6) return "";
+      const agora = /* @__PURE__ */ new Date();
+      const candidatos = [-1, 0, 1].map((offset) => new Date(Date.UTC(
+        agora.getUTCFullYear(),
+        agora.getUTCMonth(),
+        agora.getUTCDate() + offset
+      )));
+      const match = candidatos.find((dt) => dt.getUTCDay() === diaSemana);
+      if (!match) return "";
+      const y = match.getUTCFullYear();
+      const m = String(match.getUTCMonth() + 1).padStart(2, "0");
+      const d = String(match.getUTCDate()).padStart(2, "0");
+      return `${y}-${m}-${d}`;
+    }
+    function obterDiaHoraAtualCidade(doc = document) {
+      const root = doc || document;
+      if (!root || typeof root.querySelectorAll !== "function") return null;
+      const parseMatchRelogio = (texto) => {
+        const m = String(texto || "").replace(/\s+/g, " ").trim().match(REGEX_DIA_HORA_RELOGIO);
+        if (!m) return null;
+        const diaSemana = extrairIndiceDiaSemanaRelogio(m[1]);
+        const hora = parseInt(m[2], 10);
+        const minuto = parseInt(m[3], 10);
+        if (diaSemana < 0 || Number.isNaN(hora) || Number.isNaN(minuto) || hora > 23 || minuto > 59) return null;
+        const dataIso = resolverDataIsoUtcPorDiaSemana(diaSemana);
+        return {
+          texto: `${m[1]} ${String(hora).padStart(2, "0")}:${String(minuto).padStart(2, "0")}`,
+          diaSemana,
+          dataIso,
+          hora,
+          minuto,
+          minutosAtuais: hora * 60 + minuto
+        };
+      };
+      const adaptados = Array.from(root.querySelectorAll(".pm-cr-top-clock-2l, [data-pm-cr-original-clock]"));
+      for (const el of adaptados) {
+        const orig = el.dataset?.pmCrOriginalClock || el.getAttribute?.("data-pm-cr-original-clock") || "";
+        const parsedOrig = parseMatchRelogio(orig);
+        if (parsedOrig) return parsedOrig;
+        const l2 = el.querySelector?.(".pm-cr-clock-l2");
+        const parsedL2 = parseMatchRelogio(limparTexto2(l2 || el));
+        if (parsedL2) return parsedL2;
+      }
+      const escopoTopo = root.querySelector("#ppm-wrapper, #ppm-header") || root.body || root;
+      const candidatos = Array.from(escopoTopo.querySelectorAll("div, span, a, p, td, strong")).filter((el) => {
+        if (el.closest?.('#ppm-content, #ppm-sidemenu, #ppm-footer, .box, .pm-ba-ignore, select, #char-assistente-viagem-painel, [id^="popmundo-modulo-"]')) {
+          return false;
+        }
+        if (el.children && el.children.length > 0) return false;
+        if (!REGEX_DIA_HORA_RELOGIO.test(limparTexto2(el))) return false;
+        try {
+          const rect = el.getBoundingClientRect?.();
+          if (rect && typeof rect.top === "number" && rect.height > 0 && rect.top > 150) return false;
+        } catch (_) {
+        }
+        return true;
+      });
+      for (const el of candidatos) {
+        const parsed = parseMatchRelogio(limparTexto2(el));
+        if (parsed) return parsed;
+      }
+      return null;
+    }
+    function normalizarDataParaIso(valorData) {
+      const str = String(valorData || "").trim();
+      if (!str) return "";
+      const mIso = str.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      if (mIso) return `${mIso[1]}-${mIso[2]}-${mIso[3]}`;
+      const mSlash = str.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+      if (mSlash) {
+        const p1 = parseInt(mSlash[1], 10);
+        const p2 = parseInt(mSlash[2], 10);
+        const ano = mSlash[3];
+        let dia = p1;
+        let mes = p2;
+        if (p1 <= 12 && p2 > 12) {
+          mes = p1;
+          dia = p2;
+        } else if (p1 <= 12 && p2 <= 12 && /^en-us/i.test(localeUtils())) {
+          mes = p1;
+          dia = p2;
+        }
+        return `${ano}-${String(mes).padStart(2, "0")}-${String(dia).padStart(2, "0")}`;
+      }
+      return "";
+    }
+    function extrairMinutosHorarioVoo(horaStr) {
+      const m = String(horaStr || "").trim().match(/^(\d{1,2}):(\d{2})/);
+      if (!m) return null;
+      const h = parseInt(m[1], 10);
+      const min = parseInt(m[2], 10);
+      if (Number.isNaN(h) || Number.isNaN(min)) return null;
+      return h * 60 + min;
+    }
+    function horarioVooJaPassou(horaStr, dataSelecionada, relogioCidade) {
+      if (!relogioCidade || !relogioCidade.dataIso) return false;
+      const dataSelIso = normalizarDataParaIso(dataSelecionada);
+      if (!dataSelIso) return false;
+      if (dataSelIso < relogioCidade.dataIso) return true;
+      if (dataSelIso > relogioCidade.dataIso) return false;
+      const minVoo = extrairMinutosHorarioVoo(horaStr);
+      if (minVoo === null) return false;
+      return minVoo <= relogioCidade.minutosAtuais;
+    }
     function coletarDadosFormulario(doc, form) {
       const body = new URLSearchParams();
       const campos = form.querySelectorAll("input, select, textarea");
@@ -5913,6 +7156,85 @@
         }
       }
       return "";
+    }
+    function detectarJogoTghEmDocumento(doc) {
+      const root = doc || document;
+      if (!root || typeof root.querySelectorAll !== "function") return null;
+      const linhasInfo = Array.from(root.querySelectorAll(".pm-cr-info-row, #ctl00_cphLeftColumn tr, #ctl00_cphRightColumn tr, #ppm-content tr"));
+      for (const row of linhasInfo) {
+        if (row.querySelector && row.querySelector("table")) continue;
+        const txt = limparTexto2(row);
+        const m = txt.match(/^(?:jogo|game)\s*:?\s*(.+)$/i);
+        if (m && m[1]) {
+          if (/the\s+great\s+heist|\btgh\b/i.test(m[1])) return true;
+          if (/popmundo/i.test(m[1])) return false;
+        }
+      }
+      const checks = Array.from(root.querySelectorAll('input[type="checkbox"]'));
+      let achouGangue = false;
+      let achouBandaOuGroupies = false;
+      for (const chk of checks) {
+        const norm = normalizarTextoComparacao(obterTextoAssociadoCheckbox(root, chk));
+        if (/membros da gangue|gang members|members of the gang/.test(norm)) achouGangue = true;
+        if (/membros da banda|band members|members of the band|groupies/.test(norm)) achouBandaOuGroupies = true;
+      }
+      if (achouGangue) return true;
+      if (achouBandaOuGroupies) return false;
+      const logoTgh = root.querySelector('#ppm-header img[src*="GreatHeist" i], #ppm-header img[alt*="Great Heist" i], #ppm-logo img[src*="GreatHeist" i], #ppm-logo img[alt*="Great Heist" i]');
+      if (logoTgh) return true;
+      const linksMenuTopo = Array.from(root.querySelectorAll("#ppm-menubar a, ul#ppm-menubar li a, #ctl00_cphTopColumn a"));
+      if (linksMenuTopo.length > 0) {
+        const textosMenu = linksMenuTopo.map((a) => limparTexto2(a).toLowerCase());
+        const temGangue = textosMenu.some((t) => t === "gangue" || t === "gang");
+        const temArtista = textosMenu.some((t) => t === "artista" || t === "artist");
+        if (temGangue && !temArtista) return true;
+        if (temArtista && !temGangue) return false;
+      }
+      return null;
+    }
+    function detectarStatusBandaEmDocPersonagem(doc) {
+      const root = doc || document;
+      if (!root || typeof root.querySelector !== "function") return null;
+      const pres = root.querySelector(".charPresBox .characterPresentation, .characterPresentation");
+      if (pres) {
+        const linksArtista = Array.from(pres.querySelectorAll('a[href*="/Artist/"], a[href*="/Gang/"]')).filter((a) => {
+          const href = String(a.getAttribute?.("href") || a.href || "");
+          return /\/(?:Artist|Gang)\/\d+(?:$|[?#\/])/i.test(href);
+        });
+        return linksArtista.length > 0;
+      }
+      const sidemenu = root.querySelector("#ppm-sidemenu");
+      if (sidemenu && sidemenu.querySelector('a[href*="/Artist/Equipment/"], a[href*="/Artist/Vehicle/"], a[href*="/Artist/Crew/"]')) {
+        return true;
+      }
+      return null;
+    }
+    function ehCheckboxDisabled(chk) {
+      if (!chk) return false;
+      if (chk.disabled) return true;
+      if (typeof chk.getAttribute === "function" && chk.getAttribute("disabled") !== null) return true;
+      return false;
+    }
+    function detectarOpcoesJatoBloqueadasEmDocJato(doc) {
+      const bloqueadas = /* @__PURE__ */ new Set();
+      if (!doc || typeof doc.querySelectorAll !== "function") {
+        return { encontrouFormulario: false, bloqueadas };
+      }
+      const checks = Array.from(doc.querySelectorAll('input[type="checkbox"]')).filter((chk) => {
+        const idOuNome = `${chk.id || ""} ${chk.name || ""}`.toLowerCase();
+        return !/viewstate|eventvalidation/.test(idOuNome);
+      });
+      const assinaturasConhecidas = /* @__PURE__ */ new Set(["banda", "criancas", "groupies", "dormir", "comissario", "filminho"]);
+      let reconhecidas = 0;
+      checks.forEach((chk) => {
+        const sig = obterAssinaturaOpcaoJato(obterTextoAssociadoCheckbox(doc, chk));
+        if (!assinaturasConhecidas.has(sig)) return;
+        reconhecidas++;
+        if (ehCheckboxDisabled(chk)) {
+          bloqueadas.add(sig);
+        }
+      });
+      return { encontrouFormulario: reconhecidas >= 2, bloqueadas };
     }
     function extrairCidadeDeDocCidade(doc) {
       const root = doc || document;
@@ -6147,7 +7469,7 @@
     }
     function obterAssinaturaOpcaoJato(textoOpcao) {
       const norm = normalizarTextoComparacao(textoOpcao);
-      if (/membros da banda|band members|members of the band/.test(norm)) return "banda";
+      if (/membros da (?:banda|gangue)|(?:band|gang) members|members of the (?:band|gang)/.test(norm)) return "banda";
       if (/criancas|children|kids|passageiros deste voo/.test(norm)) return "criancas";
       if (/groupies|conversando com fas|fans/.test(norm)) return "groupies";
       if (/dormir um pouco|sleep|nap/.test(norm)) return "dormir";
@@ -6171,7 +7493,7 @@
         const assinaturaAlvo = item.signature || obterAssinaturaOpcaoJato(item.text || "");
         let casou = false;
         for (const chk of todosChecks) {
-          if (marcados.has(chk)) continue;
+          if (marcados.has(chk) || ehCheckboxDisabled(chk)) continue;
           const textoChk = obterTextoAssociadoCheckbox(doc, chk);
           const assinaturaChk = obterAssinaturaOpcaoJato(textoChk);
           if (assinaturaAlvo && assinaturaChk === assinaturaAlvo) {
@@ -6185,7 +7507,7 @@
         if (!casou && item.text) {
           const alvoNorm = normalizarTextoComparacao(item.text);
           for (const chk of todosChecks) {
-            if (marcados.has(chk)) continue;
+            if (marcados.has(chk) || ehCheckboxDisabled(chk)) continue;
             const chkNorm = normalizarTextoComparacao(obterTextoAssociadoCheckbox(doc, chk));
             if (chkNorm && (chkNorm.includes(alvoNorm) || alvoNorm.includes(chkNorm))) {
               chk.checked = true;
@@ -6196,7 +7518,7 @@
             }
           }
         }
-        if (!casou && typeof item.index === "number" && todosChecks[item.index] && !marcados.has(todosChecks[item.index])) {
+        if (!casou && typeof item.index === "number" && todosChecks[item.index] && !marcados.has(todosChecks[item.index]) && !ehCheckboxDisabled(todosChecks[item.index])) {
           todosChecks[item.index].checked = true;
           todosChecks[item.index].dispatchEvent(new Event("change", { bubbles: true }));
           marcados.add(todosChecks[item.index]);
@@ -6453,17 +7775,36 @@
       if (document.getElementById("char-assistente-viagem-painel")) return true;
       let cidadeAtual = detectarCidadeAtualConfiavel(document);
       const precisaBuscarCidadeAtual = !cidadeAtual;
+      let personagemTemBanda = ehPaginaPersonagemProprio(document) ? detectarStatusBandaEmDocPersonagem(document) : null;
+      let personagemEhTGH = detectarJogoTghEmDocumento(document);
+      const jatoInfoInicial = detectarOpcoesJatoBloqueadasEmDocJato(document);
+      let opcoesJatoBloqueadas = new Set(jatoInfoInicial.bloqueadas);
+      let jatoCheckboxesAtivos = [];
+      let promessaStatusBanda = null;
       const textoCidadeFallback = tUtils("Cidade atual", "Current city");
       function obterCidadeExibicao() {
         return cidadeAtual || textoCidadeFallback;
       }
       let cidadesDisponiveis = extrairCidadesDaPagina(document, { permitirFallbackTamanho: ehPaginaCidadePropria() });
-      const datasPadrao = [];
-      for (let i = 0; i < 30; i++) {
-        const d = new Date(Date.now() + i * 864e5);
-        const br = d.toLocaleDateString(localeUtils());
-        datasPadrao.push({ value: br, label: br });
+      let relogioCidadeCache = obterDiaHoraAtualCidade(document);
+      function gerarDatasPadraoCidade(relogio) {
+        const lista = [];
+        let baseDate;
+        if (relogio && relogio.dataIso) {
+          const [y, m, d] = relogio.dataIso.split("-").map((n) => parseInt(n, 10));
+          baseDate = new Date(y, m - 1, d);
+        } else {
+          const agora = /* @__PURE__ */ new Date();
+          baseDate = new Date(agora.getFullYear(), agora.getMonth(), agora.getDate());
+        }
+        for (let i = 0; i < 30; i++) {
+          const d = new Date(baseDate.getFullYear(), baseDate.getMonth(), baseDate.getDate() + i);
+          const txt = d.toLocaleDateString(localeUtils());
+          lista.push({ value: txt, label: txt });
+        }
+        return lista;
       }
+      const datasPadrao = gerarDatasPadraoCidade(relogioCidadeCache);
       const painel = document.createElement("div");
       painel.id = "char-assistente-viagem-painel";
       painel.style.cssText = [
@@ -6632,6 +7973,10 @@
         if (spanBanda) {
           spanBanda.textContent = fmtUtils("Trazer junto os membros da banda que estiverem em {c}", "Bring along band members currently in {c}", { c: cidadeAtual });
         }
+        const spanGangue = boxOpcoesDinamicas.querySelector('[data-jato-tpl="gangue"]');
+        if (spanGangue) {
+          spanGangue.textContent = fmtUtils("Trazer junto os membros da gangue que estiverem em {c}", "Bring along gang members currently in {c}", { c: cidadeAtual });
+        }
         const spanCriancas = boxOpcoesDinamicas.querySelector('[data-jato-tpl="criancas"]');
         if (spanCriancas) {
           spanCriancas.textContent = fmtUtils("Trazer junto as crianças que estiverem em {c} e seguindo os passageiros deste voo", "Bring along children currently in {c} following passengers on this flight", { c: cidadeAtual });
@@ -6641,12 +7986,126 @@
           tituloVooEl.textContent = fmtUtils("Marcar voo padrão (Origem: {c}):", "Book regular flight (Origin: {c}):", { c: cidadeAtual });
         }
       }
+      function obterMotivoBloqueioOpcaoJato(signature) {
+        if (!signature) return "";
+        const bloqueadaPorBanda = personagemTemBanda === false && (signature === "banda" || signature === "groupies");
+        const bloqueadaPorForm = opcoesJatoBloqueadas.has(signature);
+        if (!bloqueadaPorBanda && !bloqueadaPorForm) return "";
+        if (signature === "banda") {
+          return personagemEhTGH ? tUtils(
+            "Indisponível: este personagem não faz parte de uma banda/gangue.",
+            "Unavailable: this character is not in a gang/band."
+          ) : tUtils(
+            "Indisponível: este personagem não faz parte de uma banda.",
+            "Unavailable: this character is not in a band."
+          );
+        }
+        if (signature === "groupies") {
+          return tUtils(
+            "Indisponível: este personagem não faz parte de uma banda.",
+            "Unavailable: this character is not in a band."
+          );
+        }
+        return tUtils("Opção indisponível para este personagem.", "Option unavailable for this character.");
+      }
+      function aplicarEstadoBloqueioCheckboxesJato() {
+        jatoCheckboxesAtivos.forEach((item) => {
+          const motivo = obterMotivoBloqueioOpcaoJato(item.signature);
+          const bloqueado = Boolean(motivo);
+          item.chk.disabled = bloqueado;
+          if (bloqueado) {
+            item.chk.checked = false;
+            item.chk.style.cursor = "not-allowed";
+            item.label.style.opacity = "0.48";
+            item.label.style.cursor = "not-allowed";
+            item.label.title = motivo;
+            item.span.style.color = "#9ca3af";
+          } else {
+            item.chk.style.cursor = "pointer";
+            item.label.style.opacity = "";
+            item.label.style.cursor = "pointer";
+            item.label.title = "";
+            item.span.style.color = "";
+          }
+        });
+      }
+      function atualizarStatusBandaDeDocPersonagem(docChar) {
+        if (!docChar) return;
+        const ehTghAntes = personagemEhTGH;
+        const detectadoTgh = detectarJogoTghEmDocumento(docChar);
+        if (detectadoTgh !== null) {
+          personagemEhTGH = detectadoTgh;
+        }
+        const detectado = detectarStatusBandaEmDocPersonagem(docChar);
+        if (detectado !== null) {
+          personagemTemBanda = detectado;
+        }
+        if (selectForma.value === "jato_vip" && ehTghAntes !== personagemEhTGH) {
+          const marcadasAntes = new Set(
+            jatoCheckboxesAtivos.filter((i) => i.chk.checked && !i.chk.disabled).map((i) => i.signature)
+          );
+          renderizarConteudoForma("jato_vip");
+          jatoCheckboxesAtivos.forEach((item) => {
+            if (!item.chk.disabled && marcadasAntes.has(item.signature)) {
+              item.chk.checked = true;
+            }
+          });
+          return;
+        }
+        aplicarEstadoBloqueioCheckboxesJato();
+      }
+      function sincronizarStatusBandaEmBackground() {
+        const precisaBanda = personagemTemBanda === null && !jatoInfoInicial.encontrouFormulario;
+        const precisaJogo = personagemEhTGH === null;
+        if (!precisaBanda && !precisaJogo) {
+          aplicarEstadoBloqueioCheckboxesJato();
+          return Promise.resolve();
+        }
+        if (promessaStatusBanda) return promessaStatusBanda;
+        promessaStatusBanda = (async () => {
+          try {
+            const htmlChar = await buscarPaginaBackground(`${window.location.origin}/World/Popmundo.aspx/Character`);
+            const docChar = parseHTML2(htmlChar);
+            atualizarStatusBandaDeDocPersonagem(docChar);
+            if (!cidadeAtual) {
+              const cidChar = extrairCidadeDeDocPersonagem(docChar);
+              if (cidChar) sincronizarCidadeAtualNaUi(cidChar);
+            }
+          } catch (_) {
+          } finally {
+            promessaStatusBanda = null;
+          }
+        })();
+        return promessaStatusBanda;
+      }
+      function atualizarRelogioCidadeDeDoc(docRef) {
+        const novoRelogio = obterDiaHoraAtualCidade(docRef);
+        if (novoRelogio) {
+          relogioCidadeCache = novoRelogio;
+        }
+        return relogioCidadeCache;
+      }
       if (!temSelectCidadeNaPaginaAtual || precisaBuscarCidadeAtual) {
         (async () => {
           try {
             let detectada = "";
             const htmlCid = await buscarPaginaBackground(obterUrlBaseViagem());
             const docCid = parseHTML2(htmlCid);
+            atualizarRelogioCidadeDeDoc(docCid);
+            if (personagemEhTGH === null) {
+              const tghCid = detectarJogoTghEmDocumento(docCid);
+              if (tghCid !== null) {
+                personagemEhTGH = tghCid;
+                if (selectForma.value === "jato_vip") {
+                  renderizarConteudoForma("jato_vip");
+                }
+              }
+            }
+            const infoJatoCid = detectarOpcoesJatoBloqueadasEmDocJato(docCid);
+            if (infoJatoCid.encontrouFormulario) {
+              opcoesJatoBloqueadas = new Set(infoJatoCid.bloqueadas);
+              aplicarEstadoBloqueioCheckboxesJato();
+            }
             if (!temSelectCidadeNaPaginaAtual) {
               const cidadesBg = extrairCidadesDaPagina(docCid, { permitirFallbackTamanho: true });
               if (cidadesBg.length > 0) {
@@ -6658,7 +8117,9 @@
               detectada = extrairCidadeDeDocCidade(docCid);
               if (!detectada) {
                 const htmlChar = await buscarPaginaBackground(`${window.location.origin}/World/Popmundo.aspx/Character`);
-                detectada = extrairCidadeDeDocPersonagem(parseHTML2(htmlChar));
+                const docChar = parseHTML2(htmlChar);
+                atualizarStatusBandaDeDocPersonagem(docChar);
+                detectada = extrairCidadeDeDocPersonagem(docChar);
               }
               if (detectada) {
                 sincronizarCidadeAtualNaUi(detectada);
@@ -6746,12 +8207,14 @@
       function renderizarConteudoForma(forma) {
         boxOpcoesDinamicas.innerHTML = "";
         atualizarHorariosVooAtivo = null;
+        jatoCheckboxesAtivos = [];
         if (!forma) {
           boxOpcoesDinamicas.style.display = "none";
           return;
         }
         boxOpcoesDinamicas.style.display = "block";
         if (forma === "jato_vip") {
+          sincronizarStatusBandaEmBackground();
           const tituloJato = document.createElement("div");
           tituloJato.style.cssText = "font-size:11px;font-weight:700;color:#7dd3fc;margin-bottom:8px;";
           const spanTituloJato = document.createElement("span");
@@ -6762,7 +8225,33 @@
           tituloJato.appendChild(spanTituloJato);
           tituloJato.appendChild(spanAvisoDuasOpcoes);
           boxOpcoesDinamicas.appendChild(tituloJato);
-          const opcoesJato = [
+          const opcoesComunsFinais = [
+            {
+              text: tUtils("Dormir um pouco durante o voo", "Get some sleep during the flight"),
+              signature: "dormir"
+            },
+            {
+              text: tUtils("Fraternizar com o(a) comissário(a) de bordo", "Fraternize with the flight attendant"),
+              signature: "comissario"
+            },
+            {
+              text: tUtils("Aproveitar um filminho bacana", "Enjoy a nice movie"),
+              signature: "filminho"
+            }
+          ];
+          const opcoesJato = personagemEhTGH === true ? [
+            {
+              tpl: "gangue",
+              text: fmtUtils("Trazer junto os membros da gangue que estiverem em {c}", "Bring along gang members currently in {c}", { c: obterCidadeExibicao() }),
+              signature: "banda"
+            },
+            {
+              tpl: "criancas",
+              text: fmtUtils("Trazer junto as crianças que estiverem em {c} e seguindo os passageiros deste voo", "Bring along children currently in {c} following passengers on this flight", { c: obterCidadeExibicao() }),
+              signature: "criancas"
+            },
+            ...opcoesComunsFinais
+          ] : [
             {
               tpl: "banda",
               text: fmtUtils("Trazer junto os membros da banda que estiverem em {c}", "Bring along band members currently in {c}", { c: obterCidadeExibicao() }),
@@ -6777,18 +8266,7 @@
               text: tUtils("Convidar groupies/passar tempo conversando com fãs", "Invite groupies / spend time chatting with fans"),
               signature: "groupies"
             },
-            {
-              text: tUtils("Dormir um pouco durante o voo", "Get some sleep during the flight"),
-              signature: "dormir"
-            },
-            {
-              text: tUtils("Fraternizar com o(a) comissário(a) de bordo", "Fraternize with the flight attendant"),
-              signature: "comissario"
-            },
-            {
-              text: tUtils("Aproveitar um filminho bacana", "Enjoy a nice movie"),
-              signature: "filminho"
-            }
+            ...opcoesComunsFinais
           ];
           const itensCheckbox = [];
           opcoesJato.forEach((opcaoObj, idx) => {
@@ -6815,11 +8293,15 @@
             boxOpcoesDinamicas.appendChild(label);
             itensCheckbox.push({
               chk,
+              label,
+              span,
               index: idx,
               text: opcaoObj.text,
               signature: opcaoObj.signature
             });
           });
+          jatoCheckboxesAtivos = itensCheckbox;
+          aplicarEstadoBloqueioCheckboxesJato();
           const btnViajar = criarBotaoViajar(tUtils("Viajar", "Travel"));
           btnViajar.onclick = async () => {
             if (viagemRodando) return;
@@ -6828,7 +8310,7 @@
               statusBox.textContent = tUtils("Selecione a cidade de destino.", "Select the destination city.");
               return;
             }
-            const opcoesSelecionadas = itensCheckbox.filter((item) => item.chk.checked).map((item) => ({
+            const opcoesSelecionadas = itensCheckbox.filter((item) => !item.chk.disabled && item.chk.checked).map((item) => ({
               index: item.index,
               text: item.text,
               signature: item.signature
@@ -6918,19 +8400,43 @@
             if (valorAnterior && listaDatas.some((item) => item.value === valorAnterior)) {
               selectData.value = valorAnterior;
             }
-          }, popularSelectHorarios = function(listaHorarios) {
+          }, popularSelectHorarios = function(listaHorarios, opcoes = {}) {
+            if (Array.isArray(listaHorarios) && listaHorarios.length > 0) {
+              ultimosHorariosBrutos = [...listaHorarios];
+            }
+            const relogioAtual = atualizarRelogioCidadeDeDoc(document) || relogioCidadeCache;
+            spanHoraCidade.textContent = relogioAtual ? fmtUtils("Agora na cidade: {h}", "City time now: {h}", { h: relogioAtual.texto }) : "";
             const valorAnterior = selectHora.value;
             selectHora.innerHTML = "";
-            listaHorarios.forEach((hora) => {
+            let primeiroDisponivel = "";
+            let selecaoAnteriorDisponivel = false;
+            ultimosHorariosBrutos.forEach((hora) => {
+              const passou = horarioVooJaPassou(hora, selectData.value, relogioAtual);
               const opt = document.createElement("option");
               opt.value = hora;
-              opt.textContent = hora;
+              opt.textContent = passou ? fmtUtils("{h} (já passou)", "{h} (passed)", { h: hora }) : hora;
+              opt.disabled = passou;
               opt.style.backgroundColor = "#232733";
-              opt.style.color = "#ffffff";
+              opt.style.color = passou ? "#6b7280" : "#ffffff";
               selectHora.appendChild(opt);
+              if (!passou) {
+                if (!primeiroDisponivel) primeiroDisponivel = hora;
+                if (valorAnterior && valorAnterior === hora) {
+                  selecaoAnteriorDisponivel = true;
+                }
+              }
             });
-            if (valorAnterior && listaHorarios.includes(valorAnterior)) {
+            if (selecaoAnteriorDisponivel) {
               selectHora.value = valorAnterior;
+            } else if (primeiroDisponivel) {
+              selectHora.value = primeiroDisponivel;
+            } else if (opcoes.autoAvancarDataSemHorarios && selectData.options && selectData.options.length > 1) {
+              const idxAtual = selectData.selectedIndex >= 0 ? selectData.selectedIndex : 0;
+              if (idxAtual + 1 < selectData.options.length) {
+                selectData.selectedIndex = idxAtual + 1;
+                selectData.value = selectData.options[idxAtual + 1].value;
+                popularSelectHorarios(ultimosHorariosBrutos, { autoAvancarDataSemHorarios: false });
+              }
             }
           };
           const tituloVoo = document.createElement("div");
@@ -6955,8 +8461,14 @@
             "box-sizing:border-box"
           ].join(";");
           const lblHora = document.createElement("div");
-          lblHora.textContent = tUtils("Horário:", "Time:");
-          lblHora.style.cssText = "font-size:11px;font-weight:600;color:#f3f4f6;margin-bottom:4px;";
+          lblHora.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:11px;font-weight:600;color:#f3f4f6;margin-bottom:4px;";
+          const spanLblHora = document.createElement("span");
+          spanLblHora.textContent = tUtils("Horário:", "Time:");
+          const spanHoraCidade = document.createElement("span");
+          spanHoraCidade.id = "cav-relogio-cidade";
+          spanHoraCidade.style.cssText = "font-size:10px;font-weight:500;color:#94a3b8;";
+          lblHora.appendChild(spanLblHora);
+          lblHora.appendChild(spanHoraCidade);
           const selectHora = document.createElement("select");
           selectHora.style.cssText = [
             "width:100%",
@@ -6969,10 +8481,11 @@
             "font-size:11px",
             "box-sizing:border-box"
           ].join(";");
+          let ultimosHorariosBrutos = [...HORARIOS_VOO_PADRAO];
           const datasNaTelaAtual = extrairDatasDaTelaVoo(document);
           const horariosNaTelaAtual = extrairHorariosDaTelaVoo(document);
-          popularSelectDatas(datasNaTelaAtual.length > 0 ? datasNaTelaAtual : datasPadrao);
-          popularSelectHorarios(horariosNaTelaAtual.length > 0 ? horariosNaTelaAtual : HORARIOS_VOO_PADRAO);
+          popularSelectDatas(datasNaTelaAtual.length > 0 ? datasNaTelaAtual : gerarDatasPadraoCidade(atualizarRelogioCidadeDeDoc(document) || relogioCidadeCache));
+          popularSelectHorarios(horariosNaTelaAtual.length > 0 ? horariosNaTelaAtual : HORARIOS_VOO_PADRAO, { autoAvancarDataSemHorarios: true });
           async function lerHorariosAtualizados() {
             if (viagemRodando) return;
             const cidadeDestinoAtual = selectCidade.value;
@@ -6985,12 +8498,16 @@
                 dataAtualEscolhida,
                 obterCidadeExibicao()
               );
+              if (sync.docVoo) {
+                atualizarRelogioCidadeDeDoc(sync.docVoo);
+              }
               if (sync.datas.length > 0) {
                 popularSelectDatas(sync.datas);
               }
               if (sync.horarios.length > 0) {
                 popularSelectHorarios(sync.horarios);
-                statusBox.textContent = fmtUtils("Horários atualizados ({h}).", "Updated times ({h}).", { h: sync.horarios.join(", ") });
+                const horariosDisponiveis = Array.from(selectHora.options || []).filter((o) => !o.disabled).map((o) => o.value);
+                statusBox.textContent = horariosDisponiveis.length > 0 ? fmtUtils("Horários disponíveis ({h}).", "Available times ({h}).", { h: horariosDisponiveis.join(", ") }) : tUtils("Todos os horários desta data já passaram.", "All flight times for this date have already passed.");
               } else {
                 popularSelectHorarios(HORARIOS_VOO_PADRAO);
                 statusBox.textContent = fmtUtils("Cidade atual detectada: {c}", "Detected current city: {c}", { c: obterCidadeExibicao() });
@@ -7002,6 +8519,7 @@
           }
           atualizarHorariosVooAtivo = lerHorariosAtualizados;
           selectData.onchange = () => {
+            popularSelectHorarios(ultimosHorariosBrutos, { autoAvancarDataSemHorarios: false });
             lerHorariosAtualizados();
           };
           lerHorariosAtualizados();
@@ -7011,6 +8529,14 @@
             const cidadeDestino = selectCidade.value;
             if (!cidadeDestino) {
               statusBox.textContent = tUtils("Selecione a cidade de destino.", "Select the destination city.");
+              return;
+            }
+            const optHoraSelecionada = Array.from(selectHora.options || []).find((o) => o.value === selectHora.value) || null;
+            if (!selectHora.value || !optHoraSelecionada || optHoraSelecionada.disabled || horarioVooJaPassou(selectHora.value, selectData.value, atualizarRelogioCidadeDeDoc(document) || relogioCidadeCache)) {
+              statusBox.textContent = tUtils(
+                "Este horário de voo já passou na cidade atual. Selecione um horário futuro ou a próxima data.",
+                "This flight time has already passed in the current city. Select a future time or the next date."
+              );
               return;
             }
             const dataEscolhida = selectData.value;
@@ -7738,8 +9264,11 @@
       return {
         isRunning: false,
         marriageUrl: DEFAULT_MARRIAGE_PATH,
+        courthouseUrl: "",
         partnerId: "",
         partnerName: "",
+        partnerEngaged: false,
+        hasUnarrangedEngagement: false,
         weddings: [],
         selectedWeddingKey: "",
         relations: [],
@@ -7765,8 +9294,11 @@
         ...raw,
         isRunning: false,
         marriageUrl: normalizeMarriageUrl(raw.marriageUrl || base.marriageUrl),
+        courthouseUrl: String(raw.courthouseUrl || ""),
         partnerId: String(raw.partnerId || ""),
         partnerName: String(raw.partnerName || ""),
+        partnerEngaged: Boolean(raw.partnerEngaged),
+        hasUnarrangedEngagement: Boolean(raw.hasUnarrangedEngagement),
         weddings: Array.isArray(raw.weddings) ? raw.weddings : [],
         selectedWeddingKey: String(raw.selectedWeddingKey || ""),
         relations: Array.isArray(raw.relations) ? raw.relations : [],
@@ -8098,6 +9630,25 @@
         #${ROOT_ID} .pmw-rel-tag.is-sent { background: rgba(34, 197, 94, 0.18); color: #86efac; }
         #${ROOT_ID} .pmw-rel-tag.is-skip { background: rgba(251, 191, 36, 0.18); color: #fde68a; }
         #${ROOT_ID} .pmw-rel-tag.is-partner { background: rgba(244, 114, 182, 0.18); color: #fbcfe8; }
+        #${ROOT_ID} .pmw-unscheduled-box {
+          display: none;
+          background: rgba(245, 158, 11, 0.14);
+          border: 1px solid rgba(251, 191, 36, 0.45);
+          border-left: 3px solid #f59e0b;
+          border-radius: 7px;
+          padding: 7px 9px;
+          font-size: 11px;
+          color: #fde68a;
+          line-height: 1.38;
+          flex-direction: column;
+          gap: 4px;
+        }
+        #${ROOT_ID} .pmw-unscheduled-box a {
+          color: #fbcfe8;
+          font-weight: 700;
+          text-decoration: underline;
+          align-self: flex-start;
+        }
         #${ROOT_ID} .pmw-status-box {
           background: #11141b;
           border: 1px solid #2b3240;
@@ -8277,20 +9828,72 @@
       }
       return list;
     }
+    function scrapeEngagedArrangementsFromDoc(doc, meta = {}) {
+      if (!doc) return [];
+      const results = [];
+      const seenIds = /* @__PURE__ */ new Set();
+      const excludeId = activeChar.id && activeChar.id !== "default" ? String(activeChar.id) : "";
+      const arrangeBtns = Array.from(doc.querySelectorAll(
+        'input[name*="btnArrangeWedding"], input[id*="btnArrangeWedding"], button[id*="btnArrangeWedding"], input[value*="Organizar cerim"], input[value*="Arrange wedding"], input[value*="Arrange ceremony"]'
+      ));
+      arrangeBtns.forEach((btn) => {
+        const container = btn.closest ? btn.closest("tr, .box, li, p") || btn.parentElement : btn.parentElement;
+        if (!container || !container.querySelectorAll) return;
+        for (const a of container.querySelectorAll('a[href*="/Character/"]')) {
+          const href = a.getAttribute("href") || "";
+          const m = href.match(/\/Character\/(\d+)(?:[/?#]|$)/i);
+          const cid = m?.[1] ? String(m[1]) : "";
+          if (!cid || excludeId && cid === excludeId || seenIds.has(cid)) continue;
+          const name = String(a.textContent || "").replace(/\s+/g, " ").trim();
+          if (!name) continue;
+          seenIds.add(cid);
+          results.push({
+            partnerId: cid,
+            partnerName: name,
+            venueUrl: meta.venueUrl || "",
+            venueName: meta.venueName || ""
+          });
+        }
+      });
+      if (results.length) return results;
+      const scope = doc.querySelector("#ctl00_cphLeftColumn, #ppm-content") || doc.body;
+      if (!scope || !scope.querySelectorAll) return results;
+      const boxTitleRe = /^(?:pessoas com quem voc[êe] pode se casar|people you can marry|marry)\b/i;
+      for (const box of scope.querySelectorAll(".box, div")) {
+        const h2 = box.querySelector ? box.querySelector("h2, h3") : null;
+        if (!h2 || !boxTitleRe.test(String(h2.textContent || "").replace(/\s+/g, " ").trim())) continue;
+        for (const a of box.querySelectorAll('a[href*="/Character/"]')) {
+          const href = a.getAttribute("href") || "";
+          const m = href.match(/\/Character\/(\d+)(?:[/?#]|$)/i);
+          const cid = m?.[1] ? String(m[1]) : "";
+          if (!cid || excludeId && cid === excludeId || seenIds.has(cid)) continue;
+          const name = String(a.textContent || "").replace(/\s+/g, " ").trim();
+          if (!name) continue;
+          seenIds.add(cid);
+          results.push({
+            partnerId: cid,
+            partnerName: name,
+            venueUrl: meta.venueUrl || "",
+            venueName: meta.venueName || ""
+          });
+        }
+      }
+      return results;
+    }
     function isGenericMarriageUrl(url) {
       return /^\/World\/Popmundo\.aspx\/Locale\/MarriagePartners\/?$/i.test(String(url || "").trim());
     }
     function scrapePartnerFromFamilyDoc(doc, excludeCharId) {
-      if (!doc) return { id: "", name: "" };
+      if (!doc) return { id: "", name: "", isEngaged: false };
       const scope = doc.querySelector("#ctl00_cphLeftColumn, #ppm-content") || doc.body;
-      if (!scope || !scope.querySelectorAll) return { id: "", name: "" };
-      const sectionTitleRe = /^(?:c[ôo]njuges?|spouses?|partners?|noiv[oa]s?(?:\(as\))?|noivado|engaged|fianc[ée]e?s?):?$/i;
-      const nextSectionRe = /^(?:pais|parents|irm[ãa]os|siblings|brothers\s+and\s+sisters|filhos?\(?as?\)?|children):?$/i;
+      if (!scope || !scope.querySelectorAll) return { id: "", name: "", isEngaged: false };
+      const sectionTitleRe = /^(?:c[ôo]njuges?|spouses?|partners?|noiv[oa]s?(?:\(as\))?|noivado|engaged|fianc[ée]e?s?)(?:\s*[:(]?\s*\d+\)?\s*)?:?$/i;
+      const nextSectionRe = /^(?:pais|parents|irm[ãa]os|siblings|brothers\s+and\s+sisters|filhos?\(?as?\)?|children)(?:\s*[:(]?\s*\d+\)?\s*)?:?$/i;
       const boxes = Array.from(scope.querySelectorAll(".box, div, section"));
       let engagedMatch = null;
       let spouseFallback = null;
       for (const box of boxes) {
-        const headers = Array.from(box.querySelectorAll("h2, h3, h4, h5, strong, b, th, dt"));
+        const headers = Array.from(box.querySelectorAll("h2, h3, h4, h5, strong, b, th, dt, span")).filter((h) => !h.closest?.("button, .pm-fam-tabs"));
         const spouseHdr = headers.find((h) => sectionTitleRe.test(String(h.textContent || "").replace(/\s+/g, " ").trim()));
         if (!spouseHdr) continue;
         const links = Array.from(box.querySelectorAll('a[href*="/Character/"]'));
@@ -8310,35 +9913,23 @@
           }
           const cardText = String((a.closest("tr, li, div, p") || a.parentElement || a).textContent || "").replace(/\s+/g, " ").trim();
           const isEngaged = /\b(?:noiv[oa]s?(?:\(as\))?|engaged|fianc[ée]e?)\b/i.test(cardText);
-          const info = { id: cid, name };
+          const info = { id: cid, name, isEngaged };
           if (isEngaged && !engagedMatch) engagedMatch = info;
           if (!spouseFallback) spouseFallback = info;
         }
         if (engagedMatch) return engagedMatch;
         if (spouseFallback) return spouseFallback;
       }
-      for (const a of scope.querySelectorAll('a[href*="/Character/"]')) {
-        if (a.closest && a.closest("#ppm-sidemenu, nav, header, footer, h2")) continue;
-        const href = a.getAttribute("href") || "";
-        const m = href.match(/\/Character\/(\d+)(?:[/?#]|$)/i);
-        const cid = m?.[1] ? String(m[1]) : "";
-        if (!cid || excludeCharId && cid === String(excludeCharId)) continue;
-        const ctx = String((a.closest("tr, li, div, p") || a.parentElement || a).textContent || "").replace(/\s+/g, " ").trim();
-        if (/\b(?:noiv[oa]s?|engaged|fianc[ée]e?|casamento\s+com|vai\s+(?:se\s+)?casar|wedding\s+with|marry(?:ing)?)\b/i.test(ctx)) {
-          const name = String(a.textContent || "").replace(/\s+/g, " ").trim();
-          if (name) return { id: cid, name };
-        }
-      }
-      return engagedMatch || spouseFallback || { id: "", name: "" };
+      return engagedMatch || spouseFallback || { id: "", name: "", isEngaged: false };
     }
     function scrapePartnerFromRelationsDoc(doc, excludeCharId) {
-      if (!doc) return { id: "", name: "" };
+      if (!doc) return { id: "", name: "", isEngaged: false };
       const scope = doc.querySelector("#ctl00_cphLeftColumn, #ppm-content") || doc.body;
-      if (!scope || !scope.querySelectorAll) return { id: "", name: "" };
-      for (const tr of scope.querySelectorAll("tr, li, .box p, .box div")) {
+      if (!scope || !scope.querySelectorAll) return { id: "", name: "", isEngaged: false };
+      for (const tr of scope.querySelectorAll("table tr, .box li")) {
         if (tr.querySelector && tr.querySelector("table")) continue;
         const txt = normalizeText(tr.textContent || "");
-        if (!/\b(?:noiv[oa]|noivado|engaged|fianc[ée]e?|vai\s+(?:se\s+)?casar|wedding|marry)\b/i.test(txt)) continue;
+        if (!/\b(?:noiv[oa]|noivado|engaged|fianc[ée]e?|vai\s+(?:se\s+)?casar|wedding)\b/i.test(txt)) continue;
         const a = tr.querySelector ? tr.querySelector('a[href*="/Character/"]') : null;
         if (!a) continue;
         if (a.closest && a.closest("#ppm-sidemenu, nav, header, footer")) continue;
@@ -8347,11 +9938,31 @@
         const cid = m?.[1] ? String(m[1]) : "";
         if (!cid || excludeCharId && cid === String(excludeCharId)) continue;
         const name = String(a.textContent || "").replace(/\s+/g, " ").trim();
-        if (name) return { id: cid, name };
+        if (name) return { id: cid, name, isEngaged: /\b(?:noiv[oa]|noivado|engaged|fianc[ée]e?)\b/i.test(txt) };
       }
-      return { id: "", name: "" };
+      return { id: "", name: "", isEngaged: false };
     }
     async function refreshPartnerFromFamily() {
+      const arrOnDoc = scrapeEngagedArrangementsFromDoc(document, { venueUrl: detectMarriageUrlInCurrentPage() || "" });
+      if (arrOnDoc.length) {
+        charState.partnerId = arrOnDoc[0].partnerId;
+        charState.partnerName = arrOnDoc[0].partnerName;
+        charState.partnerEngaged = true;
+        charState.hasUnarrangedEngagement = charState.weddings.length === 0;
+        if (arrOnDoc[0].venueUrl) charState.courthouseUrl = arrOnDoc[0].venueUrl;
+        saveCharState(activeChar.id, charState);
+        renderStats();
+        return;
+      }
+      const famOnDoc = scrapePartnerFromFamilyDoc(document, activeChar.id);
+      if (famOnDoc && famOnDoc.name) {
+        charState.partnerId = famOnDoc.id;
+        charState.partnerName = famOnDoc.name;
+        charState.partnerEngaged = Boolean(famOnDoc.isEngaged);
+        saveCharState(activeChar.id, charState);
+        renderStats();
+        return;
+      }
       if (!activeChar.id || activeChar.id === "default") return;
       try {
         const { doc } = await fetchDoc(`/World/Popmundo.aspx/Character/Family/${activeChar.id}`);
@@ -8367,6 +9978,7 @@
         if (partner && partner.name) {
           charState.partnerId = partner.id;
           charState.partnerName = partner.name;
+          charState.partnerEngaged = Boolean(partner.isEngaged);
           saveCharState(activeChar.id, charState);
           renderStats();
         }
@@ -8528,29 +10140,38 @@
         const searchPath = `/World/Popmundo.aspx/City/Locales/${cityId}`;
         const { doc: firstCatDoc } = await fetchDoc(searchPath);
         if (myToken !== null && !isMounted(myToken)) return out;
-        const catSet = /* @__PURE__ */ new Set();
+        const courthouseCats = [];
+        const otherCats = [];
         const firstTypeDropdown = firstCatDoc.querySelector('#ctl00_cphLeftColumn_ctl00_ddlLocaleType, select[id*="ddlLocaleType"]');
         if (firstTypeDropdown && firstTypeDropdown.options) {
           Array.from(firstTypeDropdown.options).forEach((opt) => {
             const val = String(opt.value || "").trim();
             const txt = String(opt.textContent || opt.text || "");
-            if (val && /\b(?:templo|igreja|capela|catedral|santu[áa]rio|prefeitura|tribunal|temple|church|chapel|cathedral|city\s*hall|courthouse|wedding)\b/i.test(txt)) {
-              catSet.add(val);
+            if (!val) return;
+            if (/\b(?:tribunal|courthouse)\b/i.test(txt)) {
+              if (!courthouseCats.includes(val)) courthouseCats.push(val);
+            } else if (/\b(?:templo|igreja|capela|catedral|santu[áa]rio|prefeitura|temple|church|chapel|cathedral|city\s*hall|wedding)\b/i.test(txt)) {
+              if (!otherCats.includes(val)) otherCats.push(val);
             }
           });
         }
-        ["60", "10"].forEach((c) => catSet.add(c));
-        const cats = Array.from(catSet);
+        if (!courthouseCats.length && !otherCats.length) {
+          otherCats.push("60", "10");
+        }
+        const cats = [
+          ...courthouseCats.map((id) => ({ id, isCourthouse: true })),
+          ...otherCats.map((id) => ({ id, isCourthouse: false }))
+        ];
         for (let i = 0; i < cats.length; i++) {
           if (myToken !== null && !isMounted(myToken)) break;
-          const catId = cats[i];
+          const catObj = cats[i];
           try {
             const doc = i === 0 ? firstCatDoc : (await fetchDoc(searchPath)).doc;
             const form = doc.querySelector("form");
             const typeDropdown = doc.querySelector('#ctl00_cphLeftColumn_ctl00_ddlLocaleType, select[id*="ddlLocaleType"]');
             const findBtn = doc.querySelector('#ctl00_cphLeftColumn_ctl00_btnFind, input[id*="btnFind"], button[id*="btnFind"]');
             if (!form || !typeDropdown || !findBtn) continue;
-            typeDropdown.value = String(catId);
+            typeDropdown.value = String(catObj.id);
             const body = serializeAspNetForm(doc, form, findBtn);
             const postRes = await fetchDoc(formActionUrl(form, searchPath), { method: "POST", body });
             const links = Array.from(postRes.doc.querySelectorAll('#ppm-content table a[href*="/Locale/"], #ctl00_cphLeftColumn table a[href*="/Locale/"]'));
@@ -8562,7 +10183,13 @@
               if (seen.has(locId)) continue;
               seen.add(locId);
               const locName = String(a.textContent || "").replace(/\s+/g, " ").trim() || `Locale #${locId}`;
-              out.push({ id: locId, name: locName, url: `${DEFAULT_MARRIAGE_PATH}/${locId}` });
+              out.push({
+                id: locId,
+                name: locName,
+                isCourthouse: catObj.isCourthouse,
+                localeUrl: `/World/Popmundo.aspx/Locale/${locId}`,
+                url: `${DEFAULT_MARRIAGE_PATH}/${locId}`
+              });
             }
           } catch (_) {
           }
@@ -8571,18 +10198,40 @@
       }
       return out;
     }
+    async function resolverMarriageUrlSeguraDoCandidato(c) {
+      if (!c) return "";
+      if (c.isCourthouse) return c.url;
+      if (!c.localeUrl) return c.url;
+      try {
+        const { doc } = await fetchDoc(c.localeUrl);
+        const linkMar = doc.querySelector('#ppm-sidemenu a[href*="/Locale/MarriagePartners/"], a[href*="/Locale/MarriagePartners/"]');
+        const href = linkMar?.getAttribute("href") || "";
+        if (href) {
+          return new URL(href, window.location.origin).pathname;
+        }
+      } catch (_) {
+      }
+      return "";
+    }
     async function fetchWeddingsList({ allowAutoDiscoveryFallback = false, myToken = null } = {}) {
       const rawIn = document.getElementById("pmw-url-input")?.value || charState.marriageUrl;
       let targetUrl = normalizeMarriageUrl(rawIn);
       charState.marriageUrl = targetUrl;
       const isGenericUrl = isGenericMarriageUrl(targetUrl);
       let weddings = [];
+      let arrangements = [];
       let lastDoc = null;
       let lastUrl = targetUrl;
+      const absorverArranjos = (listaArr) => {
+        if (Array.isArray(listaArr) && listaArr.length) {
+          arrangements.push(...listaArr);
+        }
+      };
       if (!isGenericUrl) {
         try {
           const firstRes = await fetchDoc(targetUrl);
           weddings = scrapeWeddingsFromDoc(firstRes.doc, { venueUrl: targetUrl });
+          absorverArranjos(scrapeEngagedArrangementsFromDoc(firstRes.doc, { venueUrl: targetUrl }));
           lastDoc = firstRes.doc;
           lastUrl = firstRes.url;
         } catch (err) {
@@ -8599,16 +10248,31 @@
           seenVenue.add(c.url);
           candidates.push(c);
         };
+        const curSideMar = document.querySelector('#ppm-sidemenu a[href*="/Locale/MarriagePartners/"]');
+        if (curSideMar) {
+          const mSide = String(curSideMar.getAttribute("href") || "").match(/\/Locale\/MarriagePartners\/(\d+)/i);
+          if (mSide?.[1]) {
+            pushCand({
+              id: mSide[1],
+              name: "",
+              isCourthouse: true,
+              url: `${DEFAULT_MARRIAGE_PATH}/${mSide[1]}`
+            });
+          }
+        }
         const profCands = await detectWeddingLocalesFromProfileAndCalendar(myToken);
-        profCands.forEach(pushCand);
+        profCands.forEach((c) => pushCand({ ...c, isCourthouse: false }));
         let discovered = [];
         for (let i = 0; i < candidates.length; i++) {
           if (myToken !== null && !isMounted(myToken)) break;
           const c = candidates[i];
           setStatus(t(`Verificando local (${i + 1}/${candidates.length})...`, `Checking venue (${i + 1}/${candidates.length})...`));
           try {
-            const r = await fetchDoc(c.url);
-            const found = scrapeWeddingsFromDoc(r.doc, { venueUrl: c.url, venueName: c.name });
+            const urlSegura = c.isCourthouse ? c.url : await resolverMarriageUrlSeguraDoCandidato(c);
+            if (!urlSegura) continue;
+            const r = await fetchDoc(urlSegura);
+            const found = scrapeWeddingsFromDoc(r.doc, { venueUrl: urlSegura, venueName: c.name });
+            absorverArranjos(scrapeEngagedArrangementsFromDoc(r.doc, { venueUrl: urlSegura, venueName: c.name }));
             if (found.length) {
               discovered.push(...found);
               lastDoc = r.doc;
@@ -8618,8 +10282,8 @@
           } catch (_) {
           }
         }
-        if (!discovered.length && (myToken === null || isMounted(myToken))) {
-          setStatus(t("Buscando Templos e Prefeituras na cidade...", "Scanning Temples & City Halls in city..."));
+        if (!discovered.length && !arrangements.length && (myToken === null || isMounted(myToken))) {
+          setStatus(t("Buscando Tribunal de Justiça na cidade...", "Scanning Courthouses in city..."));
           const cityCands = await detectWeddingLocalesInCurrentCity(myToken);
           const freshCands = cityCands.filter((c) => !seenVenue.has(c.url));
           for (let i = 0; i < freshCands.length; i++) {
@@ -8627,13 +10291,18 @@
             const c = freshCands[i];
             setStatus(t(`Verificando locais (${i + 1}/${freshCands.length}): ${c.name}...`, `Checking locales (${i + 1}/${freshCands.length}): ${c.name}...`));
             try {
-              const r = await fetchDoc(c.url);
-              const found = scrapeWeddingsFromDoc(r.doc, { venueUrl: c.url, venueName: c.name });
+              const urlSegura = await resolverMarriageUrlSeguraDoCandidato(c);
+              if (!urlSegura) continue;
+              const r = await fetchDoc(urlSegura);
+              const found = scrapeWeddingsFromDoc(r.doc, { venueUrl: urlSegura, venueName: c.name });
+              absorverArranjos(scrapeEngagedArrangementsFromDoc(r.doc, { venueUrl: urlSegura, venueName: c.name }));
               if (found.length) {
                 discovered.push(...found);
                 lastDoc = r.doc;
                 lastUrl = r.url;
                 if (found.some((w) => w.matchesSelf)) break;
+              } else if (arrangements.length > 0 && c.isCourthouse) {
+                break;
               }
             } catch (_) {
             }
@@ -8644,14 +10313,29 @@
           weddings = discovered;
         }
       }
-      if (myToken !== null && !isMounted(myToken)) return { weddings, doc: lastDoc, url: lastUrl };
+      if (myToken !== null && !isMounted(myToken)) return { weddings, arrangements, doc: lastDoc, url: lastUrl };
       charState.weddings = weddings;
-      if (weddings.length && !weddings.some((w) => w.key === charState.selectedWeddingKey && (!w.venueUrl || w.venueUrl === charState.marriageUrl))) {
-        const preferred = weddings.find((w) => w.matchesSelf) || weddings[0];
-        charState.selectedWeddingKey = preferred.key;
-        if (preferred.venueUrl) charState.marriageUrl = preferred.venueUrl;
-      } else if (!weddings.length) {
+      if (weddings.length) {
+        charState.hasUnarrangedEngagement = false;
+        if (!weddings.some((w) => w.key === charState.selectedWeddingKey && (!w.venueUrl || w.venueUrl === charState.marriageUrl))) {
+          const preferred = weddings.find((w) => w.matchesSelf) || weddings[0];
+          charState.selectedWeddingKey = preferred.key;
+          if (preferred.venueUrl) charState.marriageUrl = preferred.venueUrl;
+        }
+      } else {
         charState.selectedWeddingKey = "";
+        if (arrangements.length) {
+          charState.hasUnarrangedEngagement = true;
+          charState.partnerEngaged = true;
+          charState.partnerId = arrangements[0].partnerId || charState.partnerId;
+          charState.partnerName = arrangements[0].partnerName || charState.partnerName;
+          if (arrangements[0].venueUrl) {
+            charState.courthouseUrl = arrangements[0].venueUrl;
+            charState.marriageUrl = arrangements[0].venueUrl;
+          }
+        } else {
+          charState.hasUnarrangedEngagement = false;
+        }
       }
       const chosenW = weddings.find((w) => w.key === charState.selectedWeddingKey) || weddings[0];
       if (chosenW) {
@@ -8664,7 +10348,7 @@
       saveCharState(activeChar.id, charState);
       renderWeddings();
       renderStats();
-      return { weddings, doc: lastDoc, url: lastUrl };
+      return { weddings, arrangements, doc: lastDoc, url: lastUrl };
     }
     async function openWeddingDetails(marriageUrl, weddingKey) {
       const { doc: pageDoc, url: pageUrl } = await fetchDoc(marriageUrl);
@@ -9008,6 +10692,25 @@
         startBtn.disabled = Boolean(isBusyAction && !charState.isRunning);
         startBtn.innerHTML = charState.isRunning ? `<i class="fa-solid fa-stop"></i><span>${escapeHtml2(t("Parar", "Stop"))}</span>` : `<i class="fa-solid fa-paper-plane"></i><span>${escapeHtml2(t("Iniciar envios", "Start invites"))}</span>`;
       }
+      const unscheduledBanner = document.getElementById("pmw-unscheduled-banner");
+      if (unscheduledBanner) {
+        const hasScheduled = Array.isArray(charState.weddings) && charState.weddings.length > 0;
+        const showUnscheduled = !hasScheduled && (charState.hasUnarrangedEngagement || charState.partnerEngaged) && Boolean(charState.partnerName);
+        if (showUnscheduled) {
+          const linkOpen = charState.courthouseUrl ? `<a href="${escapeHtml2(charState.courthouseUrl)}">${escapeHtml2(t("Abrir Questões de casamento ↗", "Open Marriage matters ↗"))}</a>` : "";
+          unscheduledBanner.innerHTML = `
+          <div>💍 ${escapeHtml2(t(
+            `O casamento com ${charState.partnerName} ainda não está marcado! Organize a cerimônia com data e local no Tribunal de Justiça antes de enviar convites.`,
+            `Your wedding with ${charState.partnerName} is not scheduled yet! Arrange the ceremony date & venue at the Courthouse before sending invites.`
+          ))}</div>
+          ${linkOpen}
+        `;
+          unscheduledBanner.style.display = "flex";
+        } else {
+          unscheduledBanner.style.display = "none";
+          unscheduledBanner.innerHTML = "";
+        }
+      }
       ["pmw-url-input", "pmw-fetch-weddings", "pmw-load-rels", "pmw-load-partner", "pmw-copy-rels", "pmw-import-toggle", "pmw-import-add", "pmw-rel-all", "pmw-rel-pending", "pmw-rel-none", "pmw-reset-btn"].forEach((id) => {
         const el = document.getElementById(id);
         if (el) el.disabled = Boolean(charState.isRunning || isBusyAction);
@@ -9248,6 +10951,7 @@
           <span class="pmw-sel-val" id="pmw-stat-rels">0 / 0</span>
         </div>
         <div class="pmw-pills-row" id="pmw-stat-sent"></div>
+        <div class="pmw-unscheduled-box" id="pmw-unscheduled-banner"></div>
 
         <details class="pmw-card pmw-acc" id="pmw-venue-card" ${venueOpen ? "open" : ""}>
           <summary>
@@ -9361,8 +11065,11 @@
         renderStats();
         setStatus(t("Buscando casamentos...", "Fetching weddings..."));
         try {
-          const { weddings } = await fetchWeddingsList();
-          const msg = weddings.length ? t(`✅ ${weddings.length} casamento(s) encontrado(s).`, `✅ ${weddings.length} wedding(s) found.`) : t("Nenhum casamento encontrado nesta URL.", "No weddings found at this URL.");
+          const { weddings, arrangements } = await fetchWeddingsList();
+          const msg = weddings.length ? t(`✅ ${weddings.length} casamento(s) encontrado(s).`, `✅ ${weddings.length} wedding(s) found.`) : (arrangements?.length || charState.hasUnarrangedEngagement || charState.partnerEngaged) && charState.partnerName ? t(
+            `💍 Noivo(a) de ${charState.partnerName}, mas o casamento ainda não está marcado.`,
+            `💍 Engaged to ${charState.partnerName}, but the wedding is not scheduled yet.`
+          ) : t("Nenhum casamento encontrado nesta URL.", "No weddings found at this URL.");
           setStatus(msg);
           addLog(msg);
         } catch (err) {
@@ -9671,12 +11378,19 @@
           renderStats();
           setStatus(t("Identificando casamento em segundo plano...", "Detecting wedding in background..."));
           try {
-            const { weddings } = await fetchWeddingsList({ allowAutoDiscoveryFallback: true, myToken });
+            const { weddings, arrangements } = await fetchWeddingsList({ allowAutoDiscoveryFallback: true, myToken });
             if (!isMounted(myToken)) return;
             if (weddings.length) {
               const msg = t(
                 `✅ ${weddings.length} casamento(s) identificado(s) automaticamente.`,
                 `✅ ${weddings.length} wedding(s) detected automatically.`
+              );
+              setStatus(msg);
+              addLog(msg);
+            } else if ((arrangements?.length || charState.hasUnarrangedEngagement || charState.partnerEngaged) && charState.partnerName) {
+              const msg = t(
+                `💍 Noivo(a) de ${charState.partnerName}, mas o casamento ainda não foi marcado.`,
+                `💍 Engaged to ${charState.partnerName}, but the wedding is not scheduled yet.`
               );
               setStatus(msg);
               addLog(msg);
@@ -9746,6 +11460,7 @@
     const KEY_BLOCKED_CHARS = "chars-block-itens";
     const KEY_SESSION_RESUMO_AUTOGRAFOS = "pm_autografos_resumo_sessao_v1";
     const KEY_CONQUISTAS_CELEBRADAS_PREFIX = "pm_autografos_conquistas_v1:";
+    const KEY_CONFIG_AUTOGRAFOS = "pm_autografos_cfg_v1";
     const MARCOS_CONQUISTA_AUTOGRAFOS = [
       {
         meta: 1,
@@ -9803,9 +11518,140 @@
     let lastCycleIds = [];
     let firstBookId = 0;
     let firstBookTimestamp = null;
+    let charIdCache = "";
+    let timerLivrosCooldownId = null;
     let ultimoFetchFimMs = 0;
     let filaFetchPromise = Promise.resolve();
     const registroLivros = /* @__PURE__ */ new Map();
+    const CONFIG_AUTOGRAFOS_PADRAO = {
+      metaSessao: 0,
+      pararAoDesbloquearConquista: false,
+      tgEnabled: false,
+      tgBotToken: "",
+      tgChatId: "",
+      tgNotifyConquistas: true,
+      tgNotifyMetaOuParada: true
+    };
+    function lerConfigAutografos() {
+      let raw = null;
+      try {
+        if (typeof GM_getValue === "function") {
+          const gmVal = GM_getValue(KEY_CONFIG_AUTOGRAFOS, null);
+          if (gmVal && typeof gmVal === "object") raw = gmVal;
+          else if (typeof gmVal === "string") raw = JSON.parse(gmVal);
+        }
+      } catch (_) {
+      }
+      if (!raw) {
+        try {
+          const lsVal = localStorage.getItem(KEY_CONFIG_AUTOGRAFOS);
+          if (lsVal) raw = JSON.parse(lsVal);
+        } catch (_) {
+        }
+      }
+      const src = raw && typeof raw === "object" ? raw : {};
+      const metaNum = parseInt(src.metaSessao, 10);
+      return {
+        metaSessao: Number.isFinite(metaNum) && metaNum > 0 ? metaNum : 0,
+        pararAoDesbloquearConquista: Boolean(src.pararAoDesbloquearConquista),
+        tgEnabled: Boolean(src.tgEnabled),
+        tgBotToken: String(src.tgBotToken || "").trim(),
+        tgChatId: String(src.tgChatId || "").trim(),
+        tgNotifyConquistas: src.tgNotifyConquistas !== false,
+        tgNotifyMetaOuParada: src.tgNotifyMetaOuParada !== false
+      };
+    }
+    function salvarConfigAutografos(parcial) {
+      const atual = lerConfigAutografos();
+      const merged = { ...atual, ...parcial && typeof parcial === "object" ? parcial : {} };
+      try {
+        if (typeof GM_setValue === "function") {
+          GM_setValue(KEY_CONFIG_AUTOGRAFOS, merged);
+        }
+      } catch (_) {
+      }
+      try {
+        localStorage.setItem(KEY_CONFIG_AUTOGRAFOS, JSON.stringify(merged));
+      } catch (_) {
+      }
+      return lerConfigAutografos();
+    }
+    function escaparHtmlLocal(str) {
+      return String(str || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    }
+    function enviarMensagemTelegramAutografos(botToken, chatId, textoHtml) {
+      const token = String(botToken || "").trim();
+      const chat = String(chatId || "").trim();
+      if (!token || !chat) {
+        return Promise.reject(new Error(tUtils("Preencha Bot Token e Chat ID.", "Fill in Bot Token and Chat ID.")));
+      }
+      const url = `https://api.telegram.org/bot${encodeURIComponent(token)}/sendMessage`;
+      const formParams = new URLSearchParams();
+      formParams.set("chat_id", chat);
+      formParams.set("text", String(textoHtml || ""));
+      formParams.set("parse_mode", "HTML");
+      formParams.set("disable_web_page_preview", "true");
+      const payload = formParams.toString();
+      if (typeof GM_xmlhttpRequest === "function") {
+        return new Promise((resolve, reject) => {
+          GM_xmlhttpRequest({
+            method: "POST",
+            url,
+            headers: { "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8" },
+            data: payload,
+            timeout: 12e3,
+            onload: (res) => {
+              try {
+                const data = JSON.parse(res.responseText || "{}");
+                if (res.status >= 200 && res.status < 300 && data?.ok !== false) {
+                  resolve(data);
+                } else {
+                  reject(new Error(data?.description || `HTTP ${res.status}`));
+                }
+              } catch (_) {
+                if (res.status >= 200 && res.status < 300) resolve({});
+                else reject(new Error(`HTTP ${res.status}`));
+              }
+            },
+            onerror: () => reject(new Error(tUtils("Falha de conexão com Telegram.", "Telegram connection failed."))),
+            ontimeout: () => reject(new Error(tUtils("Tempo esgotado no Telegram.", "Telegram request timed out.")))
+          });
+        });
+      }
+      return fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8" },
+        body: payload
+      }).then(async (res) => {
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || data?.ok === false) throw new Error(data?.description || `HTTP ${res.status}`);
+        return data;
+      });
+    }
+    function obterNomePersonagemAtual() {
+      const ddl = document.querySelector('#ctl00_cphTopColumn_ctl00_ddlCharacters, select[id$="_ucCharacterBar_ddlCurrentCharacter"], select[id*="ddlCharacter" i]');
+      if (ddl && ddl.options && ddl.selectedIndex >= 0) {
+        const txt = String(ddl.options[ddl.selectedIndex]?.textContent || "").trim();
+        if (txt) return txt.replace(/\s*\(\d+\s+(?:new|unread).*$/i, "").trim();
+      }
+      const h1 = document.querySelector("#ppm-content h1, #ctl00_cphLeftColumn h1");
+      if (h1) return limparTexto2(h1);
+      return tUtils("Personagem", "Character");
+    }
+    async function notificarTelegramAutografosSeAtivo(tipo, textoHtml) {
+      const cfg = lerConfigAutografos();
+      if (!cfg.tgEnabled || !cfg.tgBotToken || !cfg.tgChatId) return false;
+      if (tipo === "conquista" && !cfg.tgNotifyConquistas) return false;
+      if (tipo === "meta_parada" && !cfg.tgNotifyMetaOuParada) return false;
+      try {
+        await enviarMensagemTelegramAutografos(cfg.tgBotToken, cfg.tgChatId, textoHtml);
+        registrarLog(tUtils("Notificação enviada para o Telegram.", "Notification sent to Telegram."));
+        return true;
+      } catch (err) {
+        registrarLog(fmtUtils("Falha ao enviar Telegram: {msg}", "Telegram send failed: {msg}", { msg: err?.message || err }));
+        return false;
+      }
+    }
     function sleep3(ms) {
       return new Promise((resolve) => setTimeout(resolve, ms));
     }
@@ -9995,23 +11841,55 @@
       }
       return menorMs || 0;
     }
+    function formatarTempoRestanteMmSs(restMs) {
+      const totalSeg = Math.max(0, Math.ceil(restMs / 1e3));
+      const m = Math.floor(totalSeg / 60);
+      const s = totalSeg % 60;
+      return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+    }
     function renderizarLogLivros() {
       const container = document.getElementById("char-autografos-log-livros");
       if (!container) return;
+      const tituloLivros = document.getElementById("char-autografos-livros-titulo");
+      const agoraMs = Date.now();
       if (registroLivros.size === 0) {
+        if (tituloLivros) {
+          tituloLivros.textContent = tUtils("Livros (ID, status e cooldown)", "Books (ID, status & cooldown)");
+        }
         container.textContent = tUtils("Nenhum livro utilizado ainda.", "No books used yet.");
         return;
       }
+      let prontos = 0;
       const linhas = Array.from(registroLivros.values()).map((item) => {
-        const cdTexto = typeof item.cooldownMin === "number" ? `${item.cooldownMin} min` : tUtils("descobrindo", "detecting");
+        const cdTexto = typeof item.cooldownMin === "number" ? `${item.cooldownMin}m` : tUtils("sondando", "detecting");
+        const emEspera = item.disponivelEmMs > agoraMs;
+        if (!emEspera) prontos++;
+        const statusLivro = emEspera ? fmtUtils("CD {t}", "CD {t}", { t: formatarTempoRestanteMmSs(item.disponivelEmMs - agoraMs) }) : tUtils("Pronto", "Ready");
         return fmtUtils(
-          "Livro ID: {id} | 1º uso: {uso} | CD: {cd} | Usos: {usos}",
-          "Book ID: {id} | 1st use: {uso} | CD: {cd} | Uses: {usos}",
-          { id: item.id, uso: item.primeiroUsoStr, cd: cdTexto, usos: item.totalUsos }
+          "ID {id} [{status}] | 1º: {uso} | Base: {cd} | Usos: {usos}",
+          "ID {id} [{status}] | 1st: {uso} | Base: {cd} | Uses: {usos}",
+          { id: item.id, status: statusLivro, uso: item.primeiroUsoStr, cd: cdTexto, usos: item.totalUsos }
         );
       });
+      if (tituloLivros) {
+        tituloLivros.textContent = fmtUtils(
+          "Livros ({p}/{tot} prontos)",
+          "Books ({p}/{tot} ready)",
+          { p: prontos, tot: registroLivros.size }
+        );
+      }
       container.textContent = linhas.join("\n");
       container.scrollTop = container.scrollHeight;
+    }
+    function atualizarBotaoBloqueadosUI() {
+      const btn = document.getElementById("char-autografos-btn-limpar-bloqueados");
+      if (!btn) return;
+      const totalBloq = obterCharsBloqueados().length;
+      btn.textContent = fmtUtils(
+        "Limpar chars bloqueados ({n})",
+        "Clear blocked chars ({n})",
+        { n: totalBloq }
+      );
     }
     function obterCharsBloqueados() {
       try {
@@ -10027,6 +11905,7 @@
       if (!lista.includes(idStr)) {
         lista.push(idStr);
         localStorage.setItem(KEY_BLOCKED_CHARS, JSON.stringify(lista));
+        atualizarBotaoBloqueadosUI();
         return true;
       }
       return false;
@@ -10038,6 +11917,70 @@
       } else {
         registrarLog(fmtUtils("{name} já está na lista de bloqueados ({motivo}).", "{name} is already on the blocked list ({motivo}).", { name: person.name, motivo }));
       }
+    }
+    function atualizarProgressoConquistasUI() {
+      const labelEl = document.getElementById("char-autografos-progresso-label");
+      const faltaEl = document.getElementById("char-autografos-progresso-falta");
+      const fillEl = document.getElementById("char-autografos-progresso-fill");
+      const badgesWrap = document.getElementById("char-autografos-marcos-badges");
+      if (!labelEl || !faltaEl || !fillEl || !badgesWrap) return;
+      const celebradas = lerConquistasCelebradas();
+      const totalConhecido = typeof autografosTotaisPersonagem === "number" && !isNaN(autografosTotaisPersonagem) ? autografosTotaisPersonagem : null;
+      let proximoMarco = null;
+      if (totalConhecido !== null) {
+        proximoMarco = MARCOS_CONQUISTA_AUTOGRAFOS.find((m) => totalConhecido < m.meta) || null;
+      } else {
+        proximoMarco = MARCOS_CONQUISTA_AUTOGRAFOS.find((m) => !celebradas.includes(m.meta)) || null;
+      }
+      if (totalConhecido !== null) {
+        if (proximoMarco) {
+          const anteriorIdx = MARCOS_CONQUISTA_AUTOGRAFOS.indexOf(proximoMarco) - 1;
+          const baseAnterior = anteriorIdx >= 0 ? MARCOS_CONQUISTA_AUTOGRAFOS[anteriorIdx].meta : 0;
+          const spanTotal = Math.max(1, proximoMarco.meta - baseAnterior);
+          const progAtual = Math.max(0, totalConhecido - baseAnterior);
+          const pct = Math.min(100, Math.max(0, Math.round(progAtual / spanTotal * 100)));
+          const faltam = Math.max(0, proximoMarco.meta - totalConhecido);
+          labelEl.textContent = fmtUtils("Próximo marco: {m}", "Next milestone: {m}", { m: proximoMarco.meta });
+          faltaEl.textContent = fmtUtils("{tot} / {m} (faltam {f})", "{tot} / {m} ({f} left)", {
+            tot: totalConhecido,
+            m: proximoMarco.meta,
+            f: faltam
+          });
+          fillEl.style.width = `${pct}%`;
+        } else {
+          labelEl.textContent = tUtils("Todos os marcos (até 2000) concluídos!", "All milestones (up to 2000) reached!");
+          faltaEl.textContent = `${totalConhecido} ✓`;
+          fillEl.style.width = "100%";
+        }
+      } else {
+        const pendentes = MARCOS_CONQUISTA_AUTOGRAFOS.filter((m) => !celebradas.includes(m.meta));
+        if (pendentes.length === 0) {
+          labelEl.textContent = tUtils("Todos os marcos registrados!", "All milestones recorded!");
+          faltaEl.textContent = "2000 ✓";
+          fillEl.style.width = "100%";
+        } else {
+          labelEl.textContent = fmtUtils("Próximo marco: {m}", "Next milestone: {m}", { m: pendentes[0].meta });
+          faltaEl.textContent = tUtils("Total VIP indisponível", "VIP stats unavailable");
+          fillEl.style.width = `${Math.round((MARCOS_CONQUISTA_AUTOGRAFOS.length - pendentes.length) / MARCOS_CONQUISTA_AUTOGRAFOS.length * 100)}%`;
+        }
+      }
+      badgesWrap.innerHTML = "";
+      MARCOS_CONQUISTA_AUTOGRAFOS.forEach((marco) => {
+        const atingido = totalConhecido !== null && totalConhecido >= marco.meta || celebradas.includes(marco.meta);
+        const badge = document.createElement("span");
+        badge.textContent = atingido ? `${marco.meta}✓` : String(marco.meta);
+        badge.title = marco.titulo;
+        badge.style.cssText = [
+          "padding:2px 6px",
+          "border-radius:999px",
+          "font-size:10px",
+          "font-weight:700",
+          "border:1px solid " + (atingido ? marco.corBorda : "#394157"),
+          "background:" + (atingido ? marco.corBase : "#181b22"),
+          "color:" + (atingido ? "#ffffff" : "#94a3b8")
+        ].join(";");
+        badgesWrap.appendChild(badge);
+      });
     }
     function atualizarContadorUI() {
       const elColetados = document.getElementById("char-autografos-contador");
@@ -10052,6 +11995,7 @@
       if (elTotais) {
         elTotais.textContent = typeof autografosTotaisPersonagem === "number" && !isNaN(autografosTotaisPersonagem) ? String(autografosTotaisPersonagem) : "—";
       }
+      atualizarProgressoConquistasUI();
     }
     function atualizarStatusUI(texto, corBorda) {
       const statusBox = document.getElementById("char-autografos-status");
@@ -10269,10 +12213,38 @@
       });
       observer.observe(alvo, { childList: true, subtree: true });
     }
+    function obterIdPersonagemAtualConfiavel(doc = document) {
+      const root = doc || document;
+      if (root && typeof root.querySelector === "function") {
+        const ddl = root.querySelector('#ctl00_cphTopColumn_ctl00_ddlCharacters, select[id$="_ucCharacterBar_ddlCurrentCharacter"], select[id*="ddlCharacter" i]');
+        if (ddl && ddl.options && ddl.selectedIndex >= 0) {
+          const val = String(ddl.options[ddl.selectedIndex]?.value || "").trim();
+          if (val && val !== "0" && val !== "-1") {
+            charIdCache = val.replace(/[^a-zA-Z0-9_-]/g, "");
+            return charIdCache;
+          }
+        }
+        const idHolder = limparTexto2(root.querySelector(".idHolder"));
+        if (/^\d+$/.test(idHolder)) {
+          charIdCache = idHolder;
+          return charIdCache;
+        }
+      }
+      const path = String(window.location?.pathname || "");
+      if (/^\/World\/Popmundo\.aspx\/Character$/i.test(path.replace(/\/+$/, "")) && root) {
+        const links = Array.from(root.querySelectorAll('#ppm-sidemenu a[href*="/Character/"]'));
+        for (const a of links) {
+          const m = String(a.getAttribute("href") || "").match(/\/Character\/[^/]+\/(\d+)/i);
+          if (m && m[1]) {
+            charIdCache = m[1];
+            return charIdCache;
+          }
+        }
+      }
+      return charIdCache || "default";
+    }
     function obterChaveConquistasChar() {
-      const idHolder = limparTexto2(document.querySelector(".idHolder"));
-      const sufixo = /^\d+$/.test(idHolder) ? idHolder : "default";
-      return `${KEY_CONQUISTAS_CELEBRADAS_PREFIX}${sufixo}`;
+      return `${KEY_CONQUISTAS_CELEBRADAS_PREFIX}${obterIdPersonagemAtualConfiavel(document)}`;
     }
     function lerConquistasCelebradas() {
       try {
@@ -10430,6 +12402,7 @@
       const textoGeralNotifs = Array.isArray(textosNotifs) ? textosNotifs.join(" ") : "";
       const baseAnterior = typeof totalAnterior === "number" ? totalAnterior : sessaoAnterior;
       const baseAtual = typeof novoTotal === "number" ? novoTotal : sessaoAtual;
+      const desbloqueadasAgora = [];
       for (const marco of MARCOS_CONQUISTA_AUTOGRAFOS) {
         if (celebradas.includes(marco.meta)) continue;
         const cruzouMetaPorTotal = typeof baseAnterior === "number" && typeof baseAtual === "number" && baseAnterior < marco.meta && baseAtual >= marco.meta;
@@ -10438,8 +12411,20 @@
           marcarConquistaCelebrada(marco.meta);
           exibirToastConquista(marco, typeof baseAtual === "number" ? baseAtual : marco.meta);
           registrarLog(`Conquista desbloqueada: "${marco.titulo}"!`);
+          desbloqueadasAgora.push(marco);
+          const charNome = obterNomePersonagemAtual();
+          const totalFmt = typeof baseAtual === "number" ? baseAtual : marco.meta;
+          notificarTelegramAutografosSeAtivo(
+            "conquista",
+            `🏆 <b>Popmundo · ${escaparHtmlLocal(charNome)}</b>
+Conquista desbloqueada: <b>${escaparHtmlLocal(marco.titulo)}</b> (${totalFmt} autógrafos)!`
+          );
         }
       }
+      if (desbloqueadasAgora.length > 0) {
+        atualizarProgressoConquistasUI();
+      }
+      return desbloqueadasAgora;
     }
     function extrairTotalAutografosVIPDeDoc(doc) {
       if (!doc || !doc.body) return null;
@@ -10477,10 +12462,33 @@
       );
       return Array.from(new Set(urls));
     }
+    function sincronizarMarcosJaConquistadosDeDocConquistas(docConquistas) {
+      if (!docConquistas || !docConquistas.body) return 0;
+      const texto = limparTexto2(docConquistas.body);
+      if (!texto) return 0;
+      let adicionados = 0;
+      for (const marco of MARCOS_CONQUISTA_AUTOGRAFOS) {
+        const padroes = [
+          marco.titulo,
+          marco.meta === 1 ? "Coletei meu primeiro autógrafo" : `Coletei ${marco.meta} autógrafos`,
+          marco.meta === 1 ? "Collected my first autograph" : `Collected ${marco.meta} autographs`
+        ];
+        if (padroes.some((p) => new RegExp(escaparRegex(p), "i").test(texto))) {
+          const antes = lerConquistasCelebradas().includes(marco.meta);
+          marcarConquistaCelebrada(marco.meta);
+          if (!antes) adicionados++;
+        }
+      }
+      return adicionados;
+    }
     async function verificarAutografosTotaisInicial() {
+      obterIdPersonagemAtualConfiavel(document);
       let total = extrairTotalAutografosVIPDeDoc(document);
       if (typeof total === "number") {
         autografosTotaisPersonagem = total;
+        MARCOS_CONQUISTA_AUTOGRAFOS.forEach((m) => {
+          if (total >= m.meta) marcarConquistaCelebrada(m.meta);
+        });
         atualizarContadorUI();
         registrarLog(`Autógrafos totais do personagem (VIP): ${autografosTotaisPersonagem}`);
         return autografosTotaisPersonagem;
@@ -10489,15 +12497,26 @@
       for (const url of candidatosUrl) {
         try {
           const { doc } = await fetchPopmundo(url, { exigirColetaAtiva: false });
+          obterIdPersonagemAtualConfiavel(doc);
           total = extrairTotalAutografosVIPDeDoc(doc);
           if (typeof total === "number") {
             autografosTotaisPersonagem = total;
+            MARCOS_CONQUISTA_AUTOGRAFOS.forEach((m) => {
+              if (total >= m.meta) marcarConquistaCelebrada(m.meta);
+            });
             atualizarContadorUI();
             registrarLog(`Autógrafos totais do personagem (VIP): ${autografosTotaisPersonagem}`);
             return autografosTotaisPersonagem;
           }
         } catch (e) {
         }
+      }
+      try {
+        const linkAch = document.querySelector('a[href*="/Character/Achievements"]');
+        const urlAch = linkAch && linkAch.href ? linkAch.href : `${window.location.origin}/World/Popmundo.aspx/Character/Achievements`;
+        const { doc: docAch } = await fetchPopmundo(urlAch, { exigirColetaAtiva: false });
+        sincronizarMarcosJaConquistadosDeDocConquistas(docAch);
+      } catch (_) {
       }
       atualizarContadorUI();
       return null;
@@ -10928,6 +12947,27 @@
         url: respUso.url
       };
     }
+    function verificarConfirmacaoRapidaAutografo(docAposUso, pageNotifs = [], person = null) {
+      if (person && verificarMensagemNoDiario(docAposUso, person.name)) {
+        return true;
+      }
+      const listaNotifs = Array.isArray(pageNotifs) ? pageNotifs : [];
+      const notifDom = extrairNotificacoesPopmundo(docAposUso);
+      const textosTodos = [
+        ...listaNotifs.map((n) => n.text),
+        ...notifDom
+      ].filter(Boolean);
+      if (textosTodos.length === 0) return false;
+      const rxErroOuBloqueio = /(?:este item foi usado muito recentemente|this item was used too recently|precisa ter algum relacionamento|need to have some relationship|não permite que você use itens|allow you to use items|código de acesso|access code|erro|error|falha|failed|não foi possível|could not|cannot)/i;
+      if (listaNotifs.some((n) => Number(n.status) < 0) || textosTodos.some((t) => rxErroOuBloqueio.test(t))) {
+        return false;
+      }
+      const rxSucessoAutografo = /(?:você pode assinar isso aqui pra mim,\s*por favor\??|could you sign this for me,\s*please\??|can you sign this for me,\s*please\??|consegui um autógrafo|got (?:an|.*'s) autograph|coletei meu primeiro autógrafo|coletei \d+ autógrafos|collected my first autograph|collected \d+ autographs)/i;
+      if (textosTodos.some((t) => rxSucessoAutografo.test(t))) {
+        return true;
+      }
+      return listaNotifs.some((n) => Number(n.status) >= 0 && /aut[oó]grafo|autograph|assinar|sign/i.test(n.text));
+    }
     async function tentarColetarComLivro(docAtual, urlAtual, bookId, person) {
       const envio = await enviarUsoLivroFetch(docAtual, urlAtual, bookId);
       if (!envio.ok) {
@@ -10957,17 +12997,20 @@
         registrarLog(fmtUtils("Livro ID {id} ainda em cooldown ({min} min).", "Book ID {id} still on cooldown ({min} min).", { id: bookId, min: cdExato }));
         return { status: "cooldown", doc: docAposUso, url: envio.url, podeTentarOutroLivro: true };
       }
-      const checagemDiario = await confirmarAutografoNoDiario(docAposUso, person, textosNotifs);
-      if (typeof checagemDiario.cooldownMins === "number") {
-        const cdExato = registrarBloqueioCooldownLivro(bookId, checagemDiario.cooldownMins, envio.tentativaMs);
-        registrarLog(fmtUtils("Livro ID {id} ainda em cooldown ({min} min).", "Book ID {id} still on cooldown ({min} min).", { id: bookId, min: cdExato }));
-        return { status: "cooldown", doc: docAposUso, url: envio.url, podeTentarOutroLivro: true };
-      }
-      if (!checagemDiario.confirmado) {
-        const avisoTexto = checagemDiario.avisos.length > 0 ? fmtUtils(" | Aviso do jogo: {a}", " | Game notice: {a}", { a: checagemDiario.avisos.join(" / ") }) : "";
-        registrarLog(fmtUtils("Sem registro no Diário para {name} (Livro ID: {id}){aviso}.", "No Diary entry for {name} (Book ID: {id}){aviso}.", { name: person.name, id: bookId, aviso: avisoTexto }));
-        const aindaTemSelect = Boolean(docAposUso && docAposUso.querySelector("#ctl00_cphTopColumn_ctl00_ddlUseItem"));
-        return { status: "falha", doc: docAposUso, url: envio.url, podeTentarOutroLivro: aindaTemSelect };
+      const confirmadoRapido = verificarConfirmacaoRapidaAutografo(docAposUso, pageNotifs, person);
+      if (!confirmadoRapido) {
+        const checagemDiario = await confirmarAutografoNoDiario(docAposUso, person, textosNotifs);
+        if (typeof checagemDiario.cooldownMins === "number") {
+          const cdExato = registrarBloqueioCooldownLivro(bookId, checagemDiario.cooldownMins, envio.tentativaMs);
+          registrarLog(fmtUtils("Livro ID {id} ainda em cooldown ({min} min).", "Book ID {id} still on cooldown ({min} min).", { id: bookId, min: cdExato }));
+          return { status: "cooldown", doc: docAposUso, url: envio.url, podeTentarOutroLivro: true };
+        }
+        if (!checagemDiario.confirmado) {
+          const avisoTexto = checagemDiario.avisos.length > 0 ? fmtUtils(" | Aviso do jogo: {a}", " | Game notice: {a}", { a: checagemDiario.avisos.join(" / ") }) : "";
+          registrarLog(fmtUtils("Sem registro no Diário para {name} (Livro ID: {id}){aviso}.", "No Diary entry for {name} (Book ID: {id}){aviso}.", { name: person.name, id: bookId, aviso: avisoTexto }));
+          const aindaTemSelect = Boolean(docAposUso && docAposUso.querySelector("#ctl00_cphTopColumn_ctl00_ddlUseItem"));
+          return { status: "falha", doc: docAposUso, url: envio.url, podeTentarOutroLivro: aindaTemSelect };
+        }
       }
       if (!firstBookTimestamp) {
         firstBookTimestamp = envio.tentativaMs;
@@ -10981,14 +13024,50 @@
       }
       salvarResumoAutografosSessao(autografosColetadosSessao);
       atualizarContadorUI();
-      verificarConquistasAutografoAtingidas(
+      const conquistasAtingidas = verificarConquistasAutografoAtingidas(
         totalAnterior,
         autografosTotaisPersonagem,
         textosNotifs,
         sessaoAnterior,
         autografosColetadosSessao
       );
-      return { status: "ok", doc: docAposUso, url: envio.url };
+      const cfgAtual = lerConfigAutografos();
+      let motivoParada = null;
+      if (cfgAtual.pararAoDesbloquearConquista && conquistasAtingidas.length > 0) {
+        motivoParada = {
+          tipo: "conquista",
+          titulo: conquistasAtingidas[0].titulo
+        };
+      } else if (cfgAtual.metaSessao > 0 && autografosColetadosSessao >= cfgAtual.metaSessao) {
+        motivoParada = {
+          tipo: "meta",
+          meta: cfgAtual.metaSessao
+        };
+      }
+      if (motivoParada) {
+        continuaColeta = false;
+        const charNome = obterNomePersonagemAtual();
+        if (motivoParada.tipo === "conquista") {
+          const msg = fmtUtils('Parada automática: conquista "{t}" desbloqueada!', 'Auto-stopped: achievement "{t}" unlocked!', { t: motivoParada.titulo });
+          atualizarStatusUI(msg, "#eab308");
+          registrarLog(msg);
+          notificarTelegramAutografosSeAtivo(
+            "meta_parada",
+            `⏹️ <b>Popmundo · ${escaparHtmlLocal(charNome)}</b>
+Coleta parada após desbloquear: <b>${escaparHtmlLocal(motivoParada.titulo)}</b> (Sessão: ${autografosColetadosSessao}).`
+          );
+        } else {
+          const msg = fmtUtils("Meta da sessão atingida ({n} autógrafo(s))!", "Session goal reached ({n} autograph(s))!", { n: motivoParada.meta });
+          atualizarStatusUI(msg, "#34d399");
+          registrarLog(msg);
+          notificarTelegramAutografosSeAtivo(
+            "meta_parada",
+            `🎯 <b>Popmundo · ${escaparHtmlLocal(charNome)}</b>
+Meta de autógrafos atingida: <b>${autografosColetadosSessao}/${motivoParada.meta}</b>!`
+          );
+        }
+      }
+      return { status: "ok", doc: docAposUso, url: envio.url, parouPorMeta: Boolean(motivoParada) };
     }
     async function aguardarNoLocalAteProximoLivro(person, bookIds) {
       while (continuaColeta) {
@@ -11213,6 +13292,11 @@
           if (err.sessaoExpirada) {
             continuaColeta = false;
             atualizarStatusUI(tUtils("Sessão expirada. Faça login novamente.", "Session expired. Please log in again."), "#ef4444");
+            notificarTelegramAutografosSeAtivo(
+              "meta_parada",
+              `🔑 <b>Popmundo · ${escaparHtmlLocal(obterNomePersonagemAtual())}</b>
+Coletor de autógrafos parado: sessão expirada.`
+            );
             break;
           }
           atualizarStatusUI(tUtils("Erro na coleta. Tentando novamente em 15s...", "Collection error. Retrying in 15s..."), "#ef4444");
@@ -11371,11 +13455,64 @@
       resumoGrid.appendChild(cardColetados);
       resumoGrid.appendChild(cardLivros);
       const cardTotais = document.createElement("div");
-      cardTotais.style.cssText = "background:#232836;border:1px solid #394157;border-radius:7px;padding:7px 8px;margin-bottom:8px;text-align:center;";
+      cardTotais.style.cssText = "background:#232836;border:1px solid #394157;border-radius:7px;padding:7px 8px;margin-bottom:6px;text-align:center;";
       cardTotais.innerHTML = `
             <strong id="char-autografos-totais" style="display:block;font-size:16px;color:#fbbf24;">—</strong>
             <span style="font-size:10px;color:#d1d5db;">${tUtils("Autógrafos totais do personagem", "Character total autographs")}</span>
         `;
+      const cardProgresso = document.createElement("div");
+      cardProgresso.id = "char-autografos-progresso-box";
+      cardProgresso.className = "pmw-card";
+      cardProgresso.style.cssText = "background:#232836;border:1px solid #394157;border-radius:7px;padding:7px 8px;margin-bottom:8px;";
+      cardProgresso.innerHTML = `
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:4px;font-size:10.5px;">
+                <span id="char-autografos-progresso-label" style="font-weight:700;color:#e5e7eb;">${tUtils("Próximo marco: —", "Next milestone: —")}</span>
+                <span id="char-autografos-progresso-falta" class="pmw-muted" style="color:#cbd5e1;font-weight:600;">—</span>
+            </div>
+            <div style="width:100%;height:7px;background:#12151d;border:1px solid #394157;border-radius:999px;overflow:hidden;margin-bottom:6px;">
+                <div id="char-autografos-progresso-fill" style="width:0%;height:100%;background:linear-gradient(90deg, #a78bfa, #f59e0b);transition:width 0.25s ease;"></div>
+            </div>
+            <div id="char-autografos-marcos-badges" style="display:flex;flex-wrap:wrap;justify-content:center;gap:4px;"></div>
+        `;
+      const cfgInicial = lerConfigAutografos();
+      const boxMetas = document.createElement("div");
+      boxMetas.id = "char-autografos-meta-box";
+      boxMetas.className = "pmw-card";
+      boxMetas.style.cssText = "background:#1e2330;border:1px solid #394157;border-radius:7px;padding:7px 8px;margin-bottom:8px;display:flex;flex-direction:column;gap:5px;";
+      const linhaMetaQtd = document.createElement("div");
+      linhaMetaQtd.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:8px;";
+      const lblMetaQtd = document.createElement("label");
+      lblMetaQtd.textContent = tUtils("Meta na sessão (0 = sem limite):", "Session goal (0 = unlimited):");
+      lblMetaQtd.style.cssText = "font-size:10.5px;font-weight:600;color:#e5e7eb;";
+      const inputMetaQtd = document.createElement("input");
+      inputMetaQtd.id = "char-autografos-meta-sessao";
+      inputMetaQtd.type = "number";
+      inputMetaQtd.min = "0";
+      inputMetaQtd.step = "1";
+      inputMetaQtd.value = String(cfgInicial.metaSessao || 0);
+      inputMetaQtd.style.cssText = "width:68px;padding:3px 6px;background:#12151d;color:#ffffff;border:1px solid #444c61;border-radius:5px;font-size:11px;text-align:center;";
+      linhaMetaQtd.appendChild(lblMetaQtd);
+      linhaMetaQtd.appendChild(inputMetaQtd);
+      const lblPararConquista = document.createElement("label");
+      lblPararConquista.style.cssText = "display:flex;align-items:center;gap:6px;font-size:10.5px;color:#d1d5db;cursor:pointer;";
+      const chkPararConquista = document.createElement("input");
+      chkPararConquista.id = "char-autografos-parar-conquista";
+      chkPararConquista.type = "checkbox";
+      chkPararConquista.checked = Boolean(cfgInicial.pararAoDesbloquearConquista);
+      const txtPararConquista = document.createElement("span");
+      txtPararConquista.textContent = tUtils("Parar ao desbloquear próxima conquista", "Stop when next achievement unlocks");
+      lblPararConquista.appendChild(chkPararConquista);
+      lblPararConquista.appendChild(txtPararConquista);
+      inputMetaQtd.onchange = () => {
+        const valNum = Math.max(0, parseInt(inputMetaQtd.value || "0", 10) || 0);
+        inputMetaQtd.value = String(valNum);
+        salvarConfigAutografos({ metaSessao: valNum });
+      };
+      chkPararConquista.onchange = () => {
+        salvarConfigAutografos({ pararAoDesbloquearConquista: Boolean(chkPararConquista.checked) });
+      };
+      boxMetas.appendChild(linhaMetaQtd);
+      boxMetas.appendChild(lblPararConquista);
       const linhaBotoesPrincipais = document.createElement("div");
       linhaBotoesPrincipais.style.cssText = "display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:6px;";
       const btnIniciar = document.createElement("button");
@@ -11412,8 +13549,13 @@
       linhaBotoesPrincipais.appendChild(btnIniciar);
       linhaBotoesPrincipais.appendChild(btnParar);
       const btnLimparBloqueados = document.createElement("button");
+      btnLimparBloqueados.id = "char-autografos-btn-limpar-bloqueados";
       btnLimparBloqueados.type = "button";
-      btnLimparBloqueados.textContent = tUtils("Limpar chars bloqueados", "Clear blocked chars");
+      btnLimparBloqueados.textContent = fmtUtils(
+        "Limpar chars bloqueados ({n})",
+        "Clear blocked chars ({n})",
+        { n: obterCharsBloqueados().length }
+      );
       btnLimparBloqueados.style.cssText = [
         "width:100%",
         "padding:5px 9px",
@@ -11426,6 +13568,106 @@
         "font-size:11px",
         "font-weight:600"
       ].join(";");
+      const detailsTelegram = document.createElement("details");
+      detailsTelegram.id = "char-autografos-telegram-details";
+      detailsTelegram.className = "pmw-card";
+      detailsTelegram.style.cssText = "background:#1e2330;border:1px solid #394157;border-radius:7px;padding:6px 8px;margin-bottom:8px;";
+      const summaryTelegram = document.createElement("summary");
+      summaryTelegram.textContent = tUtils("📢 Notificações via Telegram", "📢 Telegram notifications");
+      summaryTelegram.style.cssText = "font-size:11px;font-weight:700;color:#e5e7eb;cursor:pointer;user-select:none;";
+      detailsTelegram.appendChild(summaryTelegram);
+      const bodyTg = document.createElement("div");
+      bodyTg.style.cssText = "margin-top:7px;display:flex;flex-direction:column;gap:5px;";
+      const lblTgAtivo = document.createElement("label");
+      lblTgAtivo.style.cssText = "display:flex;align-items:center;gap:6px;font-size:10.5px;font-weight:600;color:#e5e7eb;cursor:pointer;";
+      const chkTgAtivo = document.createElement("input");
+      chkTgAtivo.id = "char-autografos-tg-enabled";
+      chkTgAtivo.type = "checkbox";
+      chkTgAtivo.checked = Boolean(cfgInicial.tgEnabled);
+      lblTgAtivo.appendChild(chkTgAtivo);
+      lblTgAtivo.appendChild(document.createTextNode(tUtils("Ativar avisos no Telegram", "Enable Telegram alerts")));
+      const rowTgCreds = document.createElement("div");
+      rowTgCreds.style.cssText = "display:grid;grid-template-columns:1fr 1fr;gap:5px;";
+      const inputTgToken = document.createElement("input");
+      inputTgToken.id = "char-autografos-tg-token";
+      inputTgToken.type = "password";
+      inputTgToken.placeholder = "Bot Token";
+      inputTgToken.value = cfgInicial.tgBotToken || "";
+      inputTgToken.style.cssText = "width:100%;padding:4px 6px;background:#12151d;color:#ffffff;border:1px solid #444c61;border-radius:5px;font-size:10.5px;box-sizing:border-box;";
+      const inputTgChat = document.createElement("input");
+      inputTgChat.id = "char-autografos-tg-chat";
+      inputTgChat.type = "text";
+      inputTgChat.placeholder = "Chat ID";
+      inputTgChat.value = cfgInicial.tgChatId || "";
+      inputTgChat.style.cssText = "width:100%;padding:4px 6px;background:#12151d;color:#ffffff;border:1px solid #444c61;border-radius:5px;font-size:10.5px;box-sizing:border-box;";
+      rowTgCreds.appendChild(inputTgToken);
+      rowTgCreds.appendChild(inputTgChat);
+      const rowTgOpts = document.createElement("div");
+      rowTgOpts.style.cssText = "display:flex;flex-wrap:wrap;gap:8px;font-size:10px;color:#cbd5e1;";
+      const lblTgConq = document.createElement("label");
+      lblTgConq.style.cssText = "display:inline-flex;align-items:center;gap:4px;cursor:pointer;";
+      const chkTgConq = document.createElement("input");
+      chkTgConq.id = "char-autografos-tg-conq";
+      chkTgConq.type = "checkbox";
+      chkTgConq.checked = Boolean(cfgInicial.tgNotifyConquistas);
+      lblTgConq.appendChild(chkTgConq);
+      lblTgConq.appendChild(document.createTextNode(tUtils("Conquistas", "Achievements")));
+      const lblTgMeta = document.createElement("label");
+      lblTgMeta.style.cssText = "display:inline-flex;align-items:center;gap:4px;cursor:pointer;";
+      const chkTgMeta = document.createElement("input");
+      chkTgMeta.id = "char-autografos-tg-meta";
+      chkTgMeta.type = "checkbox";
+      chkTgMeta.checked = Boolean(cfgInicial.tgNotifyMetaOuParada);
+      lblTgMeta.appendChild(chkTgMeta);
+      lblTgMeta.appendChild(document.createTextNode(tUtils("Meta / Parada", "Goal / Stop")));
+      rowTgOpts.appendChild(lblTgConq);
+      rowTgOpts.appendChild(lblTgMeta);
+      const btnTestarTg = document.createElement("button");
+      btnTestarTg.id = "char-autografos-tg-test";
+      btnTestarTg.type = "button";
+      btnTestarTg.textContent = tUtils("📨 Testar Telegram", "📨 Test Telegram");
+      btnTestarTg.style.cssText = "width:100%;padding:4px 8px;background:#282f40;color:#e5e7eb;border:1px solid #454f69;border-radius:5px;font-size:10.5px;font-weight:700;cursor:pointer;";
+      function persistirConfigTelegram() {
+        salvarConfigAutografos({
+          tgEnabled: Boolean(chkTgAtivo.checked),
+          tgBotToken: String(inputTgToken.value || "").trim(),
+          tgChatId: String(inputTgChat.value || "").trim(),
+          tgNotifyConquistas: Boolean(chkTgConq.checked),
+          tgNotifyMetaOuParada: Boolean(chkTgMeta.checked)
+        });
+      }
+      [chkTgAtivo, chkTgConq, chkTgMeta].forEach((el) => {
+        el.onchange = persistirConfigTelegram;
+      });
+      [inputTgToken, inputTgChat].forEach((el) => {
+        el.onchange = persistirConfigTelegram;
+      });
+      btnTestarTg.onclick = async () => {
+        persistirConfigTelegram();
+        const cfg = lerConfigAutografos();
+        btnTestarTg.disabled = true;
+        try {
+          await enviarMensagemTelegramAutografos(
+            cfg.tgBotToken,
+            cfg.tgChatId,
+            `✅ <b>Popmundo Utils · Coletor de Autógrafos</b>
+${escaparHtmlLocal(tUtils("Teste de conexão Telegram realizado com sucesso!", "Telegram connection test succeeded!"))}`
+          );
+          registrarLog(tUtils("Teste do Telegram enviado com sucesso!", "Telegram test message sent!"));
+          atualizarStatusUI(tUtils("Telegram conectado com sucesso!", "Telegram connected successfully!"), "#34d399");
+        } catch (err) {
+          const msg = err?.message || tUtils("Erro ao testar Telegram.", "Telegram test error.");
+          registrarLog(fmtUtils("Erro no teste do Telegram: {msg}", "Telegram test error: {msg}", { msg }));
+          atualizarStatusUI(msg, "#ef4444");
+        } finally {
+          btnTestarTg.disabled = false;
+        }
+      };
+      bodyTg.appendChild(lblTgAtivo);
+      bodyTg.appendChild(rowTgCreds);
+      bodyTg.appendChild(rowTgOpts);
+      bodyTg.appendChild(btnTestarTg);
+      detailsTelegram.appendChild(bodyTg);
       const logArea = document.createElement("textarea");
       logArea.id = "char-autografos-log";
       logArea.readOnly = true;
@@ -11444,7 +13686,8 @@
         "resize:vertical"
       ].join(";");
       const tituloLogLivros = document.createElement("div");
-      tituloLogLivros.textContent = tUtils("Livros (ID e 1º uso)", "Books (ID and 1st use)");
+      tituloLogLivros.id = "char-autografos-livros-titulo";
+      tituloLogLivros.textContent = tUtils("Livros (ID, status e cooldown)", "Books (ID, status & cooldown)");
       tituloLogLivros.style.cssText = [
         "margin-top:8px",
         "margin-bottom:4px",
@@ -11496,14 +13739,18 @@
       };
       btnLimparBloqueados.onclick = () => {
         localStorage.removeItem(KEY_BLOCKED_CHARS);
+        atualizarBotaoBloqueadosUI();
         registrarLog(tUtils('Lista "chars-block-itens" limpa com sucesso.', "Blocked characters list cleared."));
         atualizarStatusUI(tUtils("Lista de chars bloqueados limpa.", "Blocked chars list cleared."), "#7dd3fc");
       };
       corpo.appendChild(statusBox);
       corpo.appendChild(resumoGrid);
       corpo.appendChild(cardTotais);
+      corpo.appendChild(cardProgresso);
+      corpo.appendChild(boxMetas);
       corpo.appendChild(linhaBotoesPrincipais);
       corpo.appendChild(btnLimparBloqueados);
+      corpo.appendChild(detailsTelegram);
       corpo.appendChild(logArea);
       corpo.appendChild(tituloLogLivros);
       corpo.appendChild(logLivrosArea);
@@ -11511,6 +13758,19 @@
       painel.appendChild(cabecalho);
       painel.appendChild(corpo);
       alvoMontagem.appendChild(painel);
+      atualizarProgressoConquistasUI();
+      atualizarBotaoBloqueadosUI();
+      if (timerLivrosCooldownId) clearInterval(timerLivrosCooldownId);
+      timerLivrosCooldownId = setInterval(() => {
+        if (!document.getElementById("char-autografos-log-livros")) {
+          clearInterval(timerLivrosCooldownId);
+          timerLivrosCooldownId = null;
+          return;
+        }
+        if (registroLivros.size > 0) {
+          renderizarLogLivros();
+        }
+      }, 1e3);
       await verificarAutografosTotaisInicial();
       await detectarQuantidadeLivros();
       if (document.getElementById("char-coletor-autografos-painel")) {
@@ -11522,6 +13782,10 @@
     }
     function desmontar() {
       continuaColeta = false;
+      if (timerLivrosCooldownId) {
+        clearInterval(timerLivrosCooldownId);
+        timerLivrosCooldownId = null;
+      }
       const painel = document.getElementById("char-coletor-autografos-painel");
       if (painel && painel.parentNode) {
         painel.parentNode.removeChild(painel);
@@ -44857,7 +47121,7 @@ ${locMode}`;
     const host = obterHostCompartilhado();
     if (host.__pmUtilsComplementosLoaded) return;
     host.__pmUtilsComplementosLoaded = true;
-    const versaoComp = true ? "1.7.133" : "1.7.125";
+    const versaoComp = true ? "1.7.146" : "1.7.125";
     host.__pmUtilsCompVersion = versaoComp;
     try {
       const pendenciaComp = verificarPendenciaAtualizacao("complementos", versaoComp);

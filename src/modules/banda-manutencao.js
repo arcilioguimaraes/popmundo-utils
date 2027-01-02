@@ -11,6 +11,7 @@ export function criarModuloManutencaoBanda() {
     const COOLDOWN_MS = 1500;
     const ID_JANELA_MODULO = 'popmundo-modulo-manutencao-banda';
     const ID_MODAL_FUNDOS = 'popmundo-banda-fundos-modal';
+    const ID_MODAL_POWER_BOOST = 'popmundo-banda-power-boost-modal';
     let manutencaoRodando = false;
     let instanciaAtiva = null;
     let infoBandaSalva = null;
@@ -137,9 +138,10 @@ export function criarModuloManutencaoBanda() {
         return matchFallback && matchFallback[1] ? matchFallback[1].trim() : '';
     }
 
-    function extrairIdArtistaDeDocumento(doc, pathnameAtual = '') {
+    function extrairIdArtistaDeDocumento(doc, pathnameAtual = '', permitirConteudoPrincipal = false) {
+        const reRotaArtista = /\/Artist\/(?:(?:Equipment|Vehicle|Crew|PastPerformances|UpcomingPerformances)\/)?(\d+)(?:$|[?#\/])/i;
         if (pathnameAtual) {
-            const matchPath = String(pathnameAtual).match(/\/Artist\/(?:Equipment|Vehicle|Crew|PastPerformances|UpcomingPerformances|PerformanceDetails)?\/?(\d+)(?:$|[?#\/])/i);
+            const matchPath = String(pathnameAtual).match(reRotaArtista);
             if (matchPath && matchPath[1]) return matchPath[1];
         }
 
@@ -156,30 +158,57 @@ export function criarModuloManutencaoBanda() {
             const linksMenu = Array.from(doc.querySelectorAll(sel));
             for (const a of linksMenu) {
                 const href = String(a.getAttribute('href') || a.href || '');
-                const m = href.match(/\/Artist\/(?:Equipment|Vehicle|Crew|PastPerformances|UpcomingPerformances|PerformanceDetails)?\/?(\d+)(?:$|[?#])/i);
+                const m = href.match(reRotaArtista);
                 if (m && m[1]) return m[1];
             }
         }
 
-        const linksBandaPerfil = Array.from(doc.querySelectorAll('#ctl00_cphLeftColumn a[href*="/Artist/"], #ppm-content a[href*="/Artist/"]'));
-        for (const a of linksBandaPerfil) {
-            const href = String(a.getAttribute('href') || a.href || '');
-            const m = href.match(/\/Artist\/(\d+)(?:$|[?#])/i);
-            if (m && m[1]) return m[1];
+        if (permitirConteudoPrincipal) {
+            const linksBandaPerfil = Array.from(doc.querySelectorAll('#ctl00_cphLeftColumn a[href*="/Artist/"], #ppm-content a[href*="/Artist/"]'));
+            for (const a of linksBandaPerfil) {
+                const href = String(a.getAttribute('href') || a.href || '');
+                const m = href.match(/\/Artist\/(\d+)(?:$|[?#])/i);
+                if (m && m[1]) return m[1];
+            }
         }
 
         return '';
     }
 
-    function extrairIdPersonagemAtual() {
-        const matchPath = window.location.pathname.match(/\/Character\/(?:Offers|Items|Relationships|Skills|Diary|Economy|Agenda|Attributes|Statistics|Blog|Bookmarks)?\/?(\d+)(?:$|[?#\/])/i);
-        if (matchPath && matchPath[1]) return matchPath[1];
+    function ehPaginaProprioPersonagem(doc = document, pathnameAtual = window.location.pathname) {
+        if (!doc) return false;
+        const sidemenu = doc.getElementById('ppm-sidemenu');
+        if (sidemenu) {
+            return Boolean(sidemenu.querySelector('a[href*="/Character/Focus"], a[href*="/Character/Improve"], a[href*="/Character/Items"], a[href*="/Character/Economy"]'));
+        }
+        return /^\/World\/Popmundo\.aspx\/Character\/?$/i.test(String(pathnameAtual || ''));
+    }
 
-        const linksMenu = Array.from(document.querySelectorAll('#ppm-sidemenu a[href*="/Character/"], #ctl00_cphRightColumn a[href*="/Character/"], .sidemenu a[href*="/Character/"], .menu a[href*="/Character/"]'));
-        for (const a of linksMenu) {
-            const href = String(a.getAttribute('href') || a.href || '');
-            const m = href.match(/\/Character\/(?:Offers|Items|Relationships|Skills|Diary|Economy|Agenda|Attributes|Statistics|Blog|Bookmarks)?\/?(\d+)(?:$|[?#])/i);
-            if (m && m[1]) return m[1];
+    function extrairIdPersonagemAtual() {
+        const selectChar = document.querySelector(
+            '#ctl00_cphTopColumn_ctl00_ddlCharacters, ' +
+            'select[id*="ddlCharacter" i], ' +
+            'select[name*="ddlCharacter" i], ' +
+            '#ppm-header select'
+        );
+        if (selectChar && selectChar.options && selectChar.selectedIndex >= 0) {
+            const opt = selectChar.options[selectChar.selectedIndex];
+            const valOpt = String(opt && opt.value ? opt.value : '').trim();
+            if (/^\d+$/.test(valOpt) && Number(valOpt) > 0) {
+                return valOpt;
+            }
+        }
+
+        if (ehPaginaProprioPersonagem(document, window.location.pathname)) {
+            const matchPath = window.location.pathname.match(/\/Character\/(?:Offers|Items|Relationships|Skills|Diary|Economy|Agenda|Attributes|Statistics|Blog|Bookmarks)?\/?(\d+)(?:$|[?#\/])/i);
+            if (matchPath && matchPath[1]) return matchPath[1];
+
+            const linksMenu = Array.from(document.querySelectorAll('#ppm-sidemenu a[href*="/Character/"], #ctl00_cphRightColumn a[href*="/Character/"], .sidemenu a[href*="/Character/"], .menu a[href*="/Character/"]'));
+            for (const a of linksMenu) {
+                const href = String(a.getAttribute('href') || a.href || '');
+                const m = href.match(/\/Character\/(?:Offers|Items|Relationships|Skills|Diary|Economy|Agenda|Attributes|Statistics|Blog|Bookmarks)?\/?(\d+)(?:$|[?#])/i);
+                if (m && m[1]) return m[1];
+            }
         }
 
         return '';
@@ -187,18 +216,18 @@ export function criarModuloManutencaoBanda() {
 
     function obterChaveContextoAtual() {
         const charId = extrairIdPersonagemAtual();
-        const artistIdDireto = extrairIdArtistaDeDocumento(document, window.location.pathname);
-        return `${charId || 'sem-char'}:${artistIdDireto || 'sem-artista'}`;
+        const artistIdDireto = extrairIdArtistaDeDocumento(document, window.location.pathname, false);
+        return `${charId || 'proprio-char'}:${artistIdDireto || 'via-char'}`;
     }
 
     async function resolverIdArtistaPersonagemAtual() {
-        const artistIdDireto = extrairIdArtistaDeDocumento(document, window.location.pathname);
+        const artistIdDireto = extrairIdArtistaDeDocumento(document, window.location.pathname, false);
         if (artistIdDireto) return artistIdDireto;
 
-        const charId = extrairIdPersonagemAtual();
-        const urlChar = charId
-            ? new URL(`/World/Popmundo.aspx/Character/${charId}`, window.location.origin).href
-            : new URL('/World/Popmundo.aspx/Character', window.location.origin).href;
+        // Sempre consulta /World/Popmundo.aspx/Character (sem ID da URL atual),
+        // pois se o usuário estiver vendo o perfil de outro personagem, a página sem ID
+        // continua abrindo o personagem logado e sua respectiva banda.
+        const urlChar = new URL('/World/Popmundo.aspx/Character', window.location.origin).href;
 
         try {
             const { html, urlFinal } = await buscarPaginaBackground(urlChar);
@@ -208,7 +237,7 @@ export function criarModuloManutencaoBanda() {
                 pathnameFinal = new URL(urlFinal, window.location.origin).pathname;
             } catch (_) {}
 
-            const artistIdChar = extrairIdArtistaDeDocumento(docChar, pathnameFinal);
+            const artistIdChar = extrairIdArtistaDeDocumento(docChar, pathnameFinal, true);
             if (artistIdChar) return artistIdChar;
         } catch (_) {}
 
@@ -238,9 +267,108 @@ export function criarModuloManutencaoBanda() {
         return new URL(rotaComId, window.location.origin).href;
     }
 
-    function extrairInfoBandaDoDocumento(doc) {
+    function normalizarPercentualPowerBoost(textoOuNum) {
+        const m = String(textoOuNum ?? '').match(/(\d{1,3})\s*%?/);
+        if (!m || !m[1]) return null;
+        const n = Math.max(0, Math.min(100, parseInt(m[1], 10)));
+        if (Number.isNaN(n)) return null;
+        return `${n}%`;
+    }
+
+    function extrairPercentualPowerBoost(doc) {
+        if (!doc || typeof doc.querySelector !== 'function') return null;
+
+        // 1) Card transformado na página do artista (.pm-as-card / .pm-as-boost-pct / .pm-as-boost-track)
+        const elPct = doc.querySelector('.pm-as-boost-pct');
+        if (elPct) {
+            const pct = normalizarPercentualPowerBoost(limparTextoLocal(elPct));
+            if (pct) return pct;
+        }
+
+        const elTrack = doc.querySelector('.pm-as-boost-track');
+        if (elTrack) {
+            const attrTitle = elTrack.getAttribute ? elTrack.getAttribute('title') : '';
+            const pctTitle = normalizarPercentualPowerBoost(attrTitle);
+            if (pctTitle) return pctTitle;
+            const fill = elTrack.querySelector ? elTrack.querySelector('.pm-as-boost-fill') : null;
+            const styleAttr = fill && fill.getAttribute ? fill.getAttribute('style') : '';
+            const mWidth = String(styleAttr || '').match(/width\s*:\s*(\d{1,3})\s*%/i);
+            if (mWidth && mWidth[1]) {
+                return normalizarPercentualPowerBoost(mWidth[1]);
+            }
+        }
+
+        // 2) Link oficial #ctl00_cphLeftColumn_ctl01_lnkBoost e seu container/linha de tabela
+        const lnkBoost = doc.querySelector('#ctl00_cphLeftColumn_ctl01_lnkBoost, a[href*="/Artist/Boost"]');
+        if (lnkBoost) {
+            const container = (typeof lnkBoost.closest === 'function' && lnkBoost.closest('.pm-as-card, tr, .box, td, div')) || lnkBoost.parentElement;
+            if (container) {
+                const txtCont = limparTextoLocal(container);
+                const mTxt = txtCont.match(/(\d{1,3})\s*%/);
+                if (mTxt && mTxt[1]) return normalizarPercentualPowerBoost(mTxt[1]);
+
+                const subEls = container.querySelectorAll ? Array.from(container.querySelectorAll('[title], [aria-valuenow], [style*="%"]')) : [];
+                for (const sub of subEls) {
+                    const candidatos = [
+                        sub.getAttribute ? sub.getAttribute('title') : '',
+                        sub.getAttribute ? sub.getAttribute('aria-valuenow') : '',
+                        sub.getAttribute ? sub.getAttribute('style') : ''
+                    ];
+                    for (const cand of candidatos) {
+                        const mCand = String(cand || '').match(/(\d{1,3})\s*%/);
+                        if (mCand && mCand[1]) return normalizarPercentualPowerBoost(mCand[1]);
+                    }
+                }
+            }
+        }
+
+        // 3) Página /Artist/Boost/<id> ou tabela padrão com "Power boost"
+        const scope = doc.querySelector('#ctl00_cphLeftColumn, #ppm-content') || doc.body;
+        if (scope && typeof scope.querySelectorAll === 'function') {
+            const elementosBoost = Array.from(scope.querySelectorAll('[id*="Boost" i], [class*="boost" i], [class*="progress" i], tr, p, div'));
+            for (const el of elementosBoost) {
+                if (!el || (el.children && el.children.length > 6)) continue;
+                const txt = limparTextoLocal(el);
+                const attrTitle = el.getAttribute ? el.getAttribute('title') : '';
+                const temContextoBoost = /power\s*boost/i.test(txt) || /boost/i.test(`${el.id || ''} ${el.className || ''}`);
+                if (!temContextoBoost) continue;
+
+                const mTxt = txt.match(/(\d{1,3})\s*%/);
+                if (mTxt && mTxt[1]) return normalizarPercentualPowerBoost(mTxt[1]);
+
+                const mTitle = String(attrTitle || '').match(/(\d{1,3})\s*%/);
+                if (mTitle && mTitle[1]) return normalizarPercentualPowerBoost(mTitle[1]);
+
+                const styleAttr = el.getAttribute ? el.getAttribute('style') : '';
+                const mStyle = String(styleAttr || '').match(/width\s*:\s*(\d{1,3})\s*%/i);
+                if (mStyle && mStyle[1]) return normalizarPercentualPowerBoost(mStyle[1]);
+            }
+        }
+
+        return null;
+    }
+
+    function encontrarUrlPowerBoost(doc, artistId = '') {
+        if (doc && typeof doc.querySelector === 'function') {
+            const lnkBoost = doc.querySelector('#ctl00_cphLeftColumn_ctl01_lnkBoost, a[href*="/Artist/Boost/"], a[href*="/Artist/Boost"]');
+            if (lnkBoost) {
+                const href = lnkBoost.getAttribute ? (lnkBoost.getAttribute('href') || lnkBoost.href) : lnkBoost.href;
+                if (href) {
+                    try {
+                        return new URL(href, window.location.origin).href;
+                    } catch (_) {}
+                }
+            }
+        }
+        if (artistId) {
+            return new URL(`/World/Popmundo.aspx/Artist/Boost/${artistId}`, window.location.origin).href;
+        }
+        return '';
+    }
+
+    function extrairInfoBandaDoDocumento(doc, artistId = '') {
         if (!doc) {
-            return { dinheiro: null, genero: null, ranking: null };
+            return { dinheiro: null, genero: null, ranking: null, powerBoost: null, urlPowerBoost: '' };
         }
 
         const scope = doc.querySelector('#ctl00_cphLeftColumn, #ppm-content') || doc.body;
@@ -295,7 +423,10 @@ export function criarModuloManutencaoBanda() {
             }
         }
 
-        return { dinheiro, genero, ranking };
+        const powerBoost = extrairPercentualPowerBoost(doc);
+        const urlPowerBoost = encontrarUrlPowerBoost(doc, artistId);
+
+        return { dinheiro, genero, ranking, powerBoost, urlPowerBoost };
     }
 
     function dinheiroEstaZerado(valorDinheiro) {
@@ -627,6 +758,103 @@ export function criarModuloManutencaoBanda() {
         };
     }
 
+    function listarCandidatosUrlPowerBoost(artistId, urlDescoberta = '') {
+        const candidatos = [];
+        const adicionar = (u) => {
+            if (!u) return;
+            try {
+                const abs = new URL(u, window.location.origin).href;
+                if (!candidatos.includes(abs)) candidatos.push(abs);
+            } catch (_) {}
+        };
+        adicionar(urlDescoberta);
+        if (artistId) {
+            adicionar(`/World/Popmundo.aspx/Artist/Boost/${artistId}`);
+        }
+        return candidatos;
+    }
+
+    function analisarPaginaPowerBoost(doc, urlBase = '', percentualFallback = '') {
+        const formGeral = doc.querySelector('form');
+        const selectEl = doc.querySelector('#ctl00_cphLeftColumn_ctl01_ddlBoostType, select[id*="ddlBoostType"], select[name*="ddlBoostType"]');
+
+        let btnEl = doc.querySelector('#ctl00_cphLeftColumn_ctl01_btnReleaseBoost, input[id*="btnReleaseBoost"], input[name*="btnReleaseBoost"], button[id*="btnReleaseBoost"]');
+        if (!btnEl) {
+            const botoes = Array.from(doc.querySelectorAll('input[type="submit"], input[type="button"], button'));
+            btnEl = botoes.find(el => /usar\s+power\s+boost|release\s+power\s+boost|use\s+power\s+boost/i.test(`${el.value || ''} ${el.textContent || ''}`)) || null;
+        }
+
+        const selectName = selectEl ? (selectEl.getAttribute('name') || selectEl.getAttribute('id') || '') : '';
+        const btnName = btnEl ? (btnEl.getAttribute('name') || btnEl.getAttribute('id') || '') : '';
+        const btnVal = btnEl ? (btnEl.getAttribute('value') || limparTextoLocal(btnEl) || 'Usar power boost!') : '';
+
+        const opcoes = selectEl
+            ? Array.from(selectEl.options || []).map(o => ({
+                value: String(o.value ?? ''),
+                text: limparTextoLocal(o),
+                disabled: Boolean(o.disabled)
+            }))
+            : [];
+
+        const temOpcaoValida = opcoes.some(o => o.value !== '' && o.value !== '0' && !o.disabled);
+        const podeUsar = Boolean(
+            selectEl &&
+            !selectEl.disabled &&
+            btnEl &&
+            !botaoEstaDesabilitado(btnEl) &&
+            selectName &&
+            btnName &&
+            temOpcaoValida
+        );
+
+        const percentual = extrairPercentualPowerBoost(doc) || normalizarPercentualPowerBoost(percentualFallback) || '';
+
+        let mensagemBloqueio = '';
+        if (!podeUsar) {
+            const caixas = Array.from(doc.querySelectorAll('#ppm-content .box, .box'));
+            for (const c of caixas) {
+                const txt = limparTextoLocal(c);
+                if (/power\s*boost/i.test(txt) && !/power\s*boost\s+atual/i.test(txt)) {
+                    mensagemBloqueio = txt;
+                    break;
+                }
+            }
+        }
+
+        return {
+            doc,
+            urlBase,
+            encontrouPagina: Boolean(percentual || selectEl || btnEl || /power\s*boost/i.test(limparTextoLocal(doc.querySelector('#ppm-content') || doc.body))),
+            form: (btnEl && btnEl.closest && btnEl.closest('form')) || (selectEl && selectEl.closest && selectEl.closest('form')) || formGeral,
+            percentual,
+            selectName,
+            btnName,
+            btnVal,
+            opcoes,
+            podeUsar,
+            mensagemBloqueio
+        };
+    }
+
+    function extrairNotificacaoSucessoHtml(htmlResposta) {
+        const docResp = parseHTML(htmlResposta);
+        const seletores = [
+            '.notification-success',
+            '.notificationSuccess',
+            '.notification-real',
+            '#ppm-notifications .notification',
+            '#ctl00_cphTopColumn_ctl00_divNotifications div'
+        ];
+        for (const sel of seletores) {
+            const el = docResp.querySelector(sel);
+            if (el) {
+                const txt = limparTextoLocal(el);
+                if (txt && txt.length > 2) return txt;
+            }
+        }
+        return '';
+    }
+
     function verificarErroNaRespostaHtml(htmlResposta) {
         const docResp = parseHTML(htmlResposta);
         const validationSummary = docResp.querySelector('.validation-summary-errors, [id*="ValidationSummary"]');
@@ -854,6 +1082,77 @@ export function criarModuloManutencaoBanda() {
         linhaInfoInferior.appendChild(balaoGenero.balao);
         linhaInfoInferior.appendChild(balaoRanking.balao);
 
+        const balaoPowerBoost = document.createElement('div');
+        balaoPowerBoost.id = 'pm-banda-power-boost-btn';
+        balaoPowerBoost.setAttribute('role', 'button');
+        balaoPowerBoost.setAttribute('tabindex', '0');
+        balaoPowerBoost.title = tUtils(
+            'Clique para abrir a janela do Power Boost do artista',
+            'Click to open the artist Power Boost window'
+        );
+        balaoPowerBoost.style.cssText = [
+            'background:rgba(113, 63, 18, 0.22)',
+            'border:1px solid rgba(250, 204, 21, 0.45)',
+            'border-radius:8px',
+            'padding:7px 9px',
+            'margin-bottom:8px',
+            'cursor:pointer',
+            'transition:transform 0.12s ease, filter 0.12s ease'
+        ].join(';');
+
+        const linhaTopoBoost = document.createElement('div');
+        linhaTopoBoost.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:5px;';
+
+        const rotuloBoost = document.createElement('span');
+        rotuloBoost.textContent = tUtils('⚡ Power Boost ▾', '⚡ Power Boost ▾');
+        rotuloBoost.style.cssText = 'font-size:10.5px;font-weight:700;color:#cbd5e1;';
+
+        const valorPowerBoostEl = document.createElement('strong');
+        valorPowerBoostEl.id = 'pm-banda-power-boost-val';
+        valorPowerBoostEl.textContent = '…';
+        valorPowerBoostEl.style.cssText = 'font-size:13px;font-weight:700;color:#facc15;';
+
+        linhaTopoBoost.appendChild(rotuloBoost);
+        linhaTopoBoost.appendChild(valorPowerBoostEl);
+
+        const trilhaBoostEl = document.createElement('div');
+        trilhaBoostEl.style.cssText = [
+            'width:100%',
+            'height:6px',
+            'background:#12151d',
+            'border:1px solid rgba(250, 204, 21, 0.35)',
+            'border-radius:999px',
+            'overflow:hidden',
+            'margin-bottom:4px'
+        ].join(';');
+
+        const preenchimentoBoostEl = document.createElement('div');
+        preenchimentoBoostEl.id = 'pm-banda-power-boost-fill';
+        preenchimentoBoostEl.style.cssText = [
+            'width:0%',
+            'height:100%',
+            'background:linear-gradient(90deg, #ca8a04, #facc15)',
+            'transition:width 0.2s ease'
+        ].join(';');
+        trilhaBoostEl.appendChild(preenchimentoBoostEl);
+
+        const dicaBoostEl = document.createElement('span');
+        dicaBoostEl.textContent = tUtils('Clique para abrir Power Boost', 'Click to open Power Boost');
+        dicaBoostEl.style.cssText = 'display:block;text-align:center;font-size:9.5px;font-weight:500;color:#94a3b8;';
+
+        balaoPowerBoost.appendChild(linhaTopoBoost);
+        balaoPowerBoost.appendChild(trilhaBoostEl);
+        balaoPowerBoost.appendChild(dicaBoostEl);
+
+        balaoPowerBoost.addEventListener('mouseenter', () => {
+            balaoPowerBoost.style.filter = 'brightness(1.08)';
+        });
+        balaoPowerBoost.addEventListener('mouseleave', () => {
+            balaoPowerBoost.style.filter = '';
+        });
+
+        linhaInfoInferior.style.marginBottom = '6px';
+
         const bannerPreShow = document.createElement('div');
         bannerPreShow.id = 'pm-banda-pre-show-alerta';
         bannerPreShow.style.cssText = 'display:none;border-radius:7px;padding:6px 9px;margin-bottom:8px;font-size:10.5px;line-height:1.35;font-weight:600;';
@@ -940,6 +1239,26 @@ export function criarModuloManutencaoBanda() {
 
             balaoGenero.val.textContent = info.genero || '—';
             balaoRanking.val.textContent = info.ranking || '—';
+
+            const pctNorm = normalizarPercentualPowerBoost(info.powerBoost);
+            const pctNum = pctNorm ? parseInt(pctNorm, 10) : 0;
+            valorPowerBoostEl.textContent = pctNorm || '—';
+            preenchimentoBoostEl.style.width = `${pctNorm ? pctNum : 0}%`;
+
+            if (pctNum >= 100) {
+                balaoPowerBoost.style.background = 'rgba(161, 98, 7, 0.28)';
+                balaoPowerBoost.style.borderColor = 'rgba(250, 204, 21, 0.85)';
+                valorPowerBoostEl.style.color = '#fde047';
+                preenchimentoBoostEl.style.background = 'linear-gradient(90deg, #eab308, #fef08a)';
+                dicaBoostEl.textContent = tUtils('Pronto! Clique para usar Power Boost', 'Ready! Click to use Power Boost');
+            } else {
+                balaoPowerBoost.style.background = 'rgba(113, 63, 18, 0.20)';
+                balaoPowerBoost.style.borderColor = 'rgba(250, 204, 21, 0.40)';
+                valorPowerBoostEl.style.color = '#facc15';
+                preenchimentoBoostEl.style.background = 'linear-gradient(90deg, #ca8a04, #facc15)';
+                dicaBoostEl.textContent = tUtils('Clique para abrir Power Boost', 'Click to open Power Boost');
+            }
+
             atualizarBannerPreShowETurne(info);
         }
 
@@ -960,6 +1279,21 @@ export function criarModuloManutencaoBanda() {
             }
         }
 
+        async function carregarPercentualPowerBoostFallback(artistId, urlDescoberta = '') {
+            const candidatos = listarCandidatosUrlPowerBoost(artistId, urlDescoberta);
+            for (const urlBoost of candidatos) {
+                try {
+                    const { html, urlFinal } = await buscarPaginaBackground(urlBoost);
+                    const docBoost = parseHTML(html);
+                    const pct = extrairPercentualPowerBoost(docBoost);
+                    if (pct) {
+                        return { powerBoost: pct, urlPowerBoost: urlFinal || urlBoost };
+                    }
+                } catch (_) {}
+            }
+            return { powerBoost: null, urlPowerBoost: urlDescoberta || '' };
+        }
+
         async function carregarInfoBandaNaAbertura() {
             const contextoAtual = obterChaveContextoAtual();
             if (infoBandaSalva && infoBandaSalva.contexto === contextoAtual) {
@@ -974,10 +1308,16 @@ export function criarModuloManutencaoBanda() {
                 const artistIdAtual = await resolverIdArtistaPersonagemAtual();
 
                 if (naPaginaArtista) {
-                    const dados = extrairInfoBandaDoDocumento(document);
+                    const dados = extrairInfoBandaDoDocumento(document, artistIdAtual);
                     const urlFundos = encontrarUrlFundos(document, artistIdAtual);
                     infoBandaSalva = { ...dados, artistId: artistIdAtual || null, urlFundos, equipStatus: null, contexto: contextoAtual };
                     aplicarInfoBanda(infoBandaSalva);
+                    if (!infoBandaSalva.powerBoost && artistIdAtual) {
+                        const boostFallback = await carregarPercentualPowerBoostFallback(artistIdAtual, infoBandaSalva.urlPowerBoost);
+                        if (boostFallback.powerBoost) infoBandaSalva.powerBoost = boostFallback.powerBoost;
+                        if (boostFallback.urlPowerBoost) infoBandaSalva.urlPowerBoost = boostFallback.urlPowerBoost;
+                        aplicarInfoBanda(infoBandaSalva);
+                    }
                     if (artistIdAtual) {
                         infoBandaSalva.equipStatus = await carregarStatusEquipPreShow(artistIdAtual);
                         aplicarInfoBanda(infoBandaSalva);
@@ -986,7 +1326,7 @@ export function criarModuloManutencaoBanda() {
                 }
 
                 if (!artistIdAtual) {
-                    infoBandaSalva = { dinheiro: null, genero: null, ranking: null, artistId: null, urlFundos: '', equipStatus: null, contexto: contextoAtual };
+                    infoBandaSalva = { dinheiro: null, genero: null, ranking: null, powerBoost: null, urlPowerBoost: '', artistId: null, urlFundos: '', equipStatus: null, contexto: contextoAtual };
                     aplicarInfoBanda(infoBandaSalva);
                     return;
                 }
@@ -994,29 +1334,40 @@ export function criarModuloManutencaoBanda() {
                 const urlArtista = new URL(`/World/Popmundo.aspx/Artist/${artistIdAtual}`, window.location.origin).href;
                 const { html } = await buscarPaginaBackground(urlArtista);
                 const docArtista = parseHTML(html);
-                const dados = extrairInfoBandaDoDocumento(docArtista);
+                const dados = extrairInfoBandaDoDocumento(docArtista, artistIdAtual);
                 const urlFundos = encontrarUrlFundos(docArtista, artistIdAtual);
                 infoBandaSalva = { ...dados, artistId: artistIdAtual, urlFundos, equipStatus: null, contexto: contextoAtual };
                 aplicarInfoBanda(infoBandaSalva);
+                if (!infoBandaSalva.powerBoost) {
+                    const boostFallback = await carregarPercentualPowerBoostFallback(artistIdAtual, infoBandaSalva.urlPowerBoost);
+                    if (boostFallback.powerBoost) infoBandaSalva.powerBoost = boostFallback.powerBoost;
+                    if (boostFallback.urlPowerBoost) infoBandaSalva.urlPowerBoost = boostFallback.urlPowerBoost;
+                    aplicarInfoBanda(infoBandaSalva);
+                }
                 infoBandaSalva.equipStatus = await carregarStatusEquipPreShow(artistIdAtual);
                 aplicarInfoBanda(infoBandaSalva);
             } catch (_) {
-                infoBandaSalva = { dinheiro: null, genero: null, ranking: null, artistId: null, urlFundos: '', equipStatus: null, contexto: contextoAtual };
+                infoBandaSalva = { dinheiro: null, genero: null, ranking: null, powerBoost: null, urlPowerBoost: '', artistId: null, urlFundos: '', equipStatus: null, contexto: contextoAtual };
                 aplicarInfoBanda(infoBandaSalva);
             } finally {
                 infoBandaColetando = false;
             }
         }
 
-        function fecharModalFundos() {
-            const modalAntigo = document.getElementById(ID_MODAL_FUNDOS);
+        function fecharModalPorId(idModal) {
+            const modalAntigo = document.getElementById(idModal);
             if (modalAntigo && modalAntigo.parentNode) {
                 modalAntigo.parentNode.removeChild(modalAntigo);
             }
         }
 
+        function fecharModalFundos() {
+            fecharModalPorId(ID_MODAL_FUNDOS);
+        }
+
         async function abrirModalFundos() {
             fecharModalFundos();
+            fecharModalPowerBoost();
 
             const alvo = document.body || document.documentElement;
             if (!alvo) return;
@@ -1337,8 +1688,13 @@ export function criarModuloManutencaoBanda() {
             if (!modalEscBound) {
                 modalEscBound = true;
                 document.addEventListener('keydown', ev => {
-                    if (ev.key === 'Escape' && document.getElementById(ID_MODAL_FUNDOS)) {
-                        fecharModalFundos();
+                    if (ev.key === 'Escape') {
+                        if (document.getElementById(ID_MODAL_FUNDOS)) {
+                            fecharModalFundos();
+                        }
+                        if (document.getElementById(ID_MODAL_POWER_BOOST)) {
+                            fecharModalPowerBoost();
+                        }
                     }
                 });
             }
@@ -1621,6 +1977,561 @@ export function criarModuloManutencaoBanda() {
             }
         });
 
+        function fecharModalPowerBoost() {
+            fecharModalPorId(ID_MODAL_POWER_BOOST);
+        }
+
+        async function abrirModalPowerBoost() {
+            fecharModalPowerBoost();
+            fecharModalFundos();
+
+            const alvo = document.body || document.documentElement;
+            if (!alvo) return;
+
+            const modal = document.createElement('div');
+            modal.id = ID_MODAL_POWER_BOOST;
+            modal.setAttribute('data-pm-utils-window', '1');
+            modal.style.cssText = [
+                'position:fixed',
+                'top:50%',
+                'left:50%',
+                'transform:translate(-50%,-50%)',
+                'width:390px',
+                'max-width:calc(100vw - 24px)',
+                'max-height:85vh',
+                'z-index:2147483647',
+                'background:#181b22',
+                'color:#ffffff',
+                'border:1px solid #3c4459',
+                'border-radius:12px',
+                'box-shadow:0 16px 40px rgba(0,0,0,0.65)',
+                'display:flex',
+                'flex-direction:column',
+                'overflow:hidden',
+                'font-family:"Segoe UI",system-ui,-apple-system,Arial,sans-serif',
+                'font-size:12px',
+                'box-sizing:border-box'
+            ].join(';');
+
+            const hdr = document.createElement('div');
+            hdr.className = 'pmw-shell-hdr';
+            hdr.style.cssText = [
+                'display:flex',
+                'align-items:center',
+                'justify-content:space-between',
+                'gap:8px',
+                'padding:10px 12px',
+                'background:#232732',
+                'border-bottom:1px solid #2e3442',
+                'cursor:move',
+                'user-select:none'
+            ].join(';');
+
+            const hdrLeft = document.createElement('div');
+            hdrLeft.style.cssText = 'display:flex;align-items:center;gap:7px;min-width:0;';
+
+            const hdrIcon = document.createElement('span');
+            hdrIcon.className = 'pmw-shell-icon';
+            hdrIcon.textContent = '⚡';
+            hdrIcon.style.cssText = [
+                'width:22px',
+                'height:22px',
+                'border-radius:6px',
+                'background:rgba(250, 204, 21, 0.16)',
+                'border:1px solid rgba(250, 204, 21, 0.45)',
+                'color:#facc15',
+                'display:inline-flex',
+                'align-items:center',
+                'justify-content:center',
+                'font-size:12px',
+                'flex-shrink:0'
+            ].join(';');
+
+            const hdrTitle = document.createElement('span');
+            hdrTitle.className = 'pmw-shell-title';
+            hdrTitle.textContent = tUtils('Power boost do artista', 'Artist power boost');
+            hdrTitle.style.cssText = 'font-size:13px;font-weight:700;color:#ffffff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
+
+            const btnFecharModal = document.createElement('button');
+            btnFecharModal.id = 'pm-banda-boost-close';
+            btnFecharModal.className = 'pmw-shell-btn pmw-shell-close';
+            btnFecharModal.type = 'button';
+            btnFecharModal.textContent = '×';
+            btnFecharModal.title = tUtils('Fechar', 'Close');
+            btnFecharModal.style.cssText = [
+                'width:26px',
+                'height:24px',
+                'display:inline-flex',
+                'align-items:center',
+                'justify-content:center',
+                'background:#3a1f24',
+                'color:#fecdd3',
+                'border:1px solid #7c3541',
+                'border-radius:6px',
+                'font-size:13px',
+                'font-weight:700',
+                'cursor:pointer',
+                'flex-shrink:0'
+            ].join(';');
+
+            hdrLeft.appendChild(hdrIcon);
+            hdrLeft.appendChild(hdrTitle);
+            hdr.appendChild(hdrLeft);
+            hdr.appendChild(btnFecharModal);
+
+            const bodyModal = document.createElement('div');
+            bodyModal.style.cssText = 'padding:11px 12px;overflow-y:auto;display:flex;flex-direction:column;gap:9px;';
+
+            const statusModal = document.createElement('div');
+            statusModal.id = 'pm-banda-boost-status';
+            statusModal.style.cssText = [
+                'background:#232836',
+                'border:1px solid #394157',
+                'border-left:3px solid #facc15',
+                'border-radius:7px',
+                'padding:6px 9px',
+                'font-size:11px',
+                'font-weight:600',
+                'color:#ffffff'
+            ].join(';');
+            statusModal.textContent = tUtils('Carregando Power Boost do artista...', 'Loading artist Power Boost...');
+
+            function definirStatusBoostModal(texto, tipo = 'info') {
+                statusModal.textContent = texto;
+                if (tipo === 'erro') {
+                    statusModal.style.borderLeftColor = '#f87171';
+                } else if (tipo === 'ok') {
+                    statusModal.style.borderLeftColor = '#34d399';
+                } else {
+                    statusModal.style.borderLeftColor = '#facc15';
+                }
+            }
+
+            const cardAtual = document.createElement('div');
+            cardAtual.className = 'pmw-card';
+            cardAtual.style.cssText = [
+                'background:rgba(113, 63, 18, 0.22)',
+                'border:1px solid rgba(250, 204, 21, 0.45)',
+                'border-radius:9px',
+                'padding:9px 10px',
+                'display:flex',
+                'flex-direction:column',
+                'gap:6px'
+            ].join(';');
+
+            const topoAtual = document.createElement('div');
+            topoAtual.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:8px;';
+
+            const lblAtual = document.createElement('span');
+            lblAtual.className = 'pmw-stat-lbl';
+            lblAtual.textContent = tUtils('Power boost atual:', 'Current power boost:');
+            lblAtual.style.cssText = 'font-size:11.5px;font-weight:700;color:#cbd5e1;';
+
+            const valAtualEl = document.createElement('strong');
+            valAtualEl.id = 'pm-banda-boost-pct-modal';
+            valAtualEl.className = 'pmw-stat-val';
+            valAtualEl.textContent = (infoBandaSalva && infoBandaSalva.powerBoost) || '…';
+            valAtualEl.style.cssText = 'font-size:14px;font-weight:700;color:#facc15;';
+
+            topoAtual.appendChild(lblAtual);
+            topoAtual.appendChild(valAtualEl);
+
+            const barraFundo = document.createElement('div');
+            barraFundo.style.cssText = [
+                'width:100%',
+                'height:10px',
+                'background:#12151d',
+                'border:1px solid rgba(250, 204, 21, 0.4)',
+                'border-radius:999px',
+                'overflow:hidden'
+            ].join(';');
+
+            const barraFill = document.createElement('div');
+            barraFill.style.cssText = [
+                'width:0%',
+                'height:100%',
+                'background:linear-gradient(90deg, #ca8a04, #facc15)',
+                'transition:width 0.2s ease'
+            ].join(';');
+            barraFundo.appendChild(barraFill);
+
+            cardAtual.appendChild(topoAtual);
+            cardAtual.appendChild(barraFundo);
+
+            const cardAcao = document.createElement('div');
+            cardAcao.className = 'pmw-card';
+            cardAcao.style.cssText = [
+                'background:rgba(16, 185, 129, 0.10)',
+                'border:1px solid rgba(52, 211, 153, 0.45)',
+                'border-radius:9px',
+                'padding:9px 10px',
+                'display:flex',
+                'flex-direction:column',
+                'gap:8px'
+            ].join(';');
+
+            const topoAcao = document.createElement('div');
+            topoAcao.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:8px;';
+
+            const tituloAcao = document.createElement('strong');
+            tituloAcao.textContent = tUtils('Usar Power Boost', 'Use Power Boost');
+            tituloAcao.style.cssText = 'font-size:12px;font-weight:700;color:#ffffff;';
+
+            const badgeBoost = document.createElement('span');
+            badgeBoost.className = 'pmw-muted';
+            badgeBoost.textContent = '…';
+            badgeBoost.style.cssText = 'font-size:10px;font-weight:600;color:#cbd5e1;';
+
+            topoAcao.appendChild(tituloAcao);
+            topoAcao.appendChild(badgeBoost);
+
+            const selectBoost = document.createElement('select');
+            selectBoost.id = 'pm-banda-boost-select';
+            selectBoost.disabled = true;
+            selectBoost.style.cssText = [
+                'width:100%',
+                'padding:6px 8px',
+                'background:#12151d',
+                'color:#ffffff',
+                'color-scheme:dark',
+                'border:1px solid #3c4459',
+                'border-radius:6px',
+                'font-size:12px',
+                'box-sizing:border-box'
+            ].join(';');
+
+            function estilizarOpcaoSelectBoost(optEl) {
+                if (!optEl || !optEl.style) return;
+                optEl.style.backgroundColor = '#12151d';
+                optEl.style.color = '#ffffff';
+            }
+
+            const optPlaceholder = document.createElement('option');
+            optPlaceholder.value = '0';
+            optPlaceholder.textContent = tUtils('Selecione o power boost', 'Select the power boost');
+            estilizarOpcaoSelectBoost(optPlaceholder);
+            selectBoost.appendChild(optPlaceholder);
+
+            const btnUsarBoost = document.createElement('button');
+            btnUsarBoost.id = 'pm-banda-boost-submit';
+            btnUsarBoost.className = 'pmu-primary-action-btn';
+            btnUsarBoost.type = 'button';
+            btnUsarBoost.textContent = tUtils('Usar power boost!', 'Release power boost!');
+            btnUsarBoost.disabled = true;
+            btnUsarBoost.style.cssText = [
+                'width:100%',
+                'padding:7px 10px',
+                'background:#047857',
+                'color:#ecfdf5',
+                'border:1px solid #10b981',
+                'border-radius:6px',
+                'font-size:12px',
+                'font-weight:700',
+                'cursor:pointer',
+                'opacity:0.5'
+            ].join(';');
+
+            const avisoBloqueioBoost = document.createElement('div');
+            avisoBloqueioBoost.style.cssText = [
+                'display:none',
+                'font-size:10.5px',
+                'font-weight:600',
+                'color:#fde68a',
+                'background:rgba(120, 53, 15, 0.30)',
+                'border:1px solid rgba(251, 191, 36, 0.45)',
+                'border-radius:6px',
+                'padding:5px 7px'
+            ].join(';');
+
+            cardAcao.appendChild(topoAcao);
+            cardAcao.appendChild(selectBoost);
+            cardAcao.appendChild(btnUsarBoost);
+            cardAcao.appendChild(avisoBloqueioBoost);
+
+            bodyModal.appendChild(statusModal);
+            bodyModal.appendChild(cardAtual);
+            bodyModal.appendChild(cardAcao);
+            modal.appendChild(hdr);
+            modal.appendChild(bodyModal);
+            alvo.appendChild(modal);
+
+            btnFecharModal.onclick = fecharModalPowerBoost;
+
+            hdr.addEventListener('mousedown', e => {
+                if (e.target && e.target.closest && e.target.closest('button')) return;
+                const startX = e.clientX;
+                const startY = e.clientY;
+                const rect = modal.getBoundingClientRect();
+                modal.style.transform = 'none';
+                modal.style.left = `${rect.left}px`;
+                modal.style.top = `${rect.top}px`;
+                const origLeft = rect.left;
+                const origTop = rect.top;
+                const onMove = (ev) => {
+                    modal.style.left = `${Math.max(4, Math.min(window.innerWidth - rect.width - 4, origLeft + ev.clientX - startX))}px`;
+                    modal.style.top = `${Math.max(4, Math.min(window.innerHeight - 40, origTop + ev.clientY - startY))}px`;
+                };
+                const onUp = () => {
+                    document.removeEventListener('mousemove', onMove);
+                    document.removeEventListener('mouseup', onUp);
+                };
+                document.addEventListener('mousemove', onMove);
+                document.addEventListener('mouseup', onUp);
+            });
+
+            if (!modalEscBound) {
+                modalEscBound = true;
+                document.addEventListener('keydown', ev => {
+                    if (ev.key === 'Escape') {
+                        if (document.getElementById(ID_MODAL_FUNDOS)) {
+                            fecharModalFundos();
+                        }
+                        if (document.getElementById(ID_MODAL_POWER_BOOST)) {
+                            fecharModalPowerBoost();
+                        }
+                    }
+                });
+            }
+
+            let estadoBoostAtual = null;
+            let boostEmAndamento = false;
+            let urlBoostAtiva = '';
+
+            function aplicarEstadoBoostNoModal(estado) {
+                estadoBoostAtual = estado;
+                const pctNorm = normalizarPercentualPowerBoost(estado.percentual || (infoBandaSalva && infoBandaSalva.powerBoost));
+                const pctNum = pctNorm ? parseInt(pctNorm, 10) : 0;
+
+                valAtualEl.textContent = pctNorm || '—';
+                barraFill.style.width = `${pctNorm ? pctNum : 0}%`;
+
+                if (pctNorm) {
+                    if (!infoBandaSalva) {
+                        infoBandaSalva = {
+                            dinheiro: null,
+                            genero: null,
+                            ranking: null,
+                            powerBoost: pctNorm,
+                            urlPowerBoost: urlBoostAtiva,
+                            artistId: null,
+                            urlFundos: '',
+                            contexto: obterChaveContextoAtual()
+                        };
+                    } else {
+                        infoBandaSalva.powerBoost = pctNorm;
+                        if (urlBoostAtiva) infoBandaSalva.urlPowerBoost = urlBoostAtiva;
+                    }
+                    aplicarInfoBanda(infoBandaSalva);
+                }
+
+                selectBoost.innerHTML = '';
+                if (Array.isArray(estado.opcoes) && estado.opcoes.length > 0) {
+                    estado.opcoes.forEach(opt => {
+                        const oEl = document.createElement('option');
+                        oEl.value = opt.value;
+                        oEl.textContent = opt.text || opt.value;
+                        if (opt.disabled) oEl.disabled = true;
+                        estilizarOpcaoSelectBoost(oEl);
+                        selectBoost.appendChild(oEl);
+                    });
+                } else {
+                    const oFallback = document.createElement('option');
+                    oFallback.value = '0';
+                    oFallback.textContent = tUtils('Selecione o power boost', 'Select the power boost');
+                    estilizarOpcaoSelectBoost(oFallback);
+                    selectBoost.appendChild(oFallback);
+                }
+
+                if (estado.btnVal) {
+                    btnUsarBoost.textContent = estado.btnVal;
+                }
+
+                if (estado.podeUsar) {
+                    badgeBoost.textContent = tUtils('Pronto (100%)', 'Ready (100%)');
+                    selectBoost.disabled = false;
+                    btnUsarBoost.disabled = false;
+                    btnUsarBoost.style.opacity = '';
+                    btnUsarBoost.style.cursor = 'pointer';
+                    avisoBloqueioBoost.style.display = 'none';
+                } else {
+                    badgeBoost.textContent = tUtils('Indisponível', 'Unavailable');
+                    selectBoost.disabled = true;
+                    btnUsarBoost.disabled = true;
+                    btnUsarBoost.style.opacity = '0.5';
+                    btnUsarBoost.style.cursor = 'not-allowed';
+                    avisoBloqueioBoost.textContent = estado.mensagemBloqueio || tUtils(
+                        'Power boost indisponível no momento (precisa estar em 100%).',
+                        'Power boost is currently unavailable (must reach 100%).'
+                    );
+                    avisoBloqueioBoost.style.display = 'block';
+                }
+            }
+
+            async function carregarPaginaPowerBoost(silentStatus = false) {
+                const artistIdAtual = (infoBandaSalva && infoBandaSalva.artistId) || await resolverIdArtistaPersonagemAtual();
+                if (!artistIdAtual) {
+                    definirStatusBoostModal(
+                        tUtils('Não foi possível identificar a banda do personagem atual.', 'Could not identify the current character band.'),
+                        'erro'
+                    );
+                    return null;
+                }
+
+                const urlDescoberta = (infoBandaSalva && infoBandaSalva.urlPowerBoost) || encontrarUrlPowerBoost(document, artistIdAtual);
+                const candidatos = listarCandidatosUrlPowerBoost(artistIdAtual, urlDescoberta);
+
+                let estadoFinal = null;
+                for (const urlCand of candidatos) {
+                    try {
+                        const { html, urlFinal } = await buscarPaginaBackground(urlCand);
+                        const docBoost = parseHTML(html);
+                        const estado = analisarPaginaPowerBoost(docBoost, urlFinal || urlCand, infoBandaSalva ? infoBandaSalva.powerBoost : '');
+                        estadoFinal = estado;
+                        if (estado.encontrouPagina) {
+                            urlBoostAtiva = urlFinal || urlCand;
+                            if (infoBandaSalva) {
+                                infoBandaSalva.urlPowerBoost = urlBoostAtiva;
+                            }
+                            break;
+                        }
+                    } catch (_) {}
+                }
+
+                if (!estadoFinal) {
+                    estadoFinal = {
+                        doc: document,
+                        urlBase: urlBoostAtiva,
+                        encontrouPagina: false,
+                        form: null,
+                        percentual: infoBandaSalva ? infoBandaSalva.powerBoost : '',
+                        selectName: '',
+                        btnName: '',
+                        btnVal: '',
+                        opcoes: [],
+                        podeUsar: false,
+                        mensagemBloqueio: ''
+                    };
+                }
+
+                aplicarEstadoBoostNoModal(estadoFinal);
+
+                if (!estadoFinal.encontrouPagina) {
+                    definirStatusBoostModal(
+                        tUtils('Página de Power Boost não encontrada para esta banda.', 'Power Boost page not found for this band.'),
+                        'erro'
+                    );
+                    return estadoFinal;
+                }
+
+                if (!silentStatus) {
+                    definirStatusBoostModal(
+                        estadoFinal.podeUsar
+                            ? tUtils('Pronto. Selecione o power boost desejado e clique em Usar power boost!.', 'Ready. Select the desired power boost and click Release power boost!.')
+                            : tUtils('Power boost carregado (aguardando atingir 100%).', 'Power boost loaded (waiting to reach 100%).'),
+                        'info'
+                    );
+                }
+                return estadoFinal;
+            }
+
+            async function executarPowerBoost() {
+                if (boostEmAndamento || !estadoBoostAtual) return;
+                if (!estadoBoostAtual.podeUsar || !estadoBoostAtual.form || !estadoBoostAtual.selectName || !estadoBoostAtual.btnName) {
+                    definirStatusBoostModal(
+                        tUtils('Formulário de Power Boost indisponível no momento.', 'Power Boost form is currently unavailable.'),
+                        'erro'
+                    );
+                    return;
+                }
+
+                const valorSelecionado = String(selectBoost.value ?? '').trim();
+                if (!valorSelecionado || valorSelecionado === '0') {
+                    definirStatusBoostModal(
+                        tUtils('Selecione uma opção válida de Power Boost antes de enviar.', 'Select a valid Power Boost option before submitting.'),
+                        'erro'
+                    );
+                    return;
+                }
+
+                const opcaoTexto = selectBoost.options && selectBoost.selectedIndex >= 0
+                    ? limparTextoLocal(selectBoost.options[selectBoost.selectedIndex])
+                    : valorSelecionado;
+
+                boostEmAndamento = true;
+                selectBoost.disabled = true;
+                btnUsarBoost.disabled = true;
+                definirStatusBoostModal(
+                    tUtils('Ativando Power Boost em segundo plano...', 'Activating Power Boost in the background...'),
+                    'info'
+                );
+
+                try {
+                    const extras = {
+                        [estadoBoostAtual.selectName]: valorSelecionado,
+                        [estadoBoostAtual.btnName]: estadoBoostAtual.btnVal || 'Usar power boost!'
+                    };
+                    const body = coletarDadosFormulario(estadoBoostAtual.doc, estadoBoostAtual.form, extras);
+                    const urlPost = resolverActionFormulario(estadoBoostAtual.form, estadoBoostAtual.urlBase || urlBoostAtiva);
+                    const { html: htmlResp, urlFinal: urlResp } = await enviarFormularioBackground(urlPost, body);
+                    const erroResp = verificarErroNaRespostaHtml(htmlResp);
+
+                    if (erroResp) {
+                        await carregarPaginaPowerBoost(true);
+                        definirStatusBoostModal(erroResp, 'erro');
+                        registrarLog(`Power Boost erro: ${erroResp}`);
+                        return;
+                    }
+
+                    const docResp = parseHTML(htmlResp);
+                    const novoEstado = analisarPaginaPowerBoost(docResp, urlResp || urlBoostAtiva, '');
+                    if (novoEstado.encontrouPagina) {
+                        aplicarEstadoBoostNoModal(novoEstado);
+                    } else {
+                        await carregarPaginaPowerBoost(true);
+                    }
+
+                    const notifSucesso = extrairNotificacaoSucessoHtml(htmlResp);
+                    const msgOk = notifSucesso || fmtUtils('Power Boost "{opt}" ativado!', 'Power Boost "{opt}" activated!', { opt: opcaoTexto });
+                    definirStatusBoostModal(msgOk, 'ok');
+                    statusBox.textContent = msgOk;
+                    registrarLog(msgOk);
+                } catch (err) {
+                    const msgErro = err && err.message ? err.message : tUtils('Falha ao usar Power Boost.', 'Failed to use Power Boost.');
+                    definirStatusBoostModal(msgErro, 'erro');
+                    registrarLog(msgErro);
+                    try {
+                        await carregarPaginaPowerBoost(true);
+                    } catch (_) {}
+                } finally {
+                    boostEmAndamento = false;
+                    if (estadoBoostAtual) {
+                        aplicarEstadoBoostNoModal(estadoBoostAtual);
+                    }
+                }
+            }
+
+            btnUsarBoost.onclick = () => executarPowerBoost();
+
+            try {
+                await carregarPaginaPowerBoost(false);
+            } catch (err) {
+                definirStatusBoostModal(
+                    err && err.message ? err.message : tUtils('Erro ao carregar Power Boost.', 'Error loading Power Boost.'),
+                    'erro'
+                );
+            }
+        }
+
+        balaoPowerBoost.addEventListener('click', () => {
+            abrirModalPowerBoost();
+        });
+        balaoPowerBoost.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                abrirModalPowerBoost();
+            }
+        });
+
         const btnExecutar = document.createElement('button');
         btnExecutar.className = 'pmu-primary-action-btn';
         btnExecutar.type = 'button';
@@ -1817,6 +2728,7 @@ export function criarModuloManutencaoBanda() {
         corpo.appendChild(statusBox);
         corpo.appendChild(balaoDinheiro);
         corpo.appendChild(linhaInfoInferior);
+        corpo.appendChild(balaoPowerBoost);
         corpo.appendChild(bannerPreShow);
         corpo.appendChild(btnExecutar);
         corpo.appendChild(logArea);
@@ -1833,6 +2745,10 @@ export function criarModuloManutencaoBanda() {
                 const modalFundos = document.getElementById(ID_MODAL_FUNDOS);
                 if (modalFundos && modalFundos.parentNode) {
                     modalFundos.parentNode.removeChild(modalFundos);
+                }
+                const modalBoost = document.getElementById(ID_MODAL_POWER_BOOST);
+                if (modalBoost && modalBoost.parentNode) {
+                    modalBoost.parentNode.removeChild(modalBoost);
                 }
                 janelaShell.destruir();
                 if (instanciaAtiva === controlador) {
@@ -1858,8 +2774,8 @@ export function criarModuloManutencaoBanda() {
         },
         get descricao() {
             return tUtils(
-                'Mostra saldo, gênero e ranking da banda, além de consertar equipamentos, transporte e escolher o bônus sobrenatural para entregar à equipe em segundo plano.',
-                'Shows band balance, genre and rank, and repairs equipment, vehicle and delivers the supernatural bonus to the crew in the background.'
+                'Mostra saldo, gênero, ranking e Power Boost da banda, além de consertar equipamentos, transporte e escolher o bônus sobrenatural para entregar à equipe em segundo plano.',
+                'Shows band balance, genre, rank and Power Boost, and repairs equipment, vehicle and delivers the supernatural bonus to the crew in the background.'
             );
         },
         corDestaque: '#34d399',

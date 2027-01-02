@@ -422,7 +422,7 @@ function adaptarElementoInline(el, raizEscopo, tema) {
     const origC = el.dataset.pmOrigC || '';
     const origBr = el.dataset.pmOrigBr || '';
     const isBtn = el.tagName === 'BUTTON';
-    const isInput = el.tagName === 'INPUT' || el.tagName === 'SELECT' || el.tagName === 'TEXTAREA';
+    const isInput = el.tagName === 'INPUT' || el.tagName === 'SELECT' || el.tagName === 'TEXTAREA' || el.tagName === 'OPTION' || el.tagName === 'OPTGROUP';
 
     const gerenciadoPorCssBtn = isBtn && (el.classList?.contains('pmu-primary-action-btn') || el.classList?.contains('pmu-dark-contrast-btn'));
 
@@ -638,6 +638,8 @@ export function aplicarCssGlobalTema(temaInput) {
         '#ppm-utils-tg-quests-top .ppm-tg-title'
     ].join(',\n');
     const inputRules = ESCOPOS_TEMA.map(s => `${s} input:not([type="color"]), ${s} select, ${s} textarea`).join(',\n');
+    const selectOptionRules = ESCOPOS_TEMA.map(s => `${s} select option, ${s} select optgroup`).join(',\n');
+    const selectOptionCheckedRules = ESCOPOS_TEMA.map(s => `${s} select option:checked, ${s} select option:hover`).join(',\n');
     const cardSelectors = escoposInternos.map(s =>
         `${s} .pmw-card, ${s} .pmw-stat-card, ${s} .pmw-sel-bar, ${s} .pmw-rel-item, ${s} .pmw-import-box, ${s} .pmw-status-box, ${s} .pmw-log, ${s} .pmw-log-box, ${s} .pmw-rel-list, ${s} .pmp-card, ${s} .pmp-stat-card, ${s} details.pmp-collapsible, ${s} .pmp-details-body, ${s} .pmp-status-box, ${s} .pmp-log-box, ${s} .pmp-cat-list, ${s} .jmap-card, ${s} .jmap-legend, ${s} .jmap-legend2, ${s} .jmap-key, ${s} .jmap-help-body, ${s} .jmap-mcard, ${s} .jmap-modebar, ${s} .pmui-card, ${s} .pmui-advanced, ${s} .pmui-sheet-card, ${s} .pmui-status, ${s} .pmui-task, ${s} .pmui-profile-item, ${s} .pmui-verify-item, ${s} .pmui-import-preview-item, ${s} .pmui-modal, ${s} .pmui-queue-help, ${s} .pmui-file-picker, ${s} #pmui-report, ${s} #pmui-report tbody, ${s} #pmui-report tr, ${s} #pmui-report td, ${s} .pmbr-card, ${s} .pmbr-person, ${s} .pmbr-list, ${s} .pmbr-updates-meta, ${s} .ppm-tg-card, ${s} .ppm-tg-quest-btn, ${s} .ppm-tg-quest-controls, ${s} .ppm-tg-post, ${s} .ppm-tg-ach-header-box, ${s} .ppm-tg-ach-item, ${s} .ppm-tg-char-item, ${s} .ppm-tg-prog-row`
     ).join(',\n');
@@ -1101,6 +1103,16 @@ export function aplicarCssGlobalTema(temaInput) {
         background: ${tema.inputBg} !important;
         color: ${tema.text} !important;
         border-color: ${tema.border} !important;
+        color-scheme: ${tema.isLight ? 'light' : 'dark'};
+      }
+      ${selectOptionRules} {
+        background-color: ${tema.inputBg} !important;
+        color: ${tema.text} !important;
+        color-scheme: ${tema.isLight ? 'light' : 'dark'};
+      }
+      ${selectOptionCheckedRules} {
+        background-color: ${tema.surface} !important;
+        color: ${tema.text} !important;
       }
       ${secBtnSelectors} {
         background: ${tema.surface} !important;

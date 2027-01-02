@@ -4,8 +4,17 @@ Userscript modular para Tampermonkey com utilitários isolados para o jogo Popmu
 
 ## Instalação (Tampermonkey)
 
-- Arquivo compilado: [`popmundo-utils.user.js`](popmundo-utils.user.js)
-- Atualização automática configurada via `@updateURL` / `@downloadURL` apontando para a branch `main`.
+![Downloads Totais](https://img.shields.io/github/downloads/arcilioguimaraes/popmundo-utils/total?label=Downloads%20Totais)
+![Downloads Última Versão](https://img.shields.io/github/downloads/arcilioguimaraes/popmundo-utils/latest/total?label=%C3%9Altima%20Vers%C3%A3o)
+
+- **Script Base:** [Instalar `popmundo-utils.user.js`](https://github.com/arcilioguimaraes/popmundo-utils/releases/latest/download/popmundo-utils.user.js)
+- **Complementos:** [Instalar `popmundo-utils-complementos.user.js`](https://github.com/arcilioguimaraes/popmundo-utils/releases/latest/download/popmundo-utils-complementos.user.js)
+- Verificação de versão via `@updateURL` (branch `main`) e download contabilizado via `@downloadURL` (GitHub Releases).
+
+### Contagem de downloads por versão
+
+- Aba [Releases](https://github.com/arcilioguimaraes/popmundo-utils/releases) ou consulta via API:
+  `https://api.github.com/repos/arcilioguimaraes/popmundo-utils/releases` (campo `download_count` em cada asset `.user.js`).
 
 ## Módulos incluídos
 

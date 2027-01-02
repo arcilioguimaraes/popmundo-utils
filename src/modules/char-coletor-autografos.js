@@ -14,6 +14,7 @@ export function criarModuloCharColetorAutografos() {
     const KEY_BLOCKED_CHARS = 'chars-block-itens';
     const KEY_SESSION_RESUMO_AUTOGRAFOS = 'pm_autografos_resumo_sessao_v1';
     const KEY_CONQUISTAS_CELEBRADAS_PREFIX = 'pm_autografos_conquistas_v1:';
+    const KEY_CONFIG_AUTOGRAFOS = 'pm_autografos_cfg_v1';
 
     const MARCOS_CONQUISTA_AUTOGRAFOS = [
         {
@@ -63,11 +64,152 @@ export function criarModuloCharColetorAutografos() {
     let lastCycleIds = [];
     let firstBookId = 0;
     let firstBookTimestamp = null;
+    let charIdCache = '';
+    let timerLivrosCooldownId = null;
 
     let ultimoFetchFimMs = 0;
     let filaFetchPromise = Promise.resolve();
 
     const registroLivros = new Map();
+
+    const CONFIG_AUTOGRAFOS_PADRAO = {
+        metaSessao: 0,
+        pararAoDesbloquearConquista: false,
+        tgEnabled: false,
+        tgBotToken: '',
+        tgChatId: '',
+        tgNotifyConquistas: true,
+        tgNotifyMetaOuParada: true
+    };
+
+    function lerConfigAutografos() {
+        let raw = null;
+        try {
+            if (typeof GM_getValue === 'function') {
+                const gmVal = GM_getValue(KEY_CONFIG_AUTOGRAFOS, null);
+                if (gmVal && typeof gmVal === 'object') raw = gmVal;
+                else if (typeof gmVal === 'string') raw = JSON.parse(gmVal);
+            }
+        } catch (_) {}
+        if (!raw) {
+            try {
+                const lsVal = localStorage.getItem(KEY_CONFIG_AUTOGRAFOS);
+                if (lsVal) raw = JSON.parse(lsVal);
+            } catch (_) {}
+        }
+        const src = raw && typeof raw === 'object' ? raw : {};
+        const metaNum = parseInt(src.metaSessao, 10);
+        return {
+            metaSessao: Number.isFinite(metaNum) && metaNum > 0 ? metaNum : 0,
+            pararAoDesbloquearConquista: Boolean(src.pararAoDesbloquearConquista),
+            tgEnabled: Boolean(src.tgEnabled),
+            tgBotToken: String(src.tgBotToken || '').trim(),
+            tgChatId: String(src.tgChatId || '').trim(),
+            tgNotifyConquistas: src.tgNotifyConquistas !== false,
+            tgNotifyMetaOuParada: src.tgNotifyMetaOuParada !== false
+        };
+    }
+
+    function salvarConfigAutografos(parcial) {
+        const atual = lerConfigAutografos();
+        const merged = { ...atual, ...(parcial && typeof parcial === 'object' ? parcial : {}) };
+        try {
+            if (typeof GM_setValue === 'function') {
+                GM_setValue(KEY_CONFIG_AUTOGRAFOS, merged);
+            }
+        } catch (_) {}
+        try {
+            localStorage.setItem(KEY_CONFIG_AUTOGRAFOS, JSON.stringify(merged));
+        } catch (_) {}
+        return lerConfigAutografos();
+    }
+
+    function escaparHtmlLocal(str) {
+        return String(str || '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;');
+    }
+
+    function enviarMensagemTelegramAutografos(botToken, chatId, textoHtml) {
+        const token = String(botToken || '').trim();
+        const chat = String(chatId || '').trim();
+        if (!token || !chat) {
+            return Promise.reject(new Error(tUtils('Preencha Bot Token e Chat ID.', 'Fill in Bot Token and Chat ID.')));
+        }
+        const url = `https://api.telegram.org/bot${encodeURIComponent(token)}/sendMessage`;
+        const formParams = new URLSearchParams();
+        formParams.set('chat_id', chat);
+        formParams.set('text', String(textoHtml || ''));
+        formParams.set('parse_mode', 'HTML');
+        formParams.set('disable_web_page_preview', 'true');
+        const payload = formParams.toString();
+
+        if (typeof GM_xmlhttpRequest === 'function') {
+            return new Promise((resolve, reject) => {
+                GM_xmlhttpRequest({
+                    method: 'POST',
+                    url,
+                    headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' },
+                    data: payload,
+                    timeout: 12000,
+                    onload: (res) => {
+                        try {
+                            const data = JSON.parse(res.responseText || '{}');
+                            if (res.status >= 200 && res.status < 300 && data?.ok !== false) {
+                                resolve(data);
+                            } else {
+                                reject(new Error(data?.description || `HTTP ${res.status}`));
+                            }
+                        } catch (_) {
+                            if (res.status >= 200 && res.status < 300) resolve({});
+                            else reject(new Error(`HTTP ${res.status}`));
+                        }
+                    },
+                    onerror: () => reject(new Error(tUtils('Falha de conexão com Telegram.', 'Telegram connection failed.'))),
+                    ontimeout: () => reject(new Error(tUtils('Tempo esgotado no Telegram.', 'Telegram request timed out.')))
+                });
+            });
+        }
+
+        return fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' },
+            body: payload
+        }).then(async res => {
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok || data?.ok === false) throw new Error(data?.description || `HTTP ${res.status}`);
+            return data;
+        });
+    }
+
+    function obterNomePersonagemAtual() {
+        const ddl = document.querySelector('#ctl00_cphTopColumn_ctl00_ddlCharacters, select[id$="_ucCharacterBar_ddlCurrentCharacter"], select[id*="ddlCharacter" i]');
+        if (ddl && ddl.options && ddl.selectedIndex >= 0) {
+            const txt = String(ddl.options[ddl.selectedIndex]?.textContent || '').trim();
+            if (txt) return txt.replace(/\s*\(\d+\s+(?:new|unread).*$/i, '').trim();
+        }
+        const h1 = document.querySelector('#ppm-content h1, #ctl00_cphLeftColumn h1');
+        if (h1) return limparTexto(h1);
+        return tUtils('Personagem', 'Character');
+    }
+
+    async function notificarTelegramAutografosSeAtivo(tipo, textoHtml) {
+        const cfg = lerConfigAutografos();
+        if (!cfg.tgEnabled || !cfg.tgBotToken || !cfg.tgChatId) return false;
+        if (tipo === 'conquista' && !cfg.tgNotifyConquistas) return false;
+        if (tipo === 'meta_parada' && !cfg.tgNotifyMetaOuParada) return false;
+
+        try {
+            await enviarMensagemTelegramAutografos(cfg.tgBotToken, cfg.tgChatId, textoHtml);
+            registrarLog(tUtils('Notificação enviada para o Telegram.', 'Notification sent to Telegram.'));
+            return true;
+        } catch (err) {
+            registrarLog(fmtUtils('Falha ao enviar Telegram: {msg}', 'Telegram send failed: {msg}', { msg: err?.message || err }));
+            return false;
+        }
+    }
 
     function sleep(ms) {
         return new Promise(resolve => setTimeout(resolve, ms));
@@ -290,26 +432,64 @@ export function criarModuloCharColetorAutografos() {
         return menorMs || 0;
     }
 
+    function formatarTempoRestanteMmSs(restMs) {
+        const totalSeg = Math.max(0, Math.ceil(restMs / 1000));
+        const m = Math.floor(totalSeg / 60);
+        const s = totalSeg % 60;
+        return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+    }
+
     function renderizarLogLivros() {
         const container = document.getElementById('char-autografos-log-livros');
         if (!container) return;
 
+        const tituloLivros = document.getElementById('char-autografos-livros-titulo');
+        const agoraMs = Date.now();
+
         if (registroLivros.size === 0) {
+            if (tituloLivros) {
+                tituloLivros.textContent = tUtils('Livros (ID, status e cooldown)', 'Books (ID, status & cooldown)');
+            }
             container.textContent = tUtils('Nenhum livro utilizado ainda.', 'No books used yet.');
             return;
         }
 
+        let prontos = 0;
         const linhas = Array.from(registroLivros.values()).map(item => {
-            const cdTexto = typeof item.cooldownMin === 'number' ? `${item.cooldownMin} min` : tUtils('descobrindo', 'detecting');
+            const cdTexto = typeof item.cooldownMin === 'number' ? `${item.cooldownMin}m` : tUtils('sondando', 'detecting');
+            const emEspera = item.disponivelEmMs > agoraMs;
+            if (!emEspera) prontos++;
+            const statusLivro = emEspera
+                ? fmtUtils('CD {t}', 'CD {t}', { t: formatarTempoRestanteMmSs(item.disponivelEmMs - agoraMs) })
+                : tUtils('Pronto', 'Ready');
             return fmtUtils(
-                'Livro ID: {id} | 1º uso: {uso} | CD: {cd} | Usos: {usos}',
-                'Book ID: {id} | 1st use: {uso} | CD: {cd} | Uses: {usos}',
-                { id: item.id, uso: item.primeiroUsoStr, cd: cdTexto, usos: item.totalUsos }
+                'ID {id} [{status}] | 1º: {uso} | Base: {cd} | Usos: {usos}',
+                'ID {id} [{status}] | 1st: {uso} | Base: {cd} | Uses: {usos}',
+                { id: item.id, status: statusLivro, uso: item.primeiroUsoStr, cd: cdTexto, usos: item.totalUsos }
             );
         });
 
+        if (tituloLivros) {
+            tituloLivros.textContent = fmtUtils(
+                'Livros ({p}/{tot} prontos)',
+                'Books ({p}/{tot} ready)',
+                { p: prontos, tot: registroLivros.size }
+            );
+        }
+
         container.textContent = linhas.join('\n');
         container.scrollTop = container.scrollHeight;
+    }
+
+    function atualizarBotaoBloqueadosUI() {
+        const btn = document.getElementById('char-autografos-btn-limpar-bloqueados');
+        if (!btn) return;
+        const totalBloq = obterCharsBloqueados().length;
+        btn.textContent = fmtUtils(
+            'Limpar chars bloqueados ({n})',
+            'Clear blocked chars ({n})',
+            { n: totalBloq }
+        );
     }
 
     function obterCharsBloqueados() {
@@ -327,6 +507,7 @@ export function criarModuloCharColetorAutografos() {
         if (!lista.includes(idStr)) {
             lista.push(idStr);
             localStorage.setItem(KEY_BLOCKED_CHARS, JSON.stringify(lista));
+            atualizarBotaoBloqueadosUI();
             return true;
         }
         return false;
@@ -339,6 +520,78 @@ export function criarModuloCharColetorAutografos() {
         } else {
             registrarLog(fmtUtils('{name} já está na lista de bloqueados ({motivo}).', '{name} is already on the blocked list ({motivo}).', { name: person.name, motivo }));
         }
+    }
+
+    function atualizarProgressoConquistasUI() {
+        const labelEl = document.getElementById('char-autografos-progresso-label');
+        const faltaEl = document.getElementById('char-autografos-progresso-falta');
+        const fillEl = document.getElementById('char-autografos-progresso-fill');
+        const badgesWrap = document.getElementById('char-autografos-marcos-badges');
+        if (!labelEl || !faltaEl || !fillEl || !badgesWrap) return;
+
+        const celebradas = lerConquistasCelebradas();
+        const totalConhecido = typeof autografosTotaisPersonagem === 'number' && !isNaN(autografosTotaisPersonagem)
+            ? autografosTotaisPersonagem
+            : null;
+
+        let proximoMarco = null;
+        if (totalConhecido !== null) {
+            proximoMarco = MARCOS_CONQUISTA_AUTOGRAFOS.find(m => totalConhecido < m.meta) || null;
+        } else {
+            proximoMarco = MARCOS_CONQUISTA_AUTOGRAFOS.find(m => !celebradas.includes(m.meta)) || null;
+        }
+
+        if (totalConhecido !== null) {
+            if (proximoMarco) {
+                const anteriorIdx = MARCOS_CONQUISTA_AUTOGRAFOS.indexOf(proximoMarco) - 1;
+                const baseAnterior = anteriorIdx >= 0 ? MARCOS_CONQUISTA_AUTOGRAFOS[anteriorIdx].meta : 0;
+                const spanTotal = Math.max(1, proximoMarco.meta - baseAnterior);
+                const progAtual = Math.max(0, totalConhecido - baseAnterior);
+                const pct = Math.min(100, Math.max(0, Math.round((progAtual / spanTotal) * 100)));
+                const faltam = Math.max(0, proximoMarco.meta - totalConhecido);
+
+                labelEl.textContent = fmtUtils('Próximo marco: {m}', 'Next milestone: {m}', { m: proximoMarco.meta });
+                faltaEl.textContent = fmtUtils('{tot} / {m} (faltam {f})', '{tot} / {m} ({f} left)', {
+                    tot: totalConhecido,
+                    m: proximoMarco.meta,
+                    f: faltam
+                });
+                fillEl.style.width = `${pct}%`;
+            } else {
+                labelEl.textContent = tUtils('Todos os marcos (até 2000) concluídos!', 'All milestones (up to 2000) reached!');
+                faltaEl.textContent = `${totalConhecido} ✓`;
+                fillEl.style.width = '100%';
+            }
+        } else {
+            const pendentes = MARCOS_CONQUISTA_AUTOGRAFOS.filter(m => !celebradas.includes(m.meta));
+            if (pendentes.length === 0) {
+                labelEl.textContent = tUtils('Todos os marcos registrados!', 'All milestones recorded!');
+                faltaEl.textContent = '2000 ✓';
+                fillEl.style.width = '100%';
+            } else {
+                labelEl.textContent = fmtUtils('Próximo marco: {m}', 'Next milestone: {m}', { m: pendentes[0].meta });
+                faltaEl.textContent = tUtils('Total VIP indisponível', 'VIP stats unavailable');
+                fillEl.style.width = `${Math.round(((MARCOS_CONQUISTA_AUTOGRAFOS.length - pendentes.length) / MARCOS_CONQUISTA_AUTOGRAFOS.length) * 100)}%`;
+            }
+        }
+
+        badgesWrap.innerHTML = '';
+        MARCOS_CONQUISTA_AUTOGRAFOS.forEach(marco => {
+            const atingido = (totalConhecido !== null && totalConhecido >= marco.meta) || celebradas.includes(marco.meta);
+            const badge = document.createElement('span');
+            badge.textContent = atingido ? `${marco.meta}✓` : String(marco.meta);
+            badge.title = marco.titulo;
+            badge.style.cssText = [
+                'padding:2px 6px',
+                'border-radius:999px',
+                'font-size:10px',
+                'font-weight:700',
+                'border:1px solid ' + (atingido ? marco.corBorda : '#394157'),
+                'background:' + (atingido ? marco.corBase : '#181b22'),
+                'color:' + (atingido ? '#ffffff' : '#94a3b8')
+            ].join(';');
+            badgesWrap.appendChild(badge);
+        });
     }
 
     function atualizarContadorUI() {
@@ -357,6 +610,7 @@ export function criarModuloCharColetorAutografos() {
                 ? String(autografosTotaisPersonagem)
                 : '—';
         }
+        atualizarProgressoConquistasUI();
     }
 
     function atualizarStatusUI(texto, corBorda) {
@@ -617,10 +871,42 @@ export function criarModuloCharColetorAutografos() {
         observer.observe(alvo, { childList: true, subtree: true });
     }
 
+    function obterIdPersonagemAtualConfiavel(doc = document) {
+        const root = doc || document;
+        if (root && typeof root.querySelector === 'function') {
+            const ddl = root.querySelector('#ctl00_cphTopColumn_ctl00_ddlCharacters, select[id$="_ucCharacterBar_ddlCurrentCharacter"], select[id*="ddlCharacter" i]');
+            if (ddl && ddl.options && ddl.selectedIndex >= 0) {
+                const val = String(ddl.options[ddl.selectedIndex]?.value || '').trim();
+                if (val && val !== '0' && val !== '-1') {
+                    charIdCache = val.replace(/[^a-zA-Z0-9_-]/g, '');
+                    return charIdCache;
+                }
+            }
+
+            const idHolder = limparTexto(root.querySelector('.idHolder'));
+            if (/^\d+$/.test(idHolder)) {
+                charIdCache = idHolder;
+                return charIdCache;
+            }
+        }
+
+        const path = String(window.location?.pathname || '');
+        if (/^\/World\/Popmundo\.aspx\/Character$/i.test(path.replace(/\/+$/, '')) && root) {
+            const links = Array.from(root.querySelectorAll('#ppm-sidemenu a[href*="/Character/"]'));
+            for (const a of links) {
+                const m = String(a.getAttribute('href') || '').match(/\/Character\/[^/]+\/(\d+)/i);
+                if (m && m[1]) {
+                    charIdCache = m[1];
+                    return charIdCache;
+                }
+            }
+        }
+
+        return charIdCache || 'default';
+    }
+
     function obterChaveConquistasChar() {
-        const idHolder = limparTexto(document.querySelector('.idHolder'));
-        const sufixo = /^\d+$/.test(idHolder) ? idHolder : 'default';
-        return `${KEY_CONQUISTAS_CELEBRADAS_PREFIX}${sufixo}`;
+        return `${KEY_CONQUISTAS_CELEBRADAS_PREFIX}${obterIdPersonagemAtualConfiavel(document)}`;
     }
 
     function lerConquistasCelebradas() {
@@ -802,6 +1088,7 @@ export function criarModuloCharColetorAutografos() {
         const textoGeralNotifs = Array.isArray(textosNotifs) ? textosNotifs.join(' ') : '';
         const baseAnterior = typeof totalAnterior === 'number' ? totalAnterior : sessaoAnterior;
         const baseAtual = typeof novoTotal === 'number' ? novoTotal : sessaoAtual;
+        const desbloqueadasAgora = [];
 
         for (const marco of MARCOS_CONQUISTA_AUTOGRAFOS) {
             if (celebradas.includes(marco.meta)) continue;
@@ -817,8 +1104,20 @@ export function criarModuloCharColetorAutografos() {
                 marcarConquistaCelebrada(marco.meta);
                 exibirToastConquista(marco, typeof baseAtual === 'number' ? baseAtual : marco.meta);
                 registrarLog(`Conquista desbloqueada: "${marco.titulo}"!`);
+                desbloqueadasAgora.push(marco);
+                const charNome = obterNomePersonagemAtual();
+                const totalFmt = typeof baseAtual === 'number' ? baseAtual : marco.meta;
+                notificarTelegramAutografosSeAtivo(
+                    'conquista',
+                    `🏆 <b>Popmundo · ${escaparHtmlLocal(charNome)}</b>\nConquista desbloqueada: <b>${escaparHtmlLocal(marco.titulo)}</b> (${totalFmt} autógrafos)!`
+                );
             }
         }
+
+        if (desbloqueadasAgora.length > 0) {
+            atualizarProgressoConquistasUI();
+        }
+        return desbloqueadasAgora;
     }
 
     function extrairTotalAutografosVIPDeDoc(doc) {
@@ -865,10 +1164,34 @@ export function criarModuloCharColetorAutografos() {
         return Array.from(new Set(urls));
     }
 
+    function sincronizarMarcosJaConquistadosDeDocConquistas(docConquistas) {
+        if (!docConquistas || !docConquistas.body) return 0;
+        const texto = limparTexto(docConquistas.body);
+        if (!texto) return 0;
+        let adicionados = 0;
+        for (const marco of MARCOS_CONQUISTA_AUTOGRAFOS) {
+            const padroes = [
+                marco.titulo,
+                marco.meta === 1 ? 'Coletei meu primeiro autógrafo' : `Coletei ${marco.meta} autógrafos`,
+                marco.meta === 1 ? 'Collected my first autograph' : `Collected ${marco.meta} autographs`
+            ];
+            if (padroes.some(p => new RegExp(escaparRegex(p), 'i').test(texto))) {
+                const antes = lerConquistasCelebradas().includes(marco.meta);
+                marcarConquistaCelebrada(marco.meta);
+                if (!antes) adicionados++;
+            }
+        }
+        return adicionados;
+    }
+
     async function verificarAutografosTotaisInicial() {
+        obterIdPersonagemAtualConfiavel(document);
         let total = extrairTotalAutografosVIPDeDoc(document);
         if (typeof total === 'number') {
             autografosTotaisPersonagem = total;
+            MARCOS_CONQUISTA_AUTOGRAFOS.forEach(m => {
+                if (total >= m.meta) marcarConquistaCelebrada(m.meta);
+            });
             atualizarContadorUI();
             registrarLog(`Autógrafos totais do personagem (VIP): ${autografosTotaisPersonagem}`);
             return autografosTotaisPersonagem;
@@ -878,15 +1201,29 @@ export function criarModuloCharColetorAutografos() {
         for (const url of candidatosUrl) {
             try {
                 const { doc } = await fetchPopmundo(url, { exigirColetaAtiva: false });
+                obterIdPersonagemAtualConfiavel(doc);
                 total = extrairTotalAutografosVIPDeDoc(doc);
                 if (typeof total === 'number') {
                     autografosTotaisPersonagem = total;
+                    MARCOS_CONQUISTA_AUTOGRAFOS.forEach(m => {
+                        if (total >= m.meta) marcarConquistaCelebrada(m.meta);
+                    });
                     atualizarContadorUI();
                     registrarLog(`Autógrafos totais do personagem (VIP): ${autografosTotaisPersonagem}`);
                     return autografosTotaisPersonagem;
                 }
             } catch (e) {}
         }
+
+        // Fallback para personagens sem acesso às Estatísticas VIP: consulta a página de Conquistas
+        try {
+            const linkAch = document.querySelector('a[href*="/Character/Achievements"]');
+            const urlAch = linkAch && linkAch.href
+                ? linkAch.href
+                : `${window.location.origin}/World/Popmundo.aspx/Character/Achievements`;
+            const { doc: docAch } = await fetchPopmundo(urlAch, { exigirColetaAtiva: false });
+            sincronizarMarcosJaConquistadosDeDocConquistas(docAch);
+        } catch (_) {}
 
         atualizarContadorUI();
         return null;
@@ -1407,6 +1744,32 @@ export function criarModuloCharColetorAutografos() {
         };
     }
 
+    function verificarConfirmacaoRapidaAutografo(docAposUso, pageNotifs = [], person = null) {
+        if (person && verificarMensagemNoDiario(docAposUso, person.name)) {
+            return true;
+        }
+        const listaNotifs = Array.isArray(pageNotifs) ? pageNotifs : [];
+        const notifDom = extrairNotificacoesPopmundo(docAposUso);
+        const textosTodos = [
+            ...listaNotifs.map(n => n.text),
+            ...notifDom
+        ].filter(Boolean);
+
+        if (textosTodos.length === 0) return false;
+
+        const rxErroOuBloqueio = /(?:este item foi usado muito recentemente|this item was used too recently|precisa ter algum relacionamento|need to have some relationship|não permite que você use itens|allow you to use items|código de acesso|access code|erro|error|falha|failed|não foi possível|could not|cannot)/i;
+        if (listaNotifs.some(n => Number(n.status) < 0) || textosTodos.some(t => rxErroOuBloqueio.test(t))) {
+            return false;
+        }
+
+        const rxSucessoAutografo = /(?:você pode assinar isso aqui pra mim,\s*por favor\??|could you sign this for me,\s*please\??|can you sign this for me,\s*please\??|consegui um autógrafo|got (?:an|.*'s) autograph|coletei meu primeiro autógrafo|coletei \d+ autógrafos|collected my first autograph|collected \d+ autographs)/i;
+        if (textosTodos.some(t => rxSucessoAutografo.test(t))) {
+            return true;
+        }
+
+        return listaNotifs.some(n => Number(n.status) >= 0 && /aut[oó]grafo|autograph|assinar|sign/i.test(n.text));
+    }
+
     // Retorna: { status: 'ok' | 'cooldown' | 'relacionamento' | 'casa_bloqueada' | 'falha', doc, url }
     async function tentarColetarComLivro(docAtual, urlAtual, bookId, person) {
         const envio = await enviarUsoLivroFetch(docAtual, urlAtual, bookId);
@@ -1441,20 +1804,23 @@ export function criarModuloCharColetorAutografos() {
             return { status: 'cooldown', doc: docAposUso, url: envio.url, podeTentarOutroLivro: true };
         }
 
-        const checagemDiario = await confirmarAutografoNoDiario(docAposUso, person, textosNotifs);
-        if (typeof checagemDiario.cooldownMins === 'number') {
-            const cdExato = registrarBloqueioCooldownLivro(bookId, checagemDiario.cooldownMins, envio.tentativaMs);
-            registrarLog(fmtUtils('Livro ID {id} ainda em cooldown ({min} min).', 'Book ID {id} still on cooldown ({min} min).', { id: bookId, min: cdExato }));
-            return { status: 'cooldown', doc: docAposUso, url: envio.url, podeTentarOutroLivro: true };
-        }
+        const confirmadoRapido = verificarConfirmacaoRapidaAutografo(docAposUso, pageNotifs, person);
+        if (!confirmadoRapido) {
+            const checagemDiario = await confirmarAutografoNoDiario(docAposUso, person, textosNotifs);
+            if (typeof checagemDiario.cooldownMins === 'number') {
+                const cdExato = registrarBloqueioCooldownLivro(bookId, checagemDiario.cooldownMins, envio.tentativaMs);
+                registrarLog(fmtUtils('Livro ID {id} ainda em cooldown ({min} min).', 'Book ID {id} still on cooldown ({min} min).', { id: bookId, min: cdExato }));
+                return { status: 'cooldown', doc: docAposUso, url: envio.url, podeTentarOutroLivro: true };
+            }
 
-        if (!checagemDiario.confirmado) {
-            const avisoTexto = checagemDiario.avisos.length > 0
-                ? fmtUtils(' | Aviso do jogo: {a}', ' | Game notice: {a}', { a: checagemDiario.avisos.join(' / ') })
-                : '';
-            registrarLog(fmtUtils('Sem registro no Diário para {name} (Livro ID: {id}){aviso}.', 'No Diary entry for {name} (Book ID: {id}){aviso}.', { name: person.name, id: bookId, aviso: avisoTexto }));
-            const aindaTemSelect = Boolean(docAposUso && docAposUso.querySelector('#ctl00_cphTopColumn_ctl00_ddlUseItem'));
-            return { status: 'falha', doc: docAposUso, url: envio.url, podeTentarOutroLivro: aindaTemSelect };
+            if (!checagemDiario.confirmado) {
+                const avisoTexto = checagemDiario.avisos.length > 0
+                    ? fmtUtils(' | Aviso do jogo: {a}', ' | Game notice: {a}', { a: checagemDiario.avisos.join(' / ') })
+                    : '';
+                registrarLog(fmtUtils('Sem registro no Diário para {name} (Livro ID: {id}){aviso}.', 'No Diary entry for {name} (Book ID: {id}){aviso}.', { name: person.name, id: bookId, aviso: avisoTexto }));
+                const aindaTemSelect = Boolean(docAposUso && docAposUso.querySelector('#ctl00_cphTopColumn_ctl00_ddlUseItem'));
+                return { status: 'falha', doc: docAposUso, url: envio.url, podeTentarOutroLivro: aindaTemSelect };
+            }
         }
 
         if (!firstBookTimestamp) {
@@ -1473,7 +1839,7 @@ export function criarModuloCharColetorAutografos() {
         }
         salvarResumoAutografosSessao(autografosColetadosSessao);
         atualizarContadorUI();
-        verificarConquistasAutografoAtingidas(
+        const conquistasAtingidas = verificarConquistasAutografoAtingidas(
             totalAnterior,
             autografosTotaisPersonagem,
             textosNotifs,
@@ -1481,7 +1847,43 @@ export function criarModuloCharColetorAutografos() {
             autografosColetadosSessao
         );
 
-        return { status: 'ok', doc: docAposUso, url: envio.url };
+        const cfgAtual = lerConfigAutografos();
+        let motivoParada = null;
+        if (cfgAtual.pararAoDesbloquearConquista && conquistasAtingidas.length > 0) {
+            motivoParada = {
+                tipo: 'conquista',
+                titulo: conquistasAtingidas[0].titulo
+            };
+        } else if (cfgAtual.metaSessao > 0 && autografosColetadosSessao >= cfgAtual.metaSessao) {
+            motivoParada = {
+                tipo: 'meta',
+                meta: cfgAtual.metaSessao
+            };
+        }
+
+        if (motivoParada) {
+            continuaColeta = false;
+            const charNome = obterNomePersonagemAtual();
+            if (motivoParada.tipo === 'conquista') {
+                const msg = fmtUtils('Parada automática: conquista "{t}" desbloqueada!', 'Auto-stopped: achievement "{t}" unlocked!', { t: motivoParada.titulo });
+                atualizarStatusUI(msg, '#eab308');
+                registrarLog(msg);
+                notificarTelegramAutografosSeAtivo(
+                    'meta_parada',
+                    `⏹️ <b>Popmundo · ${escaparHtmlLocal(charNome)}</b>\nColeta parada após desbloquear: <b>${escaparHtmlLocal(motivoParada.titulo)}</b> (Sessão: ${autografosColetadosSessao}).`
+                );
+            } else {
+                const msg = fmtUtils('Meta da sessão atingida ({n} autógrafo(s))!', 'Session goal reached ({n} autograph(s))!', { n: motivoParada.meta });
+                atualizarStatusUI(msg, '#34d399');
+                registrarLog(msg);
+                notificarTelegramAutografosSeAtivo(
+                    'meta_parada',
+                    `🎯 <b>Popmundo · ${escaparHtmlLocal(charNome)}</b>\nMeta de autógrafos atingida: <b>${autografosColetadosSessao}/${motivoParada.meta}</b>!`
+                );
+            }
+        }
+
+        return { status: 'ok', doc: docAposUso, url: envio.url, parouPorMeta: Boolean(motivoParada) };
     }
 
     async function aguardarNoLocalAteProximoLivro(person, bookIds) {
@@ -1743,6 +2145,10 @@ export function criarModuloCharColetorAutografos() {
                 if (err.sessaoExpirada) {
                     continuaColeta = false;
                     atualizarStatusUI(tUtils('Sessão expirada. Faça login novamente.', 'Session expired. Please log in again.'), '#ef4444');
+                    notificarTelegramAutografosSeAtivo(
+                        'meta_parada',
+                        `🔑 <b>Popmundo · ${escaparHtmlLocal(obterNomePersonagemAtual())}</b>\nColetor de autógrafos parado: sessão expirada.`
+                    );
                     break;
                 }
                 atualizarStatusUI(tUtils('Erro na coleta. Tentando novamente em 15s...', 'Collection error. Retrying in 15s...'), '#ef4444');
@@ -1923,11 +2329,71 @@ export function criarModuloCharColetorAutografos() {
         resumoGrid.appendChild(cardLivros);
 
         const cardTotais = document.createElement('div');
-        cardTotais.style.cssText = 'background:#232836;border:1px solid #394157;border-radius:7px;padding:7px 8px;margin-bottom:8px;text-align:center;';
+        cardTotais.style.cssText = 'background:#232836;border:1px solid #394157;border-radius:7px;padding:7px 8px;margin-bottom:6px;text-align:center;';
         cardTotais.innerHTML = `
             <strong id="char-autografos-totais" style="display:block;font-size:16px;color:#fbbf24;">—</strong>
             <span style="font-size:10px;color:#d1d5db;">${tUtils('Autógrafos totais do personagem', 'Character total autographs')}</span>
         `;
+
+        const cardProgresso = document.createElement('div');
+        cardProgresso.id = 'char-autografos-progresso-box';
+        cardProgresso.className = 'pmw-card';
+        cardProgresso.style.cssText = 'background:#232836;border:1px solid #394157;border-radius:7px;padding:7px 8px;margin-bottom:8px;';
+        cardProgresso.innerHTML = `
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:4px;font-size:10.5px;">
+                <span id="char-autografos-progresso-label" style="font-weight:700;color:#e5e7eb;">${tUtils('Próximo marco: —', 'Next milestone: —')}</span>
+                <span id="char-autografos-progresso-falta" class="pmw-muted" style="color:#cbd5e1;font-weight:600;">—</span>
+            </div>
+            <div style="width:100%;height:7px;background:#12151d;border:1px solid #394157;border-radius:999px;overflow:hidden;margin-bottom:6px;">
+                <div id="char-autografos-progresso-fill" style="width:0%;height:100%;background:linear-gradient(90deg, #a78bfa, #f59e0b);transition:width 0.25s ease;"></div>
+            </div>
+            <div id="char-autografos-marcos-badges" style="display:flex;flex-wrap:wrap;justify-content:center;gap:4px;"></div>
+        `;
+
+        const cfgInicial = lerConfigAutografos();
+
+        const boxMetas = document.createElement('div');
+        boxMetas.id = 'char-autografos-meta-box';
+        boxMetas.className = 'pmw-card';
+        boxMetas.style.cssText = 'background:#1e2330;border:1px solid #394157;border-radius:7px;padding:7px 8px;margin-bottom:8px;display:flex;flex-direction:column;gap:5px;';
+
+        const linhaMetaQtd = document.createElement('div');
+        linhaMetaQtd.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:8px;';
+        const lblMetaQtd = document.createElement('label');
+        lblMetaQtd.textContent = tUtils('Meta na sessão (0 = sem limite):', 'Session goal (0 = unlimited):');
+        lblMetaQtd.style.cssText = 'font-size:10.5px;font-weight:600;color:#e5e7eb;';
+        const inputMetaQtd = document.createElement('input');
+        inputMetaQtd.id = 'char-autografos-meta-sessao';
+        inputMetaQtd.type = 'number';
+        inputMetaQtd.min = '0';
+        inputMetaQtd.step = '1';
+        inputMetaQtd.value = String(cfgInicial.metaSessao || 0);
+        inputMetaQtd.style.cssText = 'width:68px;padding:3px 6px;background:#12151d;color:#ffffff;border:1px solid #444c61;border-radius:5px;font-size:11px;text-align:center;';
+        linhaMetaQtd.appendChild(lblMetaQtd);
+        linhaMetaQtd.appendChild(inputMetaQtd);
+
+        const lblPararConquista = document.createElement('label');
+        lblPararConquista.style.cssText = 'display:flex;align-items:center;gap:6px;font-size:10.5px;color:#d1d5db;cursor:pointer;';
+        const chkPararConquista = document.createElement('input');
+        chkPararConquista.id = 'char-autografos-parar-conquista';
+        chkPararConquista.type = 'checkbox';
+        chkPararConquista.checked = Boolean(cfgInicial.pararAoDesbloquearConquista);
+        const txtPararConquista = document.createElement('span');
+        txtPararConquista.textContent = tUtils('Parar ao desbloquear próxima conquista', 'Stop when next achievement unlocks');
+        lblPararConquista.appendChild(chkPararConquista);
+        lblPararConquista.appendChild(txtPararConquista);
+
+        inputMetaQtd.onchange = () => {
+            const valNum = Math.max(0, parseInt(inputMetaQtd.value || '0', 10) || 0);
+            inputMetaQtd.value = String(valNum);
+            salvarConfigAutografos({ metaSessao: valNum });
+        };
+        chkPararConquista.onchange = () => {
+            salvarConfigAutografos({ pararAoDesbloquearConquista: Boolean(chkPararConquista.checked) });
+        };
+
+        boxMetas.appendChild(linhaMetaQtd);
+        boxMetas.appendChild(lblPararConquista);
 
         const linhaBotoesPrincipais = document.createElement('div');
         linhaBotoesPrincipais.style.cssText = 'display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:6px;';
@@ -1969,8 +2435,13 @@ export function criarModuloCharColetorAutografos() {
         linhaBotoesPrincipais.appendChild(btnParar);
 
         const btnLimparBloqueados = document.createElement('button');
+        btnLimparBloqueados.id = 'char-autografos-btn-limpar-bloqueados';
         btnLimparBloqueados.type = 'button';
-        btnLimparBloqueados.textContent = tUtils('Limpar chars bloqueados', 'Clear blocked chars');
+        btnLimparBloqueados.textContent = fmtUtils(
+            'Limpar chars bloqueados ({n})',
+            'Clear blocked chars ({n})',
+            { n: obterCharsBloqueados().length }
+        );
         btnLimparBloqueados.style.cssText = [
             'width:100%',
             'padding:5px 9px',
@@ -1983,6 +2454,118 @@ export function criarModuloCharColetorAutografos() {
             'font-size:11px',
             'font-weight:600'
         ].join(';');
+
+        const detailsTelegram = document.createElement('details');
+        detailsTelegram.id = 'char-autografos-telegram-details';
+        detailsTelegram.className = 'pmw-card';
+        detailsTelegram.style.cssText = 'background:#1e2330;border:1px solid #394157;border-radius:7px;padding:6px 8px;margin-bottom:8px;';
+        const summaryTelegram = document.createElement('summary');
+        summaryTelegram.textContent = tUtils('📢 Notificações via Telegram', '📢 Telegram notifications');
+        summaryTelegram.style.cssText = 'font-size:11px;font-weight:700;color:#e5e7eb;cursor:pointer;user-select:none;';
+        detailsTelegram.appendChild(summaryTelegram);
+
+        const bodyTg = document.createElement('div');
+        bodyTg.style.cssText = 'margin-top:7px;display:flex;flex-direction:column;gap:5px;';
+
+        const lblTgAtivo = document.createElement('label');
+        lblTgAtivo.style.cssText = 'display:flex;align-items:center;gap:6px;font-size:10.5px;font-weight:600;color:#e5e7eb;cursor:pointer;';
+        const chkTgAtivo = document.createElement('input');
+        chkTgAtivo.id = 'char-autografos-tg-enabled';
+        chkTgAtivo.type = 'checkbox';
+        chkTgAtivo.checked = Boolean(cfgInicial.tgEnabled);
+        lblTgAtivo.appendChild(chkTgAtivo);
+        lblTgAtivo.appendChild(document.createTextNode(tUtils('Ativar avisos no Telegram', 'Enable Telegram alerts')));
+
+        const rowTgCreds = document.createElement('div');
+        rowTgCreds.style.cssText = 'display:grid;grid-template-columns:1fr 1fr;gap:5px;';
+        const inputTgToken = document.createElement('input');
+        inputTgToken.id = 'char-autografos-tg-token';
+        inputTgToken.type = 'password';
+        inputTgToken.placeholder = 'Bot Token';
+        inputTgToken.value = cfgInicial.tgBotToken || '';
+        inputTgToken.style.cssText = 'width:100%;padding:4px 6px;background:#12151d;color:#ffffff;border:1px solid #444c61;border-radius:5px;font-size:10.5px;box-sizing:border-box;';
+
+        const inputTgChat = document.createElement('input');
+        inputTgChat.id = 'char-autografos-tg-chat';
+        inputTgChat.type = 'text';
+        inputTgChat.placeholder = 'Chat ID';
+        inputTgChat.value = cfgInicial.tgChatId || '';
+        inputTgChat.style.cssText = 'width:100%;padding:4px 6px;background:#12151d;color:#ffffff;border:1px solid #444c61;border-radius:5px;font-size:10.5px;box-sizing:border-box;';
+        rowTgCreds.appendChild(inputTgToken);
+        rowTgCreds.appendChild(inputTgChat);
+
+        const rowTgOpts = document.createElement('div');
+        rowTgOpts.style.cssText = 'display:flex;flex-wrap:wrap;gap:8px;font-size:10px;color:#cbd5e1;';
+        const lblTgConq = document.createElement('label');
+        lblTgConq.style.cssText = 'display:inline-flex;align-items:center;gap:4px;cursor:pointer;';
+        const chkTgConq = document.createElement('input');
+        chkTgConq.id = 'char-autografos-tg-conq';
+        chkTgConq.type = 'checkbox';
+        chkTgConq.checked = Boolean(cfgInicial.tgNotifyConquistas);
+        lblTgConq.appendChild(chkTgConq);
+        lblTgConq.appendChild(document.createTextNode(tUtils('Conquistas', 'Achievements')));
+
+        const lblTgMeta = document.createElement('label');
+        lblTgMeta.style.cssText = 'display:inline-flex;align-items:center;gap:4px;cursor:pointer;';
+        const chkTgMeta = document.createElement('input');
+        chkTgMeta.id = 'char-autografos-tg-meta';
+        chkTgMeta.type = 'checkbox';
+        chkTgMeta.checked = Boolean(cfgInicial.tgNotifyMetaOuParada);
+        lblTgMeta.appendChild(chkTgMeta);
+        lblTgMeta.appendChild(document.createTextNode(tUtils('Meta / Parada', 'Goal / Stop')));
+
+        rowTgOpts.appendChild(lblTgConq);
+        rowTgOpts.appendChild(lblTgMeta);
+
+        const btnTestarTg = document.createElement('button');
+        btnTestarTg.id = 'char-autografos-tg-test';
+        btnTestarTg.type = 'button';
+        btnTestarTg.textContent = tUtils('📨 Testar Telegram', '📨 Test Telegram');
+        btnTestarTg.style.cssText = 'width:100%;padding:4px 8px;background:#282f40;color:#e5e7eb;border:1px solid #454f69;border-radius:5px;font-size:10.5px;font-weight:700;cursor:pointer;';
+
+        function persistirConfigTelegram() {
+            salvarConfigAutografos({
+                tgEnabled: Boolean(chkTgAtivo.checked),
+                tgBotToken: String(inputTgToken.value || '').trim(),
+                tgChatId: String(inputTgChat.value || '').trim(),
+                tgNotifyConquistas: Boolean(chkTgConq.checked),
+                tgNotifyMetaOuParada: Boolean(chkTgMeta.checked)
+            });
+        }
+
+        [chkTgAtivo, chkTgConq, chkTgMeta].forEach(el => {
+            el.onchange = persistirConfigTelegram;
+        });
+        [inputTgToken, inputTgChat].forEach(el => {
+            el.onchange = persistirConfigTelegram;
+        });
+
+        btnTestarTg.onclick = async () => {
+            persistirConfigTelegram();
+            const cfg = lerConfigAutografos();
+            btnTestarTg.disabled = true;
+            try {
+                await enviarMensagemTelegramAutografos(
+                    cfg.tgBotToken,
+                    cfg.tgChatId,
+                    `✅ <b>Popmundo Utils · Coletor de Autógrafos</b>\n${escaparHtmlLocal(tUtils('Teste de conexão Telegram realizado com sucesso!', 'Telegram connection test succeeded!'))}`
+                );
+                registrarLog(tUtils('Teste do Telegram enviado com sucesso!', 'Telegram test message sent!'));
+                atualizarStatusUI(tUtils('Telegram conectado com sucesso!', 'Telegram connected successfully!'), '#34d399');
+            } catch (err) {
+                const msg = err?.message || tUtils('Erro ao testar Telegram.', 'Telegram test error.');
+                registrarLog(fmtUtils('Erro no teste do Telegram: {msg}', 'Telegram test error: {msg}', { msg }));
+                atualizarStatusUI(msg, '#ef4444');
+            } finally {
+                btnTestarTg.disabled = false;
+            }
+        };
+
+        bodyTg.appendChild(lblTgAtivo);
+        bodyTg.appendChild(rowTgCreds);
+        bodyTg.appendChild(rowTgOpts);
+        bodyTg.appendChild(btnTestarTg);
+        detailsTelegram.appendChild(bodyTg);
 
         const logArea = document.createElement('textarea');
         logArea.id = 'char-autografos-log';
@@ -2003,7 +2586,8 @@ export function criarModuloCharColetorAutografos() {
         ].join(';');
 
         const tituloLogLivros = document.createElement('div');
-        tituloLogLivros.textContent = tUtils('Livros (ID e 1º uso)', 'Books (ID and 1st use)');
+        tituloLogLivros.id = 'char-autografos-livros-titulo';
+        tituloLogLivros.textContent = tUtils('Livros (ID, status e cooldown)', 'Books (ID, status & cooldown)');
         tituloLogLivros.style.cssText = [
             'margin-top:8px',
             'margin-bottom:4px',
@@ -2060,6 +2644,7 @@ export function criarModuloCharColetorAutografos() {
 
         btnLimparBloqueados.onclick = () => {
             localStorage.removeItem(KEY_BLOCKED_CHARS);
+            atualizarBotaoBloqueadosUI();
             registrarLog(tUtils('Lista "chars-block-itens" limpa com sucesso.', 'Blocked characters list cleared.'));
             atualizarStatusUI(tUtils('Lista de chars bloqueados limpa.', 'Blocked chars list cleared.'), '#7dd3fc');
         };
@@ -2067,8 +2652,11 @@ export function criarModuloCharColetorAutografos() {
         corpo.appendChild(statusBox);
         corpo.appendChild(resumoGrid);
         corpo.appendChild(cardTotais);
+        corpo.appendChild(cardProgresso);
+        corpo.appendChild(boxMetas);
         corpo.appendChild(linhaBotoesPrincipais);
         corpo.appendChild(btnLimparBloqueados);
+        corpo.appendChild(detailsTelegram);
         corpo.appendChild(logArea);
         corpo.appendChild(tituloLogLivros);
         corpo.appendChild(logLivrosArea);
@@ -2077,6 +2665,20 @@ export function criarModuloCharColetorAutografos() {
         painel.appendChild(cabecalho);
         painel.appendChild(corpo);
         alvoMontagem.appendChild(painel);
+
+        atualizarProgressoConquistasUI();
+        atualizarBotaoBloqueadosUI();
+        if (timerLivrosCooldownId) clearInterval(timerLivrosCooldownId);
+        timerLivrosCooldownId = setInterval(() => {
+            if (!document.getElementById('char-autografos-log-livros')) {
+                clearInterval(timerLivrosCooldownId);
+                timerLivrosCooldownId = null;
+                return;
+            }
+            if (registroLivros.size > 0) {
+                renderizarLogLivros();
+            }
+        }, 1000);
 
         await verificarAutografosTotaisInicial();
         await detectarQuantidadeLivros();
@@ -2091,6 +2693,10 @@ export function criarModuloCharColetorAutografos() {
 
     function desmontar() {
         continuaColeta = false;
+        if (timerLivrosCooldownId) {
+            clearInterval(timerLivrosCooldownId);
+            timerLivrosCooldownId = null;
+        }
         const painel = document.getElementById('char-coletor-autografos-painel');
         if (painel && painel.parentNode) {
             painel.parentNode.removeChild(painel);
