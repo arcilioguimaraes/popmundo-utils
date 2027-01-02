@@ -15,6 +15,71 @@ const CHAVES_USO_PREVIO_UTILS = [
 
 export const CHANGELOG_RELEASES = [
     {
+        version: '1.7.151',
+        date: '2027-01-02',
+        entries: [
+            {
+                scope: 'complementos',
+                modulePt: 'Banda - Manutenção da banda',
+                moduleEn: 'Band - Band maintenance',
+                pt: 'Corrigida a leitura do percentual de Power Boost para extrair o valor real de drawProgressBar / .sortkey / barra de progresso sem confundir atributos CSS width: 100% de contêineres da página com 100% de Power Boost (exibindo 0% corretamente quando zerado).',
+                en: 'Fixed Power Boost percentage extraction to accurately read drawProgressBar / .sortkey / progress bar values without mistaking layout container width: 100% styles for 100% Power Boost (correctly showing 0% when empty).'
+            }
+        ]
+    },
+    {
+        version: '1.7.150',
+        date: '2027-01-02',
+        entries: [
+            {
+                scope: 'base',
+                modulePt: 'Spotify Player',
+                moduleEn: 'Spotify Player',
+                pt: 'Corrigida a repetição quando o Spotify bloqueia o controle nativo ("Restriction violated" / Smart Shuffle / Rádio / Autoplay): o botão agora tenta os modos nativos primeiro e, se o Spotify restringir, ativa automaticamente a repetição da faixa atual pelo próprio player (ícone 🔁1), mantendo a música em loop mesmo trocando de página no Popmundo.',
+                en: 'Fixed repeat when Spotify restricts native control ("Restriction violated" / Smart Shuffle / Radio / Autoplay): the button tries native modes first and, if Spotify blocks all of them, automatically enables player-side single-track repeat (🔁1 icon), keeping the song looping across Popmundo page loads.'
+            }
+        ]
+    },
+    {
+        version: '1.7.149',
+        date: '2027-01-02',
+        entries: [
+            {
+                scope: 'base',
+                modulePt: 'Spotify Player',
+                moduleEn: 'Spotify Player',
+                pt: 'Corrigido o erro "Player command failed: Restriction violated" ao ativar a repetição no Spotify Player: respeita as restrições do player (disallows), alterna automaticamente para repetição de faixa ("track") quando a repetição de playlist ("context") não é permitida, envia corpo vazio em comandos PUT/POST sem payload e exibe mensagem explicativa quando o Spotify bloqueia o recurso.',
+                en: 'Fixed "Player command failed: Restriction violated" when toggling repeat in Spotify Player: respects player disallows flags, automatically falls back to single-track repeat ("track") when context repeat is restricted, uses empty body on query-only PUT/POST player commands, and displays a clear localized notice when Spotify restricts the action.'
+            }
+        ]
+    },
+    {
+        version: '1.7.148',
+        date: '2027-01-02',
+        entries: [
+            {
+                scope: 'base',
+                modulePt: 'Configurações & Créditos',
+                moduleEn: 'Settings & Credits',
+                pt: 'A seção "Temas do Script" nas Configurações agora inicia recolhida (expande ao clicar) e foi adicionado o botão "Créditos" abaixo de "Novidades e versões" abrindo uma janela de agradecimentos com os colaboradores em ordem alfabética.',
+                en: 'The "Script Themes" section in Settings now opens collapsed (expands on click) and a "Credits" button was added below "Updates & changelog" opening an acknowledgments window listing contributors in alphabetical order.'
+            }
+        ]
+    },
+    {
+        version: '1.7.147',
+        date: '2027-01-02',
+        entries: [
+            {
+                scope: 'base',
+                modulePt: 'Guias (Quests & Conquistas)',
+                moduleEn: 'Guides (Quests & Achievements)',
+                pt: 'Corrigida a persistência das conquistas e progressos entre subdomínios do Popmundo (ex: 74/75/www.popmundo.com) e múltiplas abas usando armazenamento conjunto Tampermonkey + localStorage com mesclagem inicial e gravação segura, além de parsing mais flexível da tabela de Conquistas.',
+                en: 'Fixed persistence of achievements and quest progress across Popmundo subdomains (e.g. 74/75/www.popmundo.com) and multiple tabs using dual Tampermonkey + localStorage storage with one-time union migration and safe atomic writes, plus more flexible Achievements table parsing.'
+            }
+        ]
+    },
+    {
         version: '1.7.146',
         date: '2027-01-02',
         entries: [

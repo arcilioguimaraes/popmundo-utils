@@ -112,6 +112,8 @@ export const TEMAS_PREDEFINIDOS = [
 const ESCOPOS_TEMA = [
     '#popmundo-utils-janela-principal',
     '#popmundo-utils-modal-config',
+    '#popmundo-utils-modal-changelog',
+    '#popmundo-utils-modal-creditos',
     '[data-pm-utils-window="1"]',
     '#ppm-utils-tg-quests-top',
     '#char-assistente-viagem-painel',

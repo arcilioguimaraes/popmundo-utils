@@ -1364,26 +1364,232 @@ export const ModuloTelegramQuests = (() => {
 
     let appData = carregarDadosApp();
 
-    function carregarDadosApp() {
+    function obterOrigemAtualTg() {
         try {
-            const raw = JSON.parse(localStorage.getItem(STORAGE_DATA_KEY) || '{}');
-            return {
-                chars: Array.isArray(raw.chars) ? raw.chars : [],
-                activeCharId: typeof raw.activeCharId === 'string' ? raw.activeCharId : '',
-                progress: raw.progress && typeof raw.progress === 'object' ? raw.progress : {},
-                achievements: raw.achievements && typeof raw.achievements === 'object' ? raw.achievements : {}
-            };
+            return typeof location !== 'undefined' && location && location.origin ? String(location.origin) : '';
         } catch {
-            return { chars: [], activeCharId: '', progress: {}, achievements: {} };
+            return '';
         }
     }
 
-    function salvarDadosApp() {
+    function lerStorageTgJson(chave) {
+        let gmObj = null;
+        let localObj = null;
+
+        if (typeof GM_getValue === 'function') {
+            try {
+                const val = GM_getValue(chave, null);
+                if (typeof val === 'string' && val.trim()) {
+                    gmObj = JSON.parse(val);
+                } else if (val && typeof val === 'object') {
+                    gmObj = val;
+                }
+            } catch {
+                gmObj = null;
+            }
+        }
+
         try {
-            localStorage.setItem(STORAGE_DATA_KEY, JSON.stringify(appData));
+            const rawLocal = localStorage.getItem(chave);
+            if (rawLocal && rawLocal.trim()) {
+                localObj = JSON.parse(rawLocal);
+            }
+        } catch {
+            localObj = null;
+        }
+
+        return { gmObj, localObj };
+    }
+
+    function gravarDualStorageTg(chave, valor) {
+        const json = JSON.stringify(valor);
+        if (typeof GM_setValue === 'function') {
+            try {
+                GM_setValue(chave, json);
+            } catch {
+                // Ignora erro de escrita no GM
+            }
+        }
+        try {
+            localStorage.setItem(chave, json);
         } catch {
             // Ignora erro de quota
         }
+    }
+
+    function normalizarDadosAppTg(raw) {
+        const src = raw && typeof raw === 'object' ? raw : {};
+        const chars = [];
+        const vistosChar = new Set();
+        if (Array.isArray(src.chars)) {
+            src.chars.forEach((c) => {
+                if (!c || (typeof c.id !== 'string' && typeof c.id !== 'number') || typeof c.nome !== 'string') return;
+                const id = String(c.id).trim();
+                const nome = c.nome.trim();
+                if (!id || !nome || vistosChar.has(id)) return;
+                vistosChar.add(id);
+                chars.push({ id, nome, ...(c.fav ? { fav: true } : {}) });
+            });
+        }
+
+        const progress = {};
+        if (src.progress && typeof src.progress === 'object') {
+            for (const [cidRaw, questsMap] of Object.entries(src.progress)) {
+                const cid = String(cidRaw || '').trim();
+                if (!cid || !questsMap || typeof questsMap !== 'object') continue;
+                progress[cid] = {};
+                for (const [slug, item] of Object.entries(questsMap)) {
+                    if (!item || typeof item !== 'object') continue;
+                    progress[cid][slug] = {
+                        checkedIds: Array.isArray(item.checkedIds) ? Array.from(new Set(item.checkedIds.map(String))) : [],
+                        completed: Boolean(item.completed),
+                        totalKnown: typeof item.totalKnown === 'number' ? item.totalKnown : 0
+                    };
+                }
+            }
+        }
+
+        const achievements = {};
+        if (src.achievements && typeof src.achievements === 'object') {
+            for (const [cidRaw, lista] of Object.entries(src.achievements)) {
+                const cid = String(cidRaw || '').trim();
+                if (!cid || !Array.isArray(lista)) continue;
+                achievements[cid] = Array.from(new Set(lista.map(String).filter(Boolean)));
+            }
+        }
+
+        const migratedOrigins = Array.isArray(src.migratedOrigins)
+            ? Array.from(new Set(src.migratedOrigins.map(String).filter(Boolean)))
+            : [];
+
+        return {
+            chars,
+            activeCharId: typeof src.activeCharId === 'string' ? src.activeCharId.trim() : '',
+            progress,
+            achievements,
+            migratedOrigins,
+            updatedAt: typeof src.updatedAt === 'number' ? src.updatedAt : 0
+        };
+    }
+
+    function temConteudoDadosAppTg(dados) {
+        if (!dados || typeof dados !== 'object') return false;
+        if (Array.isArray(dados.chars) && dados.chars.length > 0) return true;
+        if (dados.progress && Object.keys(dados.progress).length > 0) return true;
+        if (dados.achievements && Object.keys(dados.achievements).length > 0) return true;
+        return false;
+    }
+
+    function mesclarDadosAppTg(base, extra) {
+        const res = normalizarDadosAppTg(base);
+        const src = normalizarDadosAppTg(extra);
+
+        const idsBase = new Set(res.chars.map((c) => c.id));
+        src.chars.forEach((c) => {
+            if (!idsBase.has(c.id)) {
+                res.chars.push({ ...c });
+                idsBase.add(c.id);
+            } else if (c.fav) {
+                const alvo = res.chars.find((x) => x.id === c.id);
+                if (alvo && !alvo.fav) alvo.fav = true;
+            }
+        });
+
+        if (!res.activeCharId && src.activeCharId) {
+            res.activeCharId = src.activeCharId;
+        }
+
+        for (const [cid, questsMap] of Object.entries(src.progress)) {
+            if (!res.progress[cid]) res.progress[cid] = {};
+            for (const [slug, item] of Object.entries(questsMap)) {
+                const atual = res.progress[cid][slug];
+                if (!atual) {
+                    res.progress[cid][slug] = {
+                        checkedIds: [...item.checkedIds],
+                        completed: Boolean(item.completed),
+                        totalKnown: item.totalKnown || 0
+                    };
+                } else {
+                    atual.checkedIds = Array.from(new Set([...atual.checkedIds, ...item.checkedIds]));
+                    atual.completed = Boolean(atual.completed || item.completed);
+                    atual.totalKnown = Math.max(atual.totalKnown || 0, item.totalKnown || 0);
+                }
+            }
+        }
+
+        for (const [cid, lista] of Object.entries(src.achievements)) {
+            const set = new Set([...(res.achievements[cid] || []), ...lista]);
+            res.achievements[cid] = Array.from(set);
+        }
+
+        res.migratedOrigins = Array.from(new Set([...(res.migratedOrigins || []), ...(src.migratedOrigins || [])]));
+        res.updatedAt = Math.max(res.updatedAt || 0, src.updatedAt || 0);
+        return res;
+    }
+
+    function carregarDadosApp() {
+        const { gmObj, localObj } = lerStorageTgJson(STORAGE_DATA_KEY);
+        const origin = obterOrigemAtualTg();
+        const gmNorm = gmObj ? normalizarDadosAppTg(gmObj) : null;
+        const localNorm = localObj ? normalizarDadosAppTg(localObj) : null;
+
+        if (gmNorm) {
+            let alterado = false;
+            let resultado = gmNorm;
+
+            if (origin && !resultado.migratedOrigins.includes(origin)) {
+                if (localNorm && temConteudoDadosAppTg(localNorm)) {
+                    resultado = mesclarDadosAppTg(resultado, localNorm);
+                }
+                resultado.migratedOrigins.push(origin);
+                alterado = true;
+            }
+
+            const precisaEspelharLocal = !localObj || JSON.stringify(localObj) !== JSON.stringify(resultado);
+            if (alterado || precisaEspelharLocal) {
+                if (alterado) resultado.updatedAt = Date.now();
+                gravarDualStorageTg(STORAGE_DATA_KEY, resultado);
+            }
+            return resultado;
+        }
+
+        if (localNorm) {
+            if (origin && !localNorm.migratedOrigins.includes(origin)) {
+                localNorm.migratedOrigins.push(origin);
+            }
+            localNorm.updatedAt = localNorm.updatedAt || Date.now();
+            if (typeof GM_setValue === 'function' && temConteudoDadosAppTg(localNorm)) {
+                gravarDualStorageTg(STORAGE_DATA_KEY, localNorm);
+            }
+            return localNorm;
+        }
+
+        return normalizarDadosAppTg(null);
+    }
+
+    function recarregarDadosAppTg() {
+        appData = carregarDadosApp();
+        return appData;
+    }
+
+    function salvarDadosApp() {
+        const origin = obterOrigemAtualTg();
+        const payload = normalizarDadosAppTg(appData);
+        if (origin && !payload.migratedOrigins.includes(origin)) {
+            payload.migratedOrigins.push(origin);
+        }
+        payload.updatedAt = Date.now();
+        appData = payload;
+        gravarDualStorageTg(STORAGE_DATA_KEY, payload);
+    }
+
+    function atualizarDadosApp(mutatorFn) {
+        recarregarDadosAppTg();
+        const resultado = mutatorFn(appData);
+        if (resultado !== false) {
+            salvarDadosApp();
+        }
+        return resultado;
     }
 
     function getActiveChar() {
@@ -1409,7 +1615,39 @@ export const ModuloTelegramQuests = (() => {
         return appData.achievements[charId];
     }
 
+    function migrarIdCharAppData(oldId, newId) {
+        const antigo = String(oldId || '').trim();
+        const novo = String(newId || '').trim();
+        if (!antigo || !novo || antigo === novo) return;
+
+        if (appData.progress && appData.progress[antigo]) {
+            if (!appData.progress[novo]) appData.progress[novo] = {};
+            for (const [slug, item] of Object.entries(appData.progress[antigo])) {
+                const atual = appData.progress[novo][slug];
+                if (!atual) {
+                    appData.progress[novo][slug] = item;
+                } else {
+                    atual.checkedIds = Array.from(new Set([...(atual.checkedIds || []), ...(item.checkedIds || [])]));
+                    atual.completed = Boolean(atual.completed || item.completed);
+                    atual.totalKnown = Math.max(atual.totalKnown || 0, item.totalKnown || 0);
+                }
+            }
+            delete appData.progress[antigo];
+        }
+
+        if (appData.achievements && Array.isArray(appData.achievements[antigo])) {
+            const set = new Set([...(appData.achievements[novo] || []), ...appData.achievements[antigo]]);
+            appData.achievements[novo] = Array.from(set);
+            delete appData.achievements[antigo];
+        }
+
+        if (appData.activeCharId === antigo) {
+            appData.activeCharId = novo;
+        }
+    }
+
     function exportarDadosBackupGuias() {
+        recarregarDadosAppTg();
         return {
             chars: (appData.chars || []).map(c => ({ ...c })),
             activeCharId: String(appData.activeCharId || ''),
@@ -1464,11 +1702,14 @@ export const ModuloTelegramQuests = (() => {
             ? activeIdCandidato
             : (charsLimpos.length ? charsLimpos[0].id : '');
 
+        const origin = obterOrigemAtualTg();
         appData = {
             chars: charsLimpos,
             activeCharId: activeCharIdFinal,
             progress: progressLimpo,
-            achievements: achievementsLimpo
+            achievements: achievementsLimpo,
+            migratedOrigins: origin ? [origin] : [],
+            updatedAt: Date.now()
         };
 
         salvarDadosApp();
@@ -1482,7 +1723,10 @@ export const ModuloTelegramQuests = (() => {
 
     function carregarEstadoJanela() {
         try {
-            const salvo = JSON.parse(localStorage.getItem(STORAGE_WINDOW_KEY) || '{}');
+            const { gmObj, localObj } = lerStorageTgJson(STORAGE_WINDOW_KEY);
+            const salvo = (gmObj && typeof gmObj === 'object')
+                ? gmObj
+                : ((localObj && typeof localObj === 'object') ? localObj : {});
             return {
                 top: typeof salvo.top === 'number' ? salvo.top : 12,
                 left: typeof salvo.left === 'number' ? salvo.left : 12,
@@ -1551,11 +1795,7 @@ export const ModuloTelegramQuests = (() => {
             scrollTop: scrollSalvoAtual
         };
 
-        try {
-            localStorage.setItem(STORAGE_WINDOW_KEY, JSON.stringify(estado));
-        } catch {
-            // Ignora falha de quota
-        }
+        gravarDualStorageTg(STORAGE_WINDOW_KEY, estado);
     }
 
     function escapeHtml(str) {
@@ -2648,7 +2888,7 @@ export const ModuloTelegramQuests = (() => {
         if (sidemenu) {
             const links = Array.from(sidemenu.querySelectorAll('a[href*="/Character/"]'));
             for (const a of links) {
-                const m = (a.getAttribute('href') || '').match(/\/Character\/(?:Items|Diary|Blog|Relations)?\/?(\d+)(?:[/?#]|$)/i);
+                const m = (a.getAttribute('href') || '').match(/\/Character\/(?:Achievements|Items|Diary|Blog|Relations)?\/?(\d+)(?:[/?#]|$)/i);
                 if (m && m[1]) return String(m[1]);
             }
             const idHolder = sidemenu.querySelector('.idHolder');
@@ -3224,6 +3464,7 @@ export const ModuloTelegramQuests = (() => {
             return { totalConta: 0, adicionados: 0, atualizados: 0 };
         }
 
+        recarregarDadosAppTg();
         let adicionados = 0;
         let atualizados = 0;
 
@@ -3263,6 +3504,7 @@ export const ModuloTelegramQuests = (() => {
     }
 
     function renderizarTelaPersonagens(scrollAlvo = 0) {
+        recarregarDadosAppTg();
         telaAtual = 'personagens';
         questAtual = null;
         atualizarBarraChar();
@@ -3311,42 +3553,50 @@ export const ModuloTelegramQuests = (() => {
         }
 
         function moverPersonagemParaPosicao(charId, posUmBase) {
-            const fromIdx = appData.chars.findIndex(c => c.id === charId);
-            if (fromIdx === -1) return false;
-            const parsed = parseInt(posUmBase, 10);
-            if (!Number.isFinite(parsed)) return false;
-            const toIdx = Math.max(0, Math.min(appData.chars.length - 1, parsed - 1));
-            if (fromIdx === toIdx) return false;
-            const [moved] = appData.chars.splice(fromIdx, 1);
-            appData.chars.splice(toIdx, 0, moved);
-            salvarDadosApp();
-            return true;
+            let moveu = false;
+            atualizarDadosApp((dados) => {
+                const fromIdx = dados.chars.findIndex(c => c.id === charId);
+                if (fromIdx === -1) return false;
+                const parsed = parseInt(posUmBase, 10);
+                if (!Number.isFinite(parsed)) return false;
+                const toIdx = Math.max(0, Math.min(dados.chars.length - 1, parsed - 1));
+                if (fromIdx === toIdx) return false;
+                const [moved] = dados.chars.splice(fromIdx, 1);
+                dados.chars.splice(toIdx, 0, moved);
+                moveu = true;
+                return true;
+            });
+            return moveu;
         }
 
         function alternarFavoritoPersonagem(charId) {
-            const fromIdx = appData.chars.findIndex(c => c.id === charId);
-            if (fromIdx === -1) return;
-            const char = appData.chars[fromIdx];
-            const novoFav = !char.fav;
-            if (novoFav) {
-                char.fav = true;
-            } else {
-                delete char.fav;
-            }
-            const [item] = appData.chars.splice(fromIdx, 1);
-            const qtdFavs = appData.chars.filter(c => c.fav).length;
-            appData.chars.splice(qtdFavs, 0, item);
-            salvarDadosApp();
+            atualizarDadosApp((dados) => {
+                const fromIdx = dados.chars.findIndex(c => c.id === charId);
+                if (fromIdx === -1) return false;
+                const char = dados.chars[fromIdx];
+                const novoFav = !char.fav;
+                if (novoFav) {
+                    char.fav = true;
+                } else {
+                    delete char.fav;
+                }
+                const [item] = dados.chars.splice(fromIdx, 1);
+                const qtdFavs = dados.chars.filter(c => c.fav).length;
+                dados.chars.splice(qtdFavs, 0, item);
+                return true;
+            });
         }
 
         function ordenarPersonagensAlfabetico() {
-            const loc = localeUtils();
-            appData.chars.sort((a, b) => {
-                const diffFav = (b.fav ? 1 : 0) - (a.fav ? 1 : 0);
-                if (diffFav !== 0) return diffFav;
-                return String(a.nome || '').localeCompare(String(b.nome || ''), loc, { sensitivity: 'base' });
+            atualizarDadosApp((dados) => {
+                const loc = localeUtils();
+                dados.chars.sort((a, b) => {
+                    const diffFav = (b.fav ? 1 : 0) - (a.fav ? 1 : 0);
+                    if (diffFav !== 0) return diffFav;
+                    return String(a.nome || '').localeCompare(String(b.nome || ''), loc, { sensitivity: 'base' });
+                });
+                return true;
             });
-            salvarDadosApp();
         }
 
         let dragState = null;
@@ -3418,17 +3668,20 @@ export const ModuloTelegramQuests = (() => {
                 dragState = null;
 
                 if (targetCharId && targetCharId !== charId) {
-                    const fromIdx = appData.chars.findIndex(c => c.id === charId);
-                    let toIdx = appData.chars.findIndex(c => c.id === targetCharId);
-                    if (fromIdx !== -1 && toIdx !== -1) {
-                        if (!dropBefore) toIdx += 1;
-                        if (fromIdx < toIdx) toIdx -= 1;
-                        if (fromIdx !== toIdx) {
-                            const [moved] = appData.chars.splice(fromIdx, 1);
-                            appData.chars.splice(toIdx, 0, moved);
-                            salvarDadosApp();
+                    atualizarDadosApp((dados) => {
+                        const fromIdx = dados.chars.findIndex(c => c.id === charId);
+                        let toIdx = dados.chars.findIndex(c => c.id === targetCharId);
+                        if (fromIdx !== -1 && toIdx !== -1) {
+                            if (!dropBefore) toIdx += 1;
+                            if (fromIdx < toIdx) toIdx -= 1;
+                            if (fromIdx !== toIdx) {
+                                const [moved] = dados.chars.splice(fromIdx, 1);
+                                dados.chars.splice(toIdx, 0, moved);
+                                return true;
+                            }
                         }
-                    }
+                        return false;
+                    });
                     const scrollAtual = listEl.scrollTop;
                     renderizarListaCardsPersonagens();
                     listEl.scrollTop = scrollAtual;
@@ -3534,19 +3787,23 @@ export const ModuloTelegramQuests = (() => {
                 });
 
                 item.querySelector('[data-select-id]').addEventListener('click', () => {
-                    appData.activeCharId = char.id;
-                    salvarDadosApp();
+                    atualizarDadosApp((dados) => {
+                        dados.activeCharId = char.id;
+                        return true;
+                    });
                     renderizarTelaPersonagens(listEl.scrollTop);
                 });
 
                 item.querySelector('[data-del-id]').addEventListener('click', () => {
-                    appData.chars = appData.chars.filter((c) => c.id !== char.id);
-                    delete appData.progress[char.id];
-                    if (appData.achievements) delete appData.achievements[char.id];
-                    if (appData.activeCharId === char.id) {
-                        appData.activeCharId = appData.chars.length ? appData.chars[0].id : '';
-                    }
-                    salvarDadosApp();
+                    atualizarDadosApp((dados) => {
+                        dados.chars = dados.chars.filter((c) => c.id !== char.id);
+                        delete dados.progress[char.id];
+                        if (dados.achievements) delete dados.achievements[char.id];
+                        if (dados.activeCharId === char.id) {
+                            dados.activeCharId = dados.chars.length ? dados.chars[0].id : '';
+                        }
+                        return true;
+                    });
                     renderizarTelaPersonagens(0);
                 });
 
@@ -3611,6 +3868,7 @@ export const ModuloTelegramQuests = (() => {
     }
 
     function renderizarTelaProgresso(scrollAlvo = 0) {
+        recarregarDadosAppTg();
         telaAtual = 'progresso';
         questAtual = null;
         atualizarBarraChar();
@@ -3783,17 +4041,17 @@ export const ModuloTelegramQuests = (() => {
             rows.forEach((tr) => {
                 if (tr.closest('thead')) return;
                 const tds = Array.from(tr.children).filter((el) => el.tagName === 'TD');
-                if (tds.length < 4) return;
+                if (tds.length < 3) return;
 
                 let textoNome = '';
                 const col2 = String(tds[2]?.textContent || '').replace(/\s+/g, ' ').trim();
                 const col1 = String(tds[1]?.textContent || '').replace(/\s+/g, ' ').trim();
                 const col0 = String(tds[0]?.textContent || '').replace(/\s+/g, ' ').trim();
 
-                if (tds.length >= 5 && (/^\d+$/.test(col2) || tds[0]?.querySelector('img') || !col0)) {
-                    textoNome = col1;
-                } else if (/^\d+$/.test(col1)) {
+                if (/^\d+$/.test(col1) && col0) {
                     textoNome = col0;
+                } else if (tds.length >= 3 && (/^\d+$/.test(col2) || tds[0]?.querySelector('img') || !col0)) {
+                    textoNome = col1;
                 } else {
                     textoNome = col1 || col0;
                 }
@@ -3876,28 +4134,30 @@ export const ModuloTelegramQuests = (() => {
         }
 
         const nomesExtraidos = extrairConquistasDeDocTg(pagAch.doc);
-        const listaAtual = getCharAchievements(charId);
-        const setAtual = new Set(listaAtual);
-
         let novasMarcadas = 0;
         const encontradasNoGuia = new Set();
         const foraDaLista = [];
 
-        nomesExtraidos.forEach((nomeJogo) => {
-            const chavePt = resolverConquistaParaChavePtTg(nomeJogo);
-            if (chavePt) {
-                encontradasNoGuia.add(chavePt);
-                if (!setAtual.has(chavePt)) {
-                    setAtual.add(chavePt);
-                    novasMarcadas += 1;
-                }
-            } else {
-                foraDaLista.push(nomeJogo);
-            }
-        });
+        atualizarDadosApp(() => {
+            const listaAtual = getCharAchievements(charId);
+            const setAtual = new Set(listaAtual);
 
-        appData.achievements[charId] = Array.from(setAtual);
-        salvarDadosApp();
+            nomesExtraidos.forEach((nomeJogo) => {
+                const chavePt = resolverConquistaParaChavePtTg(nomeJogo);
+                if (chavePt) {
+                    encontradasNoGuia.add(chavePt);
+                    if (!setAtual.has(chavePt)) {
+                        setAtual.add(chavePt);
+                        novasMarcadas += 1;
+                    }
+                } else {
+                    foraDaLista.push(nomeJogo);
+                }
+            });
+
+            appData.achievements[charId] = Array.from(setAtual);
+            return true;
+        });
 
         if (foraDaLista.length > 0) {
             console.info(`[Popmundo Utils - Guias] Conquistas não mapeadas para ${activeChar.nome} (${charId}):`, foraDaLista);
@@ -3913,6 +4173,7 @@ export const ModuloTelegramQuests = (() => {
     }
 
     function renderizarTelaConquistas(scrollAlvo = 0) {
+        recarregarDadosAppTg();
         telaAtual = 'conquistas';
         questAtual = null;
         atualizarBarraChar();
@@ -4032,9 +4293,8 @@ export const ModuloTelegramQuests = (() => {
                     };
                 } finally {
                     atualizandoConquistas = false;
-                    if (telaAtual === 'conquistas') {
-                        const curBody = document.querySelector(`#${WIDGET_ID} .ppm-tg-body`);
-                        renderizarTelaConquistas(curBody ? curBody.scrollTop : 0);
+                    if (telaAtual === 'conquistas' || telaAtual === 'personagens' || telaAtual === 'progresso') {
+                        reRenderTelaAtualTg();
                     }
                 }
             });
@@ -4070,20 +4330,23 @@ export const ModuloTelegramQuests = (() => {
             textoSpan.textContent = obterNomeConquista(nomeConquista);
 
             checkbox.addEventListener('change', () => {
-                const listaAtual = getCharAchievements(activeChar.id);
-                const idx = listaAtual.indexOf(nomeConquista);
+                let atualSet = new Set();
+                atualizarDadosApp(() => {
+                    const listaAtual = getCharAchievements(activeChar.id);
+                    const idx = listaAtual.indexOf(nomeConquista);
 
-                if (checkbox.checked) {
-                    if (idx === -1) listaAtual.push(nomeConquista);
-                    item.classList.add('done');
-                } else {
-                    if (idx !== -1) listaAtual.splice(idx, 1);
-                    item.classList.remove('done');
-                }
+                    if (checkbox.checked) {
+                        if (idx === -1) listaAtual.push(nomeConquista);
+                        item.classList.add('done');
+                    } else {
+                        if (idx !== -1) listaAtual.splice(idx, 1);
+                        item.classList.remove('done');
+                    }
 
-                salvarDadosApp();
+                    atualSet = new Set(listaAtual);
+                    return true;
+                });
 
-                const atualSet = new Set(listaAtual);
                 const qtdAtual = listaBase.filter((n) => atualSet.has(n)).length;
                 const novoPct = totalCategoria > 0 ? Math.round((qtdAtual / totalCategoria) * 100) : 0;
 
@@ -4101,13 +4364,22 @@ export const ModuloTelegramQuests = (() => {
     }
 
     function renderizarPosts(posts, scrollAlvo = 0) {
+        recarregarDadosAppTg();
         const body = document.querySelector(`#${WIDGET_ID} .ppm-tg-body`);
         const activeChar = getActiveChar();
-        const prog = activeChar && questAtual ? getQuestProgress(activeChar.id, questAtual.slug) : null;
+        const slugAtual = questAtual ? questAtual.slug : '';
+        let prog = activeChar && questAtual ? getQuestProgress(activeChar.id, slugAtual) : null;
 
         if (prog && posts.length > 0 && prog.totalKnown !== posts.length) {
-            prog.totalKnown = posts.length;
-            salvarDadosApp();
+            atualizarDadosApp(() => {
+                const p = getQuestProgress(activeChar.id, slugAtual);
+                if (p.totalKnown !== posts.length) {
+                    p.totalKnown = posts.length;
+                    prog = p;
+                    return true;
+                }
+                return false;
+            });
         }
 
         const filtro = termoBusca.toLowerCase().trim();
@@ -4147,13 +4419,16 @@ export const ModuloTelegramQuests = (() => {
                 `;
 
                 ctrlBox.querySelector('#ppm-tg-toggle-complete').addEventListener('click', () => {
-                    prog.completed = !prog.completed;
-                    if (prog.completed) {
-                        prog.checkedIds = Array.from(new Set(posts.map((p) => p.stepKey).filter(Boolean)));
-                    } else {
-                        prog.checkedIds = [];
-                    }
-                    salvarDadosApp();
+                    atualizarDadosApp(() => {
+                        const p = getQuestProgress(activeChar.id, slugAtual);
+                        p.completed = !p.completed;
+                        if (p.completed) {
+                            p.checkedIds = Array.from(new Set(posts.map((item) => item.stepKey).filter(Boolean)));
+                        } else {
+                            p.checkedIds = [];
+                        }
+                        return true;
+                    });
                     renderizarPosts(posts, body.scrollTop);
                 });
 
@@ -4200,13 +4475,16 @@ export const ModuloTelegramQuests = (() => {
                 checkbox.type = 'checkbox';
                 checkbox.checked = estaMarcada;
                 checkbox.addEventListener('change', () => {
-                    const idx = prog.checkedIds.indexOf(post.stepKey);
-                    if (checkbox.checked) {
-                        if (idx === -1) prog.checkedIds.push(post.stepKey);
-                    } else if (idx !== -1) {
-                        prog.checkedIds.splice(idx, 1);
-                    }
-                    salvarDadosApp();
+                    atualizarDadosApp(() => {
+                        const p = getQuestProgress(activeChar.id, slugAtual);
+                        const idx = p.checkedIds.indexOf(post.stepKey);
+                        if (checkbox.checked) {
+                            if (idx === -1) p.checkedIds.push(post.stepKey);
+                        } else if (idx !== -1) {
+                            p.checkedIds.splice(idx, 1);
+                        }
+                        return true;
+                    });
                     renderizarPosts(posts, body.scrollTop);
                 });
 
@@ -4441,7 +4719,8 @@ export const ModuloTelegramQuests = (() => {
 
     function lerUltimoCharJogoSincronizadoTg() {
         try {
-            const raw = JSON.parse(localStorage.getItem(STORAGE_GAME_CHAR_KEY) || 'null');
+            const { gmObj, localObj } = lerStorageTgJson(STORAGE_GAME_CHAR_KEY);
+            const raw = (gmObj && typeof gmObj === 'object') ? gmObj : localObj;
             if (raw && typeof raw === 'object' && typeof raw.id === 'string') {
                 return raw;
             }
@@ -4453,17 +4732,14 @@ export const ModuloTelegramQuests = (() => {
 
     function salvarUltimoCharJogoSincronizadoTg(charObj) {
         if (!charObj || !charObj.id) return;
-        try {
-            localStorage.setItem(STORAGE_GAME_CHAR_KEY, JSON.stringify({
-                id: String(charObj.id),
-                normNome: normalizarNomeComparacaoTg(charObj.nome || '')
-            }));
-        } catch {
-            // ignora erro de quota
-        }
+        gravarDualStorageTg(STORAGE_GAME_CHAR_KEY, {
+            id: String(charObj.id),
+            normNome: normalizarNomeComparacaoTg(charObj.nome || '')
+        });
     }
 
     function sincronizarCharAtivoComJogoTg(doc = document) {
+        recarregarDadosAppTg();
         const gameChar = lerCharAtivoDoJogoEmDocTg(doc);
         if (!gameChar) return { changed: false, char: null };
 
@@ -4473,11 +4749,14 @@ export const ModuloTelegramQuests = (() => {
         let changed = false;
 
         if (jogoMudou || !getActiveChar()) {
-            if (appData.activeCharId !== gameChar.id) {
-                appData.activeCharId = gameChar.id;
-                salvarDadosApp();
-                changed = true;
-            }
+            atualizarDadosApp((dados) => {
+                if (dados.activeCharId !== gameChar.id) {
+                    dados.activeCharId = gameChar.id;
+                    changed = true;
+                    return true;
+                }
+                return false;
+            });
             salvarUltimoCharJogoSincronizadoTg(gameChar);
         }
 
@@ -4674,13 +4953,22 @@ export const ModuloTelegramQuests = (() => {
         });
 
         window.addEventListener('beforeunload', () => salvarEstadoCompleto(panel));
-        window.addEventListener('storage', (ev) => {
-            if (ev.key !== STORAGE_DATA_KEY) return;
-            appData = carregarDadosApp();
+        const sincronizarVisualizacaoExternaTg = () => {
+            recarregarDadosAppTg();
             if (!fechado && telaInicializada) {
                 reRenderTelaAtualTg();
             } else {
                 atualizarBarraChar();
+            }
+        };
+        window.addEventListener('storage', (ev) => {
+            if (ev.key !== STORAGE_DATA_KEY) return;
+            sincronizarVisualizacaoExternaTg();
+        });
+        window.addEventListener('focus', sincronizarVisualizacaoExternaTg);
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'visible') {
+                sincronizarVisualizacaoExternaTg();
             }
         });
 

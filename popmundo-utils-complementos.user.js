@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Popmundo Utils - Complementos
 // @namespace    http://tampermonkey.net/
-// @version      1.7.146
+// @version      1.7.151
 // @description  Módulos complementares do Popmundo Utils (Bandas, Personagem, Companhias, Joystick de Mapas, Skate, Uso de Itens, Pichador, etc.). Requer o script base Popmundo Utils.
 // @author       Arcilio Guimarães
 // @match        https://*.popmundo.com/*
@@ -2682,6 +2682,89 @@
       if (Number.isNaN(n)) return null;
       return `${n}%`;
     }
+    function extrairDrawProgressBarPct(scope) {
+      if (!scope) return null;
+      let source = "";
+      if (typeof scope.querySelectorAll === "function") {
+        const scripts = Array.from(scope.querySelectorAll("script"));
+        if (scripts.length) {
+          source = scripts.map((s) => s.textContent || "").join("\n");
+        }
+      }
+      if (!source && typeof scope.innerHTML === "string") {
+        source = scope.innerHTML;
+      }
+      if (!source && typeof scope.textContent === "string") {
+        source = scope.textContent;
+      }
+      const m = String(source || "").match(/\bdrawProgressBar\s*\(\s*(-?\d{1,3}(?:[.,]\d+)?)/i);
+      if (!m || !m[1]) return null;
+      const val = parseFloat(m[1].replace(",", "."));
+      if (Number.isNaN(val)) return null;
+      return normalizarPercentualPowerBoost(Math.round(val));
+    }
+    function textoVisivelSemScriptsLocal(el) {
+      if (!el) return "";
+      if (typeof el.cloneNode === "function" && typeof el.querySelectorAll === "function") {
+        try {
+          const clone = el.cloneNode(true);
+          if (clone && typeof clone.querySelectorAll === "function") {
+            Array.from(clone.querySelectorAll("script, style")).forEach((s) => s.remove());
+            return limparTextoLocal(clone);
+          }
+        } catch (_) {
+        }
+      }
+      return String(el.textContent || "").replace(/\bdrawProgressBar\s*\([^)]*\)/gi, " ").replace(/\s+/g, " ").trim();
+    }
+    function extrairPercentualDeBarraOuContainerBoost(node) {
+      if (!node) return null;
+      const pctDraw = extrairDrawProgressBarPct(node);
+      if (pctDraw) return pctDraw;
+      if (typeof node.querySelector === "function") {
+        const bar = node.querySelector('div[class*="rogressBar" i]');
+        if (bar) {
+          const barTxt = textoVisivelSemScriptsLocal(bar);
+          const mBarTxt = barTxt.match(/(\d{1,3})\s*%/);
+          if (mBarTxt && mBarTxt[1]) return normalizarPercentualPowerBoost(mBarTxt[1]);
+          const sortBar = bar.querySelector ? bar.querySelector(".sortkey") : null;
+          if (sortBar) {
+            const pctSort = normalizarPercentualPowerBoost(limparTextoLocal(sortBar));
+            if (pctSort) return pctSort;
+          }
+          const titleBar = bar.getAttribute ? bar.getAttribute("title") : "";
+          const mTitleBar = String(titleBar || "").match(/(\d{1,3})\s*%/);
+          if (mTitleBar && mTitleBar[1]) return normalizarPercentualPowerBoost(mTitleBar[1]);
+          const fillBar = bar.querySelector ? bar.querySelector('[class*="fill" i], [aria-valuenow]') : null;
+          if (fillBar) {
+            const aria = fillBar.getAttribute ? fillBar.getAttribute("aria-valuenow") : "";
+            if (aria !== null && aria !== "" && /^\d{1,3}$/.test(String(aria).trim())) {
+              return normalizarPercentualPowerBoost(aria);
+            }
+            const styleFill = fillBar.getAttribute ? fillBar.getAttribute("style") : "";
+            const mFill = String(styleFill || "").match(/width\s*:\s*(\d{1,3})\s*%/i);
+            if (mFill && mFill[1]) return normalizarPercentualPowerBoost(mFill[1]);
+          }
+        }
+        const sortKey = node.querySelector(".sortkey");
+        if (sortKey) {
+          const rawSort = limparTextoLocal(sortKey);
+          if (/^\d{1,3}$/.test(rawSort)) return normalizarPercentualPowerBoost(rawSort);
+        }
+      }
+      const txtVis = textoVisivelSemScriptsLocal(node);
+      const mTxt = txtVis.match(/(\d{1,3})\s*%/);
+      if (mTxt && mTxt[1]) return normalizarPercentualPowerBoost(mTxt[1]);
+      if (typeof node.querySelectorAll === "function") {
+        const subAttrs = Array.from(node.querySelectorAll('[title*="%"], [aria-valuenow]'));
+        for (const sub of subAttrs) {
+          const cand = sub.getAttribute && (sub.getAttribute("title") || sub.getAttribute("aria-valuenow")) || "";
+          const mCand = String(cand).match(/(\d{1,3})\s*%?/);
+          if (mCand && mCand[1]) return normalizarPercentualPowerBoost(mCand[1]);
+        }
+      }
+      return null;
+    }
     function extrairPercentualPowerBoost(doc) {
       if (!doc || typeof doc.querySelector !== "function") return null;
       const elPct = doc.querySelector(".pm-as-boost-pct");
@@ -2701,50 +2784,54 @@
           return normalizarPercentualPowerBoost(mWidth[1]);
         }
       }
-      const lnkBoost = doc.querySelector('#ctl00_cphLeftColumn_ctl01_lnkBoost, a[href*="/Artist/Boost"]');
+      const lnkBoost = doc.querySelector('#ctl00_cphLeftColumn_ctl01_lnkBoost, a[href*="/Artist/Boost"], a[href*="/Artist/PowerBoost"]');
       if (lnkBoost) {
-        const container = typeof lnkBoost.closest === "function" && lnkBoost.closest(".pm-as-card, tr, .box, td, div") || lnkBoost.parentElement;
-        if (container) {
-          const txtCont = limparTextoLocal(container);
-          const mTxt = txtCont.match(/(\d{1,3})\s*%/);
-          if (mTxt && mTxt[1]) return normalizarPercentualPowerBoost(mTxt[1]);
-          const subEls = container.querySelectorAll ? Array.from(container.querySelectorAll('[title], [aria-valuenow], [style*="%"]')) : [];
-          for (const sub of subEls) {
-            const candidatos = [
-              sub.getAttribute ? sub.getAttribute("title") : "",
-              sub.getAttribute ? sub.getAttribute("aria-valuenow") : "",
-              sub.getAttribute ? sub.getAttribute("style") : ""
-            ];
-            for (const cand of candidatos) {
-              const mCand = String(cand || "").match(/(\d{1,3})\s*%/);
-              if (mCand && mCand[1]) return normalizarPercentualPowerBoost(mCand[1]);
-            }
-          }
+        const tdOuCard = typeof lnkBoost.closest === "function" && lnkBoost.closest(".pm-as-card, td, tr") || lnkBoost.parentElement;
+        const alvos = [];
+        if (tdOuCard) alvos.push(tdOuCard);
+        if (tdOuCard && tdOuCard.tagName === "TD" && tdOuCard.previousElementSibling) {
+          alvos.push(tdOuCard.previousElementSibling);
+        }
+        if (lnkBoost.parentElement && lnkBoost.parentElement !== tdOuCard) {
+          alvos.push(lnkBoost.parentElement);
+        }
+        for (const alvo of alvos) {
+          const pctAlvo = extrairPercentualDeBarraOuContainerBoost(alvo);
+          if (pctAlvo) return pctAlvo;
         }
       }
       const scope = doc.querySelector("#ctl00_cphLeftColumn, #ppm-content") || doc.body;
       if (scope && typeof scope.querySelectorAll === "function") {
-        const elementosBoost = Array.from(scope.querySelectorAll('[id*="Boost" i], [class*="boost" i], [class*="progress" i], tr, p, div'));
+        const elementosBoost = Array.from(scope.querySelectorAll('[id*="Boost" i], [class*="boost" i], div[class*="rogressBar" i], tr, p, div'));
         for (const el of elementosBoost) {
           if (!el || el.children && el.children.length > 6) continue;
-          const txt = limparTextoLocal(el);
+          const txt = textoVisivelSemScriptsLocal(el);
           const attrTitle = el.getAttribute ? el.getAttribute("title") : "";
-          const temContextoBoost = /power\s*boost/i.test(txt) || /boost/i.test(`${el.id || ""} ${el.className || ""}`);
+          const clsStr = `${el.id || ""} ${el.className || ""}`;
+          const temContextoBoost = /power\s*boost/i.test(txt) || /boost/i.test(clsStr);
           if (!temContextoBoost) continue;
+          const pctDraw = extrairDrawProgressBarPct(el);
+          if (pctDraw) return pctDraw;
           const mTxt = txt.match(/(\d{1,3})\s*%/);
           if (mTxt && mTxt[1]) return normalizarPercentualPowerBoost(mTxt[1]);
           const mTitle = String(attrTitle || "").match(/(\d{1,3})\s*%/);
           if (mTitle && mTitle[1]) return normalizarPercentualPowerBoost(mTitle[1]);
-          const styleAttr = el.getAttribute ? el.getAttribute("style") : "";
-          const mStyle = String(styleAttr || "").match(/width\s*:\s*(\d{1,3})\s*%/i);
-          if (mStyle && mStyle[1]) return normalizarPercentualPowerBoost(mStyle[1]);
+          const ariaVal = el.getAttribute ? el.getAttribute("aria-valuenow") : "";
+          if (ariaVal !== null && ariaVal !== "" && /^\d{1,3}$/.test(String(ariaVal).trim())) {
+            return normalizarPercentualPowerBoost(ariaVal);
+          }
+          if (/fill/i.test(clsStr)) {
+            const styleAttr = el.getAttribute ? el.getAttribute("style") : "";
+            const mStyle = String(styleAttr || "").match(/width\s*:\s*(\d{1,3})\s*%/i);
+            if (mStyle && mStyle[1]) return normalizarPercentualPowerBoost(mStyle[1]);
+          }
         }
       }
       return null;
     }
     function encontrarUrlPowerBoost(doc, artistId = "") {
       if (doc && typeof doc.querySelector === "function") {
-        const lnkBoost = doc.querySelector('#ctl00_cphLeftColumn_ctl01_lnkBoost, a[href*="/Artist/Boost/"], a[href*="/Artist/Boost"]');
+        const lnkBoost = doc.querySelector('#ctl00_cphLeftColumn_ctl01_lnkBoost, a[href*="/Artist/Boost/"], a[href*="/Artist/Boost"], a[href*="/Artist/PowerBoost/"], a[href*="/Artist/PowerBoost"]');
         if (lnkBoost) {
           const href = lnkBoost.getAttribute ? lnkBoost.getAttribute("href") || lnkBoost.href : lnkBoost.href;
           if (href) {
@@ -3559,14 +3646,18 @@
       }
       async function carregarInfoBandaNaAbertura() {
         const contextoAtual = obterChaveContextoAtual();
+        const naPaginaArtista = /^\/World\/Popmundo\.aspx\/Artist\/\d+(?:$|[?#])/i.test(window.location.pathname);
         if (infoBandaSalva && infoBandaSalva.contexto === contextoAtual) {
+          if (naPaginaArtista) {
+            const pctLive = extrairPercentualPowerBoost(document);
+            if (pctLive) infoBandaSalva.powerBoost = pctLive;
+          }
           aplicarInfoBanda(infoBandaSalva);
           return;
         }
         if (infoBandaColetando) return;
         infoBandaColetando = true;
         try {
-          const naPaginaArtista = /^\/World\/Popmundo\.aspx\/Artist\/\d+(?:$|[?#])/i.test(window.location.pathname);
           const artistIdAtual = await resolverIdArtistaPersonagemAtual();
           if (naPaginaArtista) {
             const dados2 = extrairInfoBandaDoDocumento(document, artistIdAtual);
@@ -47121,7 +47212,7 @@ ${locMode}`;
     const host = obterHostCompartilhado();
     if (host.__pmUtilsComplementosLoaded) return;
     host.__pmUtilsComplementosLoaded = true;
-    const versaoComp = true ? "1.7.146" : "1.7.125";
+    const versaoComp = true ? "1.7.151" : "1.7.125";
     host.__pmUtilsCompVersion = versaoComp;
     try {
       const pendenciaComp = verificarPendenciaAtualizacao("complementos", versaoComp);

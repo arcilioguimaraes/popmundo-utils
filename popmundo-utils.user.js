@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Popmundo Utils
 // @namespace    http://tampermonkey.net/
-// @version      1.7.146
+// @version      1.7.151
 // @description  Núcleo do Popmundo Utils (PT/EN), temas, visual adaptado, botão Guias, Monitor, Spotify Player, YouTube Player & Mini Player, BestAppearance e suporte a Popmundo Utils - Complementos.
 // @author       Arcilio Guimarães
 // @match        https://*.popmundo.com/*
@@ -369,6 +369,8 @@
   var ESCOPOS_TEMA = [
     "#popmundo-utils-janela-principal",
     "#popmundo-utils-modal-config",
+    "#popmundo-utils-modal-changelog",
+    "#popmundo-utils-modal-creditos",
     '[data-pm-utils-window="1"]',
     "#ppm-utils-tg-quests-top",
     "#char-assistente-viagem-painel",
@@ -1430,8 +1432,23 @@
     const bauTotalData = exportSafe("char-caca-bau-total");
     const guiasData = exportSafe("guias") || (() => {
       try {
-        const raw = localStorage.getItem("ppm_tg_quests_chars_progress_v1");
-        return raw ? JSON.parse(raw) : null;
+        let parsed = null;
+        if (typeof GM_getValue === "function") {
+          const gmVal = GM_getValue("ppm_tg_quests_chars_progress_v1", null);
+          if (typeof gmVal === "string" && gmVal.trim()) parsed = JSON.parse(gmVal);
+          else if (gmVal && typeof gmVal === "object") parsed = gmVal;
+        }
+        if (!parsed) {
+          const raw = localStorage.getItem("ppm_tg_quests_chars_progress_v1");
+          parsed = raw ? JSON.parse(raw) : null;
+        }
+        if (!parsed || typeof parsed !== "object") return null;
+        return {
+          chars: Array.isArray(parsed.chars) ? parsed.chars : [],
+          activeCharId: typeof parsed.activeCharId === "string" ? parsed.activeCharId : "",
+          progress: parsed.progress && typeof parsed.progress === "object" ? parsed.progress : {},
+          achievements: parsed.achievements && typeof parsed.achievements === "object" ? parsed.achievements : {}
+        };
       } catch (_) {
         return null;
       }
@@ -1546,6 +1563,71 @@
     "popmundo_tg_quests_v1"
   ];
   var CHANGELOG_RELEASES = [
+    {
+      version: "1.7.151",
+      date: "2027-01-02",
+      entries: [
+        {
+          scope: "complementos",
+          modulePt: "Banda - Manutenção da banda",
+          moduleEn: "Band - Band maintenance",
+          pt: "Corrigida a leitura do percentual de Power Boost para extrair o valor real de drawProgressBar / .sortkey / barra de progresso sem confundir atributos CSS width: 100% de contêineres da página com 100% de Power Boost (exibindo 0% corretamente quando zerado).",
+          en: "Fixed Power Boost percentage extraction to accurately read drawProgressBar / .sortkey / progress bar values without mistaking layout container width: 100% styles for 100% Power Boost (correctly showing 0% when empty)."
+        }
+      ]
+    },
+    {
+      version: "1.7.150",
+      date: "2027-01-02",
+      entries: [
+        {
+          scope: "base",
+          modulePt: "Spotify Player",
+          moduleEn: "Spotify Player",
+          pt: 'Corrigida a repetição quando o Spotify bloqueia o controle nativo ("Restriction violated" / Smart Shuffle / Rádio / Autoplay): o botão agora tenta os modos nativos primeiro e, se o Spotify restringir, ativa automaticamente a repetição da faixa atual pelo próprio player (ícone 🔁1), mantendo a música em loop mesmo trocando de página no Popmundo.',
+          en: 'Fixed repeat when Spotify restricts native control ("Restriction violated" / Smart Shuffle / Radio / Autoplay): the button tries native modes first and, if Spotify blocks all of them, automatically enables player-side single-track repeat (🔁1 icon), keeping the song looping across Popmundo page loads.'
+        }
+      ]
+    },
+    {
+      version: "1.7.149",
+      date: "2027-01-02",
+      entries: [
+        {
+          scope: "base",
+          modulePt: "Spotify Player",
+          moduleEn: "Spotify Player",
+          pt: 'Corrigido o erro "Player command failed: Restriction violated" ao ativar a repetição no Spotify Player: respeita as restrições do player (disallows), alterna automaticamente para repetição de faixa ("track") quando a repetição de playlist ("context") não é permitida, envia corpo vazio em comandos PUT/POST sem payload e exibe mensagem explicativa quando o Spotify bloqueia o recurso.',
+          en: 'Fixed "Player command failed: Restriction violated" when toggling repeat in Spotify Player: respects player disallows flags, automatically falls back to single-track repeat ("track") when context repeat is restricted, uses empty body on query-only PUT/POST player commands, and displays a clear localized notice when Spotify restricts the action.'
+        }
+      ]
+    },
+    {
+      version: "1.7.148",
+      date: "2027-01-02",
+      entries: [
+        {
+          scope: "base",
+          modulePt: "Configurações & Créditos",
+          moduleEn: "Settings & Credits",
+          pt: 'A seção "Temas do Script" nas Configurações agora inicia recolhida (expande ao clicar) e foi adicionado o botão "Créditos" abaixo de "Novidades e versões" abrindo uma janela de agradecimentos com os colaboradores em ordem alfabética.',
+          en: 'The "Script Themes" section in Settings now opens collapsed (expands on click) and a "Credits" button was added below "Updates & changelog" opening an acknowledgments window listing contributors in alphabetical order.'
+        }
+      ]
+    },
+    {
+      version: "1.7.147",
+      date: "2027-01-02",
+      entries: [
+        {
+          scope: "base",
+          modulePt: "Guias (Quests & Conquistas)",
+          moduleEn: "Guides (Quests & Achievements)",
+          pt: "Corrigida a persistência das conquistas e progressos entre subdomínios do Popmundo (ex: 74/75/www.popmundo.com) e múltiplas abas usando armazenamento conjunto Tampermonkey + localStorage com mesclagem inicial e gravação segura, além de parsing mais flexível da tabela de Conquistas.",
+          en: "Fixed persistence of achievements and quest progress across Popmundo subdomains (e.g. 74/75/www.popmundo.com) and multiple tabs using dual Tampermonkey + localStorage storage with one-time union migration and safe atomic writes, plus more flexible Achievements table parsing."
+        }
+      ]
+    },
     {
       version: "1.7.146",
       date: "2027-01-02",
@@ -3416,24 +3498,202 @@
     let carregando = false;
     let telaInicializada = false;
     let appData = carregarDadosApp();
-    function carregarDadosApp() {
+    function obterOrigemAtualTg() {
       try {
-        const raw = JSON.parse(localStorage.getItem(STORAGE_DATA_KEY) || "{}");
-        return {
-          chars: Array.isArray(raw.chars) ? raw.chars : [],
-          activeCharId: typeof raw.activeCharId === "string" ? raw.activeCharId : "",
-          progress: raw.progress && typeof raw.progress === "object" ? raw.progress : {},
-          achievements: raw.achievements && typeof raw.achievements === "object" ? raw.achievements : {}
-        };
+        return typeof location !== "undefined" && location && location.origin ? String(location.origin) : "";
       } catch {
-        return { chars: [], activeCharId: "", progress: {}, achievements: {} };
+        return "";
       }
     }
-    function salvarDadosApp() {
+    function lerStorageTgJson(chave) {
+      let gmObj = null;
+      let localObj = null;
+      if (typeof GM_getValue === "function") {
+        try {
+          const val = GM_getValue(chave, null);
+          if (typeof val === "string" && val.trim()) {
+            gmObj = JSON.parse(val);
+          } else if (val && typeof val === "object") {
+            gmObj = val;
+          }
+        } catch {
+          gmObj = null;
+        }
+      }
       try {
-        localStorage.setItem(STORAGE_DATA_KEY, JSON.stringify(appData));
+        const rawLocal = localStorage.getItem(chave);
+        if (rawLocal && rawLocal.trim()) {
+          localObj = JSON.parse(rawLocal);
+        }
+      } catch {
+        localObj = null;
+      }
+      return { gmObj, localObj };
+    }
+    function gravarDualStorageTg(chave, valor) {
+      const json = JSON.stringify(valor);
+      if (typeof GM_setValue === "function") {
+        try {
+          GM_setValue(chave, json);
+        } catch {
+        }
+      }
+      try {
+        localStorage.setItem(chave, json);
       } catch {
       }
+    }
+    function normalizarDadosAppTg(raw) {
+      const src = raw && typeof raw === "object" ? raw : {};
+      const chars = [];
+      const vistosChar = /* @__PURE__ */ new Set();
+      if (Array.isArray(src.chars)) {
+        src.chars.forEach((c) => {
+          if (!c || typeof c.id !== "string" && typeof c.id !== "number" || typeof c.nome !== "string") return;
+          const id = String(c.id).trim();
+          const nome = c.nome.trim();
+          if (!id || !nome || vistosChar.has(id)) return;
+          vistosChar.add(id);
+          chars.push({ id, nome, ...c.fav ? { fav: true } : {} });
+        });
+      }
+      const progress = {};
+      if (src.progress && typeof src.progress === "object") {
+        for (const [cidRaw, questsMap] of Object.entries(src.progress)) {
+          const cid = String(cidRaw || "").trim();
+          if (!cid || !questsMap || typeof questsMap !== "object") continue;
+          progress[cid] = {};
+          for (const [slug, item] of Object.entries(questsMap)) {
+            if (!item || typeof item !== "object") continue;
+            progress[cid][slug] = {
+              checkedIds: Array.isArray(item.checkedIds) ? Array.from(new Set(item.checkedIds.map(String))) : [],
+              completed: Boolean(item.completed),
+              totalKnown: typeof item.totalKnown === "number" ? item.totalKnown : 0
+            };
+          }
+        }
+      }
+      const achievements = {};
+      if (src.achievements && typeof src.achievements === "object") {
+        for (const [cidRaw, lista] of Object.entries(src.achievements)) {
+          const cid = String(cidRaw || "").trim();
+          if (!cid || !Array.isArray(lista)) continue;
+          achievements[cid] = Array.from(new Set(lista.map(String).filter(Boolean)));
+        }
+      }
+      const migratedOrigins = Array.isArray(src.migratedOrigins) ? Array.from(new Set(src.migratedOrigins.map(String).filter(Boolean))) : [];
+      return {
+        chars,
+        activeCharId: typeof src.activeCharId === "string" ? src.activeCharId.trim() : "",
+        progress,
+        achievements,
+        migratedOrigins,
+        updatedAt: typeof src.updatedAt === "number" ? src.updatedAt : 0
+      };
+    }
+    function temConteudoDadosAppTg(dados) {
+      if (!dados || typeof dados !== "object") return false;
+      if (Array.isArray(dados.chars) && dados.chars.length > 0) return true;
+      if (dados.progress && Object.keys(dados.progress).length > 0) return true;
+      if (dados.achievements && Object.keys(dados.achievements).length > 0) return true;
+      return false;
+    }
+    function mesclarDadosAppTg(base, extra) {
+      const res = normalizarDadosAppTg(base);
+      const src = normalizarDadosAppTg(extra);
+      const idsBase = new Set(res.chars.map((c) => c.id));
+      src.chars.forEach((c) => {
+        if (!idsBase.has(c.id)) {
+          res.chars.push({ ...c });
+          idsBase.add(c.id);
+        } else if (c.fav) {
+          const alvo = res.chars.find((x) => x.id === c.id);
+          if (alvo && !alvo.fav) alvo.fav = true;
+        }
+      });
+      if (!res.activeCharId && src.activeCharId) {
+        res.activeCharId = src.activeCharId;
+      }
+      for (const [cid, questsMap] of Object.entries(src.progress)) {
+        if (!res.progress[cid]) res.progress[cid] = {};
+        for (const [slug, item] of Object.entries(questsMap)) {
+          const atual = res.progress[cid][slug];
+          if (!atual) {
+            res.progress[cid][slug] = {
+              checkedIds: [...item.checkedIds],
+              completed: Boolean(item.completed),
+              totalKnown: item.totalKnown || 0
+            };
+          } else {
+            atual.checkedIds = Array.from(/* @__PURE__ */ new Set([...atual.checkedIds, ...item.checkedIds]));
+            atual.completed = Boolean(atual.completed || item.completed);
+            atual.totalKnown = Math.max(atual.totalKnown || 0, item.totalKnown || 0);
+          }
+        }
+      }
+      for (const [cid, lista] of Object.entries(src.achievements)) {
+        const set = /* @__PURE__ */ new Set([...res.achievements[cid] || [], ...lista]);
+        res.achievements[cid] = Array.from(set);
+      }
+      res.migratedOrigins = Array.from(/* @__PURE__ */ new Set([...res.migratedOrigins || [], ...src.migratedOrigins || []]));
+      res.updatedAt = Math.max(res.updatedAt || 0, src.updatedAt || 0);
+      return res;
+    }
+    function carregarDadosApp() {
+      const { gmObj, localObj } = lerStorageTgJson(STORAGE_DATA_KEY);
+      const origin = obterOrigemAtualTg();
+      const gmNorm = gmObj ? normalizarDadosAppTg(gmObj) : null;
+      const localNorm = localObj ? normalizarDadosAppTg(localObj) : null;
+      if (gmNorm) {
+        let alterado = false;
+        let resultado = gmNorm;
+        if (origin && !resultado.migratedOrigins.includes(origin)) {
+          if (localNorm && temConteudoDadosAppTg(localNorm)) {
+            resultado = mesclarDadosAppTg(resultado, localNorm);
+          }
+          resultado.migratedOrigins.push(origin);
+          alterado = true;
+        }
+        const precisaEspelharLocal = !localObj || JSON.stringify(localObj) !== JSON.stringify(resultado);
+        if (alterado || precisaEspelharLocal) {
+          if (alterado) resultado.updatedAt = Date.now();
+          gravarDualStorageTg(STORAGE_DATA_KEY, resultado);
+        }
+        return resultado;
+      }
+      if (localNorm) {
+        if (origin && !localNorm.migratedOrigins.includes(origin)) {
+          localNorm.migratedOrigins.push(origin);
+        }
+        localNorm.updatedAt = localNorm.updatedAt || Date.now();
+        if (typeof GM_setValue === "function" && temConteudoDadosAppTg(localNorm)) {
+          gravarDualStorageTg(STORAGE_DATA_KEY, localNorm);
+        }
+        return localNorm;
+      }
+      return normalizarDadosAppTg(null);
+    }
+    function recarregarDadosAppTg() {
+      appData = carregarDadosApp();
+      return appData;
+    }
+    function salvarDadosApp() {
+      const origin = obterOrigemAtualTg();
+      const payload = normalizarDadosAppTg(appData);
+      if (origin && !payload.migratedOrigins.includes(origin)) {
+        payload.migratedOrigins.push(origin);
+      }
+      payload.updatedAt = Date.now();
+      appData = payload;
+      gravarDualStorageTg(STORAGE_DATA_KEY, payload);
+    }
+    function atualizarDadosApp(mutatorFn) {
+      recarregarDadosAppTg();
+      const resultado = mutatorFn(appData);
+      if (resultado !== false) {
+        salvarDadosApp();
+      }
+      return resultado;
     }
     function getActiveChar() {
       if (!appData.activeCharId) return null;
@@ -3455,7 +3715,35 @@
       }
       return appData.achievements[charId];
     }
+    function migrarIdCharAppData(oldId, newId) {
+      const antigo = String(oldId || "").trim();
+      const novo = String(newId || "").trim();
+      if (!antigo || !novo || antigo === novo) return;
+      if (appData.progress && appData.progress[antigo]) {
+        if (!appData.progress[novo]) appData.progress[novo] = {};
+        for (const [slug, item] of Object.entries(appData.progress[antigo])) {
+          const atual = appData.progress[novo][slug];
+          if (!atual) {
+            appData.progress[novo][slug] = item;
+          } else {
+            atual.checkedIds = Array.from(/* @__PURE__ */ new Set([...atual.checkedIds || [], ...item.checkedIds || []]));
+            atual.completed = Boolean(atual.completed || item.completed);
+            atual.totalKnown = Math.max(atual.totalKnown || 0, item.totalKnown || 0);
+          }
+        }
+        delete appData.progress[antigo];
+      }
+      if (appData.achievements && Array.isArray(appData.achievements[antigo])) {
+        const set = /* @__PURE__ */ new Set([...appData.achievements[novo] || [], ...appData.achievements[antigo]]);
+        appData.achievements[novo] = Array.from(set);
+        delete appData.achievements[antigo];
+      }
+      if (appData.activeCharId === antigo) {
+        appData.activeCharId = novo;
+      }
+    }
     function exportarDadosBackupGuias() {
+      recarregarDadosAppTg();
       return {
         chars: (appData.chars || []).map((c) => ({ ...c })),
         activeCharId: String(appData.activeCharId || ""),
@@ -3498,11 +3786,14 @@
       }
       const activeIdCandidato = String(origem.activeCharId || "").trim();
       const activeCharIdFinal = idsValidos.has(activeIdCandidato) ? activeIdCandidato : charsLimpos.length ? charsLimpos[0].id : "";
+      const origin = obterOrigemAtualTg();
       appData = {
         chars: charsLimpos,
         activeCharId: activeCharIdFinal,
         progress: progressLimpo,
-        achievements: achievementsLimpo
+        achievements: achievementsLimpo,
+        migratedOrigins: origin ? [origin] : [],
+        updatedAt: Date.now()
       };
       salvarDadosApp();
       if (!fechado && telaInicializada) {
@@ -3514,7 +3805,8 @@
     }
     function carregarEstadoJanela() {
       try {
-        const salvo = JSON.parse(localStorage.getItem(STORAGE_WINDOW_KEY) || "{}");
+        const { gmObj, localObj } = lerStorageTgJson(STORAGE_WINDOW_KEY);
+        const salvo = gmObj && typeof gmObj === "object" ? gmObj : localObj && typeof localObj === "object" ? localObj : {};
         return {
           top: typeof salvo.top === "number" ? salvo.top : 12,
           left: typeof salvo.left === "number" ? salvo.left : 12,
@@ -3577,10 +3869,7 @@
         termoBusca,
         scrollTop: scrollSalvoAtual
       };
-      try {
-        localStorage.setItem(STORAGE_WINDOW_KEY, JSON.stringify(estado));
-      } catch {
-      }
+      gravarDualStorageTg(STORAGE_WINDOW_KEY, estado);
     }
     function escapeHtml(str) {
       return String(str || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -4617,7 +4906,7 @@
       if (sidemenu) {
         const links = Array.from(sidemenu.querySelectorAll('a[href*="/Character/"]'));
         for (const a of links) {
-          const m = (a.getAttribute("href") || "").match(/\/Character\/(?:Items|Diary|Blog|Relations)?\/?(\d+)(?:[/?#]|$)/i);
+          const m = (a.getAttribute("href") || "").match(/\/Character\/(?:Achievements|Items|Diary|Blog|Relations)?\/?(\d+)(?:[/?#]|$)/i);
           if (m && m[1]) return String(m[1]);
         }
         const idHolder = sidemenu.querySelector(".idHolder");
@@ -5126,6 +5415,7 @@
       if (!candidatos.length) {
         return { totalConta: 0, adicionados: 0, atualizados: 0 };
       }
+      recarregarDadosAppTg();
       let adicionados = 0;
       let atualizados = 0;
       candidatos.forEach((cand) => {
@@ -5159,6 +5449,7 @@
       return { totalConta: candidatos.length, adicionados, atualizados };
     }
     function renderizarTelaPersonagens(scrollAlvo = 0) {
+      recarregarDadosAppTg();
       telaAtual = "personagens";
       questAtual = null;
       atualizarBarraChar();
@@ -5202,40 +5493,48 @@
         }
       }
       function moverPersonagemParaPosicao(charId, posUmBase) {
-        const fromIdx = appData.chars.findIndex((c) => c.id === charId);
-        if (fromIdx === -1) return false;
-        const parsed = parseInt(posUmBase, 10);
-        if (!Number.isFinite(parsed)) return false;
-        const toIdx = Math.max(0, Math.min(appData.chars.length - 1, parsed - 1));
-        if (fromIdx === toIdx) return false;
-        const [moved] = appData.chars.splice(fromIdx, 1);
-        appData.chars.splice(toIdx, 0, moved);
-        salvarDadosApp();
-        return true;
+        let moveu = false;
+        atualizarDadosApp((dados) => {
+          const fromIdx = dados.chars.findIndex((c) => c.id === charId);
+          if (fromIdx === -1) return false;
+          const parsed = parseInt(posUmBase, 10);
+          if (!Number.isFinite(parsed)) return false;
+          const toIdx = Math.max(0, Math.min(dados.chars.length - 1, parsed - 1));
+          if (fromIdx === toIdx) return false;
+          const [moved] = dados.chars.splice(fromIdx, 1);
+          dados.chars.splice(toIdx, 0, moved);
+          moveu = true;
+          return true;
+        });
+        return moveu;
       }
       function alternarFavoritoPersonagem(charId) {
-        const fromIdx = appData.chars.findIndex((c) => c.id === charId);
-        if (fromIdx === -1) return;
-        const char = appData.chars[fromIdx];
-        const novoFav = !char.fav;
-        if (novoFav) {
-          char.fav = true;
-        } else {
-          delete char.fav;
-        }
-        const [item] = appData.chars.splice(fromIdx, 1);
-        const qtdFavs = appData.chars.filter((c) => c.fav).length;
-        appData.chars.splice(qtdFavs, 0, item);
-        salvarDadosApp();
+        atualizarDadosApp((dados) => {
+          const fromIdx = dados.chars.findIndex((c) => c.id === charId);
+          if (fromIdx === -1) return false;
+          const char = dados.chars[fromIdx];
+          const novoFav = !char.fav;
+          if (novoFav) {
+            char.fav = true;
+          } else {
+            delete char.fav;
+          }
+          const [item] = dados.chars.splice(fromIdx, 1);
+          const qtdFavs = dados.chars.filter((c) => c.fav).length;
+          dados.chars.splice(qtdFavs, 0, item);
+          return true;
+        });
       }
       function ordenarPersonagensAlfabetico() {
-        const loc = localeUtils();
-        appData.chars.sort((a, b) => {
-          const diffFav = (b.fav ? 1 : 0) - (a.fav ? 1 : 0);
-          if (diffFav !== 0) return diffFav;
-          return String(a.nome || "").localeCompare(String(b.nome || ""), loc, { sensitivity: "base" });
+        atualizarDadosApp((dados) => {
+          const loc = localeUtils();
+          dados.chars.sort((a, b) => {
+            const diffFav = (b.fav ? 1 : 0) - (a.fav ? 1 : 0);
+            if (diffFav !== 0) return diffFav;
+            return String(a.nome || "").localeCompare(String(b.nome || ""), loc, { sensitivity: "base" });
+          });
+          return true;
         });
-        salvarDadosApp();
       }
       let dragState = null;
       function limparIndicadoresDrag() {
@@ -5296,17 +5595,20 @@
           limparIndicadoresDrag();
           dragState = null;
           if (targetCharId && targetCharId !== charId) {
-            const fromIdx = appData.chars.findIndex((c) => c.id === charId);
-            let toIdx = appData.chars.findIndex((c) => c.id === targetCharId);
-            if (fromIdx !== -1 && toIdx !== -1) {
-              if (!dropBefore) toIdx += 1;
-              if (fromIdx < toIdx) toIdx -= 1;
-              if (fromIdx !== toIdx) {
-                const [moved] = appData.chars.splice(fromIdx, 1);
-                appData.chars.splice(toIdx, 0, moved);
-                salvarDadosApp();
+            atualizarDadosApp((dados) => {
+              const fromIdx = dados.chars.findIndex((c) => c.id === charId);
+              let toIdx = dados.chars.findIndex((c) => c.id === targetCharId);
+              if (fromIdx !== -1 && toIdx !== -1) {
+                if (!dropBefore) toIdx += 1;
+                if (fromIdx < toIdx) toIdx -= 1;
+                if (fromIdx !== toIdx) {
+                  const [moved] = dados.chars.splice(fromIdx, 1);
+                  dados.chars.splice(toIdx, 0, moved);
+                  return true;
+                }
               }
-            }
+              return false;
+            });
             const scrollAtual = listEl.scrollTop;
             renderizarListaCardsPersonagens();
             listEl.scrollTop = scrollAtual;
@@ -5398,18 +5700,22 @@
             renderizarListaCardsPersonagens();
           });
           item.querySelector("[data-select-id]").addEventListener("click", () => {
-            appData.activeCharId = char.id;
-            salvarDadosApp();
+            atualizarDadosApp((dados) => {
+              dados.activeCharId = char.id;
+              return true;
+            });
             renderizarTelaPersonagens(listEl.scrollTop);
           });
           item.querySelector("[data-del-id]").addEventListener("click", () => {
-            appData.chars = appData.chars.filter((c) => c.id !== char.id);
-            delete appData.progress[char.id];
-            if (appData.achievements) delete appData.achievements[char.id];
-            if (appData.activeCharId === char.id) {
-              appData.activeCharId = appData.chars.length ? appData.chars[0].id : "";
-            }
-            salvarDadosApp();
+            atualizarDadosApp((dados) => {
+              dados.chars = dados.chars.filter((c) => c.id !== char.id);
+              delete dados.progress[char.id];
+              if (dados.achievements) delete dados.achievements[char.id];
+              if (dados.activeCharId === char.id) {
+                dados.activeCharId = dados.chars.length ? dados.chars[0].id : "";
+              }
+              return true;
+            });
             renderizarTelaPersonagens(0);
           });
           listEl.appendChild(item);
@@ -5468,6 +5774,7 @@
       aplicarScrollERegistrar(body, 0);
     }
     function renderizarTelaProgresso(scrollAlvo = 0) {
+      recarregarDadosAppTg();
       telaAtual = "progresso";
       questAtual = null;
       atualizarBarraChar();
@@ -5609,15 +5916,15 @@
         rows.forEach((tr) => {
           if (tr.closest("thead")) return;
           const tds = Array.from(tr.children).filter((el) => el.tagName === "TD");
-          if (tds.length < 4) return;
+          if (tds.length < 3) return;
           let textoNome = "";
           const col2 = String(tds[2]?.textContent || "").replace(/\s+/g, " ").trim();
           const col1 = String(tds[1]?.textContent || "").replace(/\s+/g, " ").trim();
           const col0 = String(tds[0]?.textContent || "").replace(/\s+/g, " ").trim();
-          if (tds.length >= 5 && (/^\d+$/.test(col2) || tds[0]?.querySelector("img") || !col0)) {
-            textoNome = col1;
-          } else if (/^\d+$/.test(col1)) {
+          if (/^\d+$/.test(col1) && col0) {
             textoNome = col0;
+          } else if (tds.length >= 3 && (/^\d+$/.test(col2) || tds[0]?.querySelector("img") || !col0)) {
+            textoNome = col1;
           } else {
             textoNome = col1 || col0;
           }
@@ -5688,25 +5995,27 @@
         throw new Error(tUtils("Não foi possível abrir a página de Conquistas deste personagem.", "Could not open this character's Achievements page."));
       }
       const nomesExtraidos = extrairConquistasDeDocTg(pagAch.doc);
-      const listaAtual = getCharAchievements(charId);
-      const setAtual = new Set(listaAtual);
       let novasMarcadas = 0;
       const encontradasNoGuia = /* @__PURE__ */ new Set();
       const foraDaLista = [];
-      nomesExtraidos.forEach((nomeJogo) => {
-        const chavePt = resolverConquistaParaChavePtTg(nomeJogo);
-        if (chavePt) {
-          encontradasNoGuia.add(chavePt);
-          if (!setAtual.has(chavePt)) {
-            setAtual.add(chavePt);
-            novasMarcadas += 1;
+      atualizarDadosApp(() => {
+        const listaAtual = getCharAchievements(charId);
+        const setAtual = new Set(listaAtual);
+        nomesExtraidos.forEach((nomeJogo) => {
+          const chavePt = resolverConquistaParaChavePtTg(nomeJogo);
+          if (chavePt) {
+            encontradasNoGuia.add(chavePt);
+            if (!setAtual.has(chavePt)) {
+              setAtual.add(chavePt);
+              novasMarcadas += 1;
+            }
+          } else {
+            foraDaLista.push(nomeJogo);
           }
-        } else {
-          foraDaLista.push(nomeJogo);
-        }
+        });
+        appData.achievements[charId] = Array.from(setAtual);
+        return true;
       });
-      appData.achievements[charId] = Array.from(setAtual);
-      salvarDadosApp();
       if (foraDaLista.length > 0) {
         console.info(`[Popmundo Utils - Guias] Conquistas não mapeadas para ${activeChar.nome} (${charId}):`, foraDaLista);
       }
@@ -5719,6 +6028,7 @@
       };
     }
     function renderizarTelaConquistas(scrollAlvo = 0) {
+      recarregarDadosAppTg();
       telaAtual = "conquistas";
       questAtual = null;
       atualizarBarraChar();
@@ -5817,9 +6127,8 @@
             };
           } finally {
             atualizandoConquistas = false;
-            if (telaAtual === "conquistas") {
-              const curBody = document.querySelector(`#${WIDGET_ID} .ppm-tg-body`);
-              renderizarTelaConquistas(curBody ? curBody.scrollTop : 0);
+            if (telaAtual === "conquistas" || telaAtual === "personagens" || telaAtual === "progresso") {
+              reRenderTelaAtualTg();
             }
           }
         });
@@ -5845,17 +6154,20 @@
         const textoSpan = document.createElement("span");
         textoSpan.textContent = obterNomeConquista(nomeConquista);
         checkbox.addEventListener("change", () => {
-          const listaAtual = getCharAchievements(activeChar.id);
-          const idx = listaAtual.indexOf(nomeConquista);
-          if (checkbox.checked) {
-            if (idx === -1) listaAtual.push(nomeConquista);
-            item.classList.add("done");
-          } else {
-            if (idx !== -1) listaAtual.splice(idx, 1);
-            item.classList.remove("done");
-          }
-          salvarDadosApp();
-          const atualSet = new Set(listaAtual);
+          let atualSet = /* @__PURE__ */ new Set();
+          atualizarDadosApp(() => {
+            const listaAtual = getCharAchievements(activeChar.id);
+            const idx = listaAtual.indexOf(nomeConquista);
+            if (checkbox.checked) {
+              if (idx === -1) listaAtual.push(nomeConquista);
+              item.classList.add("done");
+            } else {
+              if (idx !== -1) listaAtual.splice(idx, 1);
+              item.classList.remove("done");
+            }
+            atualSet = new Set(listaAtual);
+            return true;
+          });
           const qtdAtual = listaBase.filter((n) => atualSet.has(n)).length;
           const novoPct = totalCategoria > 0 ? Math.round(qtdAtual / totalCategoria * 100) : 0;
           if (counterEl) counterEl.textContent = fmtUtils("{n} conquistas de {tot}", "{n} of {tot} achievements", { n: qtdAtual, tot: totalCategoria });
@@ -5869,12 +6181,21 @@
       aplicarScrollERegistrar(body, scrollAlvo);
     }
     function renderizarPosts(posts, scrollAlvo = 0) {
+      recarregarDadosAppTg();
       const body = document.querySelector(`#${WIDGET_ID} .ppm-tg-body`);
       const activeChar = getActiveChar();
-      const prog = activeChar && questAtual ? getQuestProgress(activeChar.id, questAtual.slug) : null;
+      const slugAtual = questAtual ? questAtual.slug : "";
+      let prog = activeChar && questAtual ? getQuestProgress(activeChar.id, slugAtual) : null;
       if (prog && posts.length > 0 && prog.totalKnown !== posts.length) {
-        prog.totalKnown = posts.length;
-        salvarDadosApp();
+        atualizarDadosApp(() => {
+          const p = getQuestProgress(activeChar.id, slugAtual);
+          if (p.totalKnown !== posts.length) {
+            p.totalKnown = posts.length;
+            prog = p;
+            return true;
+          }
+          return false;
+        });
       }
       const filtro = termoBusca.toLowerCase().trim();
       const filtrados = filtro ? posts.filter((p) => p.textoPuro.toLowerCase().includes(filtro)) : posts;
@@ -5906,13 +6227,16 @@
                     </div>
                 `;
           ctrlBox.querySelector("#ppm-tg-toggle-complete").addEventListener("click", () => {
-            prog.completed = !prog.completed;
-            if (prog.completed) {
-              prog.checkedIds = Array.from(new Set(posts.map((p) => p.stepKey).filter(Boolean)));
-            } else {
-              prog.checkedIds = [];
-            }
-            salvarDadosApp();
+            atualizarDadosApp(() => {
+              const p = getQuestProgress(activeChar.id, slugAtual);
+              p.completed = !p.completed;
+              if (p.completed) {
+                p.checkedIds = Array.from(new Set(posts.map((item) => item.stepKey).filter(Boolean)));
+              } else {
+                p.checkedIds = [];
+              }
+              return true;
+            });
             renderizarPosts(posts, body.scrollTop);
           });
           ctrlBox.querySelector("#ppm-tg-jump-last").addEventListener("click", () => {
@@ -5951,13 +6275,16 @@
           checkbox.type = "checkbox";
           checkbox.checked = estaMarcada;
           checkbox.addEventListener("change", () => {
-            const idx = prog.checkedIds.indexOf(post.stepKey);
-            if (checkbox.checked) {
-              if (idx === -1) prog.checkedIds.push(post.stepKey);
-            } else if (idx !== -1) {
-              prog.checkedIds.splice(idx, 1);
-            }
-            salvarDadosApp();
+            atualizarDadosApp(() => {
+              const p = getQuestProgress(activeChar.id, slugAtual);
+              const idx = p.checkedIds.indexOf(post.stepKey);
+              if (checkbox.checked) {
+                if (idx === -1) p.checkedIds.push(post.stepKey);
+              } else if (idx !== -1) {
+                p.checkedIds.splice(idx, 1);
+              }
+              return true;
+            });
             renderizarPosts(posts, body.scrollTop);
           });
           const spanLabel = document.createElement("span");
@@ -6164,7 +6491,8 @@
     }
     function lerUltimoCharJogoSincronizadoTg() {
       try {
-        const raw = JSON.parse(localStorage.getItem(STORAGE_GAME_CHAR_KEY) || "null");
+        const { gmObj, localObj } = lerStorageTgJson(STORAGE_GAME_CHAR_KEY);
+        const raw = gmObj && typeof gmObj === "object" ? gmObj : localObj;
         if (raw && typeof raw === "object" && typeof raw.id === "string") {
           return raw;
         }
@@ -6174,15 +6502,13 @@
     }
     function salvarUltimoCharJogoSincronizadoTg(charObj) {
       if (!charObj || !charObj.id) return;
-      try {
-        localStorage.setItem(STORAGE_GAME_CHAR_KEY, JSON.stringify({
-          id: String(charObj.id),
-          normNome: normalizarNomeComparacaoTg(charObj.nome || "")
-        }));
-      } catch {
-      }
+      gravarDualStorageTg(STORAGE_GAME_CHAR_KEY, {
+        id: String(charObj.id),
+        normNome: normalizarNomeComparacaoTg(charObj.nome || "")
+      });
     }
     function sincronizarCharAtivoComJogoTg(doc = document) {
+      recarregarDadosAppTg();
       const gameChar = lerCharAtivoDoJogoEmDocTg(doc);
       if (!gameChar) return { changed: false, char: null };
       const ultimo = lerUltimoCharJogoSincronizadoTg();
@@ -6190,11 +6516,14 @@
       const jogoMudou = !ultimo || ultimo.id !== gameChar.id || ultimo.normNome && ultimo.normNome !== normAtual;
       let changed = false;
       if (jogoMudou || !getActiveChar()) {
-        if (appData.activeCharId !== gameChar.id) {
-          appData.activeCharId = gameChar.id;
-          salvarDadosApp();
-          changed = true;
-        }
+        atualizarDadosApp((dados) => {
+          if (dados.activeCharId !== gameChar.id) {
+            dados.activeCharId = gameChar.id;
+            changed = true;
+            return true;
+          }
+          return false;
+        });
         salvarUltimoCharJogoSincronizadoTg(gameChar);
       }
       return { changed, char: gameChar };
@@ -6368,13 +6697,22 @@
         }
       });
       window.addEventListener("beforeunload", () => salvarEstadoCompleto(panel));
-      window.addEventListener("storage", (ev) => {
-        if (ev.key !== STORAGE_DATA_KEY) return;
-        appData = carregarDadosApp();
+      const sincronizarVisualizacaoExternaTg = () => {
+        recarregarDadosAppTg();
         if (!fechado && telaInicializada) {
           reRenderTelaAtualTg();
         } else {
           atualizarBarraChar();
+        }
+      };
+      window.addEventListener("storage", (ev) => {
+        if (ev.key !== STORAGE_DATA_KEY) return;
+        sincronizarVisualizacaoExternaTg();
+      });
+      window.addEventListener("focus", sincronizarVisualizacaoExternaTg);
+      document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "visible") {
+          sincronizarVisualizacaoExternaTg();
         }
       });
       sincronizarCharAtivoComJogoTg(document);
@@ -37254,6 +37592,8 @@ ${escaparHtml(tUtils("Teste de conexão Telegram realizado com sucesso!", "Teleg
         minimized: Boolean(ui.minimized),
         tab: ["playlists", "tracks", "search", "config"].includes(ui.tab) ? ui.tab : "playlists",
         selectedDeviceId: String(ui.selectedDeviceId || ""),
+        localRepeatUri: String(ui.localRepeatUri || ""),
+        localRepeatName: String(ui.localRepeatName || ""),
         posTop: typeof ui.posTop === "number" ? ui.posTop : null,
         posLeft: typeof ui.posLeft === "number" ? ui.posLeft : null
       };
@@ -37515,6 +37855,7 @@ ${escaparHtml(tUtils("Teste de conexão Telegram realizado com sucesso!", "Teleg
         }
         const err = new Error(rawMsg);
         err.status = res.status;
+        err.reason = reason;
         throw err;
       }
       return data;
@@ -37550,6 +37891,10 @@ ${escaparHtml(tUtils("Teste de conexão Telegram realizado com sucesso!", "Teleg
         runtime.lastPlaybackSyncAt = Date.now();
         if (data?.device?.id) {
           saveUiState({ selectedDeviceId: data.device.id });
+        }
+        const ui = loadUiState();
+        if (ui.localRepeatUri && data?.item?.uri && data.item.uri !== ui.localRepeatUri) {
+          await triggerLocalTrackRepeat(ui.localRepeatUri);
         }
       } catch (_) {
       }
@@ -37833,8 +38178,31 @@ ${escaparHtml(tUtils("Teste de conexão Telegram realizado com sucesso!", "Teleg
       }
       return devId;
     }
+    async function triggerLocalTrackRepeat(trackUri) {
+      if (!trackUri) return false;
+      const agora = Date.now();
+      if (runtime.lastLocalRepeatAt && agora - runtime.lastLocalRepeatAt < 5e3) {
+        return false;
+      }
+      runtime.lastLocalRepeatAt = agora;
+      try {
+        const devId = await resolveTargetDeviceId();
+        const qs = devId ? `?device_id=${encodeURIComponent(devId)}` : "";
+        await spotifyApi("PUT", `/me/player/play${qs}`, { uris: [trackUri] });
+        if (runtime.playback) {
+          runtime.playback.is_playing = true;
+          runtime.playback.progress_ms = 0;
+          runtime.lastPlaybackSyncAt = Date.now();
+        }
+        setTimeout(syncPlaybackState, 450);
+        return true;
+      } catch (_) {
+        return false;
+      }
+    }
     async function playContextOrTrack(payload) {
       try {
+        saveUiState({ localRepeatUri: "", localRepeatName: "" });
         const devId = await resolveTargetDeviceId();
         const qs = devId ? `?device_id=${encodeURIComponent(devId)}` : "";
         await spotifyApi("PUT", `/me/player/play${qs}`, payload);
@@ -37850,7 +38218,7 @@ ${escaparHtml(tUtils("Teste de conexão Telegram realizado com sucesso!", "Teleg
         const devId = await resolveTargetDeviceId();
         const qs = devId ? `?device_id=${encodeURIComponent(devId)}` : "";
         if (isPlaying) {
-          await spotifyApi("PUT", `/me/player/pause${qs}`, {});
+          await spotifyApi("PUT", `/me/player/pause${qs}`, null);
           if (runtime.playback) runtime.playback.is_playing = false;
         } else {
           await spotifyApi("PUT", `/me/player/play${qs}`, {});
@@ -37864,9 +38232,10 @@ ${escaparHtml(tUtils("Teste de conexão Telegram realizado com sucesso!", "Teleg
     }
     async function stepTrack(dir) {
       try {
+        saveUiState({ localRepeatUri: "", localRepeatName: "" });
         const devId = await resolveTargetDeviceId();
         const qs = devId ? `?device_id=${encodeURIComponent(devId)}` : "";
-        await spotifyApi("POST", `/me/player/${dir === "prev" ? "previous" : "next"}${qs}`, {});
+        await spotifyApi("POST", `/me/player/${dir === "prev" ? "previous" : "next"}${qs}`, null);
         setTimeout(syncPlaybackState, 450);
       } catch (err) {
         setStatus(err.message, true);
@@ -37874,26 +38243,105 @@ ${escaparHtml(tUtils("Teste de conexão Telegram realizado com sucesso!", "Teleg
     }
     async function toggleShuffle() {
       try {
+        const disallows = runtime.playback?.actions?.disallows || {};
+        if (disallows.toggling_shuffle) {
+          setStatus(tUtils(
+            "O modo aleatório não é permitido pelo Spotify nesta reprodução/dispositivo no momento.",
+            "Shuffle is currently restricted by Spotify on this playback/device."
+          ), true);
+          return;
+        }
         const nextState = !Boolean(runtime.playback?.shuffle_state);
         const devId = await resolveTargetDeviceId();
         const qs = `?state=${nextState ? "true" : "false"}${devId ? `&device_id=${encodeURIComponent(devId)}` : ""}`;
-        await spotifyApi("PUT", `/me/player/shuffle${qs}`, {});
+        await spotifyApi("PUT", `/me/player/shuffle${qs}`, null);
         if (runtime.playback) runtime.playback.shuffle_state = nextState;
         updatePlaybackAreaOnly();
+        setTimeout(syncPlaybackState, 450);
       } catch (err) {
+        if (err?.status === 403 && /restriction violated/i.test(String(err?.message || ""))) {
+          setStatus(tUtils(
+            "O modo aleatório não é permitido pelo Spotify nesta reprodução/dispositivo no momento.",
+            "Shuffle is currently restricted by Spotify on this playback/device."
+          ), true);
+          return;
+        }
         setStatus(err.message, true);
       }
     }
+    function obterProximosEstadosRepeat(curState, disallows = {}) {
+      const cur = ["off", "context", "track"].includes(curState) ? curState : "off";
+      if (cur === "off") {
+        if (disallows.toggling_repeat_context && !disallows.toggling_repeat_track) {
+          return ["track", "context"];
+        }
+        return ["context", "track"];
+      }
+      if (cur === "context") {
+        return disallows.toggling_repeat_track ? ["off", "track"] : ["track", "off"];
+      }
+      return ["off"];
+    }
     async function cycleRepeat() {
       try {
+        const uiAtual = loadUiState();
+        if (uiAtual.localRepeatUri) {
+          saveUiState({ localRepeatUri: "", localRepeatName: "" });
+          updatePlaybackAreaOnly();
+          setStatus(tUtils("Repetição desligada.", "Repeat turned off."), false);
+          return;
+        }
+        await syncPlaybackState();
         const cur = ["off", "context", "track"].includes(runtime.playback?.repeat_state) ? runtime.playback.repeat_state : "off";
-        const nextState = cur === "off" ? "context" : cur === "context" ? "track" : "off";
+        const disallows = runtime.playback?.actions?.disallows || {};
+        const candidatos = obterProximosEstadosRepeat(cur, disallows);
         const devId = await resolveTargetDeviceId();
-        const qs = `?state=${nextState}${devId ? `&device_id=${encodeURIComponent(devId)}` : ""}`;
-        await spotifyApi("PUT", `/me/player/repeat${qs}`, {});
-        if (runtime.playback) runtime.playback.repeat_state = nextState;
+        let appliedState = null;
+        let lastErr = null;
+        for (const cand of candidatos) {
+          const qs = `?state=${cand}${devId ? `&device_id=${encodeURIComponent(devId)}` : ""}`;
+          try {
+            await spotifyApi("PUT", `/me/player/repeat${qs}`, null);
+            appliedState = cand;
+            break;
+          } catch (err) {
+            lastErr = err;
+            const ehRestricao = err?.status === 403 || /restriction violated/i.test(String(err?.message || ""));
+            if (!ehRestricao) throw err;
+          }
+        }
+        if (!appliedState) {
+          const item = runtime.playback?.item;
+          const ehFree = String(runtime.profile?.product || "").toLowerCase() === "free" || lastErr?.reason === "PREMIUM_REQUIRED" || /premium/i.test(String(lastErr?.message || ""));
+          if (!ehFree && item?.uri) {
+            saveUiState({ localRepeatUri: item.uri, localRepeatName: item.name || "" });
+            updatePlaybackAreaOnly();
+            setStatus(
+              fmtUtils(
+                '🔁1 Repetição ativada pelo player para "{nome}" (o Spotify restringiu o controle nativo neste modo).',
+                '🔁1 Player repeat enabled for "{nome}" (Spotify restricted native control in this mode).',
+                { nome: item.name || "Track" }
+              ),
+              false
+            );
+            return;
+          }
+          if (ehFree) {
+            setStatus(tUtils(
+              "O controle remoto de repetição via API exige uma conta Spotify Premium.",
+              "Remote repeat control via API requires a Spotify Premium account."
+            ), true);
+            return;
+          }
+          const detalheModo = runtime.playback?.smart_shuffle ? tUtils("Desative o Smart Shuffle no Spotify ou inicie uma playlist sua.", "Turn off Smart Shuffle in Spotify or start one of your playlists.") : tUtils("Inicie uma música ou playlist para ativar a repetição.", "Start a track or playlist to enable repeat.");
+          setStatus(detalheModo, true);
+          return;
+        }
+        saveUiState({ localRepeatUri: "", localRepeatName: "" });
+        if (runtime.playback) runtime.playback.repeat_state = appliedState;
         updatePlaybackAreaOnly();
-        const msg = nextState === "context" ? tUtils("🔁 Repetir: playlist atual.", "🔁 Repeat: current playlist.") : nextState === "track" ? tUtils("🔁1 Repetir: mesma música sem parar.", "🔁1 Repeat: current track.") : tUtils("Repetição desligada.", "Repeat turned off.");
+        setTimeout(syncPlaybackState, 450);
+        const msg = appliedState === "context" ? tUtils("🔁 Repetir: playlist atual.", "🔁 Repeat: current playlist.") : appliedState === "track" ? tUtils("🔁1 Repetir: mesma música sem parar.", "🔁1 Repeat: current track.") : tUtils("Repetição desligada.", "Repeat turned off.");
         setStatus(msg, false);
       } catch (err) {
         setStatus(err.message, true);
@@ -37904,7 +38352,7 @@ ${escaparHtml(tUtils("Teste de conexão Telegram realizado com sucesso!", "Teleg
       try {
         const devId = await resolveTargetDeviceId();
         const qs = `?volume_percent=${vol}${devId ? `&device_id=${encodeURIComponent(devId)}` : ""}`;
-        await spotifyApi("PUT", `/me/player/volume${qs}`, {});
+        await spotifyApi("PUT", `/me/player/volume${qs}`, null);
         if (runtime.playback?.device) runtime.playback.device.volume_percent = vol;
       } catch (err) {
         setStatus(err.message, true);
@@ -38227,10 +38675,12 @@ ${escaparHtml(tUtils("Teste de conexão Telegram realizado com sucesso!", "Teleg
       const item = pb?.item || null;
       const isPlaying = Boolean(pb?.is_playing);
       const shuffle = Boolean(pb?.shuffle_state);
-      const repeat = ["context", "track"].includes(pb?.repeat_state) ? pb.repeat_state : "off";
+      const uiState = loadUiState();
+      const localRepeatAtivo = Boolean(uiState.localRepeatUri && pb?.repeat_state !== "context" && pb?.repeat_state !== "track");
+      const repeat = localRepeatAtivo ? "track" : ["context", "track"].includes(pb?.repeat_state) ? pb.repeat_state : "off";
       const repeatLabelHtml = repeat === "track" ? '🔁<strong style="font-size:10px;margin-left:1px;">1</strong>' : "🔁";
       const repeatStyle = repeat === "track" ? `background:${SPOTIFY_GREEN};border-color:${SPOTIFY_GREEN};color:#052e16;font-weight:800;` : repeat === "context" ? `border-color:${SPOTIFY_GREEN};color:${isDark ? "#86efac" : "#15803d"};background:rgba(29,185,84,0.18);` : "";
-      const repeatTitle = repeat === "track" ? tUtils("Repetindo música atual (clique para desligar)", "Repeating current track (click to turn off)") : repeat === "context" ? tUtils("Repetindo playlist (clique para repetir a mesma música)", "Repeating playlist (click to repeat current track)") : tUtils("Repetição desligada (clique para repetir playlist)", "Repeat off (click to repeat playlist)");
+      const repeatTitle = localRepeatAtivo ? tUtils("Repetindo música atual pelo player (clique para desligar)", "Repeating current track via player (click to turn off)") : repeat === "track" ? tUtils("Repetindo música atual (clique para desligar)", "Repeating current track (click to turn off)") : repeat === "context" ? tUtils("Repetindo playlist (clique para repetir a mesma música)", "Repeating playlist (click to repeat current track)") : tUtils("Repetição desligada (clique para repetir playlist)", "Repeat off (click to repeat playlist)");
       const vol = typeof pb?.device?.volume_percent === "number" ? pb.device.volume_percent : 70;
       const curMs = getCurrentProgressMs();
       const durMs = Number(item?.duration_ms) || 0;
@@ -38293,14 +38743,20 @@ ${escaparHtml(tUtils("Teste de conexão Telegram realizado com sucesso!", "Teleg
     }
     function updateProgressTickOnly() {
       const root = document.getElementById(SPOTIFY_WINDOW_ID);
-      if (!root || !runtime.playback?.is_playing || !runtime.playback?.item) return;
-      const curEl = root.querySelector("#pmsp-prog-cur");
-      const fillEl = root.querySelector("#pmsp-prog-fill");
+      if (!runtime.playback?.is_playing || !runtime.playback?.item) return;
       const curMs = getCurrentProgressMs();
       const durMs = Number(runtime.playback.item.duration_ms) || 0;
-      if (curEl) curEl.textContent = formatDuration(curMs);
-      if (fillEl && durMs > 0) {
-        fillEl.style.width = `${Math.min(100, Math.round(curMs / durMs * 100))}%`;
+      if (root) {
+        const curEl = root.querySelector("#pmsp-prog-cur");
+        const fillEl = root.querySelector("#pmsp-prog-fill");
+        if (curEl) curEl.textContent = formatDuration(curMs);
+        if (fillEl && durMs > 0) {
+          fillEl.style.width = `${Math.min(100, Math.round(curMs / durMs * 100))}%`;
+        }
+      }
+      const ui = loadUiState();
+      if (ui.localRepeatUri && durMs > 5e3 && curMs >= durMs - 1400) {
+        triggerLocalTrackRepeat(ui.localRepeatUri);
       }
     }
     function bindNowPlayingEvents(area) {
@@ -38912,7 +39368,7 @@ ${escaparHtml(tUtils("Teste de conexão Telegram realizado com sucesso!", "Teleg
   })();
 
   // src/main.js
-  var VERSAO_SCRIPT = true ? "1.7.146" : "1.7.125";
+  var VERSAO_SCRIPT = true ? "1.7.151" : "1.7.125";
   var STORAGE_KEY_MODULO_ATIVO = "popmundo_utils_modulo_ativo_v1";
   var STORAGE_KEY_PAINEL_MIN = "popmundo_utils_painel_min_v1";
   var STORAGE_KEY_PAINEL_POS = "popmundo_utils_painel_pos_v1";
@@ -38924,6 +39380,9 @@ ${escaparHtml(tUtils("Teste de conexão Telegram realizado com sucesso!", "Teleg
   var SHORTCUTS_POPOVER_ID = "pm-utils-shortcuts-popover";
   var MODAL_CONFIG_ID = "popmundo-utils-modal-config";
   var MODAL_CHANGELOG_ID = "popmundo-utils-modal-changelog";
+  var MODAL_CREDITOS_ID = "popmundo-utils-modal-creditos";
+  var temasExpandidoConfig = false;
+  var visualExpandidoConfig = false;
   var solicitarMinimizacaoPrincipal = null;
   var solicitarAlternarIdiomaPrincipal = null;
   var temaAtualUtils = null;
@@ -39857,7 +40316,7 @@ ${escaparHtml(tUtils("Teste de conexão Telegram realizado com sucesso!", "Teleg
               <button type="button" data-pmu-vis="original" style="${btnSegCss(modoAtual === "original")}">Original</button>
               <button type="button" data-pmu-vis="adaptada" style="${btnSegCss(modoAtual === "adaptada")}">${tUtils("Adaptada", "Adapted")}</button>
             </div>
-            <details style="margin-top:2px;">
+            <details id="pmu-cfg-vis-details" style="margin-top:2px;"${visualExpandidoConfig ? " open" : ""}>
               <summary style="font-size:10.5px;font-weight:700;color:${tema.accent};cursor:pointer;user-select:none;">🧩 ${tUtils("Chaves individuais de Visual Adaptado", "Individual Adapted View toggles")}</summary>
               <div style="margin-top:6px;display:flex;flex-direction:column;gap:4px;opacity:${modoAtual === "adaptada" ? "1" : "0.68"};">
                 ${modoAtual !== "adaptada" ? `<div style="font-size:9.5px;color:${tema.muted};">${tUtils('Ative "Adaptada" acima para aplicar estes ajustes na tela.', 'Enable "Adapted" above to apply these screen switches.')}</div>` : ""}
@@ -39885,13 +40344,16 @@ ${escaparHtml(tUtils("Teste de conexão Telegram realizado com sucesso!", "Teleg
               <button type="button" data-pmu-lang="en" style="${btnSegCss(idiomaAtual === "en")}">English</button>
             </div>
           </div>
-          <div style="background:${tema.card};border:1px solid ${tema.cardBorder};border-radius:8px;padding:8px 10px;display:flex;flex-direction:column;gap:8px;">
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
-              <span style="font-size:11px;font-weight:700;color:${tema.text};">🎨 ${tUtils("Temas do Script:", "Script Themes:")}</span>
-              <button type="button" id="pmu-cfg-reset-theme" style="padding:3px 7px;border-radius:5px;border:1px solid ${tema.border};background:${tema.surface};color:${tema.text};font-size:10px;font-weight:600;cursor:pointer;">↺ ${tUtils("Restaurar padrão", "Reset default")}</button>
-            </div>
-            <div style="display:flex;flex-wrap:wrap;justify-content:center;gap:5px;">
-              ${(() => {
+          <div style="background:${tema.card};border:1px solid ${tema.cardBorder};border-radius:8px;padding:8px 10px;display:flex;flex-direction:column;gap:6px;">
+            <details id="pmu-cfg-themes-details"${temasExpandidoConfig ? " open" : ""}>
+              <summary style="font-size:11px;font-weight:700;color:${tema.text};cursor:pointer;user-select:none;">🎨 ${tUtils("Temas do Script", "Script Themes")} <span style="font-weight:600;color:${tema.muted};font-size:10px;">(${nomeTema(tema)})</span></summary>
+              <div style="margin-top:8px;display:flex;flex-direction:column;gap:8px;">
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+                  <span style="font-size:10.5px;font-weight:700;color:${tema.muted};">${tUtils("Temas predefinidos:", "Preset themes:")}</span>
+                  <button type="button" id="pmu-cfg-reset-theme" style="padding:3px 7px;border-radius:5px;border:1px solid ${tema.border};background:${tema.surface};color:${tema.text};font-size:10px;font-weight:600;cursor:pointer;">↺ ${tUtils("Restaurar padrão", "Reset default")}</button>
+                </div>
+                <div style="display:flex;flex-wrap:wrap;justify-content:center;gap:5px;">
+                  ${(() => {
         const locCfg = localeUtils();
         const ordenados = [
           TEMAS_PREDEFINIDOS[0],
@@ -39902,40 +40364,42 @@ ${escaparHtml(tUtils("Teste de conexão Telegram realizado com sucesso!", "Teleg
         return ordenados.map((p) => {
           const ativo = tema.id === p.id;
           return `<button type="button" data-pmu-preset="${p.id}" style="flex:0 0 calc((100% - 10px) / 3);box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;gap:4px;padding:4px 4px;border-radius:6px;font-size:10.5px;font-weight:600;cursor:pointer;white-space:nowrap;background:${ativo ? tema.accentSoft : tema.inputBg};border:1px solid ${ativo ? tema.accent : tema.cardBorder};color:${tema.text};">
-                        <span data-pm-theme-swatch="1" style="width:10px;height:10px;border-radius:50%;flex-shrink:0;box-sizing:border-box;background:${p.bg};border:2px solid ${p.headerBg || p.accent};display:inline-block;"></span>
-                        <span style="overflow:hidden;text-overflow:ellipsis;">${nomeTema(p)}</span>
-                      </button>`;
+                            <span data-pm-theme-swatch="1" style="width:10px;height:10px;border-radius:50%;flex-shrink:0;box-sizing:border-box;background:${p.bg};border:2px solid ${p.headerBg || p.accent};display:inline-block;"></span>
+                            <span style="overflow:hidden;text-overflow:ellipsis;">${nomeTema(p)}</span>
+                          </button>`;
         }).join("");
       })()}
-            </div>
-            <div style="font-size:10.5px;font-weight:700;color:${tema.text};padding-top:2px;">${tUtils("Personalize as cores atuais:", "Customize current colors:")}</div>
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
-              <label style="display:flex;align-items:center;justify-content:space-between;gap:6px;background:${tema.inputBg};border:1px solid ${tema.cardBorder};border-radius:6px;padding:4px 7px;font-size:10.5px;color:${tema.text};cursor:pointer;">
-                <span>${tUtils("Fundo", "Background")}</span>
-                <input type="color" id="pmu-color-bg" value="${tema.bg}" style="width:26px;height:18px;border:none;background:transparent;padding:0;cursor:pointer;">
-              </label>
-              <label style="display:flex;align-items:center;justify-content:space-between;gap:6px;background:${tema.inputBg};border:1px solid ${tema.cardBorder};border-radius:6px;padding:4px 7px;font-size:10.5px;color:${tema.text};cursor:pointer;">
-                <span>${tUtils("Cabeçalho", "Header")}</span>
-                <input type="color" id="pmu-color-header" value="${tema.headerBg}" style="width:26px;height:18px;border:none;background:transparent;padding:0;cursor:pointer;">
-              </label>
-              <label style="display:flex;align-items:center;justify-content:space-between;gap:6px;background:${tema.inputBg};border:1px solid ${tema.cardBorder};border-radius:6px;padding:4px 7px;font-size:10.5px;color:${tema.text};cursor:pointer;">
-                <span>${tUtils("Rodapé", "Footer")}</span>
-                <input type="color" id="pmu-color-surface" value="${tema.surface}" style="width:26px;height:18px;border:none;background:transparent;padding:0;cursor:pointer;">
-              </label>
-              <label style="display:flex;align-items:center;justify-content:space-between;gap:6px;background:${tema.inputBg};border:1px solid ${tema.cardBorder};border-radius:6px;padding:4px 7px;font-size:10.5px;color:${tema.text};cursor:pointer;">
-                <span>${tUtils("Destaque", "Accent")}</span>
-                <input type="color" id="pmu-color-accent" value="${tema.accent}" style="width:26px;height:18px;border:none;background:transparent;padding:0;cursor:pointer;">
-              </label>
-              <label style="display:flex;align-items:center;justify-content:space-between;gap:6px;background:${tema.inputBg};border:1px solid ${tema.cardBorder};border-radius:6px;padding:4px 7px;font-size:10.5px;color:${tema.text};cursor:pointer;">
-                <span>${tUtils("Texto", "Text")}</span>
-                <input type="color" id="pmu-color-text" value="${tema.text}" style="width:26px;height:18px;border:none;background:transparent;padding:0;cursor:pointer;">
-              </label>
-              <label style="display:flex;align-items:center;justify-content:space-between;gap:6px;background:${tema.inputBg};border:1px solid ${tema.cardBorder};border-radius:6px;padding:4px 7px;font-size:10.5px;color:${tema.text};cursor:pointer;">
-                <span>${tUtils("Botão principal", "Primary button")}</span>
-                <input type="color" id="pmu-color-btn" value="${tema.primaryBtn}" style="width:26px;height:18px;border:none;background:transparent;padding:0;cursor:pointer;">
-              </label>
-            </div>
-            <div style="font-size:10px;color:${tema.muted};">${tUtils("Aplica em todo o Popmundo Utils e seus módulos.", "Applies to Popmundo Utils and all its modules.")}</div>
+                </div>
+                <div style="font-size:10.5px;font-weight:700;color:${tema.text};padding-top:2px;">${tUtils("Personalize as cores atuais:", "Customize current colors:")}</div>
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
+                  <label style="display:flex;align-items:center;justify-content:space-between;gap:6px;background:${tema.inputBg};border:1px solid ${tema.cardBorder};border-radius:6px;padding:4px 7px;font-size:10.5px;color:${tema.text};cursor:pointer;">
+                    <span>${tUtils("Fundo", "Background")}</span>
+                    <input type="color" id="pmu-color-bg" value="${tema.bg}" style="width:26px;height:18px;border:none;background:transparent;padding:0;cursor:pointer;">
+                  </label>
+                  <label style="display:flex;align-items:center;justify-content:space-between;gap:6px;background:${tema.inputBg};border:1px solid ${tema.cardBorder};border-radius:6px;padding:4px 7px;font-size:10.5px;color:${tema.text};cursor:pointer;">
+                    <span>${tUtils("Cabeçalho", "Header")}</span>
+                    <input type="color" id="pmu-color-header" value="${tema.headerBg}" style="width:26px;height:18px;border:none;background:transparent;padding:0;cursor:pointer;">
+                  </label>
+                  <label style="display:flex;align-items:center;justify-content:space-between;gap:6px;background:${tema.inputBg};border:1px solid ${tema.cardBorder};border-radius:6px;padding:4px 7px;font-size:10.5px;color:${tema.text};cursor:pointer;">
+                    <span>${tUtils("Rodapé", "Footer")}</span>
+                    <input type="color" id="pmu-color-surface" value="${tema.surface}" style="width:26px;height:18px;border:none;background:transparent;padding:0;cursor:pointer;">
+                  </label>
+                  <label style="display:flex;align-items:center;justify-content:space-between;gap:6px;background:${tema.inputBg};border:1px solid ${tema.cardBorder};border-radius:6px;padding:4px 7px;font-size:10.5px;color:${tema.text};cursor:pointer;">
+                    <span>${tUtils("Destaque", "Accent")}</span>
+                    <input type="color" id="pmu-color-accent" value="${tema.accent}" style="width:26px;height:18px;border:none;background:transparent;padding:0;cursor:pointer;">
+                  </label>
+                  <label style="display:flex;align-items:center;justify-content:space-between;gap:6px;background:${tema.inputBg};border:1px solid ${tema.cardBorder};border-radius:6px;padding:4px 7px;font-size:10.5px;color:${tema.text};cursor:pointer;">
+                    <span>${tUtils("Texto", "Text")}</span>
+                    <input type="color" id="pmu-color-text" value="${tema.text}" style="width:26px;height:18px;border:none;background:transparent;padding:0;cursor:pointer;">
+                  </label>
+                  <label style="display:flex;align-items:center;justify-content:space-between;gap:6px;background:${tema.inputBg};border:1px solid ${tema.cardBorder};border-radius:6px;padding:4px 7px;font-size:10.5px;color:${tema.text};cursor:pointer;">
+                    <span>${tUtils("Botão principal", "Primary button")}</span>
+                    <input type="color" id="pmu-color-btn" value="${tema.primaryBtn}" style="width:26px;height:18px;border:none;background:transparent;padding:0;cursor:pointer;">
+                  </label>
+                </div>
+                <div style="font-size:10px;color:${tema.muted};">${tUtils("Aplica em todo o Popmundo Utils e seus módulos.", "Applies to Popmundo Utils and all its modules.")}</div>
+              </div>
+            </details>
           </div>
           <div style="background:${tema.card};border:1px solid ${tema.cardBorder};border-radius:8px;padding:8px 10px;display:flex;flex-direction:column;gap:6px;">
             <div style="font-size:11px;font-weight:700;color:${tema.text};">📦 ${tUtils("Backup global:", "Global Backup:")}</div>
@@ -39954,7 +40418,22 @@ ${escaparHtml(tUtils("Teste de conexão Telegram realizado com sucesso!", "Teleg
             </div>
             <button type="button" id="pmu-cfg-open-changelog" style="width:100%;padding:6px 8px;border-radius:6px;border:1px solid ${tema.border};background:${tema.surface};color:${tema.text};font-size:11px;font-weight:700;cursor:pointer;">📜 ${tUtils("Ver novidades e histórico", "View changelog & history")}</button>
           </div>
+          <div style="background:${tema.card};border:1px solid ${tema.cardBorder};border-radius:8px;padding:8px 10px;display:flex;flex-direction:column;gap:6px;">
+            <button type="button" id="pmu-cfg-open-credits" style="width:100%;padding:6px 8px;border-radius:6px;border:1px solid ${tema.border};background:${tema.surface};color:${tema.text};font-size:11px;font-weight:700;cursor:pointer;">💖 ${tUtils("Créditos", "Credits")}</button>
+          </div>
         `;
+      const visDetails = body.querySelector("#pmu-cfg-vis-details");
+      if (visDetails) {
+        visDetails.addEventListener("toggle", () => {
+          visualExpandidoConfig = Boolean(visDetails.open);
+        });
+      }
+      const themesDetails = body.querySelector("#pmu-cfg-themes-details");
+      if (themesDetails) {
+        themesDetails.addEventListener("toggle", () => {
+          temasExpandidoConfig = Boolean(themesDetails.open);
+        });
+      }
       body.querySelectorAll("button[data-pmu-vis]").forEach((b) => {
         b.addEventListener("click", () => alterarVisualJogo(b.getAttribute("data-pmu-vis")));
       });
@@ -39987,6 +40466,12 @@ ${escaparHtml(tUtils("Teste de conexão Telegram realizado com sucesso!", "Teleg
             subtitleText: sub,
             modoHistorico: true
           });
+        });
+      }
+      const openCreditsBtn = body.querySelector("#pmu-cfg-open-credits");
+      if (openCreditsBtn) {
+        openCreditsBtn.addEventListener("click", () => {
+          abrirModalCreditos();
         });
       }
       const bindColor = (id, field) => {
@@ -40092,9 +40577,105 @@ ${escaparHtml(tUtils("Teste de conexão Telegram realizado com sucesso!", "Teleg
       }
     }
     let modalEscBound = false;
+    function habilitarArrastoModal(modal, handleEl) {
+      if (!modal || !handleEl) return;
+      handleEl.addEventListener("mousedown", (e) => {
+        if (e.target && e.target.closest && e.target.closest("button")) return;
+        const startX = e.clientX;
+        const startY = e.clientY;
+        const rect = modal.getBoundingClientRect();
+        modal.style.transform = "none";
+        modal.style.left = `${rect.left}px`;
+        modal.style.top = `${rect.top}px`;
+        const origLeft = rect.left;
+        const origTop = rect.top;
+        const onMove = (ev) => {
+          modal.style.left = `${Math.max(4, Math.min(window.innerWidth - rect.width - 4, origLeft + ev.clientX - startX))}px`;
+          modal.style.top = `${Math.max(4, Math.min(window.innerHeight - 40, origTop + ev.clientY - startY))}px`;
+        };
+        const onUp = () => {
+          document.removeEventListener("mousemove", onMove);
+          document.removeEventListener("mouseup", onUp);
+        };
+        document.addEventListener("mousemove", onMove);
+        document.addEventListener("mouseup", onUp);
+      });
+    }
     function fecharModalChangelog() {
       const prev = document.getElementById(MODAL_CHANGELOG_ID);
       if (prev && prev.parentNode) prev.parentNode.removeChild(prev);
+    }
+    function fecharModalCreditos() {
+      const prev = document.getElementById(MODAL_CREDITOS_ID);
+      if (prev && prev.parentNode) prev.parentNode.removeChild(prev);
+    }
+    function abrirModalCreditos() {
+      fecharModalCreditos();
+      const tema = temaAtualUtils || lerTemaUtils();
+      const colaboradores = [
+        "Amarita",
+        "Chris Popper",
+        "Hawx",
+        "Luiza",
+        "Mizuki",
+        "Popmundian",
+        "Ricardo",
+        "Vansmie",
+        "Well"
+      ];
+      const modal = document.createElement("div");
+      modal.id = MODAL_CREDITOS_ID;
+      modal.style.cssText = [
+        "position:fixed",
+        "top:50%",
+        "left:50%",
+        "transform:translate(-50%,-50%)",
+        "width:400px",
+        "max-width:calc(100vw - 24px)",
+        "max-height:82vh",
+        "z-index:2147483647",
+        `background:${tema.bg}`,
+        `color:${tema.text}`,
+        `border:1px solid ${tema.accent}`,
+        "border-radius:12px",
+        "box-shadow:0 18px 46px rgba(0,0,0,0.68)",
+        "display:flex",
+        "flex-direction:column",
+        "overflow:hidden",
+        'font-family:"Segoe UI",system-ui,-apple-system,Arial,sans-serif',
+        "font-size:12px",
+        "box-sizing:border-box"
+      ].join(";");
+      const cardsHtml = colaboradores.map((nome) => `
+            <div style="padding:7px 9px;border-radius:7px;background:${tema.surface};border:1px solid ${tema.cardBorder};display:flex;align-items:center;gap:6px;">
+                <span style="color:${tema.accent};font-size:11px;flex-shrink:0;">★</span>
+                <span style="font-size:11.5px;font-weight:700;color:${tema.text};overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escaparHtmlChangelog(nome)}</span>
+            </div>
+        `).join("");
+      modal.innerHTML = `
+          <div class="pmu-cr-hdr" style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;background:${tema.headerBg};border-bottom:1px solid ${tema.border};cursor:move;user-select:none;">
+            <span style="font-size:13px;font-weight:700;color:${tema.headerText || tema.text};">💖 ${tUtils("Créditos", "Credits")}</span>
+            <button id="pmu-cr-close-x" type="button" style="width:24px;height:24px;border-radius:6px;border:1px solid ${tema.border};background:${tema.surface};color:${tema.text};font-weight:700;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;">✕</button>
+          </div>
+          <div style="padding:12px;overflow-y:auto;display:flex;flex-direction:column;gap:10px;flex:1;">
+            <div style="background:${tema.card};border:1px solid ${tema.cardBorder};border-radius:9px;padding:10px 11px;font-size:11.5px;line-height:1.48;color:${tema.text};">
+              ${tUtils(
+        "Nosso sincero agradecimento a todos que ajudaram testando, enviando materiais e arquivos, compartilhando ideias e sugestões ou criando módulos para incrementar o Popmundo Utils:",
+        "Our sincere thanks to everyone who helped by testing, sharing materials and files, offering ideas and suggestions, or contributing modules to enhance Popmundo Utils:"
+      )}
+            </div>
+            <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;">
+              ${cardsHtml}
+            </div>
+          </div>
+          <div style="padding:8px 12px;border-top:1px solid ${tema.border};background:${tema.headerBg};display:flex;justify-content:flex-end;">
+            <button id="pmu-cr-close-btn" type="button" style="padding:6px 14px;border-radius:7px;border:none;background:${tema.primaryBtn};color:#ffffff;font-size:11.5px;font-weight:700;cursor:pointer;">${tUtils("Fechar", "Close")}</button>
+          </div>
+        `;
+      (document.body || document.documentElement).appendChild(modal);
+      modal.querySelector("#pmu-cr-close-x")?.addEventListener("click", fecharModalCreditos);
+      modal.querySelector("#pmu-cr-close-btn")?.addEventListener("click", fecharModalCreditos);
+      habilitarArrastoModal(modal, modal.querySelector(".pmu-cr-hdr"));
     }
     function fmtCompatChangelog(str) {
       return String(str || "");
@@ -40182,36 +40763,15 @@ ${escaparHtml(tUtils("Teste de conexão Telegram realizado com sucesso!", "Teleg
       (document.body || document.documentElement).appendChild(modal);
       modal.querySelector("#pmu-cl-close-x")?.addEventListener("click", fecharModalChangelog);
       modal.querySelector("#pmu-cl-close-btn")?.addEventListener("click", fecharModalChangelog);
-      const hdrCl = modal.querySelector(".pmu-cl-hdr");
-      if (hdrCl) {
-        hdrCl.addEventListener("mousedown", (e) => {
-          if (e.target && e.target.closest && e.target.closest("button")) return;
-          const startX = e.clientX;
-          const startY = e.clientY;
-          const rect = modal.getBoundingClientRect();
-          modal.style.transform = "none";
-          modal.style.left = `${rect.left}px`;
-          modal.style.top = `${rect.top}px`;
-          const origLeft = rect.left;
-          const origTop = rect.top;
-          const onMove = (ev) => {
-            modal.style.left = `${Math.max(4, Math.min(window.innerWidth - rect.width - 4, origLeft + ev.clientX - startX))}px`;
-            modal.style.top = `${Math.max(4, Math.min(window.innerHeight - 40, origTop + ev.clientY - startY))}px`;
-          };
-          const onUp = () => {
-            document.removeEventListener("mousemove", onMove);
-            document.removeEventListener("mouseup", onUp);
-          };
-          document.addEventListener("mousemove", onMove);
-          document.addEventListener("mouseup", onUp);
-        });
-      }
+      habilitarArrastoModal(modal, modal.querySelector(".pmu-cl-hdr"));
     }
     function abrirOuAlternarModalConfig() {
       if (document.getElementById(MODAL_CONFIG_ID)) {
         fecharModalConfig();
         return;
       }
+      temasExpandidoConfig = false;
+      visualExpandidoConfig = false;
       const modal = document.createElement("div");
       modal.id = MODAL_CONFIG_ID;
       modal.style.cssText = [
@@ -40244,33 +40804,14 @@ ${escaparHtml(tUtils("Teste de conexão Telegram realizado com sucesso!", "Teleg
         `;
       (document.body || document.documentElement).appendChild(modal);
       modal.querySelector("#pmu-cfg-close").addEventListener("click", fecharModalConfig);
-      const hdr = modal.querySelector(".pmu-cfg-hdr");
-      hdr.addEventListener("mousedown", (e) => {
-        if (e.target && e.target.closest && e.target.closest("button")) return;
-        const startX = e.clientX;
-        const startY = e.clientY;
-        const rect = modal.getBoundingClientRect();
-        modal.style.transform = "none";
-        modal.style.left = `${rect.left}px`;
-        modal.style.top = `${rect.top}px`;
-        const origLeft = rect.left;
-        const origTop = rect.top;
-        const onMove = (ev) => {
-          modal.style.left = `${Math.max(4, Math.min(window.innerWidth - rect.width - 4, origLeft + ev.clientX - startX))}px`;
-          modal.style.top = `${Math.max(4, Math.min(window.innerHeight - 40, origTop + ev.clientY - startY))}px`;
-        };
-        const onUp = () => {
-          document.removeEventListener("mousemove", onMove);
-          document.removeEventListener("mouseup", onUp);
-        };
-        document.addEventListener("mousemove", onMove);
-        document.addEventListener("mouseup", onUp);
-      });
+      habilitarArrastoModal(modal, modal.querySelector(".pmu-cfg-hdr"));
       if (!modalEscBound) {
         modalEscBound = true;
         document.addEventListener("keydown", (ev) => {
           if (ev.key === "Escape") {
-            if (document.getElementById(MODAL_CHANGELOG_ID)) {
+            if (document.getElementById(MODAL_CREDITOS_ID)) {
+              fecharModalCreditos();
+            } else if (document.getElementById(MODAL_CHANGELOG_ID)) {
               fecharModalChangelog();
             } else if (document.getElementById(MODAL_CONFIG_ID)) {
               fecharModalConfig();
@@ -40624,7 +41165,7 @@ ${escaparHtml(tUtils("Teste de conexão Telegram realizado com sucesso!", "Teleg
       const textosBemVindo = /^(?:bem[\s-]?vindo|welcome|start|home|in[íi]cio|hem|v[äa]lkommen|bienvenido|benvenuto|bienvenue)$/i;
       const textosOutrasAbas = /^(?:cidade|city|local|locale|personagem|character|artista|artist|companhia|company|guia|guides?|paradas|charts|social|loja|shop)$/i;
       const linksBemVindo = Array.from(document.querySelectorAll("a")).filter((a) => {
-        if (a.closest && a.closest('#ppm-content, #ppm-sidemenu, #ppm-footer, .box, #popmundo-utils-janela-principal, #popmundo-utils-modal-config, [data-pm-utils-window="1"]')) {
+        if (a.closest && a.closest('#ppm-content, #ppm-sidemenu, #ppm-footer, .box, #popmundo-utils-janela-principal, #popmundo-utils-modal-config, #popmundo-utils-modal-changelog, #popmundo-utils-modal-creditos, [data-pm-utils-window="1"]')) {
           return false;
         }
         const txt = String(a.textContent || "").replace(/\s+/g, " ").trim();
@@ -40918,7 +41459,7 @@ ${escaparHtml(tUtils("Teste de conexão Telegram realizado com sucesso!", "Teleg
       if (!headerScope) return;
       const navRect = navInfo.container.getBoundingClientRect ? navInfo.container.getBoundingClientRect() : { top: 9999 };
       const clockEl = Array.from(headerScope.querySelectorAll(".pm-cr-top-clock-2l, div, span, p, td, strong")).find((el) => {
-        if (el.closest && el.closest("#ppm-content, #ppm-sidemenu, #ppm-footer, .box, #popmundo-utils-janela-principal, #popmundo-utils-modal-config, #pm-utils-menubar-item, #pm-utils-shortcuts-popover")) return false;
+        if (el.closest && el.closest("#ppm-content, #ppm-sidemenu, #ppm-footer, .box, #popmundo-utils-janela-principal, #popmundo-utils-modal-config, #popmundo-utils-modal-changelog, #popmundo-utils-modal-creditos, #pm-utils-menubar-item, #pm-utils-shortcuts-popover")) return false;
         if (navInfo.container.contains(el)) return false;
         if (el.classList && el.classList.contains("pm-cr-top-clock-2l")) return true;
         if (el.querySelector && el.querySelector("select, a, button, input")) return false;
@@ -40967,7 +41508,7 @@ ${escaparHtml(tUtils("Teste de conexão Telegram realizado com sucesso!", "Teleg
         return false;
       };
       const todosTopoRaw = Array.from(headerScope.querySelectorAll('a, button, input[type="image"], input[type="button"]')).filter((el) => {
-        if (el.closest && el.closest(`#ppm-content, #ppm-sidemenu, #ppm-footer, .box, #popmundo-utils-janela-principal, #popmundo-utils-modal-config, #${MENUBAR_ITEM_ID}, #${SHORTCUTS_POPOVER_ID}, [data-pm-utils-window="1"]`)) {
+        if (el.closest && el.closest(`#ppm-content, #ppm-sidemenu, #ppm-footer, .box, #popmundo-utils-janela-principal, #popmundo-utils-modal-config, #popmundo-utils-modal-changelog, #popmundo-utils-modal-creditos, #${MENUBAR_ITEM_ID}, #${SHORTCUTS_POPOVER_ID}, [data-pm-utils-window="1"]`)) {
           return false;
         }
         if (navInfo.container.contains(el)) return false;
@@ -41294,7 +41835,7 @@ ${escaparHtml(tUtils("Teste de conexão Telegram realizado com sucesso!", "Teleg
         for (const esc of escopoNotif) {
           const cands = Array.from(esc.querySelectorAll("div, ul")).filter((el) => {
             if (el === titleBar || el === headerScope || el.contains(titleBar) || el.contains(navInfo.container)) return false;
-            if (el.closest && el.closest("#ppm-content, #ppm-main, #ppm-sidemenu, #ppm-footer, #popmundo-utils-janela-principal, #popmundo-utils-modal-config, #pm-utils-shortcuts-popover, #pm-utils-menubar-item")) return false;
+            if (el.closest && el.closest("#ppm-content, #ppm-main, #ppm-sidemenu, #ppm-footer, #popmundo-utils-janela-principal, #popmundo-utils-modal-config, #popmundo-utils-modal-changelog, #popmundo-utils-modal-creditos, #pm-utils-shortcuts-popover, #pm-utils-menubar-item")) return false;
             const txt = String(el.textContent || "");
             if (!/(?:notifica[çc][õo]es|notifications)/i.test(txt)) return false;
             if (!/(?:limpar\s+tudo|clear\s+all|ir\s+[àa]\s+p[áa]gina|go\s+to\s+page)/i.test(txt)) return false;

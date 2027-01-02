@@ -109,8 +109,23 @@ export function gerarBackupGlobal({ lerVisual, lerIdioma, lerTema }) {
     const bauTotalData = exportSafe('char-caca-bau-total');
     const guiasData = exportSafe('guias') || (() => {
         try {
-            const raw = localStorage.getItem('ppm_tg_quests_chars_progress_v1');
-            return raw ? JSON.parse(raw) : null;
+            let parsed = null;
+            if (typeof GM_getValue === 'function') {
+                const gmVal = GM_getValue('ppm_tg_quests_chars_progress_v1', null);
+                if (typeof gmVal === 'string' && gmVal.trim()) parsed = JSON.parse(gmVal);
+                else if (gmVal && typeof gmVal === 'object') parsed = gmVal;
+            }
+            if (!parsed) {
+                const raw = localStorage.getItem('ppm_tg_quests_chars_progress_v1');
+                parsed = raw ? JSON.parse(raw) : null;
+            }
+            if (!parsed || typeof parsed !== 'object') return null;
+            return {
+                chars: Array.isArray(parsed.chars) ? parsed.chars : [],
+                activeCharId: typeof parsed.activeCharId === 'string' ? parsed.activeCharId : '',
+                progress: parsed.progress && typeof parsed.progress === 'object' ? parsed.progress : {},
+                achievements: parsed.achievements && typeof parsed.achievements === 'object' ? parsed.achievements : {}
+            };
         } catch (_) {
             return null;
         }

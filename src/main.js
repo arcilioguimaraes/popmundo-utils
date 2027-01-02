@@ -37,6 +37,9 @@ const SHORTCUTS_BTN_ID = 'pm-utils-shortcuts-toggle';
 const SHORTCUTS_POPOVER_ID = 'pm-utils-shortcuts-popover';
 const MODAL_CONFIG_ID = 'popmundo-utils-modal-config';
 const MODAL_CHANGELOG_ID = 'popmundo-utils-modal-changelog';
+const MODAL_CREDITOS_ID = 'popmundo-utils-modal-creditos';
+let temasExpandidoConfig = false;
+let visualExpandidoConfig = false;
 let solicitarMinimizacaoPrincipal = null;
 let solicitarAlternarIdiomaPrincipal = null;
 let temaAtualUtils = null;
@@ -1063,7 +1066,7 @@ function montarJanelaPrincipal() {
               <button type="button" data-pmu-vis="original" style="${btnSegCss(modoAtual === 'original')}">Original</button>
               <button type="button" data-pmu-vis="adaptada" style="${btnSegCss(modoAtual === 'adaptada')}">${tUtils('Adaptada', 'Adapted')}</button>
             </div>
-            <details style="margin-top:2px;">
+            <details id="pmu-cfg-vis-details" style="margin-top:2px;"${visualExpandidoConfig ? ' open' : ''}>
               <summary style="font-size:10.5px;font-weight:700;color:${tema.accent};cursor:pointer;user-select:none;">🧩 ${tUtils('Chaves individuais de Visual Adaptado', 'Individual Adapted View toggles')}</summary>
               <div style="margin-top:6px;display:flex;flex-direction:column;gap:4px;opacity:${modoAtual === 'adaptada' ? '1' : '0.68'};">
                 ${modoAtual !== 'adaptada' ? `<div style="font-size:9.5px;color:${tema.muted};">${tUtils('Ative "Adaptada" acima para aplicar estes ajustes na tela.', 'Enable "Adapted" above to apply these screen switches.')}</div>` : ''}
@@ -1091,57 +1094,62 @@ function montarJanelaPrincipal() {
               <button type="button" data-pmu-lang="en" style="${btnSegCss(idiomaAtual === 'en')}">English</button>
             </div>
           </div>
-          <div style="background:${tema.card};border:1px solid ${tema.cardBorder};border-radius:8px;padding:8px 10px;display:flex;flex-direction:column;gap:8px;">
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
-              <span style="font-size:11px;font-weight:700;color:${tema.text};">🎨 ${tUtils('Temas do Script:', 'Script Themes:')}</span>
-              <button type="button" id="pmu-cfg-reset-theme" style="padding:3px 7px;border-radius:5px;border:1px solid ${tema.border};background:${tema.surface};color:${tema.text};font-size:10px;font-weight:600;cursor:pointer;">↺ ${tUtils('Restaurar padrão', 'Reset default')}</button>
-            </div>
-            <div style="display:flex;flex-wrap:wrap;justify-content:center;gap:5px;">
-              ${(() => {
-                  const locCfg = localeUtils();
-                  const ordenados = [
-                      TEMAS_PREDEFINIDOS[0],
-                      ...TEMAS_PREDEFINIDOS.slice(1).sort((a, b) =>
-                          nomeTema(a).localeCompare(nomeTema(b), locCfg, { sensitivity: 'base' })
-                      )
-                  ];
-                  return ordenados.map(p => {
-                      const ativo = tema.id === p.id;
-                      return `<button type="button" data-pmu-preset="${p.id}" style="flex:0 0 calc((100% - 10px) / 3);box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;gap:4px;padding:4px 4px;border-radius:6px;font-size:10.5px;font-weight:600;cursor:pointer;white-space:nowrap;background:${ativo ? tema.accentSoft : tema.inputBg};border:1px solid ${ativo ? tema.accent : tema.cardBorder};color:${tema.text};">
-                        <span data-pm-theme-swatch="1" style="width:10px;height:10px;border-radius:50%;flex-shrink:0;box-sizing:border-box;background:${p.bg};border:2px solid ${p.headerBg || p.accent};display:inline-block;"></span>
-                        <span style="overflow:hidden;text-overflow:ellipsis;">${nomeTema(p)}</span>
-                      </button>`;
-                  }).join('');
-              })()}
-            </div>
-            <div style="font-size:10.5px;font-weight:700;color:${tema.text};padding-top:2px;">${tUtils('Personalize as cores atuais:', 'Customize current colors:')}</div>
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
-              <label style="display:flex;align-items:center;justify-content:space-between;gap:6px;background:${tema.inputBg};border:1px solid ${tema.cardBorder};border-radius:6px;padding:4px 7px;font-size:10.5px;color:${tema.text};cursor:pointer;">
-                <span>${tUtils('Fundo', 'Background')}</span>
-                <input type="color" id="pmu-color-bg" value="${tema.bg}" style="width:26px;height:18px;border:none;background:transparent;padding:0;cursor:pointer;">
-              </label>
-              <label style="display:flex;align-items:center;justify-content:space-between;gap:6px;background:${tema.inputBg};border:1px solid ${tema.cardBorder};border-radius:6px;padding:4px 7px;font-size:10.5px;color:${tema.text};cursor:pointer;">
-                <span>${tUtils('Cabeçalho', 'Header')}</span>
-                <input type="color" id="pmu-color-header" value="${tema.headerBg}" style="width:26px;height:18px;border:none;background:transparent;padding:0;cursor:pointer;">
-              </label>
-              <label style="display:flex;align-items:center;justify-content:space-between;gap:6px;background:${tema.inputBg};border:1px solid ${tema.cardBorder};border-radius:6px;padding:4px 7px;font-size:10.5px;color:${tema.text};cursor:pointer;">
-                <span>${tUtils('Rodapé', 'Footer')}</span>
-                <input type="color" id="pmu-color-surface" value="${tema.surface}" style="width:26px;height:18px;border:none;background:transparent;padding:0;cursor:pointer;">
-              </label>
-              <label style="display:flex;align-items:center;justify-content:space-between;gap:6px;background:${tema.inputBg};border:1px solid ${tema.cardBorder};border-radius:6px;padding:4px 7px;font-size:10.5px;color:${tema.text};cursor:pointer;">
-                <span>${tUtils('Destaque', 'Accent')}</span>
-                <input type="color" id="pmu-color-accent" value="${tema.accent}" style="width:26px;height:18px;border:none;background:transparent;padding:0;cursor:pointer;">
-              </label>
-              <label style="display:flex;align-items:center;justify-content:space-between;gap:6px;background:${tema.inputBg};border:1px solid ${tema.cardBorder};border-radius:6px;padding:4px 7px;font-size:10.5px;color:${tema.text};cursor:pointer;">
-                <span>${tUtils('Texto', 'Text')}</span>
-                <input type="color" id="pmu-color-text" value="${tema.text}" style="width:26px;height:18px;border:none;background:transparent;padding:0;cursor:pointer;">
-              </label>
-              <label style="display:flex;align-items:center;justify-content:space-between;gap:6px;background:${tema.inputBg};border:1px solid ${tema.cardBorder};border-radius:6px;padding:4px 7px;font-size:10.5px;color:${tema.text};cursor:pointer;">
-                <span>${tUtils('Botão principal', 'Primary button')}</span>
-                <input type="color" id="pmu-color-btn" value="${tema.primaryBtn}" style="width:26px;height:18px;border:none;background:transparent;padding:0;cursor:pointer;">
-              </label>
-            </div>
-            <div style="font-size:10px;color:${tema.muted};">${tUtils('Aplica em todo o Popmundo Utils e seus módulos.', 'Applies to Popmundo Utils and all its modules.')}</div>
+          <div style="background:${tema.card};border:1px solid ${tema.cardBorder};border-radius:8px;padding:8px 10px;display:flex;flex-direction:column;gap:6px;">
+            <details id="pmu-cfg-themes-details"${temasExpandidoConfig ? ' open' : ''}>
+              <summary style="font-size:11px;font-weight:700;color:${tema.text};cursor:pointer;user-select:none;">🎨 ${tUtils('Temas do Script', 'Script Themes')} <span style="font-weight:600;color:${tema.muted};font-size:10px;">(${nomeTema(tema)})</span></summary>
+              <div style="margin-top:8px;display:flex;flex-direction:column;gap:8px;">
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+                  <span style="font-size:10.5px;font-weight:700;color:${tema.muted};">${tUtils('Temas predefinidos:', 'Preset themes:')}</span>
+                  <button type="button" id="pmu-cfg-reset-theme" style="padding:3px 7px;border-radius:5px;border:1px solid ${tema.border};background:${tema.surface};color:${tema.text};font-size:10px;font-weight:600;cursor:pointer;">↺ ${tUtils('Restaurar padrão', 'Reset default')}</button>
+                </div>
+                <div style="display:flex;flex-wrap:wrap;justify-content:center;gap:5px;">
+                  ${(() => {
+                      const locCfg = localeUtils();
+                      const ordenados = [
+                          TEMAS_PREDEFINIDOS[0],
+                          ...TEMAS_PREDEFINIDOS.slice(1).sort((a, b) =>
+                              nomeTema(a).localeCompare(nomeTema(b), locCfg, { sensitivity: 'base' })
+                          )
+                      ];
+                      return ordenados.map(p => {
+                          const ativo = tema.id === p.id;
+                          return `<button type="button" data-pmu-preset="${p.id}" style="flex:0 0 calc((100% - 10px) / 3);box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;gap:4px;padding:4px 4px;border-radius:6px;font-size:10.5px;font-weight:600;cursor:pointer;white-space:nowrap;background:${ativo ? tema.accentSoft : tema.inputBg};border:1px solid ${ativo ? tema.accent : tema.cardBorder};color:${tema.text};">
+                            <span data-pm-theme-swatch="1" style="width:10px;height:10px;border-radius:50%;flex-shrink:0;box-sizing:border-box;background:${p.bg};border:2px solid ${p.headerBg || p.accent};display:inline-block;"></span>
+                            <span style="overflow:hidden;text-overflow:ellipsis;">${nomeTema(p)}</span>
+                          </button>`;
+                      }).join('');
+                  })()}
+                </div>
+                <div style="font-size:10.5px;font-weight:700;color:${tema.text};padding-top:2px;">${tUtils('Personalize as cores atuais:', 'Customize current colors:')}</div>
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
+                  <label style="display:flex;align-items:center;justify-content:space-between;gap:6px;background:${tema.inputBg};border:1px solid ${tema.cardBorder};border-radius:6px;padding:4px 7px;font-size:10.5px;color:${tema.text};cursor:pointer;">
+                    <span>${tUtils('Fundo', 'Background')}</span>
+                    <input type="color" id="pmu-color-bg" value="${tema.bg}" style="width:26px;height:18px;border:none;background:transparent;padding:0;cursor:pointer;">
+                  </label>
+                  <label style="display:flex;align-items:center;justify-content:space-between;gap:6px;background:${tema.inputBg};border:1px solid ${tema.cardBorder};border-radius:6px;padding:4px 7px;font-size:10.5px;color:${tema.text};cursor:pointer;">
+                    <span>${tUtils('Cabeçalho', 'Header')}</span>
+                    <input type="color" id="pmu-color-header" value="${tema.headerBg}" style="width:26px;height:18px;border:none;background:transparent;padding:0;cursor:pointer;">
+                  </label>
+                  <label style="display:flex;align-items:center;justify-content:space-between;gap:6px;background:${tema.inputBg};border:1px solid ${tema.cardBorder};border-radius:6px;padding:4px 7px;font-size:10.5px;color:${tema.text};cursor:pointer;">
+                    <span>${tUtils('Rodapé', 'Footer')}</span>
+                    <input type="color" id="pmu-color-surface" value="${tema.surface}" style="width:26px;height:18px;border:none;background:transparent;padding:0;cursor:pointer;">
+                  </label>
+                  <label style="display:flex;align-items:center;justify-content:space-between;gap:6px;background:${tema.inputBg};border:1px solid ${tema.cardBorder};border-radius:6px;padding:4px 7px;font-size:10.5px;color:${tema.text};cursor:pointer;">
+                    <span>${tUtils('Destaque', 'Accent')}</span>
+                    <input type="color" id="pmu-color-accent" value="${tema.accent}" style="width:26px;height:18px;border:none;background:transparent;padding:0;cursor:pointer;">
+                  </label>
+                  <label style="display:flex;align-items:center;justify-content:space-between;gap:6px;background:${tema.inputBg};border:1px solid ${tema.cardBorder};border-radius:6px;padding:4px 7px;font-size:10.5px;color:${tema.text};cursor:pointer;">
+                    <span>${tUtils('Texto', 'Text')}</span>
+                    <input type="color" id="pmu-color-text" value="${tema.text}" style="width:26px;height:18px;border:none;background:transparent;padding:0;cursor:pointer;">
+                  </label>
+                  <label style="display:flex;align-items:center;justify-content:space-between;gap:6px;background:${tema.inputBg};border:1px solid ${tema.cardBorder};border-radius:6px;padding:4px 7px;font-size:10.5px;color:${tema.text};cursor:pointer;">
+                    <span>${tUtils('Botão principal', 'Primary button')}</span>
+                    <input type="color" id="pmu-color-btn" value="${tema.primaryBtn}" style="width:26px;height:18px;border:none;background:transparent;padding:0;cursor:pointer;">
+                  </label>
+                </div>
+                <div style="font-size:10px;color:${tema.muted};">${tUtils('Aplica em todo o Popmundo Utils e seus módulos.', 'Applies to Popmundo Utils and all its modules.')}</div>
+              </div>
+            </details>
           </div>
           <div style="background:${tema.card};border:1px solid ${tema.cardBorder};border-radius:8px;padding:8px 10px;display:flex;flex-direction:column;gap:6px;">
             <div style="font-size:11px;font-weight:700;color:${tema.text};">📦 ${tUtils('Backup global:', 'Global Backup:')}</div>
@@ -1160,7 +1168,23 @@ function montarJanelaPrincipal() {
             </div>
             <button type="button" id="pmu-cfg-open-changelog" style="width:100%;padding:6px 8px;border-radius:6px;border:1px solid ${tema.border};background:${tema.surface};color:${tema.text};font-size:11px;font-weight:700;cursor:pointer;">📜 ${tUtils('Ver novidades e histórico', 'View changelog & history')}</button>
           </div>
+          <div style="background:${tema.card};border:1px solid ${tema.cardBorder};border-radius:8px;padding:8px 10px;display:flex;flex-direction:column;gap:6px;">
+            <button type="button" id="pmu-cfg-open-credits" style="width:100%;padding:6px 8px;border-radius:6px;border:1px solid ${tema.border};background:${tema.surface};color:${tema.text};font-size:11px;font-weight:700;cursor:pointer;">💖 ${tUtils('Créditos', 'Credits')}</button>
+          </div>
         `;
+
+        const visDetails = body.querySelector('#pmu-cfg-vis-details');
+        if (visDetails) {
+            visDetails.addEventListener('toggle', () => {
+                visualExpandidoConfig = Boolean(visDetails.open);
+            });
+        }
+        const themesDetails = body.querySelector('#pmu-cfg-themes-details');
+        if (themesDetails) {
+            themesDetails.addEventListener('toggle', () => {
+                temasExpandidoConfig = Boolean(themesDetails.open);
+            });
+        }
 
         body.querySelectorAll('button[data-pmu-vis]').forEach(b => {
             b.addEventListener('click', () => alterarVisualJogo(b.getAttribute('data-pmu-vis')));
@@ -1198,6 +1222,13 @@ function montarJanelaPrincipal() {
                     subtitleText: sub,
                     modoHistorico: true
                 });
+            });
+        }
+
+        const openCreditsBtn = body.querySelector('#pmu-cfg-open-credits');
+        if (openCreditsBtn) {
+            openCreditsBtn.addEventListener('click', () => {
+                abrirModalCreditos();
             });
         }
 
@@ -1307,9 +1338,113 @@ function montarJanelaPrincipal() {
     }
 
     let modalEscBound = false;
+    function habilitarArrastoModal(modal, handleEl) {
+        if (!modal || !handleEl) return;
+        handleEl.addEventListener('mousedown', e => {
+            if (e.target && e.target.closest && e.target.closest('button')) return;
+            const startX = e.clientX;
+            const startY = e.clientY;
+            const rect = modal.getBoundingClientRect();
+            modal.style.transform = 'none';
+            modal.style.left = `${rect.left}px`;
+            modal.style.top = `${rect.top}px`;
+            const origLeft = rect.left;
+            const origTop = rect.top;
+            const onMove = (ev) => {
+                modal.style.left = `${Math.max(4, Math.min(window.innerWidth - rect.width - 4, origLeft + ev.clientX - startX))}px`;
+                modal.style.top = `${Math.max(4, Math.min(window.innerHeight - 40, origTop + ev.clientY - startY))}px`;
+            };
+            const onUp = () => {
+                document.removeEventListener('mousemove', onMove);
+                document.removeEventListener('mouseup', onUp);
+            };
+            document.addEventListener('mousemove', onMove);
+            document.addEventListener('mouseup', onUp);
+        });
+    }
+
     function fecharModalChangelog() {
         const prev = document.getElementById(MODAL_CHANGELOG_ID);
         if (prev && prev.parentNode) prev.parentNode.removeChild(prev);
+    }
+
+    function fecharModalCreditos() {
+        const prev = document.getElementById(MODAL_CREDITOS_ID);
+        if (prev && prev.parentNode) prev.parentNode.removeChild(prev);
+    }
+
+    function abrirModalCreditos() {
+        fecharModalCreditos();
+
+        const tema = temaAtualUtils || lerTemaUtils();
+        const colaboradores = [
+            'Amarita',
+            'Chris Popper',
+            'Hawx',
+            'Luiza',
+            'Mizuki',
+            'Popmundian',
+            'Ricardo',
+            'Vansmie',
+            'Well'
+        ];
+
+        const modal = document.createElement('div');
+        modal.id = MODAL_CREDITOS_ID;
+        modal.style.cssText = [
+            'position:fixed',
+            'top:50%',
+            'left:50%',
+            'transform:translate(-50%,-50%)',
+            'width:400px',
+            'max-width:calc(100vw - 24px)',
+            'max-height:82vh',
+            'z-index:2147483647',
+            `background:${tema.bg}`,
+            `color:${tema.text}`,
+            `border:1px solid ${tema.accent}`,
+            'border-radius:12px',
+            'box-shadow:0 18px 46px rgba(0,0,0,0.68)',
+            'display:flex',
+            'flex-direction:column',
+            'overflow:hidden',
+            'font-family:"Segoe UI",system-ui,-apple-system,Arial,sans-serif',
+            'font-size:12px',
+            'box-sizing:border-box'
+        ].join(';');
+
+        const cardsHtml = colaboradores.map(nome => `
+            <div style="padding:7px 9px;border-radius:7px;background:${tema.surface};border:1px solid ${tema.cardBorder};display:flex;align-items:center;gap:6px;">
+                <span style="color:${tema.accent};font-size:11px;flex-shrink:0;">★</span>
+                <span style="font-size:11.5px;font-weight:700;color:${tema.text};overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escaparHtmlChangelog(nome)}</span>
+            </div>
+        `).join('');
+
+        modal.innerHTML = `
+          <div class="pmu-cr-hdr" style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;background:${tema.headerBg};border-bottom:1px solid ${tema.border};cursor:move;user-select:none;">
+            <span style="font-size:13px;font-weight:700;color:${tema.headerText || tema.text};">💖 ${tUtils('Créditos', 'Credits')}</span>
+            <button id="pmu-cr-close-x" type="button" style="width:24px;height:24px;border-radius:6px;border:1px solid ${tema.border};background:${tema.surface};color:${tema.text};font-weight:700;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;">✕</button>
+          </div>
+          <div style="padding:12px;overflow-y:auto;display:flex;flex-direction:column;gap:10px;flex:1;">
+            <div style="background:${tema.card};border:1px solid ${tema.cardBorder};border-radius:9px;padding:10px 11px;font-size:11.5px;line-height:1.48;color:${tema.text};">
+              ${tUtils(
+                  'Nosso sincero agradecimento a todos que ajudaram testando, enviando materiais e arquivos, compartilhando ideias e sugestões ou criando módulos para incrementar o Popmundo Utils:',
+                  'Our sincere thanks to everyone who helped by testing, sharing materials and files, offering ideas and suggestions, or contributing modules to enhance Popmundo Utils:'
+              )}
+            </div>
+            <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;">
+              ${cardsHtml}
+            </div>
+          </div>
+          <div style="padding:8px 12px;border-top:1px solid ${tema.border};background:${tema.headerBg};display:flex;justify-content:flex-end;">
+            <button id="pmu-cr-close-btn" type="button" style="padding:6px 14px;border-radius:7px;border:none;background:${tema.primaryBtn};color:#ffffff;font-size:11.5px;font-weight:700;cursor:pointer;">${tUtils('Fechar', 'Close')}</button>
+          </div>
+        `;
+
+        (document.body || document.documentElement).appendChild(modal);
+        modal.querySelector('#pmu-cr-close-x')?.addEventListener('click', fecharModalCreditos);
+        modal.querySelector('#pmu-cr-close-btn')?.addEventListener('click', fecharModalCreditos);
+        habilitarArrastoModal(modal, modal.querySelector('.pmu-cr-hdr'));
     }
 
     function fmtCompatChangelog(str) {
@@ -1415,30 +1550,7 @@ function montarJanelaPrincipal() {
         modal.querySelector('#pmu-cl-close-x')?.addEventListener('click', fecharModalChangelog);
         modal.querySelector('#pmu-cl-close-btn')?.addEventListener('click', fecharModalChangelog);
 
-        const hdrCl = modal.querySelector('.pmu-cl-hdr');
-        if (hdrCl) {
-            hdrCl.addEventListener('mousedown', e => {
-                if (e.target && e.target.closest && e.target.closest('button')) return;
-                const startX = e.clientX;
-                const startY = e.clientY;
-                const rect = modal.getBoundingClientRect();
-                modal.style.transform = 'none';
-                modal.style.left = `${rect.left}px`;
-                modal.style.top = `${rect.top}px`;
-                const origLeft = rect.left;
-                const origTop = rect.top;
-                const onMove = (ev) => {
-                    modal.style.left = `${Math.max(4, Math.min(window.innerWidth - rect.width - 4, origLeft + ev.clientX - startX))}px`;
-                    modal.style.top = `${Math.max(4, Math.min(window.innerHeight - 40, origTop + ev.clientY - startY))}px`;
-                };
-                const onUp = () => {
-                    document.removeEventListener('mousemove', onMove);
-                    document.removeEventListener('mouseup', onUp);
-                };
-                document.addEventListener('mousemove', onMove);
-                document.addEventListener('mouseup', onUp);
-            });
-        }
+        habilitarArrastoModal(modal, modal.querySelector('.pmu-cl-hdr'));
     }
 
     function abrirOuAlternarModalConfig() {
@@ -1446,6 +1558,8 @@ function montarJanelaPrincipal() {
             fecharModalConfig();
             return;
         }
+        temasExpandidoConfig = false;
+        visualExpandidoConfig = false;
         const modal = document.createElement('div');
         modal.id = MODAL_CONFIG_ID;
         modal.style.cssText = [
@@ -1480,34 +1594,15 @@ function montarJanelaPrincipal() {
         (document.body || document.documentElement).appendChild(modal);
 
         modal.querySelector('#pmu-cfg-close').addEventListener('click', fecharModalConfig);
-        const hdr = modal.querySelector('.pmu-cfg-hdr');
-        hdr.addEventListener('mousedown', e => {
-            if (e.target && e.target.closest && e.target.closest('button')) return;
-            const startX = e.clientX;
-            const startY = e.clientY;
-            const rect = modal.getBoundingClientRect();
-            modal.style.transform = 'none';
-            modal.style.left = `${rect.left}px`;
-            modal.style.top = `${rect.top}px`;
-            const origLeft = rect.left;
-            const origTop = rect.top;
-            const onMove = (ev) => {
-                modal.style.left = `${Math.max(4, Math.min(window.innerWidth - rect.width - 4, origLeft + ev.clientX - startX))}px`;
-                modal.style.top = `${Math.max(4, Math.min(window.innerHeight - 40, origTop + ev.clientY - startY))}px`;
-            };
-            const onUp = () => {
-                document.removeEventListener('mousemove', onMove);
-                document.removeEventListener('mouseup', onUp);
-            };
-            document.addEventListener('mousemove', onMove);
-            document.addEventListener('mouseup', onUp);
-        });
+        habilitarArrastoModal(modal, modal.querySelector('.pmu-cfg-hdr'));
 
         if (!modalEscBound) {
             modalEscBound = true;
             document.addEventListener('keydown', ev => {
                 if (ev.key === 'Escape') {
-                    if (document.getElementById(MODAL_CHANGELOG_ID)) {
+                    if (document.getElementById(MODAL_CREDITOS_ID)) {
+                        fecharModalCreditos();
+                    } else if (document.getElementById(MODAL_CHANGELOG_ID)) {
                         fecharModalChangelog();
                     } else if (document.getElementById(MODAL_CONFIG_ID)) {
                         fecharModalConfig();
@@ -1878,7 +1973,7 @@ function montarJanelaPrincipal() {
         const textosBemVindo = /^(?:bem[\s-]?vindo|welcome|start|home|in[íi]cio|hem|v[äa]lkommen|bienvenido|benvenuto|bienvenue)$/i;
         const textosOutrasAbas = /^(?:cidade|city|local|locale|personagem|character|artista|artist|companhia|company|guia|guides?|paradas|charts|social|loja|shop)$/i;
         const linksBemVindo = Array.from(document.querySelectorAll('a')).filter(a => {
-            if (a.closest && a.closest('#ppm-content, #ppm-sidemenu, #ppm-footer, .box, #popmundo-utils-janela-principal, #popmundo-utils-modal-config, [data-pm-utils-window="1"]')) {
+            if (a.closest && a.closest('#ppm-content, #ppm-sidemenu, #ppm-footer, .box, #popmundo-utils-janela-principal, #popmundo-utils-modal-config, #popmundo-utils-modal-changelog, #popmundo-utils-modal-creditos, [data-pm-utils-window="1"]')) {
                 return false;
             }
             const txt = String(a.textContent || '').replace(/\s+/g, ' ').trim();
@@ -2204,7 +2299,7 @@ function montarJanelaPrincipal() {
 
         const navRect = navInfo.container.getBoundingClientRect ? navInfo.container.getBoundingClientRect() : { top: 9999 };
         const clockEl = Array.from(headerScope.querySelectorAll('.pm-cr-top-clock-2l, div, span, p, td, strong')).find(el => {
-            if (el.closest && el.closest('#ppm-content, #ppm-sidemenu, #ppm-footer, .box, #popmundo-utils-janela-principal, #popmundo-utils-modal-config, #pm-utils-menubar-item, #pm-utils-shortcuts-popover')) return false;
+            if (el.closest && el.closest('#ppm-content, #ppm-sidemenu, #ppm-footer, .box, #popmundo-utils-janela-principal, #popmundo-utils-modal-config, #popmundo-utils-modal-changelog, #popmundo-utils-modal-creditos, #pm-utils-menubar-item, #pm-utils-shortcuts-popover')) return false;
             if (navInfo.container.contains(el)) return false;
             if (el.classList && el.classList.contains('pm-cr-top-clock-2l')) return true;
             if (el.querySelector && el.querySelector('select, a, button, input')) return false;
@@ -2261,7 +2356,7 @@ function montarJanelaPrincipal() {
         };
 
         const todosTopoRaw = Array.from(headerScope.querySelectorAll('a, button, input[type="image"], input[type="button"]')).filter(el => {
-            if (el.closest && el.closest(`#ppm-content, #ppm-sidemenu, #ppm-footer, .box, #popmundo-utils-janela-principal, #popmundo-utils-modal-config, #${MENUBAR_ITEM_ID}, #${SHORTCUTS_POPOVER_ID}, [data-pm-utils-window="1"]`)) {
+            if (el.closest && el.closest(`#ppm-content, #ppm-sidemenu, #ppm-footer, .box, #popmundo-utils-janela-principal, #popmundo-utils-modal-config, #popmundo-utils-modal-changelog, #popmundo-utils-modal-creditos, #${MENUBAR_ITEM_ID}, #${SHORTCUTS_POPOVER_ID}, [data-pm-utils-window="1"]`)) {
                 return false;
             }
             if (navInfo.container.contains(el)) return false;
@@ -2635,7 +2730,7 @@ function montarJanelaPrincipal() {
             for (const esc of escopoNotif) {
                 const cands = Array.from(esc.querySelectorAll('div, ul')).filter(el => {
                     if (el === titleBar || el === headerScope || el.contains(titleBar) || el.contains(navInfo.container)) return false;
-                    if (el.closest && el.closest('#ppm-content, #ppm-main, #ppm-sidemenu, #ppm-footer, #popmundo-utils-janela-principal, #popmundo-utils-modal-config, #pm-utils-shortcuts-popover, #pm-utils-menubar-item')) return false;
+                    if (el.closest && el.closest('#ppm-content, #ppm-main, #ppm-sidemenu, #ppm-footer, #popmundo-utils-janela-principal, #popmundo-utils-modal-config, #popmundo-utils-modal-changelog, #popmundo-utils-modal-creditos, #pm-utils-shortcuts-popover, #pm-utils-menubar-item')) return false;
                     const txt = String(el.textContent || '');
                     if (!/(?:notifica[çc][õo]es|notifications)/i.test(txt)) return false;
                     if (!/(?:limpar\s+tudo|clear\s+all|ir\s+[àa]\s+p[áa]gina|go\s+to\s+page)/i.test(txt)) return false;

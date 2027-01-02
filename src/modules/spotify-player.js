@@ -138,6 +138,8 @@ export const ModuloSpotifyPlayer = (() => {
             minimized: Boolean(ui.minimized),
             tab: ['playlists', 'tracks', 'search', 'config'].includes(ui.tab) ? ui.tab : 'playlists',
             selectedDeviceId: String(ui.selectedDeviceId || ''),
+            localRepeatUri: String(ui.localRepeatUri || ''),
+            localRepeatName: String(ui.localRepeatName || ''),
             posTop: typeof ui.posTop === 'number' ? ui.posTop : null,
             posLeft: typeof ui.posLeft === 'number' ? ui.posLeft : null
         };
@@ -435,6 +437,7 @@ export const ModuloSpotifyPlayer = (() => {
             }
             const err = new Error(rawMsg);
             err.status = res.status;
+            err.reason = reason;
             throw err;
         }
         return data;
@@ -473,6 +476,11 @@ export const ModuloSpotifyPlayer = (() => {
             runtime.lastPlaybackSyncAt = Date.now();
             if (data?.device?.id) {
                 saveUiState({ selectedDeviceId: data.device.id });
+            }
+            const ui = loadUiState();
+            if (ui.localRepeatUri && data?.item?.uri && data.item.uri !== ui.localRepeatUri) {
+                // Se o Spotify avançou/trocou para outra faixa enquanto o loop local está ativo, retorna à faixa repetida
+                await triggerLocalTrackRepeat(ui.localRepeatUri);
             }
         } catch (_) {
             // 204 ou sem player ativo
@@ -776,8 +784,32 @@ export const ModuloSpotifyPlayer = (() => {
         return devId;
     }
 
+    async function triggerLocalTrackRepeat(trackUri) {
+        if (!trackUri) return false;
+        const agora = Date.now();
+        if (runtime.lastLocalRepeatAt && (agora - runtime.lastLocalRepeatAt) < 5000) {
+            return false;
+        }
+        runtime.lastLocalRepeatAt = agora;
+        try {
+            const devId = await resolveTargetDeviceId();
+            const qs = devId ? `?device_id=${encodeURIComponent(devId)}` : '';
+            await spotifyApi('PUT', `/me/player/play${qs}`, { uris: [trackUri] });
+            if (runtime.playback) {
+                runtime.playback.is_playing = true;
+                runtime.playback.progress_ms = 0;
+                runtime.lastPlaybackSyncAt = Date.now();
+            }
+            setTimeout(syncPlaybackState, 450);
+            return true;
+        } catch (_) {
+            return false;
+        }
+    }
+
     async function playContextOrTrack(payload) {
         try {
+            saveUiState({ localRepeatUri: '', localRepeatName: '' });
             const devId = await resolveTargetDeviceId();
             const qs = devId ? `?device_id=${encodeURIComponent(devId)}` : '';
             await spotifyApi('PUT', `/me/player/play${qs}`, payload);
@@ -794,7 +826,7 @@ export const ModuloSpotifyPlayer = (() => {
             const devId = await resolveTargetDeviceId();
             const qs = devId ? `?device_id=${encodeURIComponent(devId)}` : '';
             if (isPlaying) {
-                await spotifyApi('PUT', `/me/player/pause${qs}`, {});
+                await spotifyApi('PUT', `/me/player/pause${qs}`, null);
                 if (runtime.playback) runtime.playback.is_playing = false;
             } else {
                 await spotifyApi('PUT', `/me/player/play${qs}`, {});
@@ -809,9 +841,10 @@ export const ModuloSpotifyPlayer = (() => {
 
     async function stepTrack(dir) {
         try {
+            saveUiState({ localRepeatUri: '', localRepeatName: '' });
             const devId = await resolveTargetDeviceId();
             const qs = devId ? `?device_id=${encodeURIComponent(devId)}` : '';
-            await spotifyApi('POST', `/me/player/${dir === 'prev' ? 'previous' : 'next'}${qs}`, {});
+            await spotifyApi('POST', `/me/player/${dir === 'prev' ? 'previous' : 'next'}${qs}`, null);
             setTimeout(syncPlaybackState, 450);
         } catch (err) {
             setStatus(err.message, true);
@@ -820,31 +853,122 @@ export const ModuloSpotifyPlayer = (() => {
 
     async function toggleShuffle() {
         try {
+            const disallows = runtime.playback?.actions?.disallows || {};
+            if (disallows.toggling_shuffle) {
+                setStatus(tUtils(
+                    'O modo aleatório não é permitido pelo Spotify nesta reprodução/dispositivo no momento.',
+                    'Shuffle is currently restricted by Spotify on this playback/device.'
+                ), true);
+                return;
+            }
             const nextState = !Boolean(runtime.playback?.shuffle_state);
             const devId = await resolveTargetDeviceId();
             const qs = `?state=${nextState ? 'true' : 'false'}${devId ? `&device_id=${encodeURIComponent(devId)}` : ''}`;
-            await spotifyApi('PUT', `/me/player/shuffle${qs}`, {});
+            await spotifyApi('PUT', `/me/player/shuffle${qs}`, null);
             if (runtime.playback) runtime.playback.shuffle_state = nextState;
             updatePlaybackAreaOnly();
+            setTimeout(syncPlaybackState, 450);
         } catch (err) {
+            if (err?.status === 403 && /restriction violated/i.test(String(err?.message || ''))) {
+                setStatus(tUtils(
+                    'O modo aleatório não é permitido pelo Spotify nesta reprodução/dispositivo no momento.',
+                    'Shuffle is currently restricted by Spotify on this playback/device.'
+                ), true);
+                return;
+            }
             setStatus(err.message, true);
         }
     }
 
+    function obterProximosEstadosRepeat(curState, disallows = {}) {
+        const cur = ['off', 'context', 'track'].includes(curState) ? curState : 'off';
+        if (cur === 'off') {
+            if (disallows.toggling_repeat_context && !disallows.toggling_repeat_track) {
+                return ['track', 'context'];
+            }
+            return ['context', 'track'];
+        }
+        if (cur === 'context') {
+            return disallows.toggling_repeat_track ? ['off', 'track'] : ['track', 'off'];
+        }
+        return ['off'];
+    }
+
     async function cycleRepeat() {
         try {
+            const uiAtual = loadUiState();
+            if (uiAtual.localRepeatUri) {
+                saveUiState({ localRepeatUri: '', localRepeatName: '' });
+                updatePlaybackAreaOnly();
+                setStatus(tUtils('Repetição desligada.', 'Repeat turned off.'), false);
+                return;
+            }
+
+            await syncPlaybackState();
             const cur = ['off', 'context', 'track'].includes(runtime.playback?.repeat_state)
                 ? runtime.playback.repeat_state
                 : 'off';
-            const nextState = cur === 'off' ? 'context' : (cur === 'context' ? 'track' : 'off');
+            const disallows = runtime.playback?.actions?.disallows || {};
+            const candidatos = obterProximosEstadosRepeat(cur, disallows);
+
             const devId = await resolveTargetDeviceId();
-            const qs = `?state=${nextState}${devId ? `&device_id=${encodeURIComponent(devId)}` : ''}`;
-            await spotifyApi('PUT', `/me/player/repeat${qs}`, {});
-            if (runtime.playback) runtime.playback.repeat_state = nextState;
+            let appliedState = null;
+            let lastErr = null;
+
+            for (const cand of candidatos) {
+                const qs = `?state=${cand}${devId ? `&device_id=${encodeURIComponent(devId)}` : ''}`;
+                try {
+                    await spotifyApi('PUT', `/me/player/repeat${qs}`, null);
+                    appliedState = cand;
+                    break;
+                } catch (err) {
+                    lastErr = err;
+                    const ehRestricao = err?.status === 403 || /restriction violated/i.test(String(err?.message || ''));
+                    if (!ehRestricao) throw err;
+                }
+            }
+
+            if (!appliedState) {
+                const item = runtime.playback?.item;
+                const ehFree = String(runtime.profile?.product || '').toLowerCase() === 'free'
+                    || lastErr?.reason === 'PREMIUM_REQUIRED'
+                    || /premium/i.test(String(lastErr?.message || ''));
+                if (!ehFree && item?.uri) {
+                    saveUiState({ localRepeatUri: item.uri, localRepeatName: item.name || '' });
+                    updatePlaybackAreaOnly();
+                    setStatus(
+                        fmtUtils(
+                            '🔁1 Repetição ativada pelo player para "{nome}" (o Spotify restringiu o controle nativo neste modo).',
+                            '🔁1 Player repeat enabled for "{nome}" (Spotify restricted native control in this mode).',
+                            { nome: item.name || 'Track' }
+                        ),
+                        false
+                    );
+                    return;
+                }
+
+                if (ehFree) {
+                    setStatus(tUtils(
+                        'O controle remoto de repetição via API exige uma conta Spotify Premium.',
+                        'Remote repeat control via API requires a Spotify Premium account.'
+                    ), true);
+                    return;
+                }
+
+                const detalheModo = runtime.playback?.smart_shuffle
+                    ? tUtils('Desative o Smart Shuffle no Spotify ou inicie uma playlist sua.', 'Turn off Smart Shuffle in Spotify or start one of your playlists.')
+                    : tUtils('Inicie uma música ou playlist para ativar a repetição.', 'Start a track or playlist to enable repeat.');
+                setStatus(detalheModo, true);
+                return;
+            }
+
+            saveUiState({ localRepeatUri: '', localRepeatName: '' });
+            if (runtime.playback) runtime.playback.repeat_state = appliedState;
             updatePlaybackAreaOnly();
-            const msg = nextState === 'context'
+            setTimeout(syncPlaybackState, 450);
+            const msg = appliedState === 'context'
                 ? tUtils('🔁 Repetir: playlist atual.', '🔁 Repeat: current playlist.')
-                : (nextState === 'track'
+                : (appliedState === 'track'
                     ? tUtils('🔁1 Repetir: mesma música sem parar.', '🔁1 Repeat: current track.')
                     : tUtils('Repetição desligada.', 'Repeat turned off.'));
             setStatus(msg, false);
@@ -858,7 +982,7 @@ export const ModuloSpotifyPlayer = (() => {
         try {
             const devId = await resolveTargetDeviceId();
             const qs = `?volume_percent=${vol}${devId ? `&device_id=${encodeURIComponent(devId)}` : ''}`;
-            await spotifyApi('PUT', `/me/player/volume${qs}`, {});
+            await spotifyApi('PUT', `/me/player/volume${qs}`, null);
             if (runtime.playback?.device) runtime.playback.device.volume_percent = vol;
         } catch (err) {
             setStatus(err.message, true);
@@ -1197,7 +1321,11 @@ export const ModuloSpotifyPlayer = (() => {
         const item = pb?.item || null;
         const isPlaying = Boolean(pb?.is_playing);
         const shuffle = Boolean(pb?.shuffle_state);
-        const repeat = ['context', 'track'].includes(pb?.repeat_state) ? pb.repeat_state : 'off';
+        const uiState = loadUiState();
+        const localRepeatAtivo = Boolean(uiState.localRepeatUri && pb?.repeat_state !== 'context' && pb?.repeat_state !== 'track');
+        const repeat = localRepeatAtivo
+            ? 'track'
+            : (['context', 'track'].includes(pb?.repeat_state) ? pb.repeat_state : 'off');
         const repeatLabelHtml = repeat === 'track'
             ? '🔁<strong style="font-size:10px;margin-left:1px;">1</strong>'
             : '🔁';
@@ -1206,11 +1334,13 @@ export const ModuloSpotifyPlayer = (() => {
             : (repeat === 'context'
                 ? `border-color:${SPOTIFY_GREEN};color:${isDark ? '#86efac' : '#15803d'};background:rgba(29,185,84,0.18);`
                 : '');
-        const repeatTitle = repeat === 'track'
-            ? tUtils('Repetindo música atual (clique para desligar)', 'Repeating current track (click to turn off)')
-            : (repeat === 'context'
-                ? tUtils('Repetindo playlist (clique para repetir a mesma música)', 'Repeating playlist (click to repeat current track)')
-                : tUtils('Repetição desligada (clique para repetir playlist)', 'Repeat off (click to repeat playlist)'));
+        const repeatTitle = localRepeatAtivo
+            ? tUtils('Repetindo música atual pelo player (clique para desligar)', 'Repeating current track via player (click to turn off)')
+            : (repeat === 'track'
+                ? tUtils('Repetindo música atual (clique para desligar)', 'Repeating current track (click to turn off)')
+                : (repeat === 'context'
+                    ? tUtils('Repetindo playlist (clique para repetir a mesma música)', 'Repeating playlist (click to repeat current track)')
+                    : tUtils('Repetição desligada (clique para repetir playlist)', 'Repeat off (click to repeat playlist)')));
         const vol = typeof pb?.device?.volume_percent === 'number' ? pb.device.volume_percent : 70;
         const curMs = getCurrentProgressMs();
         const durMs = Number(item?.duration_ms) || 0;
@@ -1279,14 +1409,20 @@ export const ModuloSpotifyPlayer = (() => {
 
     function updateProgressTickOnly() {
         const root = document.getElementById(SPOTIFY_WINDOW_ID);
-        if (!root || !runtime.playback?.is_playing || !runtime.playback?.item) return;
-        const curEl = root.querySelector('#pmsp-prog-cur');
-        const fillEl = root.querySelector('#pmsp-prog-fill');
+        if (!runtime.playback?.is_playing || !runtime.playback?.item) return;
         const curMs = getCurrentProgressMs();
         const durMs = Number(runtime.playback.item.duration_ms) || 0;
-        if (curEl) curEl.textContent = formatDuration(curMs);
-        if (fillEl && durMs > 0) {
-            fillEl.style.width = `${Math.min(100, Math.round((curMs / durMs) * 100))}%`;
+        if (root) {
+            const curEl = root.querySelector('#pmsp-prog-cur');
+            const fillEl = root.querySelector('#pmsp-prog-fill');
+            if (curEl) curEl.textContent = formatDuration(curMs);
+            if (fillEl && durMs > 0) {
+                fillEl.style.width = `${Math.min(100, Math.round((curMs / durMs) * 100))}%`;
+            }
+        }
+        const ui = loadUiState();
+        if (ui.localRepeatUri && durMs > 5000 && curMs >= durMs - 1400) {
+            triggerLocalTrackRepeat(ui.localRepeatUri);
         }
     }
 
