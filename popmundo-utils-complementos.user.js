@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Popmundo Utils - Complementos
 // @namespace    http://tampermonkey.net/
-// @version      1.7.127
+// @version      1.7.132
 // @description  Módulos complementares do Popmundo Utils (Bandas, Personagem, Companhias, Joystick de Mapas, Skate, Uso de Itens, Pichador, etc.). Requer o script base Popmundo Utils.
 // @author       Arcilio Guimarães
 // @match        https://*.popmundo.com/*
@@ -44857,7 +44857,7 @@ ${locMode}`;
     const host = obterHostCompartilhado();
     if (host.__pmUtilsComplementosLoaded) return;
     host.__pmUtilsComplementosLoaded = true;
-    const versaoComp = true ? "1.7.127" : "1.7.125";
+    const versaoComp = true ? "1.7.132" : "1.7.125";
     host.__pmUtilsCompVersion = versaoComp;
     try {
       const pendenciaComp = verificarPendenciaAtualizacao("complementos", versaoComp);

@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Popmundo Utils
 // @namespace    http://tampermonkey.net/
-// @version      1.7.127
-// @description  Núcleo do Popmundo Utils (PT/EN), temas, visual adaptado, botão Guias, Monitor, BestAppearance, YouTube Mini Player e suporte a Popmundo Utils - Complementos.
+// @version      1.7.132
+// @description  Núcleo do Popmundo Utils (PT/EN), temas, visual adaptado, botão Guias, Monitor, Spotify Player, YouTube Player & Mini Player, BestAppearance e suporte a Popmundo Utils - Complementos.
 // @author       Arcilio Guimarães
 // @match        https://*.popmundo.com/*
 // @match        http://*.popmundo.com/*
@@ -13,6 +13,12 @@
 // @grant        unsafeWindow
 // @connect      t.me
 // @connect      api.telegram.org
+// @connect      accounts.spotify.com
+// @connect      api.spotify.com
+// @connect      youtube.com
+// @connect      www.youtube.com
+// @connect      music.youtube.com
+// @connect      www.googleapis.com
 // @updateURL    https://raw.githubusercontent.com/arcilioguimaraes/popmundo-utils/main/popmundo-utils.user.js
 // @downloadURL  https://raw.githubusercontent.com/arcilioguimaraes/popmundo-utils/main/popmundo-utils.user.js
 // @run-at       document-idle
@@ -1448,6 +1454,8 @@
           }
           return null;
         })(),
+        spotifyPlayer: exportSafe("spotify-player"),
+        youtubePlayer: exportSafe("youtube-player"),
         cacaBau: bauData,
         cacaBauTotal: bauTotalData,
         complementos: compData
@@ -1494,6 +1502,8 @@
     };
     aplicarOuEstagiar("guias", data.guias, "guias");
     aplicarOuEstagiar("monitor-config", data.monitorConfig, "monitorConfig");
+    aplicarOuEstagiar("spotify-player", data.spotifyPlayer, "spotifyPlayer");
+    aplicarOuEstagiar("youtube-player", data.youtubePlayer, "youtubePlayer");
     aplicarOuEstagiar("complementos", data.complementos, "complementos");
     aplicarOuEstagiar("char-caca-bau", data.cacaBau, "cacaBau");
     aplicarOuEstagiar("char-caca-bau-total", data.cacaBauTotal, "cacaBauTotal");
@@ -1524,6 +1534,71 @@
     "popmundo_tg_quests_v1"
   ];
   var CHANGELOG_RELEASES = [
+    {
+      version: "1.7.132",
+      date: "2027-01-01",
+      entries: [
+        {
+          scope: "basico",
+          modulePt: "Janela Principal",
+          moduleEn: "Main Launcher",
+          pt: "Botões Spotify e YouTube alinhados lado a lado (50% / 50%) na mesma linha logo abaixo do Monitor.",
+          en: "Placed Spotify and YouTube buttons side by side (50% / 50%) on the same row directly below Monitor."
+        }
+      ]
+    },
+    {
+      version: "1.7.131",
+      date: "2027-01-01",
+      entries: [
+        {
+          scope: "basico",
+          modulePt: "YouTube Player & Mini Player",
+          moduleEn: "YouTube Player & Mini Player",
+          pt: "Trocado o modo Pop-out pela reprodução totalmente embutida na própria aba do Popmundo dentro do painel do YouTube, com botão 📺 para mostrar/ocultar a tela do vídeo, troca de abas sem interromper o vídeo e retomada automática do segundo exato ao mudar de página.",
+          en: "Replaced Pop-out mode with full in-tab playback inside the YouTube panel, including a 📺 show/hide video toggle, seamless tab switching without interrupting the active video, and auto-resume from the exact timestamp across page loads."
+        }
+      ]
+    },
+    {
+      version: "1.7.130",
+      date: "2027-01-01",
+      entries: [
+        {
+          scope: "basico",
+          modulePt: "YouTube Player & Mini Player",
+          moduleEn: "YouTube Player & Mini Player",
+          pt: "Adicionado botão com ícone do YouTube abaixo do Spotify para abrir o novo YouTube Player completo: busca de vídeos/músicas, playlists locais, importação de playlists públicas por URL, Aleatório/Repetir (🔁 / 🔁1) e Modo Pop-out em janela separada sem cortar a música ao navegar no Popmundo — mantendo a interceptação de links com botão ▶ no jogo.",
+          en: "Added a YouTube icon button below Spotify to open the new full YouTube Player: search videos/songs, local playlists, public playlist URL import, Shuffle/Repeat (🔁 / 🔁1), and continuous Pop-out window mode that does not interrupt playback across Popmundo page loads — while keeping ▶ link interception in-game."
+        }
+      ]
+    },
+    {
+      version: "1.7.129",
+      date: "2027-01-01",
+      entries: [
+        {
+          scope: "basico",
+          modulePt: "Spotify Player",
+          moduleEn: "Spotify Player",
+          pt: "Corrigido o contraste dos botões minimizar (−) e fechar (×) do Spotify Player para ficarem visíveis em todos os temas (claros e escuros).",
+          en: "Fixed contrast on the Spotify Player minimize (−) and close (×) header buttons so they remain legible across all light and dark themes."
+        }
+      ]
+    },
+    {
+      version: "1.7.128",
+      date: "2027-01-01",
+      entries: [
+        {
+          scope: "basico",
+          modulePt: "Spotify Player",
+          moduleEn: "Spotify Player",
+          pt: "Novo botão com ícone do Spotify abaixo do Monitor para abrir o player integrado (OAuth PKCE + Spotify Connect): controle Play/Pause/Repetir playlist ou música (🔁 / 🔁1), criar e editar playlists, adicionar/remover faixas e escolher dispositivos sem cortar a música ao navegar no jogo.",
+          en: "New Spotify icon button below Monitor to open the integrated Spotify player (OAuth PKCE + Spotify Connect): Play/Pause/Repeat playlist or single track (🔁 / 🔁1), create/edit playlists, add/remove tracks, and switch devices without interrupting playback across page loads."
+        }
+      ]
+    },
     {
       version: "1.7.127",
       date: "2027-01-01",
@@ -6165,194 +6240,148 @@
   })();
 
   // src/background/youtube-mini-player.js
+  var YOUTUBE_WINDOW_ID = "pm-youtube-root";
+  var PREFIX = "pm-yt-mini";
+  var STYLE_PANEL_ID = "pm-youtube-panel-style";
+  var MARKER_ATTR = "data-pm-yt-processed";
+  var YT_RED = "#ff0033";
+  var KEYS = {
+    CONFIG: "pm_yt_cfg_v1",
+    UI: "pm_yt_ui_v1",
+    PLAYLISTS: "pm_yt_playlists_v1",
+    PLAYER_STATE: "pm_yt_player_state_v1"
+  };
   var ModuloYouTubeMiniPlayer = /* @__PURE__ */ (() => {
-    const PREFIX = "pm-yt-mini";
-    const MARKER_ATTR = "data-pm-yt-processed";
-    function injetarEstilos() {
-      if (document.getElementById(`${PREFIX}-styles`)) return;
-      const style = document.createElement("style");
-      style.id = `${PREFIX}-styles`;
-      style.textContent = `
-            .${PREFIX}-trigger {
-                display: inline-flex;
-                align-items: center;
-                justify-content: center;
-                margin-left: 4px;
-                padding: 0 4px;
-                height: 13px;
-                border-radius: 3px;
-                background: #ff0033;
-                color: #ffffff !important;
-                font-size: 8px;
-                font-weight: 700;
-                font-family: "Segoe UI", Arial, sans-serif;
-                line-height: 1;
-                cursor: pointer;
-                vertical-align: baseline;
-                position: relative;
-                top: -1px;
-                border: none;
-                box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
-                transition: transform 0.12s ease, background 0.12s ease;
-                user-select: none;
-            }
-            .${PREFIX}-trigger:hover {
-                background: #cc0029;
-                transform: scale(1.06);
-            }
-
-            #${PREFIX}-modal-backdrop {
-                position: fixed;
-                inset: 0;
-                background: rgba(0, 0, 0, 0.62);
-                z-index: 2147483645;
-                display: flex;
-                align-items: center;
-                justify-content: center;
-                font-family: "Segoe UI", Arial, sans-serif;
-            }
-            #${PREFIX}-modal-box {
-                position: relative;
-                background: #181b22;
-                color: #f1f5f9;
-                border: 1px solid #3c4459;
-                border-radius: 10px;
-                padding: 16px 18px;
-                width: 320px;
-                max-width: 92vw;
-                box-shadow: 0 12px 30px rgba(0, 0, 0, 0.55);
-                text-align: center;
-                box-sizing: border-box;
-            }
-            #${PREFIX}-modal-close {
-                position: absolute;
-                top: 8px;
-                right: 10px;
-                background: transparent;
-                border: none;
-                color: #94a3b8;
-                font-size: 15px;
-                font-weight: 700;
-                cursor: pointer;
-                line-height: 1;
-            }
-            #${PREFIX}-modal-close:hover {
-                color: #ffffff;
-            }
-            #${PREFIX}-modal-title {
-                margin: 0 0 6px 0;
-                font-size: 14px;
-                font-weight: 700;
-                color: #ffffff;
-            }
-            #${PREFIX}-modal-desc {
-                margin: 0 0 14px 0;
-                font-size: 12px;
-                color: #cbd5e1;
-                line-height: 1.4;
-            }
-            #${PREFIX}-modal-actions {
-                display: flex;
-                gap: 8px;
-                justify-content: center;
-            }
-            .${PREFIX}-btn {
-                flex: 1;
-                padding: 8px 10px;
-                border: none;
-                border-radius: 6px;
-                font-size: 12px;
-                font-weight: 700;
-                cursor: pointer;
-                transition: opacity 0.15s ease, transform 0.12s ease;
-            }
-            .${PREFIX}-btn:hover {
-                opacity: 0.94;
-                transform: translateY(-1px);
-            }
-            .${PREFIX}-btn-tab {
-                background: #2b3142;
-                color: #ffffff;
-                border: 1px solid #475569;
-            }
-            .${PREFIX}-btn-mini {
-                background: #ff0033;
-                color: #ffffff;
-            }
-            #${PREFIX}-modal-cancel {
-                margin-top: 10px;
-                background: transparent;
-                border: none;
-                color: #94a3b8;
-                font-size: 11px;
-                cursor: pointer;
-                text-decoration: underline;
-            }
-
-            #${PREFIX}-player-wrap {
-                position: fixed;
-                top: 16px;
-                right: 16px;
-                width: 360px;
-                max-width: calc(100vw - 32px);
-                background: #14171f;
-                border: 1px solid #3c4459;
-                border-radius: 10px;
-                overflow: hidden;
-                box-shadow: 0 10px 28px rgba(0, 0, 0, 0.6);
-                z-index: 2147483646;
-                font-family: "Segoe UI", Arial, sans-serif;
-            }
-            #${PREFIX}-player-header {
-                display: flex;
-                align-items: center;
-                justify-content: space-between;
-                padding: 7px 10px;
-                background: #202430;
-                color: #f8fafc;
-                font-size: 11px;
-                font-weight: 700;
-                cursor: move;
-                user-select: none;
-                border-bottom: 1px solid #2e3548;
-            }
-            #${PREFIX}-player-controls {
-                display: flex;
-                align-items: center;
-                gap: 6px;
-            }
-            .${PREFIX}-ctrl-btn {
-                background: #2e3444;
-                border: 1px solid #475569;
-                color: #ffffff;
-                border-radius: 5px;
-                padding: 2px 7px;
-                font-size: 11px;
-                font-weight: 600;
-                cursor: pointer;
-                line-height: 1.3;
-            }
-            .${PREFIX}-ctrl-btn:hover {
-                background: #3f475e;
-            }
-            .${PREFIX}-ctrl-close:hover {
-                background: #dc2626;
-                border-color: #ef4444;
-            }
-            #${PREFIX}-player-body {
-                position: relative;
-                width: 100%;
-                aspect-ratio: 16 / 9;
-                background: #000000;
-            }
-            #${PREFIX}-player-body iframe {
-                width: 100%;
-                height: 100%;
-                border: 0;
-                display: block;
-            }
-        `;
-      document.head.appendChild(style);
+    let temaAtual = null;
+    let activeVideoId = "";
+    let handshakeTimer = null;
+    let messageListenerAttached = false;
+    let lastSavedProgressAt = 0;
+    const runtime = {
+      searchQuery: "",
+      searchResults: [],
+      loadingSearch: false,
+      loadingImport: false,
+      selectedPlaylistId: "",
+      targetPlaylistId: "",
+      showCreatePlaylist: false,
+      showImportPlaylist: false,
+      statusMsg: "",
+      statusIsErr: false,
+      liveTimeSec: 0
+    };
+    function obterTema() {
+      return temaAtual || lerTemaUtils();
+    }
+    function escapeHtml(str) {
+      return String(str ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+    }
+    function storeGet(key, fallback) {
+      const v = lerStorage(key, null);
+      if (v !== null && v !== void 0) return v;
+      try {
+        const raw = localStorage.getItem(key);
+        if (raw !== null) return JSON.parse(raw);
+      } catch (_) {
+      }
+      return fallback;
+    }
+    function storeSet(key, val) {
+      salvarStorage(key, val);
+      try {
+        localStorage.setItem(key, JSON.stringify(val));
+      } catch (_) {
+      }
+    }
+    function loadConfig() {
+      const raw = storeGet(KEYS.CONFIG, {}) || {};
+      return {
+        autoResume: raw.autoResume !== false,
+        autoSkipError: raw.autoSkipError !== false,
+        apiKey: String(raw.apiKey || "").trim()
+      };
+    }
+    function saveConfig(patch) {
+      const next = { ...loadConfig(), ...patch || {} };
+      storeSet(KEYS.CONFIG, next);
+      return next;
+    }
+    function loadUiState() {
+      const raw = storeGet(KEYS.UI, {}) || {};
+      return {
+        open: Boolean(raw.open),
+        minimized: Boolean(raw.minimized),
+        hideVideo: Boolean(raw.hideVideo),
+        tab: ["playlists", "tracks", "search", "config"].includes(raw.tab) ? raw.tab : "playlists",
+        posTop: typeof raw.posTop === "number" ? raw.posTop : null,
+        posLeft: typeof raw.posLeft === "number" ? raw.posLeft : null
+      };
+    }
+    function saveUiState(patch) {
+      const next = { ...loadUiState(), ...patch || {} };
+      storeSet(KEYS.UI, next);
+      return next;
+    }
+    function loadPlaylists() {
+      const arr = storeGet(KEYS.PLAYLISTS, null);
+      return Array.isArray(arr) ? arr.filter((p) => p && p.id && p.name) : [];
+    }
+    function savePlaylists(list) {
+      const clean = Array.isArray(list) ? list : [];
+      storeSet(KEYS.PLAYLISTS, clean);
+      return clean;
+    }
+    function loadPlayerState() {
+      const st = storeGet(KEYS.PLAYER_STATE, null) || {};
+      return {
+        queuePlaylistId: String(st.queuePlaylistId || ""),
+        queuePlaylistName: String(st.queuePlaylistName || ""),
+        queueTracks: Array.isArray(st.queueTracks) ? st.queueTracks : [],
+        queueIndex: Number.isFinite(Number(st.queueIndex)) ? Number(st.queueIndex) : 0,
+        currentVideoId: String(st.currentVideoId || ""),
+        currentTitle: String(st.currentTitle || ""),
+        currentChannel: String(st.currentChannel || ""),
+        currentTimeSec: Number.isFinite(Number(st.currentTimeSec)) ? Math.max(0, Number(st.currentTimeSec)) : 0,
+        isPlaying: Boolean(st.isPlaying),
+        shuffle: Boolean(st.shuffle),
+        repeat: ["off", "context", "track"].includes(st.repeat) ? st.repeat : "off",
+        volume: Number.isFinite(Number(st.volume)) ? Math.max(0, Math.min(100, Number(st.volume))) : 80,
+        lastError: String(st.lastError || ""),
+        updatedAt: Number(st.updatedAt || 0)
+      };
+    }
+    function savePlayerState(patch) {
+      const next = { ...loadPlayerState(), ...patch || {}, updatedAt: Date.now() };
+      storeSet(KEYS.PLAYER_STATE, next);
+      return next;
+    }
+    function setStatus(msg, isErr = false) {
+      runtime.statusMsg = String(msg || "");
+      runtime.statusIsErr = Boolean(isErr);
+      const root = document.getElementById(YOUTUBE_WINDOW_ID);
+      const stEl = root?.querySelector("#pmyt-status-line");
+      if (!stEl) return;
+      const isDark = !obterTema().isLight;
+      stEl.textContent = runtime.statusMsg;
+      stEl.style.color = runtime.statusIsErr ? isDark ? "#fca5a5" : "#b91c1c" : isDark ? "#86efac" : "#15803d";
+      stEl.style.display = runtime.statusMsg ? "block" : "none";
+    }
+    function gmRequest(method, url, headers = {}) {
+      return new Promise((resolve, reject) => {
+        if (typeof GM_xmlhttpRequest !== "function") {
+          reject(new Error(tUtils("GM_xmlhttpRequest indisponível.", "GM_xmlhttpRequest unavailable.")));
+          return;
+        }
+        GM_xmlhttpRequest({
+          method,
+          url,
+          headers,
+          timeout: 2e4,
+          onload: (res) => resolve(res),
+          onerror: () => reject(new Error(tUtils("Erro de rede ao acessar o YouTube.", "Network error contacting YouTube."))),
+          ontimeout: () => reject(new Error(tUtils("Tempo esgotado ao acessar o YouTube.", "YouTube request timed out.")))
+        });
+      });
     }
     function extrairVideoId(urlStr) {
       if (!urlStr) return null;
@@ -6376,44 +6405,761 @@
       }
       return null;
     }
+    function extrairPlaylistId(urlOrId) {
+      const raw = String(urlOrId || "").trim();
+      if (!raw) return null;
+      if (/^(PL|OLAK5uy_|RD|UU|LL|FL)[a-zA-Z0-9_-]{8,}$/.test(raw)) return raw;
+      try {
+        const u = new URL(raw, "https://www.youtube.com");
+        const list = u.searchParams.get("list");
+        return list && /^[a-zA-Z0-9_-]{8,}$/.test(list) ? list : null;
+      } catch (_) {
+        return null;
+      }
+    }
+    function lerTextoRuns(obj) {
+      if (!obj) return "";
+      if (typeof obj.simpleText === "string") return obj.simpleText.trim();
+      if (Array.isArray(obj.runs)) {
+        return obj.runs.map((r) => r?.text || "").join("").trim();
+      }
+      return "";
+    }
+    function extrairJsonBalanceado(html, startBraceIdx) {
+      let depth = 0;
+      let inStr = false;
+      let escaped = false;
+      for (let i = startBraceIdx; i < html.length; i++) {
+        const ch = html[i];
+        if (inStr) {
+          if (escaped) {
+            escaped = false;
+          } else if (ch === "\\") {
+            escaped = true;
+          } else if (ch === '"') {
+            inStr = false;
+          }
+          continue;
+        }
+        if (ch === '"') {
+          inStr = true;
+        } else if (ch === "{") {
+          depth++;
+        } else if (ch === "}") {
+          depth--;
+          if (depth === 0) {
+            return html.slice(startBraceIdx, i + 1);
+          }
+        }
+      }
+      return null;
+    }
+    function extrairYtInitialData(html) {
+      const src = String(html || "");
+      const markers = [
+        "var ytInitialData =",
+        'window["ytInitialData"] =',
+        "window['ytInitialData'] =",
+        "ytInitialData ="
+      ];
+      for (const marker of markers) {
+        const idx = src.indexOf(marker);
+        if (idx < 0) continue;
+        const braceIdx = src.indexOf("{", idx + marker.length);
+        if (braceIdx < 0) continue;
+        const jsonStr = extrairJsonBalanceado(src, braceIdx);
+        if (!jsonStr) continue;
+        try {
+          return JSON.parse(jsonStr);
+        } catch (_) {
+        }
+      }
+      return null;
+    }
+    function coletarRenderers(node, outVideos = [], outPlaylists = [], seenVid = /* @__PURE__ */ new Set(), seenPl = /* @__PURE__ */ new Set()) {
+      if (!node || typeof node !== "object") return;
+      if (Array.isArray(node)) {
+        for (const item of node) coletarRenderers(item, outVideos, outPlaylists, seenVid, seenPl);
+        return;
+      }
+      if (node.videoRenderer && node.videoRenderer.videoId) {
+        const v = node.videoRenderer;
+        const vid = String(v.videoId);
+        if (!seenVid.has(vid)) {
+          seenVid.add(vid);
+          outVideos.push({
+            kind: "video",
+            videoId: vid,
+            title: lerTextoRuns(v.title) || `YouTube (${vid})`,
+            channel: lerTextoRuns(v.ownerText) || lerTextoRuns(v.longBylineText) || lerTextoRuns(v.shortBylineText) || "",
+            durationText: lerTextoRuns(v.lengthText) || "",
+            url: `https://www.youtube.com/watch?v=${vid}`
+          });
+        }
+      }
+      if (node.playlistVideoRenderer && node.playlistVideoRenderer.videoId) {
+        const pv = node.playlistVideoRenderer;
+        const vid = String(pv.videoId);
+        if (!seenVid.has(vid)) {
+          seenVid.add(vid);
+          outVideos.push({
+            kind: "video",
+            videoId: vid,
+            title: lerTextoRuns(pv.title) || `YouTube (${vid})`,
+            channel: lerTextoRuns(pv.shortBylineText) || "",
+            durationText: lerTextoRuns(pv.lengthText) || "",
+            url: `https://www.youtube.com/watch?v=${vid}`
+          });
+        }
+      }
+      if (node.playlistRenderer && node.playlistRenderer.playlistId) {
+        const p = node.playlistRenderer;
+        const pid = String(p.playlistId);
+        if (!seenPl.has(pid)) {
+          seenPl.add(pid);
+          outPlaylists.push({
+            kind: "playlist",
+            playlistId: pid,
+            title: lerTextoRuns(p.title) || `Playlist ${pid}`,
+            channel: lerTextoRuns(p.shortBylineText) || lerTextoRuns(p.longBylineText) || "",
+            videoCount: lerTextoRuns(p.videoCountText) || String(p.videoCount || ""),
+            url: `https://www.youtube.com/playlist?list=${pid}`
+          });
+        }
+      }
+      for (const key of Object.keys(node)) {
+        const val = node[key];
+        if (val && typeof val === "object") {
+          coletarRenderers(val, outVideos, outPlaylists, seenVid, seenPl);
+        }
+      }
+    }
+    async function resolverOembedVideo(videoId) {
+      try {
+        const url = `https://www.youtube.com/oembed?url=${encodeURIComponent(`https://www.youtube.com/watch?v=${videoId}`)}&format=json`;
+        const res = await gmRequest("GET", url);
+        if (res.status >= 200 && res.status < 300 && res.responseText) {
+          const data = JSON.parse(res.responseText);
+          return {
+            kind: "video",
+            videoId,
+            title: String(data.title || `YouTube (${videoId})`),
+            channel: String(data.author_name || ""),
+            durationText: "",
+            url: `https://www.youtube.com/watch?v=${videoId}`
+          };
+        }
+      } catch (_) {
+      }
+      return {
+        kind: "video",
+        videoId,
+        title: `YouTube (${videoId})`,
+        channel: "",
+        durationText: "",
+        url: `https://www.youtube.com/watch?v=${videoId}`
+      };
+    }
+    async function buscarNoYouTube(query) {
+      const q = String(query || "").trim();
+      runtime.searchQuery = q;
+      if (!q) {
+        runtime.searchResults = [];
+        renderPanelContent();
+        return;
+      }
+      const directListId = extrairPlaylistId(q);
+      const directVidId = extrairVideoId(q);
+      if (directListId && !directVidId) {
+        await importarPlaylistYouTube(q);
+        return;
+      }
+      runtime.loadingSearch = true;
+      renderPanelContent();
+      try {
+        if (directVidId) {
+          const single = await resolverOembedVideo(directVidId);
+          runtime.searchResults = [single];
+          setStatus("", false);
+          return;
+        }
+        const cfg = loadConfig();
+        if (cfg.apiKey) {
+          const apiUrl = `https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&maxResults=12&q=${encodeURIComponent(q)}&key=${encodeURIComponent(cfg.apiKey)}`;
+          const res2 = await gmRequest("GET", apiUrl);
+          if (res2.status < 200 || res2.status >= 300) {
+            throw new Error(`YouTube Data API HTTP ${res2.status}`);
+          }
+          const json = JSON.parse(res2.responseText || "{}");
+          runtime.searchResults = (json.items || []).filter((it) => it?.id?.videoId).map((it) => ({
+            kind: "video",
+            videoId: it.id.videoId,
+            title: it.snippet?.title || it.id.videoId,
+            channel: it.snippet?.channelTitle || "",
+            durationText: "",
+            url: `https://www.youtube.com/watch?v=${it.id.videoId}`
+          }));
+          setStatus("", false);
+          return;
+        }
+        const searchUrl = `https://www.youtube.com/results?search_query=${encodeURIComponent(q)}&hl=pt&gl=BR`;
+        const res = await gmRequest("GET", searchUrl, {
+          "Accept-Language": "pt-BR,pt;q=0.9,en;q=0.8"
+        });
+        if (res.status < 200 || res.status >= 300) {
+          throw new Error(`HTTP ${res.status}`);
+        }
+        const data = extrairYtInitialData(res.responseText);
+        if (!data) {
+          throw new Error(tUtils(
+            "Não foi possível ler os resultados do YouTube. Tente colar o link do vídeo ou configurar uma API Key em Config.",
+            "Could not parse YouTube search results. Paste a video URL or configure an API Key in Config."
+          ));
+        }
+        const videos = [];
+        const playlists = [];
+        coletarRenderers(data, videos, playlists);
+        runtime.searchResults = [...playlists.slice(0, 4), ...videos.slice(0, 14)];
+        setStatus(fmtUtils("{n} resultado(s) encontrado(s).", "{n} result(s) found.", { n: runtime.searchResults.length }), false);
+      } catch (err) {
+        setStatus(fmtUtils("Erro na busca: {msg}", "Search error: {msg}", { msg: err.message }), true);
+      } finally {
+        runtime.loadingSearch = false;
+        renderPanelContent();
+      }
+    }
+    async function importarPlaylistYouTube(urlOrId) {
+      const listId = extrairPlaylistId(urlOrId);
+      if (!listId) {
+        setStatus(tUtils("Link ou ID de playlist do YouTube inválido.", "Invalid YouTube playlist URL or ID."), true);
+        return;
+      }
+      runtime.loadingImport = true;
+      renderPanelContent();
+      try {
+        const url = `https://www.youtube.com/playlist?list=${encodeURIComponent(listId)}&hl=pt`;
+        const res = await gmRequest("GET", url, { "Accept-Language": "pt-BR,pt;q=0.9,en;q=0.8" });
+        if (res.status < 200 || res.status >= 300) {
+          throw new Error(`HTTP ${res.status}`);
+        }
+        const data = extrairYtInitialData(res.responseText);
+        if (!data) {
+          throw new Error(tUtils("Não foi possível ler a playlist (verifique se ela é pública ou não-listada).", "Could not read playlist (make sure it is public or unlisted)."));
+        }
+        const videos = [];
+        coletarRenderers(data, videos, []);
+        if (!videos.length) {
+          throw new Error(tUtils("Nenhum vídeo encontrado nessa playlist (ela pode ser privada ou mix dinâmico).", "No videos found in this playlist (it may be private or a dynamic mix)."));
+        }
+        const rawTitle = data?.metadata?.playlistMetadataRenderer?.title || data?.header?.playlistHeaderRenderer?.title?.simpleText || `Playlist ${listId}`;
+        const playlists = loadPlaylists();
+        const novoPl = {
+          id: `ytpl_${listId}_${Date.now().toString(36)}`,
+          name: String(rawTitle).trim(),
+          sourceUrl: `https://www.youtube.com/playlist?list=${listId}`,
+          createdAt: Date.now(),
+          tracks: videos.map(({ videoId, title, channel, durationText, url: vUrl }) => ({
+            videoId,
+            title,
+            channel,
+            durationText,
+            url: vUrl
+          }))
+        };
+        playlists.unshift(novoPl);
+        savePlaylists(playlists);
+        runtime.selectedPlaylistId = novoPl.id;
+        runtime.targetPlaylistId = novoPl.id;
+        runtime.showImportPlaylist = false;
+        saveUiState({ tab: "tracks" });
+        setStatus(fmtUtils('Playlist "{name}" importada ({n} vídeos)!', 'Playlist "{name}" imported ({n} videos)!', {
+          name: novoPl.name,
+          n: novoPl.tracks.length
+        }), false);
+      } catch (err) {
+        setStatus(fmtUtils("Erro ao importar playlist: {msg}", "Import playlist failed: {msg}", { msg: err.message }), true);
+      } finally {
+        runtime.loadingImport = false;
+        renderPanelContent();
+      }
+    }
+    function getSelectedPlaylist() {
+      const list = loadPlaylists();
+      if (runtime.selectedPlaylistId) {
+        const f = list.find((p) => p.id === runtime.selectedPlaylistId);
+        if (f) return f;
+      }
+      const st = loadPlayerState();
+      if (st.queuePlaylistId) {
+        const q = list.find((p) => p.id === st.queuePlaylistId);
+        if (q) return q;
+      }
+      return list[0] || null;
+    }
+    function getTargetPlaylist() {
+      const list = loadPlaylists();
+      if (runtime.targetPlaylistId) {
+        const f = list.find((p) => p.id === runtime.targetPlaylistId);
+        if (f) return f;
+      }
+      return getSelectedPlaylist();
+    }
+    function criarPlaylistLocal(nome) {
+      const clean = String(nome || "").trim();
+      if (!clean) {
+        setStatus(tUtils("Digite um nome para a playlist.", "Enter a playlist name."), true);
+        return null;
+      }
+      const list = loadPlaylists();
+      const novo = {
+        id: `local_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+        name: clean,
+        createdAt: Date.now(),
+        tracks: []
+      };
+      list.unshift(novo);
+      savePlaylists(list);
+      runtime.selectedPlaylistId = novo.id;
+      runtime.targetPlaylistId = novo.id;
+      runtime.showCreatePlaylist = false;
+      setStatus(fmtUtils('Playlist "{name}" criada!', 'Playlist "{name}" created!', { name: novo.name }), false);
+      renderPanelContent();
+      return novo;
+    }
+    function excluirPlaylistLocal(playlistId) {
+      const list = loadPlaylists().filter((p) => p.id !== playlistId);
+      savePlaylists(list);
+      if (runtime.selectedPlaylistId === playlistId) {
+        runtime.selectedPlaylistId = list[0]?.id || "";
+      }
+      if (runtime.targetPlaylistId === playlistId) {
+        runtime.targetPlaylistId = list[0]?.id || "";
+      }
+      setStatus(tUtils("Playlist removida.", "Playlist deleted."), false);
+      renderPanelContent();
+    }
+    function adicionarTrackEmPlaylist(playlistId, trackObj) {
+      if (!trackObj?.videoId) return;
+      const list = loadPlaylists();
+      let target = list.find((p) => p.id === playlistId);
+      if (!target) {
+        target = {
+          id: `local_${Date.now().toString(36)}`,
+          name: tUtils("Favoritas do YouTube", "YouTube Favorites"),
+          createdAt: Date.now(),
+          tracks: []
+        };
+        list.unshift(target);
+      }
+      if (target.tracks.some((tr) => tr.videoId === trackObj.videoId)) {
+        setStatus(fmtUtils('Esse vídeo já está em "{pl}".', 'Video already in "{pl}".', { pl: target.name }), false);
+        return;
+      }
+      target.tracks.push({
+        videoId: trackObj.videoId,
+        title: trackObj.title || `YouTube (${trackObj.videoId})`,
+        channel: trackObj.channel || "",
+        durationText: trackObj.durationText || "",
+        url: trackObj.url || `https://www.youtube.com/watch?v=${trackObj.videoId}`
+      });
+      savePlaylists(list);
+      runtime.targetPlaylistId = target.id;
+      const st = loadPlayerState();
+      if (st.queuePlaylistId === target.id) {
+        savePlayerState({ queueTracks: [...target.tracks] });
+      }
+      setStatus(fmtUtils('Adicionado em "{pl}": {tr}', 'Added to "{pl}": {tr}', {
+        pl: target.name,
+        tr: trackObj.title || trackObj.videoId
+      }), false);
+      renderPanelContent();
+    }
+    function removerTrackDePlaylist(playlistId, videoId) {
+      const list = loadPlaylists();
+      const target = list.find((p) => p.id === playlistId);
+      if (!target) return;
+      target.tracks = target.tracks.filter((tr) => tr.videoId !== videoId);
+      savePlaylists(list);
+      const st = loadPlayerState();
+      if (st.queuePlaylistId === target.id) {
+        const nextIdx = Math.min(st.queueIndex, Math.max(0, target.tracks.length - 1));
+        savePlayerState({ queueTracks: [...target.tracks], queueIndex: nextIdx });
+      }
+      setStatus(tUtils("Música removida da playlist.", "Track removed from playlist."), false);
+      renderPanelContent();
+    }
+    function enviarComandoIframe(funcName, args = []) {
+      const iframeEl = document.getElementById("pmyt-embed-iframe");
+      if (!iframeEl || !iframeEl.contentWindow) return;
+      try {
+        iframeEl.contentWindow.postMessage(JSON.stringify({
+          event: "command",
+          func: funcName,
+          args
+        }), "*");
+      } catch (_) {
+      }
+    }
+    function iniciarHandshakeListening(iframeEl) {
+      if (handshakeTimer) {
+        clearInterval(handshakeTimer);
+        handshakeTimer = null;
+      }
+      const sendListen = () => {
+        if (!iframeEl || !iframeEl.contentWindow) return;
+        try {
+          iframeEl.contentWindow.postMessage(JSON.stringify({
+            event: "listening",
+            id: 1,
+            channel: "widget"
+          }), "*");
+        } catch (_) {
+        }
+      };
+      sendListen();
+      handshakeTimer = setInterval(sendListen, 700);
+      if (typeof handshakeTimer.unref === "function") handshakeTimer.unref();
+    }
+    function syncVideoStage(forceReload = false) {
+      const root = document.getElementById(YOUTUBE_WINDOW_ID);
+      const stage = root?.querySelector("#pmyt-video-stage");
+      if (!stage) return;
+      const ui = loadUiState();
+      const st = loadPlayerState();
+      const shouldHideBox = ui.minimized || ui.hideVideo || !st.currentVideoId;
+      if (shouldHideBox) {
+        stage.style.height = "0px";
+        stage.style.padding = "0";
+        stage.style.borderBottom = "none";
+        stage.style.overflow = "hidden";
+      } else {
+        stage.style.height = "auto";
+        stage.style.padding = "0";
+        stage.style.borderBottom = `1px solid ${obterTema().cardBorder || "#2e3548"}`;
+        stage.style.overflow = "hidden";
+      }
+      if (!st.currentVideoId) {
+        if (activeVideoId || stage.children.length) {
+          activeVideoId = "";
+          if (handshakeTimer) {
+            clearInterval(handshakeTimer);
+            handshakeTimer = null;
+          }
+          stage.innerHTML = "";
+        }
+        return;
+      }
+      if (!forceReload && activeVideoId === st.currentVideoId && document.getElementById("pmyt-embed-iframe")) {
+        return;
+      }
+      activeVideoId = st.currentVideoId;
+      const startSec = Math.max(0, Math.floor(Number(st.currentTimeSec) || 0));
+      const originParam = encodeURIComponent(window.location.origin);
+      const autoplayParam = st.isPlaying ? 1 : 0;
+      const srcUrl = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(st.currentVideoId)}?autoplay=${autoplayParam}&enablejsapi=1&rel=0&start=${startSec}&origin=${originParam}`;
+      stage.innerHTML = `
+            <div style="position:relative;width:100%;aspect-ratio:16/9;background:#000000;">
+                <iframe
+                    id="pmyt-embed-iframe"
+                    src="${srcUrl}"
+                    style="width:100%;height:100%;border:0;display:block;"
+                    allow="autoplay; accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                    allowfullscreen>
+                </iframe>
+            </div>
+        `;
+      const iframeEl = stage.querySelector("#pmyt-embed-iframe");
+      if (iframeEl) {
+        iframeEl.addEventListener("load", () => {
+          enviarComandoIframe("setVolume", [st.volume]);
+          iniciarHandshakeListening(iframeEl);
+        });
+      }
+    }
+    function tocarTrackDireto(trackObj) {
+      if (!trackObj?.videoId) return;
+      runtime.liveTimeSec = 0;
+      saveUiState({ open: true, minimized: false });
+      savePlayerState({
+        queuePlaylistId: "",
+        queuePlaylistName: "",
+        queueTracks: [{
+          videoId: trackObj.videoId,
+          title: trackObj.title || `YouTube (${trackObj.videoId})`,
+          channel: trackObj.channel || "",
+          durationText: trackObj.durationText || "",
+          url: trackObj.url || `https://www.youtube.com/watch?v=${trackObj.videoId}`
+        }],
+        queueIndex: 0,
+        currentVideoId: trackObj.videoId,
+        currentTitle: trackObj.title || `YouTube (${trackObj.videoId})`,
+        currentChannel: trackObj.channel || "",
+        currentTimeSec: 0,
+        isPlaying: true,
+        lastError: ""
+      });
+      mountPanel();
+      syncVideoStage(true);
+      renderNowPlayingOnly();
+    }
+    function tocarPlaylistIndice(playlist, index = 0) {
+      if (!playlist || !Array.isArray(playlist.tracks) || !playlist.tracks.length) {
+        setStatus(tUtils("Essa playlist ainda está vazia.", "This playlist is empty."), true);
+        return;
+      }
+      const idx = Math.max(0, Math.min(playlist.tracks.length - 1, Number(index) || 0));
+      const tr = playlist.tracks[idx];
+      runtime.liveTimeSec = 0;
+      saveUiState({ open: true, minimized: false });
+      savePlayerState({
+        queuePlaylistId: playlist.id,
+        queuePlaylistName: playlist.name,
+        queueTracks: [...playlist.tracks],
+        queueIndex: idx,
+        currentVideoId: tr.videoId,
+        currentTitle: tr.title || `YouTube (${tr.videoId})`,
+        currentChannel: tr.channel || "",
+        currentTimeSec: 0,
+        isPlaying: true,
+        lastError: ""
+      });
+      mountPanel();
+      syncVideoStage(true);
+      renderNowPlayingOnly();
+    }
+    function avancarFila(dir = 1, fromEnded = false) {
+      const st = loadPlayerState();
+      if (!st.queueTracks.length) return;
+      if (fromEnded && st.repeat === "track" && st.currentVideoId) {
+        runtime.liveTimeSec = 0;
+        savePlayerState({ currentTimeSec: 0, isPlaying: true, lastError: "" });
+        enviarComandoIframe("seekTo", [0, true]);
+        enviarComandoIframe("playVideo", []);
+        return;
+      }
+      let nextIdx = st.queueIndex;
+      if (st.shuffle && st.queueTracks.length > 1) {
+        do {
+          nextIdx = Math.floor(Math.random() * st.queueTracks.length);
+        } while (nextIdx === st.queueIndex);
+      } else {
+        nextIdx = st.queueIndex + (dir >= 0 ? 1 : -1);
+        if (nextIdx >= st.queueTracks.length) {
+          if (st.repeat === "context" || !fromEnded) {
+            nextIdx = 0;
+          } else {
+            savePlayerState({ isPlaying: false, currentTimeSec: 0 });
+            renderNowPlayingOnly();
+            return;
+          }
+        } else if (nextIdx < 0) {
+          nextIdx = st.queueTracks.length - 1;
+        }
+      }
+      const tr = st.queueTracks[nextIdx];
+      if (!tr?.videoId) return;
+      runtime.liveTimeSec = 0;
+      savePlayerState({
+        queueIndex: nextIdx,
+        currentVideoId: tr.videoId,
+        currentTitle: tr.title || `YouTube (${tr.videoId})`,
+        currentChannel: tr.channel || "",
+        currentTimeSec: 0,
+        isPlaying: true,
+        lastError: ""
+      });
+      syncVideoStage(true);
+      renderNowPlayingOnly();
+    }
+    function alternarPlayPause() {
+      const st = loadPlayerState();
+      if (!st.currentVideoId) {
+        const pl = getSelectedPlaylist();
+        if (pl?.tracks?.length) {
+          tocarPlaylistIndice(pl, 0);
+        } else {
+          setStatus(tUtils("Busque ou escolha uma música para tocar.", "Search or pick a song to play."), true);
+        }
+        return;
+      }
+      const nextPlaying = !st.isPlaying;
+      savePlayerState({
+        isPlaying: nextPlaying,
+        currentTimeSec: Math.floor(runtime.liveTimeSec || st.currentTimeSec || 0)
+      });
+      enviarComandoIframe(nextPlaying ? "playVideo" : "pauseVideo", []);
+      renderNowPlayingOnly();
+    }
+    function alternarShuffle() {
+      const st = loadPlayerState();
+      savePlayerState({ shuffle: !st.shuffle });
+      renderNowPlayingOnly();
+    }
+    function alternarRepeat() {
+      const st = loadPlayerState();
+      const nextRepeat = st.repeat === "off" ? "context" : st.repeat === "context" ? "track" : "off";
+      savePlayerState({ repeat: nextRepeat });
+      renderNowPlayingOnly();
+      const msg = nextRepeat === "context" ? tUtils("🔁 Repetir: playlist atual.", "🔁 Repeat: current playlist.") : nextRepeat === "track" ? tUtils("🔁1 Repetir: mesma música sem parar.", "🔁1 Repeat: current track.") : tUtils("Repetição desligada.", "Repeat turned off.");
+      setStatus(msg, false);
+    }
+    function alterarVolume(volVal) {
+      const vol = Math.max(0, Math.min(100, Math.round(Number(volVal) || 0)));
+      savePlayerState({ volume: vol });
+      enviarComandoIframe("setVolume", [vol]);
+    }
+    function processarMensagemIframeYouTube(event) {
+      if (!event || !event.origin || !/^https:\/\/www\.youtube(?:-nocookie)?\.com$/i.test(event.origin)) {
+        return;
+      }
+      let data = null;
+      try {
+        data = typeof event.data === "string" ? JSON.parse(event.data) : event.data;
+      } catch (_) {
+        return;
+      }
+      if (!data || typeof data !== "object") return;
+      if (data.event === "infoDelivery" && data.info && typeof data.info.currentTime === "number") {
+        runtime.liveTimeSec = Math.max(0, data.info.currentTime);
+        const now = Date.now();
+        if (now - lastSavedProgressAt > 1500) {
+          lastSavedProgressAt = now;
+          savePlayerState({ currentTimeSec: Math.floor(runtime.liveTimeSec) });
+        }
+      }
+      let stateCode = null;
+      if (data.event === "onStateChange" && typeof data.info === "number") {
+        stateCode = data.info;
+      } else if (data.event === "infoDelivery" && data.info && typeof data.info.playerState === "number") {
+        stateCode = data.info.playerState;
+      }
+      if (stateCode === 0) {
+        avancarFila(1, true);
+        return;
+      }
+      if (stateCode === 1 || stateCode === 2) {
+        const playing = stateCode === 1;
+        const cur = loadPlayerState();
+        if (cur.isPlaying !== playing) {
+          savePlayerState({
+            isPlaying: playing,
+            currentTimeSec: Math.floor(runtime.liveTimeSec || cur.currentTimeSec || 0)
+          });
+          renderNowPlayingOnly();
+        }
+      }
+      if (data.event === "onError") {
+        const code = Number(data.info) || 0;
+        const errTxt = code === 101 || code === 150 || code === 153 ? tUtils('Este vídeo bloqueou reprodução incorporada pelo dono (use "↗ YT").', 'Video owner disabled embedded playback (use "↗ YT").') : fmtUtils("Erro no player YouTube ({code}).", "YouTube player error ({code}).", { code });
+        savePlayerState({ lastError: errTxt });
+        renderNowPlayingOnly();
+        setStatus(errTxt, true);
+        const cfg = loadConfig();
+        const st = loadPlayerState();
+        if (cfg.autoSkipError && st.queueTracks.length > 1) {
+          setTimeout(() => avancarFila(1, false), 1800);
+        }
+      }
+    }
+    function injetarEstilosLegacyLinks() {
+      if (document.getElementById(`${PREFIX}-styles`)) return;
+      const style = document.createElement("style");
+      style.id = `${PREFIX}-styles`;
+      style.textContent = `
+            .${PREFIX}-trigger {
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                margin-left: 4px;
+                padding: 0 4px;
+                height: 13px;
+                border-radius: 3px;
+                background: ${YT_RED};
+                color: #ffffff !important;
+                font-size: 8px;
+                font-weight: 700;
+                font-family: "Segoe UI", Arial, sans-serif;
+                line-height: 1;
+                cursor: pointer;
+                vertical-align: baseline;
+                position: relative;
+                top: -1px;
+                border: none;
+                box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+                transition: transform 0.12s ease, background 0.12s ease;
+                user-select: none;
+            }
+            .${PREFIX}-trigger:hover { background: #cc0029; transform: scale(1.06); }
+            #${PREFIX}-modal-backdrop {
+                position: fixed;
+                inset: 0;
+                background: rgba(0, 0, 0, 0.62);
+                z-index: 2147483645;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                font-family: "Segoe UI", Arial, sans-serif;
+            }
+            #${PREFIX}-modal-box {
+                position: relative;
+                background: #181b22;
+                color: #f1f5f9;
+                border: 1px solid #3c4459;
+                border-radius: 10px;
+                padding: 16px 18px;
+                width: 340px;
+                max-width: 92vw;
+                box-shadow: 0 12px 30px rgba(0, 0, 0, 0.55);
+                text-align: center;
+                box-sizing: border-box;
+            }
+            #${PREFIX}-modal-close {
+                position: absolute;
+                top: 8px;
+                right: 10px;
+                background: transparent;
+                border: none;
+                color: #94a3b8;
+                font-size: 15px;
+                font-weight: 700;
+                cursor: pointer;
+                line-height: 1;
+            }
+            #${PREFIX}-modal-close:hover { color: #ffffff; }
+            #${PREFIX}-modal-title { margin: 0 0 6px 0; font-size: 14px; font-weight: 700; color: #ffffff; }
+            #${PREFIX}-modal-desc { margin: 0 0 14px 0; font-size: 12px; color: #cbd5e1; line-height: 1.4; }
+            #${PREFIX}-modal-actions { display: flex; gap: 6px; justify-content: center; flex-wrap: wrap; }
+            .${PREFIX}-btn {
+                flex: 1;
+                min-width: 90px;
+                padding: 8px 9px;
+                border: none;
+                border-radius: 6px;
+                font-size: 11.5px;
+                font-weight: 700;
+                cursor: pointer;
+            }
+            .${PREFIX}-btn-tab { background: #2b3142; color: #ffffff; border: 1px solid #475569; }
+            .${PREFIX}-btn-mini { background: ${YT_RED}; color: #ffffff; }
+            .${PREFIX}-btn-save { background: #1e293b; color: #e2e8f0; border: 1px solid #475569; }
+            #${PREFIX}-modal-cancel {
+                margin-top: 10px;
+                background: transparent;
+                border: none;
+                color: #94a3b8;
+                font-size: 11px;
+                cursor: pointer;
+                text-decoration: underline;
+            }
+        `;
+      (document.head || document.documentElement).appendChild(style);
+    }
     function fecharModal() {
       const modal = document.getElementById(`${PREFIX}-modal-backdrop`);
       if (modal) modal.remove();
     }
     function abrirEmNovaAba(urlOriginal) {
       window.open(urlOriginal, "_blank", "noopener,noreferrer");
-    }
-    function abrirMiniPlayer(videoId, urlOriginal) {
-      let wrap = document.getElementById(`${PREFIX}-player-wrap`);
-      if (!wrap) {
-        wrap = document.createElement("div");
-        wrap.id = `${PREFIX}-player-wrap`;
-        wrap.innerHTML = `
-                <div id="${PREFIX}-player-header">
-                    <span>▶ YouTube Mini Player</span>
-                    <div id="${PREFIX}-player-controls">
-                        <button type="button" class="${PREFIX}-ctrl-btn" id="${PREFIX}-open-ext" title="${tUtils("Abrir no YouTube (nova aba)", "Open on YouTube (new tab)")}">${tUtils("↗ Nova aba", "↗ New tab")}</button>
-                        <button type="button" class="${PREFIX}-ctrl-btn ${PREFIX}-ctrl-close" id="${PREFIX}-close-player" title="${tUtils("Fechar", "Close")}">✕</button>
-                    </div>
-                </div>
-                <div id="${PREFIX}-player-body"></div>
-            `;
-        document.body.appendChild(wrap);
-        wrap.querySelector(`#${PREFIX}-close-player`).addEventListener("click", () => {
-          wrap.remove();
-        });
-        tornarArrastavel(wrap, wrap.querySelector(`#${PREFIX}-player-header`));
-      }
-      const btnExt = wrap.querySelector(`#${PREFIX}-open-ext`);
-      btnExt.onclick = () => abrirEmNovaAba(urlOriginal);
-      const body = wrap.querySelector(`#${PREFIX}-player-body`);
-      body.innerHTML = `
-            <iframe
-                src="https://www.youtube-nocookie.com/embed/${videoId}?autoplay=1&rel=0"
-                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                allowfullscreen>
-            </iframe>
-        `;
     }
     function abrirModalConfirmacao(videoId, urlOriginal) {
       fecharModal();
@@ -6427,6 +7173,7 @@
                 <div id="${PREFIX}-modal-actions">
                     <button type="button" class="${PREFIX}-btn ${PREFIX}-btn-tab" id="${PREFIX}-opt-tab">${tUtils("Nova aba", "New tab")}</button>
                     <button type="button" class="${PREFIX}-btn ${PREFIX}-btn-mini" id="${PREFIX}-opt-mini">${tUtils("Tela reduzida", "Mini player")}</button>
+                    <button type="button" class="${PREFIX}-btn ${PREFIX}-btn-save" id="${PREFIX}-opt-save">${tUtils("+ Playlist", "+ Playlist")}</button>
                 </div>
                 <button type="button" id="${PREFIX}-modal-cancel">${tUtils("Cancelar", "Cancel")}</button>
             </div>
@@ -6439,9 +7186,29 @@
         fecharModal();
         abrirEmNovaAba(urlOriginal);
       });
-      backdrop.querySelector(`#${PREFIX}-opt-mini`).addEventListener("click", () => {
+      backdrop.querySelector(`#${PREFIX}-opt-mini`).addEventListener("click", async () => {
         fecharModal();
-        abrirMiniPlayer(videoId, urlOriginal);
+        tocarTrackDireto({
+          videoId,
+          title: `YouTube (${videoId})`,
+          url: urlOriginal
+        });
+        const meta = await resolverOembedVideo(videoId);
+        const cur = loadPlayerState();
+        if (cur.currentVideoId === videoId) {
+          savePlayerState({
+            currentTitle: meta.title,
+            currentChannel: meta.channel,
+            queueTracks: cur.queueTracks.map((tr) => tr.videoId === videoId ? { ...tr, title: meta.title, channel: meta.channel } : tr)
+          });
+          renderNowPlayingOnly();
+        }
+      });
+      backdrop.querySelector(`#${PREFIX}-opt-save`).addEventListener("click", async () => {
+        fecharModal();
+        const tr = await resolverOembedVideo(videoId);
+        const target = getTargetPlaylist();
+        adicionarTrackEmPlaylist(target?.id || "", tr);
       });
       backdrop.querySelector(`#${PREFIX}-modal-cancel`).addEventListener("click", fecharModal);
       document.body.appendChild(backdrop);
@@ -6451,11 +7218,12 @@
       let offsetX = 0;
       let offsetY = 0;
       alca.addEventListener("mousedown", (e) => {
-        if (e.target.tagName === "BUTTON") return;
+        if (e.target.tagName === "BUTTON" || e.target.closest?.("button")) return;
         arrastando = true;
         const rect = elemento.getBoundingClientRect();
         offsetX = e.clientX - rect.left;
         offsetY = e.clientY - rect.top;
+        elemento.style.bottom = "auto";
         elemento.style.right = "auto";
         elemento.style.left = `${rect.left}px`;
         elemento.style.top = `${rect.top}px`;
@@ -6463,15 +7231,20 @@
       });
       document.addEventListener("mousemove", (e) => {
         if (!arrastando) return;
-        const maxLeft = window.innerWidth - elemento.offsetWidth;
-        const maxTop = window.innerHeight - elemento.offsetHeight;
+        const maxLeft = window.innerWidth - (elemento.offsetWidth || 380);
+        const maxTop = window.innerHeight - 40;
         const novoLeft = Math.max(0, Math.min(e.clientX - offsetX, maxLeft));
         const novoTop = Math.max(0, Math.min(e.clientY - offsetY, maxTop));
         elemento.style.left = `${novoLeft}px`;
         elemento.style.top = `${novoTop}px`;
       });
       document.addEventListener("mouseup", () => {
+        if (!arrastando) return;
         arrastando = false;
+        if (elemento.id === YOUTUBE_WINDOW_ID) {
+          const r = elemento.getBoundingClientRect();
+          saveUiState({ posLeft: Math.round(r.left), posTop: Math.round(r.top) });
+        }
       });
     }
     function interceptarCliqueLink(evento, link, videoId) {
@@ -6512,14 +7285,693 @@
         link.insertAdjacentElement("afterend", btn);
       });
     }
+    function injectOrUpdatePanelStyles() {
+      const tema = obterTema();
+      const isDark = !tema.isLight;
+      const bgRoot = tema.bg || "#181b22";
+      const hdrBg = tema.headerBg || tema.surface || "#232732";
+      const surface = tema.surface || "#131722";
+      const cardBg = tema.card || "#1e2330";
+      const cardBorder = tema.cardBorder || "#2f364a";
+      const border = tema.border || "#3c4459";
+      const text = tema.text || "#f8fafc";
+      const muted = tema.muted || "#94a3b8";
+      const hdrText = tema.headerText || text;
+      let st = document.getElementById(STYLE_PANEL_ID);
+      if (!st) {
+        st = document.createElement("style");
+        st.id = STYLE_PANEL_ID;
+        (document.head || document.documentElement).appendChild(st);
+      }
+      st.textContent = `
+            #${YOUTUBE_WINDOW_ID} {
+                position: fixed;
+                bottom: 16px;
+                right: 16px;
+                z-index: 2147483646;
+                width: 390px;
+                max-width: calc(100vw - 24px);
+                max-height: 88vh;
+                background: ${bgRoot};
+                color: ${text};
+                border: 1px solid ${border};
+                border-radius: 12px;
+                box-shadow: 0 14px 36px rgba(0, 0, 0, 0.58);
+                display: flex;
+                flex-direction: column;
+                overflow: hidden;
+                font-family: "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
+                font-size: 12px;
+                box-sizing: border-box;
+                color-scheme: ${isDark ? "dark" : "light"};
+            }
+            #${YOUTUBE_WINDOW_ID} * { box-sizing: border-box; }
+            .pmyt-hdr {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 8px;
+                padding: 8px 12px;
+                background: ${hdrBg};
+                color: ${hdrText};
+                border-bottom: 1px solid ${cardBorder};
+                cursor: move;
+                user-select: none;
+                flex-shrink: 0;
+            }
+            .pmyt-title-wrap { display: flex; align-items: center; gap: 8px; min-width: 0; }
+            .pmyt-hdr-btns { display: flex; gap: 6px; flex-shrink: 0; }
+            .pmyt-icon-btn {
+                width: 24px;
+                height: 24px;
+                border-radius: 6px;
+                border: 1px solid ${border};
+                background: ${cardBg};
+                color: ${text};
+                font-size: 12.5px;
+                font-weight: 700;
+                line-height: 1;
+                cursor: pointer;
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+            }
+            #${YOUTUBE_WINDOW_ID} #pmyt-btn-close {
+                background: ${isDark ? "#3a1f24" : "#fee2e2"};
+                color: ${isDark ? "#fecdd3" : "#991b1b"};
+                border-color: ${isDark ? "#7c3541" : "#fca5a5"};
+            }
+            #pmyt-video-stage {
+                width: 100%;
+                flex-shrink: 0;
+                background: #000000;
+            }
+            .pmyt-body {
+                padding: 9px 11px;
+                display: flex;
+                flex-direction: column;
+                gap: 7px;
+                overflow-y: auto;
+                flex: 1;
+                min-height: 0;
+            }
+            .pmyt-card {
+                background: ${cardBg};
+                border: 1px solid ${cardBorder};
+                border-radius: 8px;
+                padding: 8px 9px;
+                display: flex;
+                flex-direction: column;
+                gap: 6px;
+            }
+            .pmyt-btn-primary {
+                padding: 6px 10px;
+                border-radius: 7px;
+                border: none;
+                background: ${YT_RED};
+                color: #ffffff;
+                font-size: 11.5px;
+                font-weight: 800;
+                cursor: pointer;
+            }
+            .pmyt-btn-sec {
+                padding: 5px 8px;
+                border-radius: 6px;
+                border: 1px solid ${border};
+                background: ${surface};
+                color: ${text};
+                font-size: 11px;
+                font-weight: 700;
+                cursor: pointer;
+            }
+            .pmyt-input {
+                width: 100%;
+                padding: 6px 8px;
+                border-radius: 6px;
+                border: 1px solid ${border};
+                background: ${surface};
+                color: ${text};
+                font-size: 11.5px;
+                color-scheme: ${isDark ? "dark" : "light"};
+            }
+            .pmyt-input::placeholder { color: ${muted}; opacity: 1; }
+            #${YOUTUBE_WINDOW_ID} select,
+            #${YOUTUBE_WINDOW_ID} select.pmyt-input {
+                background-color: ${surface} !important;
+                color: ${text} !important;
+                color-scheme: ${isDark ? "dark" : "light"};
+            }
+            #${YOUTUBE_WINDOW_ID} select option {
+                background-color: ${bgRoot} !important;
+                color: ${text} !important;
+            }
+            .pmyt-tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+            .pmyt-tab {
+                padding: 5px 4px;
+                border-radius: 6px;
+                border: 1px solid ${cardBorder};
+                background: ${surface};
+                color: ${muted};
+                font-size: 10.5px;
+                font-weight: 700;
+                cursor: pointer;
+                text-align: center;
+            }
+            .pmyt-tab.active {
+                background: rgba(255, 0, 51, 0.16);
+                border-color: ${YT_RED};
+                color: ${isDark ? "#fda4af" : "#be123c"};
+            }
+            .pmyt-list {
+                display: flex;
+                flex-direction: column;
+                gap: 5px;
+                max-height: 190px;
+                overflow-y: auto;
+                padding-right: 2px;
+            }
+            .pmyt-row {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 8px;
+                padding: 5px 7px;
+                border-radius: 7px;
+                background: ${surface};
+                border: 1px solid ${cardBorder};
+            }
+            .pmyt-row-info { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1; }
+            .pmyt-thumb {
+                width: 40px;
+                height: 28px;
+                border-radius: 4px;
+                background: ${cardBg};
+                overflow: hidden;
+                flex-shrink: 0;
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                font-size: 12px;
+            }
+            .pmyt-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+            .pmyt-row-txt { min-width: 0; flex: 1; }
+            .pmyt-row-name { font-size: 11.5px; font-weight: 700; color: ${text}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+            .pmyt-row-sub { font-size: 10px; color: ${muted}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+            .pmyt-footer {
+                padding: 5px 12px;
+                border-top: 1px solid ${cardBorder};
+                text-align: center;
+                font-size: 10px;
+                font-weight: 600;
+                color: ${muted};
+                background: ${isDark ? bgRoot : surface};
+                flex-shrink: 0;
+            }
+        `;
+    }
+    function ytLogoSvg(size = 15) {
+      return `<svg viewBox="0 0 24 24" width="${size}" height="${size}" aria-hidden="true" style="display:block;flex-shrink:0;"><rect x="2" y="4.5" width="20" height="15" rx="4.2" fill="${YT_RED}"/><polygon points="10,8.5 16.5,12 10,15.5" fill="#ffffff"/></svg>`;
+    }
+    function thumbHtml(videoId, alt = "") {
+      if (!videoId) return '<span class="pmyt-thumb">▶</span>';
+      return `<span class="pmyt-thumb"><img src="https://i.ytimg.com/vi/${escapeHtml(videoId)}/mqdefault.jpg" alt="${escapeHtml(alt)}" onerror="this.style.display='none';this.parentNode.textContent='▶';"></span>`;
+    }
+    function renderNowPlayingHtml() {
+      const tema = obterTema();
+      const isDark = !tema.isLight;
+      const st = loadPlayerState();
+      const repeatLabelHtml = st.repeat === "track" ? '🔁<strong style="font-size:10px;margin-left:1px;">1</strong>' : "🔁";
+      const repeatStyle = st.repeat === "track" ? `background:${YT_RED};border-color:${YT_RED};color:#ffffff;font-weight:800;` : st.repeat === "context" ? `border-color:${YT_RED};color:${isDark ? "#fda4af" : "#be123c"};background:rgba(255,0,51,0.16);` : "";
+      const repeatTitle = st.repeat === "track" ? tUtils("Repetindo vídeo atual (clique para desligar)", "Repeating current video (click to turn off)") : st.repeat === "context" ? tUtils("Repetindo playlist (clique para repetir o mesmo vídeo)", "Repeating playlist (click to repeat current video)") : tUtils("Repetição desligada (clique para repetir playlist)", "Repeat off (click to repeat playlist)");
+      return `
+            <div class="pmyt-card" style="border-left:3px solid ${YT_RED};">
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                    <div style="min-width:0;flex:1;">
+                        <div class="pmyt-row-name">${escapeHtml(st.currentTitle || tUtils("Nenhum vídeo selecionado", "No video selected"))}</div>
+                        <div class="pmyt-row-sub">${escapeHtml(st.currentChannel || (st.queuePlaylistName ? `📀 ${st.queuePlaylistName}` : tUtils("Busque um vídeo ou escolha uma playlist abaixo.", "Search a video or pick a playlist below.")))}</div>
+                    </div>
+                    ${st.currentVideoId ? `<a href="https://www.youtube.com/watch?v=${escapeHtml(st.currentVideoId)}" target="_blank" rel="noopener noreferrer" class="pmyt-btn-sec" title="${escapeHtml(tUtils("Abrir este vídeo no YouTube", "Open this video on YouTube"))}" style="text-decoration:none;font-size:10px;padding:4px 7px;white-space:nowrap;">↗ YT</a>` : ""}
+                </div>
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:4px;">
+                    <div style="display:flex;align-items:center;gap:4px;">
+                        <button type="button" class="pmyt-btn-sec" id="pmyt-btn-prev" title="${escapeHtml(tUtils("Anterior", "Previous"))}" style="padding:5px 7px;">⏮</button>
+                        <button type="button" class="pmyt-btn-primary" id="pmyt-btn-play" style="padding:5px 10px;">${st.isPlaying ? "⏸" : "▶"}</button>
+                        <button type="button" class="pmyt-btn-sec" id="pmyt-btn-next" title="${escapeHtml(tUtils("Próxima", "Next"))}" style="padding:5px 7px;">⏭</button>
+                        <button type="button" class="pmyt-btn-sec" id="pmyt-btn-shuffle" title="${escapeHtml(tUtils("Aleatório", "Shuffle"))}" style="padding:5px 7px;${st.shuffle ? `border-color:${YT_RED};color:${isDark ? "#fda4af" : "#be123c"};` : ""}">🔀</button>
+                        <button type="button" class="pmyt-btn-sec" id="pmyt-btn-repeat" title="${escapeHtml(repeatTitle)}" style="padding:5px 7px;${repeatStyle}">${repeatLabelHtml}</button>
+                        ${st.currentVideoId ? `<button type="button" class="pmyt-btn-sec" id="pmyt-btn-add-current" title="${escapeHtml(tUtils("Salvar vídeo atual na playlist alvo", "Save current video to target playlist"))}" style="padding:5px 7px;">➕</button>` : ""}
+                    </div>
+                    <div style="display:flex;align-items:center;gap:4px;min-width:78px;">
+                        <span style="font-size:11px;">🔊</span>
+                        <input type="range" id="pmyt-vol-range" min="0" max="100" value="${st.volume}" style="width:54px;accent-color:${YT_RED};cursor:pointer;">
+                    </div>
+                </div>
+                ${st.lastError ? `<div style="font-size:10px;color:${isDark ? "#fca5a5" : "#b91c1c"};">⚠️ ${escapeHtml(st.lastError)}</div>` : ""}
+            </div>
+        `;
+    }
+    function renderNowPlayingOnly() {
+      const root = document.getElementById(YOUTUBE_WINDOW_ID);
+      const area = root?.querySelector("#pmyt-now-playing-area");
+      if (!area) return;
+      area.innerHTML = renderNowPlayingHtml();
+      bindNowPlayingEvents(area);
+    }
+    function bindNowPlayingEvents(area) {
+      area.querySelector("#pmyt-btn-play")?.addEventListener("click", alternarPlayPause);
+      area.querySelector("#pmyt-btn-prev")?.addEventListener("click", () => avancarFila(-1, false));
+      area.querySelector("#pmyt-btn-next")?.addEventListener("click", () => avancarFila(1, false));
+      area.querySelector("#pmyt-btn-shuffle")?.addEventListener("click", alternarShuffle);
+      area.querySelector("#pmyt-btn-repeat")?.addEventListener("click", alternarRepeat);
+      area.querySelector("#pmyt-btn-add-current")?.addEventListener("click", () => {
+        const st = loadPlayerState();
+        if (!st.currentVideoId) return;
+        const target = getTargetPlaylist();
+        adicionarTrackEmPlaylist(target?.id || "", {
+          videoId: st.currentVideoId,
+          title: st.currentTitle || `YouTube (${st.currentVideoId})`,
+          channel: st.currentChannel || "",
+          url: `https://www.youtube.com/watch?v=${st.currentVideoId}`
+        });
+      });
+      area.querySelector("#pmyt-vol-range")?.addEventListener("change", (e) => alterarVolume(e.target.value));
+    }
+    function renderPlaylistsTabHtml() {
+      const tema = obterTema();
+      const isDark = !tema.isLight;
+      const playlists = loadPlaylists();
+      const rows = playlists.length ? playlists.map((pl) => `
+                <div class="pmyt-row">
+                    <div class="pmyt-row-info" data-yt-open-pl="${escapeHtml(pl.id)}" style="cursor:pointer;" title="${escapeHtml(tUtils("Abrir vídeos da playlist", "View playlist tracks"))}">
+                        ${thumbHtml(pl.tracks?.[0]?.videoId, pl.name)}
+                        <div class="pmyt-row-txt">
+                            <div class="pmyt-row-name">${escapeHtml(pl.name)}</div>
+                            <div class="pmyt-row-sub">${fmtUtils("{n} vídeos", "{n} videos", { n: (pl.tracks || []).length })}</div>
+                        </div>
+                    </div>
+                    <div style="display:flex;gap:4px;flex-shrink:0;">
+                        <button type="button" class="pmyt-btn-primary" data-yt-play-pl="${escapeHtml(pl.id)}" style="padding:5px 8px;">▶</button>
+                        <button type="button" class="pmyt-btn-sec" data-yt-del-pl="${escapeHtml(pl.id)}" title="${escapeHtml(tUtils("Excluir playlist", "Delete playlist"))}" style="padding:5px 7px;border-color:#7f1d1d;color:${isDark ? "#fecaca" : "#b91c1c"};">🗑️</button>
+                    </div>
+                </div>
+            `).join("") : `<div style="text-align:center;color:${tema.muted || "#94a3b8"};padding:12px;line-height:1.4;">${escapeHtml(tUtils("Nenhuma playlist salva ainda. Crie uma ou importe pelo link do YouTube.", "No saved playlists yet. Create one or import from a YouTube link."))}</div>`;
+      const createHtml = runtime.showCreatePlaylist ? `
+            <div style="background:${tema.surface || "#131722"};border:1px solid ${tema.cardBorder || "#2e3548"};border-radius:7px;padding:8px;display:flex;flex-direction:column;gap:6px;">
+                <input type="text" id="pmyt-new-pl-name" class="pmyt-input" placeholder="${escapeHtml(tUtils("Nome da nova playlist", "New playlist name"))}" maxlength="80">
+                <div style="display:flex;gap:6px;">
+                    <button type="button" class="pmyt-btn-primary" id="pmyt-btn-create-pl" style="flex:1;">✓ ${escapeHtml(tUtils("Criar", "Create"))}</button>
+                    <button type="button" class="pmyt-btn-sec" id="pmyt-btn-cancel-create">${escapeHtml(tUtils("Cancelar", "Cancel"))}</button>
+                </div>
+            </div>
+        ` : "";
+      const importHtml = runtime.showImportPlaylist ? `
+            <div style="background:${tema.surface || "#131722"};border:1px solid ${tema.cardBorder || "#2e3548"};border-radius:7px;padding:8px;display:flex;flex-direction:column;gap:6px;">
+                <input type="text" id="pmyt-import-pl-url" class="pmyt-input" placeholder="${escapeHtml(tUtils("Cole a URL da playlist pública do YouTube (?list=...)", "Paste public YouTube playlist URL (?list=...)"))}">
+                <div style="display:flex;gap:6px;">
+                    <button type="button" class="pmyt-btn-primary" id="pmyt-btn-do-import" style="flex:1;" ${runtime.loadingImport ? "disabled" : ""}>${runtime.loadingImport ? "⏳..." : `📥 ${escapeHtml(tUtils("Importar", "Import"))}`}</button>
+                    <button type="button" class="pmyt-btn-sec" id="pmyt-btn-cancel-import">${escapeHtml(tUtils("Cancelar", "Cancel"))}</button>
+                </div>
+            </div>
+        ` : "";
+      return `
+            <div class="pmyt-card">
+                <div style="display:flex;gap:5px;">
+                    <button type="button" class="pmyt-btn-sec" id="pmyt-btn-toggle-create" style="flex:1;">➕ ${escapeHtml(tUtils("Nova Playlist", "New Playlist"))}</button>
+                    <button type="button" class="pmyt-btn-sec" id="pmyt-btn-toggle-import" style="flex:1;">📥 ${escapeHtml(tUtils("Importar Link", "Import URL"))}</button>
+                </div>
+                ${createHtml}
+                ${importHtml}
+                <div class="pmyt-list">${rows}</div>
+            </div>
+        `;
+    }
+    function renderTracksTabHtml() {
+      const tema = obterTema();
+      const isDark = !tema.isLight;
+      const pl = getSelectedPlaylist();
+      if (!pl) {
+        return `<div class="pmyt-card" style="text-align:center;color:${tema.muted || "#94a3b8"};padding:14px;">${escapeHtml(tUtils("Crie ou selecione uma playlist na aba Playlists para ver os vídeos dela.", "Create or pick a playlist in Playlists tab to view its tracks."))}</div>`;
+      }
+      const rows = (pl.tracks || []).length ? pl.tracks.map((tr, idx) => `
+                <div class="pmyt-row">
+                    <div class="pmyt-row-info">
+                        ${thumbHtml(tr.videoId, tr.title)}
+                        <div class="pmyt-row-txt">
+                            <div class="pmyt-row-name">${idx + 1}. ${escapeHtml(tr.title)}</div>
+                            <div class="pmyt-row-sub">${escapeHtml(tr.channel || "")}${tr.durationText ? ` · ${escapeHtml(tr.durationText)}` : ""}</div>
+                        </div>
+                    </div>
+                    <div style="display:flex;gap:4px;flex-shrink:0;">
+                        <button type="button" class="pmyt-btn-primary" data-yt-play-idx="${idx}" style="padding:5px 8px;">▶</button>
+                        <button type="button" class="pmyt-btn-sec" data-yt-del-vid="${escapeHtml(tr.videoId)}" title="${escapeHtml(tUtils("Remover da playlist", "Remove from playlist"))}" style="padding:5px 7px;border-color:#7f1d1d;color:${isDark ? "#fecaca" : "#b91c1c"};">✕</button>
+                    </div>
+                </div>
+            `).join("") : `<div style="text-align:center;color:${tema.muted || "#94a3b8"};padding:12px;">${escapeHtml(tUtils("Playlist vazia. Use a aba Buscar ou clique em + Playlist nos links do jogo.", "Playlist is empty. Use Search tab or + Playlist on game links."))}</div>`;
+      return `
+            <div class="pmyt-card">
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+                    <strong style="font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">📀 ${escapeHtml(pl.name)}</strong>
+                    <div style="display:flex;gap:4px;flex-shrink:0;">
+                        <button type="button" class="pmyt-btn-sec" id="pmyt-btn-goto-search" title="${escapeHtml(tUtils("Buscar vídeos para adicionar aqui", "Search videos to add here"))}" style="padding:4px 7px;">➕</button>
+                        <button type="button" class="pmyt-btn-primary" data-yt-play-pl="${escapeHtml(pl.id)}" style="padding:4px 8px;">▶ ${escapeHtml(tUtils("Tocar tudo", "Play all"))}</button>
+                    </div>
+                </div>
+                <div class="pmyt-list">${rows}</div>
+            </div>
+        `;
+    }
+    function renderSearchTabHtml() {
+      const tema = obterTema();
+      const playlists = loadPlaylists();
+      const target = getTargetPlaylist();
+      const targetOpts = playlists.length ? playlists.map((pl) => `<option value="${escapeHtml(pl.id)}" ${target && pl.id === target.id ? "selected" : ""}>${escapeHtml(pl.name)}</option>`).join("") : `<option value="">${escapeHtml(tUtils('Criar "Favoritas do YouTube" automático', 'Auto-create "YouTube Favorites"'))}</option>`;
+      const rows = runtime.loadingSearch ? `<div style="text-align:center;color:${tema.muted || "#94a3b8"};padding:14px;">⏳ ${escapeHtml(tUtils("Buscando no YouTube...", "Searching YouTube..."))}</div>` : runtime.searchResults.length ? runtime.searchResults.map((res, idx) => {
+        if (res.kind === "playlist") {
+          return `
+                            <div class="pmyt-row">
+                                <div class="pmyt-row-info">
+                                    <span class="pmyt-thumb">📂</span>
+                                    <div class="pmyt-row-txt">
+                                        <div class="pmyt-row-name">${escapeHtml(res.title)}</div>
+                                        <div class="pmyt-row-sub">${escapeHtml(tUtils("Playlist do YouTube", "YouTube Playlist"))} · ${escapeHtml(res.videoCount || res.channel || "")}</div>
+                                    </div>
+                                </div>
+                                <button type="button" class="pmyt-btn-sec" data-yt-import-id="${escapeHtml(res.playlistId)}" style="padding:5px 8px;white-space:nowrap;">📥 ${escapeHtml(tUtils("Importar", "Import"))}</button>
+                            </div>
+                        `;
+        }
+        return `
+                        <div class="pmyt-row">
+                            <div class="pmyt-row-info">
+                                ${thumbHtml(res.videoId, res.title)}
+                                <div class="pmyt-row-txt">
+                                    <div class="pmyt-row-name">${escapeHtml(res.title)}</div>
+                                    <div class="pmyt-row-sub">${escapeHtml(res.channel || "")}${res.durationText ? ` · ${escapeHtml(res.durationText)}` : ""}</div>
+                                </div>
+                            </div>
+                            <div style="display:flex;gap:4px;flex-shrink:0;">
+                                <button type="button" class="pmyt-btn-sec" data-yt-add-idx="${idx}" title="${escapeHtml(tUtils("Adicionar à playlist selecionada", "Add to selected playlist"))}" style="padding:5px 7px;">➕</button>
+                                <button type="button" class="pmyt-btn-primary" data-yt-play-res="${idx}" style="padding:5px 8px;">▶</button>
+                            </div>
+                        </div>
+                    `;
+      }).join("") : `<div style="text-align:center;color:${tema.muted || "#94a3b8"};padding:12px;">${escapeHtml(tUtils("Digite o nome da música/artista ou cole um link do YouTube.", "Type a song/artist name or paste a YouTube link."))}</div>`;
+      return `
+            <div class="pmyt-card">
+                <div style="display:flex;gap:5px;">
+                    <input type="search" id="pmyt-search-input" class="pmyt-input" placeholder="🔍 ${escapeHtml(tUtils("Buscar música, clipe ou link...", "Search song, video or URL..."))}" value="${escapeHtml(runtime.searchQuery)}">
+                    <button type="button" class="pmyt-btn-primary" id="pmyt-btn-search">${escapeHtml(tUtils("Ir", "Go"))}</button>
+                </div>
+                <div style="display:flex;align-items:center;gap:6px;font-size:10.5px;color:${tema.muted || "#94a3b8"};">
+                    <span style="white-space:nowrap;">➕ ${escapeHtml(tUtils("Salvar em:", "Save to:"))}</span>
+                    <select id="pmyt-target-pl" class="pmyt-input" style="padding:4px 6px;font-size:10.5px;">${targetOpts}</select>
+                </div>
+                <div class="pmyt-list">${rows}</div>
+            </div>
+        `;
+    }
+    function renderConfigTabHtml() {
+      const cfg = loadConfig();
+      const tema = obterTema();
+      return `
+            <div class="pmyt-card">
+                <label style="display:flex;align-items:flex-start;gap:7px;font-size:11px;color:${tema.text || "#f8fafc"};cursor:pointer;line-height:1.35;">
+                    <input type="checkbox" id="pmyt-cfg-autoresume" ${cfg.autoResume ? "checked" : ""} style="margin-top:2px;">
+                    <span><strong>${escapeHtml(tUtils("Retomar automaticamente ao mudar de página", "Auto-resume across page navigation"))}</strong><br><span style="font-size:10px;color:${tema.muted || "#94a3b8"};">${escapeHtml(tUtils("Continua o vídeo do mesmo segundo ao abrir outra página no Popmundo.", "Continues playback from the last timestamp when navigating Popmundo pages."))}</span></span>
+                </label>
+                <label style="display:flex;align-items:center;gap:7px;font-size:11px;color:${tema.text || "#f8fafc"};cursor:pointer;">
+                    <input type="checkbox" id="pmyt-cfg-autoskip" ${cfg.autoSkipError ? "checked" : ""}>
+                    <span>${escapeHtml(tUtils("Pular automaticamente se vídeo bloquear incorporação", "Auto-skip videos with embed disabled"))}</span>
+                </label>
+                <label style="display:flex;flex-direction:column;gap:3px;">
+                    <span style="font-size:10.5px;font-weight:700;color:${tema.muted || "#94a3b8"};">${escapeHtml(tUtils("YouTube Data API v3 Key (opcional — busca padrão não precisa)", "YouTube Data API v3 Key (optional — default search needs none)"))}</span>
+                    <input type="text" id="pmyt-cfg-apikey" class="pmyt-input" placeholder="AIza..." value="${escapeHtml(cfg.apiKey)}">
+                </label>
+                <button type="button" class="pmyt-btn-sec" id="pmyt-btn-save-cfg">${escapeHtml(tUtils("💾 Salvar Configurações", "💾 Save Settings"))}</button>
+            </div>
+        `;
+    }
+    function renderPanelContent() {
+      const root = document.getElementById(YOUTUBE_WINDOW_ID);
+      if (!root) return;
+      const ui = loadUiState();
+      const tema = obterTema();
+      const isDark = !tema.isLight;
+      const bodyEl = root.querySelector(".pmyt-body");
+      if (!bodyEl) return;
+      bodyEl.style.display = ui.minimized ? "none" : "flex";
+      const footerEl = root.querySelector(".pmyt-footer");
+      if (footerEl) footerEl.textContent = tUtils("Criado por Arcilio", "Created by Arcilio");
+      const toggleVidBtn = root.querySelector("#pmyt-btn-toggle-video");
+      if (toggleVidBtn) {
+        toggleVidBtn.title = ui.hideVideo ? tUtils("Mostrar tela do vídeo", "Show video screen") : tUtils("Ocultar tela do vídeo (só áudio/controles)", "Hide video screen (audio/controls only)");
+        toggleVidBtn.style.opacity = ui.hideVideo ? "0.6" : "1";
+      }
+      let tabHtml = "";
+      if (ui.tab === "playlists") tabHtml = renderPlaylistsTabHtml();
+      else if (ui.tab === "tracks") tabHtml = renderTracksTabHtml();
+      else if (ui.tab === "search") tabHtml = renderSearchTabHtml();
+      else tabHtml = renderConfigTabHtml();
+      bodyEl.innerHTML = `
+            <div id="pmyt-now-playing-area">${renderNowPlayingHtml()}</div>
+            <div class="pmyt-tabs">
+                <button type="button" class="pmyt-tab ${ui.tab === "playlists" ? "active" : ""}" data-pmyt-tab="playlists">🎵 ${escapeHtml(tUtils("Playlists", "Playlists"))}</button>
+                <button type="button" class="pmyt-tab ${ui.tab === "tracks" ? "active" : ""}" data-pmyt-tab="tracks">📀 ${escapeHtml(tUtils("Faixas", "Tracks"))}</button>
+                <button type="button" class="pmyt-tab ${ui.tab === "search" ? "active" : ""}" data-pmyt-tab="search">🔍 ${escapeHtml(tUtils("Buscar", "Search"))}</button>
+                <button type="button" class="pmyt-tab ${ui.tab === "config" ? "active" : ""}" data-pmyt-tab="config">⚙️ ${escapeHtml(tUtils("Config", "Config"))}</button>
+            </div>
+            <div id="pmyt-tab-content">${tabHtml}</div>
+            <div id="pmyt-status-line" style="font-size:10.5px;display:${runtime.statusMsg ? "block" : "none"};color:${runtime.statusIsErr ? isDark ? "#fca5a5" : "#b91c1c" : isDark ? "#86efac" : "#15803d"};">${escapeHtml(runtime.statusMsg)}</div>
+        `;
+      bindNowPlayingEvents(bodyEl.querySelector("#pmyt-now-playing-area"));
+      bodyEl.querySelectorAll("[data-pmyt-tab]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          saveUiState({ tab: btn.getAttribute("data-pmyt-tab") });
+          renderPanelContent();
+        });
+      });
+      bodyEl.querySelector("#pmyt-btn-toggle-create")?.addEventListener("click", () => {
+        runtime.showCreatePlaylist = !runtime.showCreatePlaylist;
+        runtime.showImportPlaylist = false;
+        renderPanelContent();
+      });
+      bodyEl.querySelector("#pmyt-btn-cancel-create")?.addEventListener("click", () => {
+        runtime.showCreatePlaylist = false;
+        renderPanelContent();
+      });
+      bodyEl.querySelector("#pmyt-btn-create-pl")?.addEventListener("click", () => {
+        criarPlaylistLocal(bodyEl.querySelector("#pmyt-new-pl-name")?.value || "");
+      });
+      bodyEl.querySelector("#pmyt-btn-toggle-import")?.addEventListener("click", () => {
+        runtime.showImportPlaylist = !runtime.showImportPlaylist;
+        runtime.showCreatePlaylist = false;
+        renderPanelContent();
+      });
+      bodyEl.querySelector("#pmyt-btn-cancel-import")?.addEventListener("click", () => {
+        runtime.showImportPlaylist = false;
+        renderPanelContent();
+      });
+      bodyEl.querySelector("#pmyt-btn-do-import")?.addEventListener("click", () => {
+        importarPlaylistYouTube(bodyEl.querySelector("#pmyt-import-pl-url")?.value || "");
+      });
+      bodyEl.querySelector("#pmyt-btn-goto-search")?.addEventListener("click", () => {
+        const sel = getSelectedPlaylist();
+        if (sel) runtime.targetPlaylistId = sel.id;
+        saveUiState({ tab: "search" });
+        renderPanelContent();
+      });
+      bodyEl.querySelector("#pmyt-target-pl")?.addEventListener("change", (e) => {
+        runtime.targetPlaylistId = String(e.target.value || "");
+      });
+      bodyEl.querySelector("#pmyt-btn-search")?.addEventListener("click", () => {
+        buscarNoYouTube(bodyEl.querySelector("#pmyt-search-input")?.value || "");
+      });
+      bodyEl.querySelector("#pmyt-search-input")?.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          buscarNoYouTube(e.target.value);
+        }
+      });
+      bodyEl.querySelector("#pmyt-btn-save-cfg")?.addEventListener("click", () => {
+        saveConfig({
+          autoResume: Boolean(bodyEl.querySelector("#pmyt-cfg-autoresume")?.checked),
+          autoSkipError: Boolean(bodyEl.querySelector("#pmyt-cfg-autoskip")?.checked),
+          apiKey: String(bodyEl.querySelector("#pmyt-cfg-apikey")?.value || "").trim()
+        });
+        setStatus(tUtils("Configurações salvas!", "Settings saved!"), false);
+      });
+      bodyEl.querySelectorAll("[data-yt-open-pl]").forEach((el) => {
+        el.addEventListener("click", () => {
+          runtime.selectedPlaylistId = el.getAttribute("data-yt-open-pl");
+          runtime.targetPlaylistId = runtime.selectedPlaylistId;
+          saveUiState({ tab: "tracks" });
+          renderPanelContent();
+        });
+      });
+      bodyEl.querySelectorAll("[data-yt-play-pl]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const pl = loadPlaylists().find((p) => p.id === btn.getAttribute("data-yt-play-pl"));
+          if (pl) tocarPlaylistIndice(pl, 0);
+        });
+      });
+      bodyEl.querySelectorAll("[data-yt-del-pl]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          excluirPlaylistLocal(btn.getAttribute("data-yt-del-pl"));
+        });
+      });
+      bodyEl.querySelectorAll("[data-yt-play-idx]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const pl = getSelectedPlaylist();
+          const idx = parseInt(btn.getAttribute("data-yt-play-idx") || "0", 10) || 0;
+          if (pl) tocarPlaylistIndice(pl, idx);
+        });
+      });
+      bodyEl.querySelectorAll("[data-yt-del-vid]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const pl = getSelectedPlaylist();
+          if (pl) removerTrackDePlaylist(pl.id, btn.getAttribute("data-yt-del-vid"));
+        });
+      });
+      bodyEl.querySelectorAll("[data-yt-play-res]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const idx = parseInt(btn.getAttribute("data-yt-play-res") || "0", 10) || 0;
+          const res = runtime.searchResults[idx];
+          if (res && res.videoId) tocarTrackDireto(res);
+        });
+      });
+      bodyEl.querySelectorAll("[data-yt-add-idx]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const idx = parseInt(btn.getAttribute("data-yt-add-idx") || "0", 10) || 0;
+          const res = runtime.searchResults[idx];
+          const target = getTargetPlaylist();
+          if (res && res.videoId) adicionarTrackEmPlaylist(target?.id || "", res);
+        });
+      });
+      bodyEl.querySelectorAll("[data-yt-import-id]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          importarPlaylistYouTube(btn.getAttribute("data-yt-import-id"));
+        });
+      });
+    }
+    function mountPanel() {
+      injectOrUpdatePanelStyles();
+      const ui = loadUiState();
+      if (document.getElementById(YOUTUBE_WINDOW_ID)) {
+        syncVideoStage(false);
+        renderPanelContent();
+        return;
+      }
+      const root = document.createElement("div");
+      root.id = YOUTUBE_WINDOW_ID;
+      if (typeof ui.posTop === "number" && typeof ui.posLeft === "number") {
+        root.style.bottom = "auto";
+        root.style.right = "auto";
+        root.style.top = `${Math.max(6, Math.min(window.innerHeight - 60, ui.posTop))}px`;
+        root.style.left = `${Math.max(6, Math.min(window.innerWidth - 120, ui.posLeft))}px`;
+      }
+      root.innerHTML = `
+            <div class="pmyt-hdr">
+                <div class="pmyt-title-wrap">
+                    ${ytLogoSvg(16)}
+                    <strong style="font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">YouTube Player</strong>
+                </div>
+                <div class="pmyt-hdr-btns">
+                    <button type="button" class="pmyt-icon-btn" id="pmyt-btn-toggle-video" title="${escapeHtml(tUtils("Mostrar/ocultar vídeo", "Show/hide video"))}">📺</button>
+                    <button type="button" class="pmyt-icon-btn" id="pmyt-btn-min">${ui.minimized ? "+" : "−"}</button>
+                    <button type="button" class="pmyt-icon-btn" id="pmyt-btn-close">×</button>
+                </div>
+            </div>
+            <div id="pmyt-video-stage"></div>
+            <div class="pmyt-body"></div>
+            <div class="pmyt-footer">${escapeHtml(tUtils("Criado por Arcilio", "Created by Arcilio"))}</div>
+        `;
+      (document.body || document.documentElement).appendChild(root);
+      root.querySelector("#pmyt-btn-toggle-video")?.addEventListener("click", () => {
+        const cur = loadUiState();
+        saveUiState({ hideVideo: !cur.hideVideo });
+        syncVideoStage(false);
+        renderPanelContent();
+      });
+      root.querySelector("#pmyt-btn-min")?.addEventListener("click", () => {
+        const cur = loadUiState();
+        const nextMin = !cur.minimized;
+        saveUiState({ minimized: nextMin });
+        const btnM = root.querySelector("#pmyt-btn-min");
+        if (btnM) btnM.textContent = nextMin ? "+" : "−";
+        syncVideoStage(false);
+        renderPanelContent();
+      });
+      root.querySelector("#pmyt-btn-close")?.addEventListener("click", fecharPainel);
+      tornarArrastavel(root, root.querySelector(".pmyt-hdr"));
+      syncVideoStage(false);
+      renderPanelContent();
+    }
+    function estaAberto() {
+      return Boolean(document.getElementById(YOUTUBE_WINDOW_ID));
+    }
+    function abrirPainel(opts = {}) {
+      if (opts && opts.tema) temaAtual = opts.tema;
+      saveUiState({ open: true, minimized: false });
+      mountPanel();
+    }
+    function fecharPainel() {
+      activeVideoId = "";
+      if (handshakeTimer) {
+        clearInterval(handshakeTimer);
+        handshakeTimer = null;
+      }
+      savePlayerState({ isPlaying: false });
+      saveUiState({ open: false });
+      const prev = document.getElementById(YOUTUBE_WINDOW_ID);
+      if (prev && prev.parentNode) {
+        prev.parentNode.removeChild(prev);
+      }
+    }
+    function alternarPainel(opts = {}) {
+      if (estaAberto()) {
+        fecharPainel();
+        return false;
+      }
+      abrirPainel(opts);
+      return true;
+    }
     function init() {
       if (!document.body) return;
       if (window.__PM_YT_MINI_LOADED__) return;
       window.__PM_YT_MINI_LOADED__ = true;
+      registrarProvedorBackup("youtube-player", {
+        exportData: () => ({
+          config: {
+            autoResume: loadConfig().autoResume,
+            autoSkipError: loadConfig().autoSkipError
+          },
+          playlists: loadPlaylists()
+        }),
+        importData: (dados) => {
+          if (!dados || typeof dados !== "object") return;
+          if (dados.config && typeof dados.config === "object") {
+            saveConfig(dados.config);
+          }
+          if (Array.isArray(dados.playlists)) {
+            savePlaylists(dados.playlists);
+          }
+          if (estaAberto()) renderPanelContent();
+        }
+      });
       document.addEventListener("keydown", (e) => {
         if (e.key === "Escape") fecharModal();
       });
-      injetarEstilos();
+      if (!messageListenerAttached) {
+        messageListenerAttached = true;
+        window.addEventListener("message", processarMensagemIframeYouTube);
+        window.addEventListener("beforeunload", () => {
+          const cur = loadPlayerState();
+          if (cur.isPlaying && runtime.liveTimeSec > 0) {
+            savePlayerState({ currentTimeSec: Math.floor(runtime.liveTimeSec) });
+          }
+        });
+      }
+      injetarEstilosLegacyLinks();
       processarLinks(document);
       const observer = new MutationObserver((mutations) => {
         for (const mutation of mutations) {
@@ -6535,27 +7987,41 @@
         }
       });
       observer.observe(document.body, { childList: true, subtree: true });
+      const ui = loadUiState();
+      const cfg = loadConfig();
+      const st = loadPlayerState();
+      if (ui.open || cfg.autoResume && st.isPlaying && st.currentVideoId) {
+        if (!cfg.autoResume && st.isPlaying) {
+          savePlayerState({ isPlaying: false });
+        }
+        mountPanel();
+      }
+    }
+    function setTema(tema) {
+      if (tema) temaAtual = tema;
+      if (estaAberto()) {
+        injectOrUpdatePanelStyles();
+        syncVideoStage(false);
+        renderPanelContent();
+      }
     }
     function setIdioma() {
       const titleTrigger = tUtils("Abrir vídeo (Nova aba ou Tela reduzida)", "Open video (New tab or Mini player)");
       document.querySelectorAll(`.${PREFIX}-trigger`).forEach((btn) => {
         btn.title = titleTrigger;
       });
-      const wrap = document.getElementById(`${PREFIX}-player-wrap`);
-      if (wrap) {
-        const btnExt = wrap.querySelector(`#${PREFIX}-open-ext`);
-        const btnClose = wrap.querySelector(`#${PREFIX}-close-player`);
-        if (btnExt) {
-          btnExt.title = tUtils("Abrir no YouTube (nova aba)", "Open on YouTube (new tab)");
-          btnExt.textContent = tUtils("↗ Nova aba", "↗ New tab");
-        }
-        if (btnClose) {
-          btnClose.title = tUtils("Fechar", "Close");
-        }
+      if (estaAberto()) {
+        renderPanelContent();
       }
     }
     return {
+      id: YOUTUBE_WINDOW_ID,
       init,
+      abrir: abrirPainel,
+      fechar: fecharPainel,
+      alternar: alternarPainel,
+      estaAberto,
+      setTema,
       setIdioma
     };
   })();
@@ -8069,7 +9535,7 @@
     const ATITUDE_DRAWER_ID = "pm-cr-atitude-drawer";
     const APRIMORAR_DRAWER_ID = "pm-cr-aprimorar-drawer";
     const TEXTOS_DRAWER_ID = "pm-cr-textos-drawer";
-    const STYLE_ID = "pm-char-resumo-styles";
+    const STYLE_ID2 = "pm-char-resumo-styles";
     const STORAGE_KEY_CALENDARIO = "pm_utils_calendario_jogo_v1";
     const BODY_CLASS_ADAPTADO = "pm-utils-modo-adaptado";
     let estruturaCache = null;
@@ -8106,9 +9572,9 @@
       return lerModoVisualModulo("resumo-personagem");
     }
     function injetarEstilos() {
-      if (document.getElementById(STYLE_ID)) return;
+      if (document.getElementById(STYLE_ID2)) return;
       const style = document.createElement("style");
-      style.id = STYLE_ID;
+      style.id = STYLE_ID2;
       style.textContent = `
             #${WRAPPER_ID} {
                 margin: 0 0 8px 0;
@@ -12543,7 +14009,7 @@
     }
     const COOLDOWN_BASE_MS = 1350;
     const COOLDOWN_JITTER_MS = 250;
-    const STYLE_ID = "pm-br-repertoire-styles";
+    const STYLE_ID2 = "pm-br-repertoire-styles";
     const PANEL_ID = "pm-br-repertoire-panel";
     function estaNaPaginaRepertorio() {
       const path = window.location.pathname || "";
@@ -12667,9 +14133,9 @@
       gmSet(`${bandId}_songdata_${songId}`, songData);
     }
     function injetarEstilos() {
-      if (document.getElementById(STYLE_ID)) return;
+      if (document.getElementById(STYLE_ID2)) return;
       const style = document.createElement("style");
-      style.id = STYLE_ID;
+      style.id = STYLE_ID2;
       style.textContent = `
             .pm-br-launcher-btn {
                 margin-left: 10px !important;
@@ -16922,7 +18388,7 @@
 
   // src/background/familia-arvore.js
   var ModuloFamiliaArvore = /* @__PURE__ */ (() => {
-    const STYLE_ID = "pm-familia-arvore-styles";
+    const STYLE_ID2 = "pm-familia-arvore-styles";
     const WRAPPER_ID = "pm-familia-arvore-wrap";
     const ORIG_BTN_ID = "pm-familia-ver-adaptado-btn";
     const H2_ICON_CLASS = "pm-fam-h2-icon";
@@ -16970,9 +18436,9 @@
       }
     }
     function injetarEstilos() {
-      if (document.getElementById(STYLE_ID)) return;
+      if (document.getElementById(STYLE_ID2)) return;
       const style = document.createElement("style");
-      style.id = STYLE_ID;
+      style.id = STYLE_ID2;
       style.textContent = `
             .${H2_ICON_CLASS} {
                 display: none;
@@ -17961,7 +19427,7 @@
 
   // src/background/historico-diversos.js
   var ModuloHistoricoDiversos = /* @__PURE__ */ (() => {
-    const STYLE_ID = "pm-hd-styles";
+    const STYLE_ID2 = "pm-hd-styles";
     const H2_ICON_CLASS = "pm-hd-h2-icon";
     const WRAP_CLASS = "pm-hd-wrap";
     const ORIG_BAR_ID = "pm-hd-orig-bar";
@@ -18031,9 +19497,9 @@
       }
     }
     function injetarEstilos() {
-      if (document.getElementById(STYLE_ID)) return;
+      if (document.getElementById(STYLE_ID2)) return;
       const style = document.createElement("style");
-      style.id = STYLE_ID;
+      style.id = STYLE_ID2;
       style.textContent = `
             .${H2_ICON_CLASS} {
                 display: none;
@@ -19021,7 +20487,7 @@
 
   // src/background/roupas-tatuagens.js
   var ModuloRoupasTatuagens = /* @__PURE__ */ (() => {
-    const STYLE_ID = "pm-rt-styles";
+    const STYLE_ID2 = "pm-rt-styles";
     const WRAPPER_ID = "pm-rt-wrap";
     const ORIG_BTN_ID = "pm-rt-ver-adaptado-btn";
     const STORAGE_KEY_LOCAL_ORIG = "pm_utils_rt_ver_original_v1";
@@ -19115,9 +20581,9 @@
       }
     }
     function injetarEstilos() {
-      if (document.getElementById(STYLE_ID)) return;
+      if (document.getElementById(STYLE_ID2)) return;
       const style = document.createElement("style");
-      style.id = STYLE_ID;
+      style.id = STYLE_ID2;
       style.textContent = `
             #${WRAPPER_ID} {
                 padding: 8px 10px 10px 10px;
@@ -19988,7 +21454,7 @@
 
   // src/background/corpo-saude.js
   var ModuloCorpoSaude = /* @__PURE__ */ (() => {
-    const STYLE_ID = "pm-cs-styles";
+    const STYLE_ID2 = "pm-cs-styles";
     const H2_ICON_CLASS = "pm-cs-h2-icon";
     const WRAP_CLASS = "pm-cs-wrap";
     const ORIG_BAR_ID = "pm-cs-orig-bar";
@@ -20057,9 +21523,9 @@
       }
     }
     function injetarEstilos() {
-      if (document.getElementById(STYLE_ID)) return;
+      if (document.getElementById(STYLE_ID2)) return;
       const style = document.createElement("style");
-      style.id = STYLE_ID;
+      style.id = STYLE_ID2;
       style.textContent = `
             .${H2_ICON_CLASS} {
                 display: none;
@@ -20997,7 +22463,7 @@
 
   // src/background/the-insider.js
   var ModuloTheInsider = /* @__PURE__ */ (() => {
-    const STYLE_ID = "pm-ti-styles";
+    const STYLE_ID2 = "pm-ti-styles";
     const FEED_WRAP_ID = "pm-ti-feed-wrap";
     const FLAG_PROCESSED = "pmTiProcessed";
     const SVG_MAP = {
@@ -21020,9 +22486,9 @@
       return String(str || "").replace(/\s+/g, " ").trim();
     }
     function injetarEstilos() {
-      if (document.getElementById(STYLE_ID)) return;
+      if (document.getElementById(STYLE_ID2)) return;
       const style = document.createElement("style");
-      style.id = STYLE_ID;
+      style.id = STYLE_ID2;
       style.textContent = `
             body.pm-utils-modo-adaptado .pm-ti-orig-hidden {
                 display: none !important;
@@ -22446,7 +23912,7 @@
 
   // src/background/local-info.js
   var ModuloLocalInfo = /* @__PURE__ */ (() => {
-    const STYLE_ID = "pm-li-styles";
+    const STYLE_ID2 = "pm-li-styles";
     const WRAP_CLASS = "pm-li-wrap";
     const ORIG_BTN_CLASS = "pm-li-orig-btn";
     const STORAGE_KEY_LOCAL_ORIG = "pm_utils_li_ver_original_v1";
@@ -22481,9 +23947,9 @@
       }
     }
     function injetarEstilos() {
-      if (document.getElementById(STYLE_ID)) return;
+      if (document.getElementById(STYLE_ID2)) return;
       const style = document.createElement("style");
-      style.id = STYLE_ID;
+      style.id = STYLE_ID2;
       style.textContent = `
             body.pm-utils-modo-adaptado .pm-li-orig-hidden {
                 display: none !important;
@@ -22894,7 +24360,7 @@
 
   // src/background/companhia-lista.js
   var ModuloCompanhiaLista = /* @__PURE__ */ (() => {
-    const STYLE_ID = "pm-cl-styles";
+    const STYLE_ID2 = "pm-cl-styles";
     const WRAP_ID = "pm-cl-wrap";
     const HERO_ID = "pm-cl-hero";
     const INFO_WRAP_ID = "pm-cl-info-wrap";
@@ -22931,9 +24397,9 @@
       }
     }
     function injetarEstilos() {
-      if (document.getElementById(STYLE_ID)) return;
+      if (document.getElementById(STYLE_ID2)) return;
       const style = document.createElement("style");
-      style.id = STYLE_ID;
+      style.id = STYLE_ID2;
       style.textContent = `
             body.pm-utils-modo-adaptado .pm-cl-orig-hidden,
             body.pm-utils-modo-adaptado .pm-cl-detail-orig-hidden {
@@ -24099,7 +25565,7 @@
 
   // src/background/moradia-acessos.js
   var ModuloMoradiaAcessos = /* @__PURE__ */ (() => {
-    const STYLE_ID = "pm-ma-styles";
+    const STYLE_ID2 = "pm-ma-styles";
     const WRAP_ID = "pm-ma-wrap";
     const ORIG_BAR_ID = "pm-ma-orig-bar";
     const ORIG_HIDDEN_CLASS = "pm-ma-orig-hidden";
@@ -24376,9 +25842,9 @@
       return { ownHomes, accessCodes };
     }
     function injetarEstilos() {
-      if (document.getElementById(STYLE_ID)) return;
+      if (document.getElementById(STYLE_ID2)) return;
       const style = document.createElement("style");
-      style.id = STYLE_ID;
+      style.id = STYLE_ID2;
       style.textContent = `
             body.pm-utils-modo-adaptado .${ORIG_HIDDEN_CLASS} {
                 display: none !important;
@@ -25259,7 +26725,7 @@
 
   // src/background/acoes-companhia.js
   var ModuloAcoesCompanhia = /* @__PURE__ */ (() => {
-    const STYLE_ID = "pm-ac-styles";
+    const STYLE_ID2 = "pm-ac-styles";
     const WRAP_ID = "pm-ac-wrap";
     const ORIG_BAR_ID = "pm-ac-orig-bar";
     const ORIG_HIDDEN_CLASS = "pm-ac-orig-hidden";
@@ -25557,9 +27023,9 @@
       };
     }
     function injetarEstilos() {
-      if (document.getElementById(STYLE_ID)) return;
+      if (document.getElementById(STYLE_ID2)) return;
       const style = document.createElement("style");
-      style.id = STYLE_ID;
+      style.id = STYLE_ID2;
       style.textContent = `
             body.pm-utils-modo-adaptado .${ORIG_HIDDEN_CLASS} {
                 display: none !important;
@@ -26389,7 +27855,7 @@
 
   // src/background/veiculos.js
   var ModuloVeiculos = /* @__PURE__ */ (() => {
-    const STYLE_ID = "pm-ve-styles";
+    const STYLE_ID2 = "pm-ve-styles";
     const WRAP_ID = "pm-ve-wrap";
     const ORIG_BAR_ID = "pm-ve-orig-bar";
     const ORIG_HIDDEN_CLASS = "pm-ve-orig-hidden";
@@ -26620,9 +28086,9 @@
       };
     }
     function injetarEstilos() {
-      if (document.getElementById(STYLE_ID)) return;
+      if (document.getElementById(STYLE_ID2)) return;
       const style = document.createElement("style");
-      style.id = STYLE_ID;
+      style.id = STYLE_ID2;
       style.textContent = `
             body.pm-utils-modo-adaptado .${ORIG_HIDDEN_CLASS} {
                 display: none !important;
@@ -27464,7 +28930,7 @@
 
   // src/background/economia.js
   var ModuloEconomia = /* @__PURE__ */ (() => {
-    const STYLE_ID = "pm-ec-styles";
+    const STYLE_ID2 = "pm-ec-styles";
     const WRAP_ID = "pm-ec-wrap";
     const ORIG_BAR_ID = "pm-ec-orig-bar";
     const ORIG_HIDDEN_CLASS = "pm-ec-orig-hidden";
@@ -27831,9 +29297,9 @@
       };
     }
     function injetarEstilos() {
-      if (document.getElementById(STYLE_ID)) return;
+      if (document.getElementById(STYLE_ID2)) return;
       const style = document.createElement("style");
-      style.id = STYLE_ID;
+      style.id = STYLE_ID2;
       style.textContent = `
             body.pm-utils-modo-adaptado .${ORIG_HIDDEN_CLASS} {
                 display: none !important;
@@ -28727,7 +30193,7 @@
 
   // src/background/tempo-atividade.js
   var ModuloTempoAtividade = /* @__PURE__ */ (() => {
-    const STYLE_ID = "pm-ta-styles";
+    const STYLE_ID2 = "pm-ta-styles";
     const WRAP_ID = "pm-ta-wrapper";
     const ORIG_BAR_ID = "pm-ta-orig-bar";
     const H2_ICON_CLASS = "pm-ta-h2-icon";
@@ -29008,9 +30474,9 @@
       };
     }
     function injetarEstilos() {
-      if (document.getElementById(STYLE_ID)) return;
+      if (document.getElementById(STYLE_ID2)) return;
       const st = document.createElement("style");
-      st.id = STYLE_ID;
+      st.id = STYLE_ID2;
       st.textContent = `
             #${WRAP_ID} {
                 display: none;
@@ -35438,8 +36904,1785 @@ ${escaparHtml(tUtils("Teste de conexão Telegram realizado com sucesso!", "Teleg
     };
   })();
 
+  // src/modules/spotify-player.js
+  var SPOTIFY_WINDOW_ID = "pm-spotify-root";
+  var STYLE_ID = "pm-spotify-style";
+  var SPOTIFY_GREEN = "#1db954";
+  var KEYS2 = {
+    CONFIG: "pm_spotify_cfg_v1",
+    AUTH: "pm_spotify_auth_v1",
+    PKCE: "pm_spotify_pkce_v1",
+    UI: "pm_spotify_ui_v1",
+    PINNED: "pm_spotify_pinned_playlists_v1"
+  };
+  var SPOTIFY_SCOPES = [
+    "user-read-private",
+    "user-read-playback-state",
+    "user-modify-playback-state",
+    "user-read-currently-playing",
+    "playlist-read-private",
+    "playlist-read-collaborative",
+    "playlist-modify-public",
+    "playlist-modify-private",
+    "user-library-read"
+  ].join(" ");
+  var ModuloSpotifyPlayer = /* @__PURE__ */ (() => {
+    let temaAtual = null;
+    const runtime = {
+      profile: null,
+      playback: null,
+      devices: [],
+      playlists: [],
+      playlistsFilter: "",
+      selectedPlaylist: null,
+      playlistTracks: [],
+      tracksError: "",
+      showCreatePlaylist: false,
+      editingPlaylistId: "",
+      targetPlaylistId: "",
+      searchQuery: "",
+      searchResults: [],
+      loadingPlaylists: false,
+      loadingTracks: false,
+      loadingSearch: false,
+      statusMsg: "",
+      statusIsErr: false,
+      lastPlaybackSyncAt: 0,
+      pollTimer: null,
+      tickTimer: null,
+      refreshPromise: null
+    };
+    function obterTema() {
+      return temaAtual || lerTemaUtils();
+    }
+    function escapeHtml(str) {
+      return String(str ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+    }
+    function storeGet(key, fallback) {
+      const v = lerStorage(key, null);
+      if (v !== null && v !== void 0) return v;
+      try {
+        const raw = localStorage.getItem(key);
+        if (raw !== null) return JSON.parse(raw);
+      } catch (_) {
+      }
+      return fallback;
+    }
+    function storeSet(key, val) {
+      salvarStorage(key, val);
+      try {
+        localStorage.setItem(key, JSON.stringify(val));
+      } catch (_) {
+      }
+    }
+    function storeDel(key) {
+      try {
+        if (typeof GM_deleteValue === "function") {
+          GM_deleteValue(key);
+        } else {
+          salvarStorage(key, null);
+        }
+      } catch (_) {
+      }
+      try {
+        localStorage.removeItem(key);
+      } catch (_) {
+      }
+    }
+    function getDefaultRedirectUri() {
+      return `${window.location.origin}/World/Popmundo.aspx/Character`;
+    }
+    function loadConfig() {
+      const saved = storeGet(KEYS2.CONFIG, {}) || {};
+      return {
+        clientId: String(saved.clientId || "").trim(),
+        redirectUri: String(saved.redirectUri || getDefaultRedirectUri()).trim()
+      };
+    }
+    function saveConfig(patch) {
+      const next = { ...loadConfig(), ...patch || {} };
+      storeSet(KEYS2.CONFIG, next);
+      return next;
+    }
+    function loadAuth() {
+      const a = storeGet(KEYS2.AUTH, null);
+      if (!a || typeof a !== "object") return null;
+      return a;
+    }
+    function saveAuth(authObj) {
+      if (!authObj) {
+        storeDel(KEYS2.AUTH);
+        return null;
+      }
+      storeSet(KEYS2.AUTH, authObj);
+      return authObj;
+    }
+    function loadUiState() {
+      const ui = storeGet(KEYS2.UI, {}) || {};
+      return {
+        open: Boolean(ui.open),
+        minimized: Boolean(ui.minimized),
+        tab: ["playlists", "tracks", "search", "config"].includes(ui.tab) ? ui.tab : "playlists",
+        selectedDeviceId: String(ui.selectedDeviceId || ""),
+        posTop: typeof ui.posTop === "number" ? ui.posTop : null,
+        posLeft: typeof ui.posLeft === "number" ? ui.posLeft : null
+      };
+    }
+    function saveUiState(patch) {
+      const next = { ...loadUiState(), ...patch || {} };
+      storeSet(KEYS2.UI, next);
+      return next;
+    }
+    function loadPinnedIds() {
+      const arr = storeGet(KEYS2.PINNED, []);
+      return Array.isArray(arr) ? arr.map(String) : [];
+    }
+    function togglePinnedId(playlistId) {
+      const pid = String(playlistId || "");
+      if (!pid) return;
+      const cur = loadPinnedIds();
+      const idx = cur.indexOf(pid);
+      if (idx >= 0) cur.splice(idx, 1);
+      else cur.unshift(pid);
+      storeSet(KEYS2.PINNED, cur);
+    }
+    function setStatus(msg, isErr = false) {
+      runtime.statusMsg = String(msg || "");
+      runtime.statusIsErr = Boolean(isErr);
+      updateStatusLineOnly();
+    }
+    function gmRequest(method, url, headers = {}, body = null) {
+      return new Promise((resolve, reject) => {
+        if (typeof GM_xmlhttpRequest !== "function") {
+          reject(new Error(tUtils(
+            "GM_xmlhttpRequest indisponível neste gerenciador de scripts.",
+            "GM_xmlhttpRequest is unavailable in this userscript manager."
+          )));
+          return;
+        }
+        GM_xmlhttpRequest({
+          method,
+          url,
+          headers,
+          data: body,
+          timeout: 2e4,
+          onload: (res) => resolve(res),
+          onerror: (err) => reject(new Error(err?.error || tUtils("Erro de rede ao contatar o Spotify.", "Network error contacting Spotify."))),
+          ontimeout: () => reject(new Error(tUtils("Tempo esgotado ao contatar o Spotify.", "Spotify request timed out.")))
+        });
+      });
+    }
+    function randomString(len = 64) {
+      const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~";
+      const bytes = new Uint8Array(len);
+      (window.crypto || globalThis.crypto).getRandomValues(bytes);
+      let out = "";
+      for (let i = 0; i < bytes.length; i++) {
+        out += chars[bytes[i] % chars.length];
+      }
+      return out;
+    }
+    function base64UrlEncode(buf) {
+      const bytes = new Uint8Array(buf);
+      let bin = "";
+      for (let i = 0; i < bytes.length; i++) {
+        bin += String.fromCharCode(bytes[i]);
+      }
+      return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    }
+    async function sha256Base64Url(plain) {
+      const enc = new TextEncoder().encode(plain);
+      const subtle = (window.crypto || globalThis.crypto)?.subtle;
+      if (!subtle) {
+        throw new Error(tUtils(
+          "WebCrypto (crypto.subtle) indisponível neste contexto HTTPS/browser.",
+          "WebCrypto (crypto.subtle) unavailable in this browser context."
+        ));
+      }
+      const digest = await subtle.digest("SHA-256", enc);
+      return base64UrlEncode(digest);
+    }
+    async function startSpotifyLogin() {
+      const cfg = loadConfig();
+      if (!cfg.clientId || cfg.clientId.length < 16) {
+        setStatus(tUtils("Informe um Client ID válido antes de conectar.", "Enter a valid Client ID before connecting."), true);
+        return;
+      }
+      if (!/^https?:\/\//i.test(cfg.redirectUri)) {
+        setStatus(tUtils("Redirect URI inválida.", "Invalid Redirect URI."), true);
+        return;
+      }
+      const verifier = randomString(64);
+      const state = randomString(24);
+      const challenge = await sha256Base64Url(verifier);
+      storeSet(KEYS2.PKCE, {
+        verifier,
+        state,
+        clientId: cfg.clientId,
+        redirectUri: cfg.redirectUri,
+        returnUrl: window.location.href,
+        createdAt: Date.now()
+      });
+      const params = new URLSearchParams({
+        response_type: "code",
+        client_id: cfg.clientId,
+        scope: SPOTIFY_SCOPES,
+        code_challenge_method: "S256",
+        code_challenge: challenge,
+        redirect_uri: cfg.redirectUri,
+        state
+      });
+      window.location.href = `https://accounts.spotify.com/authorize?${params.toString()}`;
+    }
+    async function exchangeCodeForToken(code, pkceData) {
+      const body = new URLSearchParams({
+        client_id: pkceData.clientId,
+        grant_type: "authorization_code",
+        code,
+        redirect_uri: pkceData.redirectUri,
+        code_verifier: pkceData.verifier
+      }).toString();
+      const res = await gmRequest("POST", "https://accounts.spotify.com/api/token", {
+        "Content-Type": "application/x-www-form-urlencoded"
+      }, body);
+      let data = {};
+      try {
+        data = JSON.parse(res.responseText || "{}");
+      } catch (_) {
+      }
+      if (res.status < 200 || res.status >= 300 || !data.access_token) {
+        throw new Error(data.error_description || data.error || `HTTP ${res.status}`);
+      }
+      saveAuth({
+        access_token: data.access_token,
+        refresh_token: data.refresh_token || "",
+        token_type: data.token_type || "Bearer",
+        scope: String(data.scope || SPOTIFY_SCOPES),
+        expires_at: Date.now() + (Number(data.expires_in) || 3600) * 1e3
+      });
+    }
+    async function refreshAccessToken() {
+      if (runtime.refreshPromise) return runtime.refreshPromise;
+      runtime.refreshPromise = (async () => {
+        const auth = loadAuth();
+        const cfg = loadConfig();
+        if (!auth?.refresh_token || !cfg.clientId) {
+          throw new Error(tUtils("Sessão do Spotify expirada. Reconecte sua conta.", "Spotify session expired. Please reconnect."));
+        }
+        const body = new URLSearchParams({
+          grant_type: "refresh_token",
+          refresh_token: auth.refresh_token,
+          client_id: cfg.clientId
+        }).toString();
+        const res = await gmRequest("POST", "https://accounts.spotify.com/api/token", {
+          "Content-Type": "application/x-www-form-urlencoded"
+        }, body);
+        let data = {};
+        try {
+          data = JSON.parse(res.responseText || "{}");
+        } catch (_) {
+        }
+        if (res.status < 200 || res.status >= 300 || !data.access_token) {
+          if (res.status === 400 || res.status === 401) {
+            saveAuth(null);
+          }
+          throw new Error(data.error_description || data.error || `HTTP ${res.status}`);
+        }
+        return saveAuth({
+          access_token: data.access_token,
+          refresh_token: data.refresh_token || auth.refresh_token,
+          token_type: data.token_type || "Bearer",
+          scope: String(data.scope || auth.scope || ""),
+          expires_at: Date.now() + (Number(data.expires_in) || 3600) * 1e3
+        });
+      })();
+      try {
+        return await runtime.refreshPromise;
+      } finally {
+        runtime.refreshPromise = null;
+      }
+    }
+    async function ensureValidToken() {
+      const auth = loadAuth();
+      if (!auth?.access_token) return null;
+      if (Number(auth.expires_at) > Date.now() + 6e4) {
+        return auth.access_token;
+      }
+      const refreshed = await refreshAccessToken();
+      return refreshed?.access_token || null;
+    }
+    async function handleOAuthCallbackIfPresent() {
+      const qs = new URLSearchParams(window.location.search || "");
+      const code = qs.get("code");
+      const state = qs.get("state");
+      const error = qs.get("error");
+      if (!code && !error) return false;
+      const pkce = storeGet(KEYS2.PKCE, null);
+      if (!pkce || !pkce.verifier || state !== pkce.state) {
+        return false;
+      }
+      storeDel(KEYS2.PKCE);
+      try {
+        const cleanUrl = window.location.origin + window.location.pathname;
+        window.history.replaceState({}, document.title, cleanUrl);
+      } catch (_) {
+      }
+      saveUiState({ open: true, minimized: false });
+      if (error) {
+        setStatus(fmtUtils("Autorização negada no Spotify: {err}", "Spotify authorization denied: {err}", { err: error }), true);
+        return true;
+      }
+      try {
+        await exchangeCodeForToken(code, pkce);
+        setStatus(tUtils("Conta Spotify conectada com sucesso!", "Spotify account connected!"), false);
+      } catch (err) {
+        setStatus(fmtUtils("Erro ao autenticar no Spotify: {msg}", "Spotify auth failed: {msg}", { msg: err.message }), true);
+      }
+      return true;
+    }
+    async function spotifyApi(method, pathOrUrl, jsonBody = null, retried = false) {
+      const token = await ensureValidToken();
+      if (!token) {
+        throw new Error(tUtils("Conecte sua conta Spotify primeiro.", "Connect your Spotify account first."));
+      }
+      const url = /^https?:\/\//i.test(pathOrUrl) ? pathOrUrl : `https://api.spotify.com/v1${pathOrUrl}`;
+      const headers = {
+        Authorization: `Bearer ${token}`
+      };
+      let payload = null;
+      if (jsonBody !== null) {
+        headers["Content-Type"] = "application/json";
+        payload = JSON.stringify(jsonBody);
+      }
+      const res = await gmRequest(method, url, headers, payload);
+      if (res.status === 401 && !retried) {
+        await refreshAccessToken();
+        return spotifyApi(method, pathOrUrl, jsonBody, true);
+      }
+      if (res.status === 204 || res.status === 202) {
+        return null;
+      }
+      let data = null;
+      try {
+        data = res.responseText ? JSON.parse(res.responseText) : null;
+      } catch (_) {
+        data = null;
+      }
+      if (res.status < 200 || res.status >= 300) {
+        const reason = data?.error?.reason || "";
+        const rawMsg = data?.error?.message || `HTTP ${res.status}`;
+        if (reason === "NO_ACTIVE_DEVICE" || /no active device/i.test(rawMsg)) {
+          throw new Error(tUtils(
+            "Nenhum dispositivo ativo no Spotify. Abra o Spotify no PC, celular ou Web Player e selecione-o acima.",
+            "No active Spotify device. Open Spotify on Desktop, Mobile, or Web Player and pick it above."
+          ));
+        }
+        if (reason === "PREMIUM_REQUIRED" || /premium required/i.test(rawMsg)) {
+          throw new Error(tUtils(
+            "O controle remoto via API exige uma conta Spotify Premium.",
+            "Playback control via API requires a Spotify Premium account."
+          ));
+        }
+        const err = new Error(rawMsg);
+        err.status = res.status;
+        throw err;
+      }
+      return data;
+    }
+    async function loadProfile() {
+      try {
+        runtime.profile = await spotifyApi("GET", "/me");
+      } catch (_) {
+        runtime.profile = null;
+      }
+    }
+    async function loadDevices() {
+      try {
+        const data = await spotifyApi("GET", "/me/player/devices");
+        runtime.devices = Array.isArray(data?.devices) ? data.devices : [];
+        const ui = loadUiState();
+        const active = runtime.devices.find((d) => d.is_active);
+        if (active?.id) {
+          saveUiState({ selectedDeviceId: active.id });
+        } else if (ui.selectedDeviceId && !runtime.devices.some((d) => d.id === ui.selectedDeviceId)) {
+          saveUiState({ selectedDeviceId: runtime.devices[0]?.id || "" });
+        } else if (!ui.selectedDeviceId && runtime.devices[0]?.id) {
+          saveUiState({ selectedDeviceId: runtime.devices[0].id });
+        }
+      } catch (_) {
+        runtime.devices = [];
+      }
+    }
+    async function syncPlaybackState() {
+      try {
+        const data = await spotifyApi("GET", "/me/player");
+        runtime.playback = data || null;
+        runtime.lastPlaybackSyncAt = Date.now();
+        if (data?.device?.id) {
+          saveUiState({ selectedDeviceId: data.device.id });
+        }
+      } catch (_) {
+      }
+      updatePlaybackAreaOnly();
+    }
+    async function loadAllPlaylists() {
+      if (runtime.loadingPlaylists) return;
+      runtime.loadingPlaylists = true;
+      renderPanelContent();
+      const items = [];
+      let nextUrl = "/me/playlists?limit=50";
+      try {
+        while (nextUrl && items.length < 250) {
+          const page = await spotifyApi("GET", nextUrl);
+          if (Array.isArray(page?.items)) {
+            page.items.forEach((p) => {
+              if (p && p.id) items.push(p);
+            });
+          }
+          nextUrl = page?.next || null;
+        }
+        runtime.playlists = items;
+        setStatus(fmtUtils("{n} playlist(s) carregada(s).", "{n} playlist(s) loaded.", { n: items.length }), false);
+      } catch (err) {
+        setStatus(fmtUtils("Erro ao carregar playlists: {msg}", "Failed to load playlists: {msg}", { msg: err.message }), true);
+      } finally {
+        runtime.loadingPlaylists = false;
+        renderPanelContent();
+      }
+    }
+    function hasPlaylistWriteScope() {
+      const sc = String(loadAuth()?.scope || "");
+      return sc.includes("playlist-modify-public") || sc.includes("playlist-modify-private");
+    }
+    function canEditPlaylist(pl) {
+      if (!pl) return false;
+      if (pl.collaborative) return true;
+      if (!runtime.profile?.id || !pl.owner?.id) return true;
+      return String(pl.owner.id) === String(runtime.profile.id);
+    }
+    function getEditablePlaylists() {
+      return runtime.playlists.filter(canEditPlaylist);
+    }
+    function getTargetPlaylist() {
+      const editable = getEditablePlaylists();
+      const tid = String(runtime.targetPlaylistId || "");
+      if (tid) {
+        const byTarget = editable.find((p) => String(p.id) === tid);
+        if (byTarget) return byTarget;
+      }
+      if (runtime.selectedPlaylist && canEditPlaylist(runtime.selectedPlaylist)) {
+        return runtime.selectedPlaylist;
+      }
+      return editable[0] || null;
+    }
+    async function playlistItemsRequest(method, primaryPath, fallbackPath, body = null) {
+      try {
+        return await spotifyApi(method, primaryPath, body);
+      } catch (err) {
+        if (fallbackPath && (err?.status === 404 || err?.status === 400)) {
+          return await spotifyApi(method, fallbackPath, body);
+        }
+        throw err;
+      }
+    }
+    function handlePlaylistWriteError(err, actionLabel) {
+      if (err?.status === 403 && !hasPlaylistWriteScope()) {
+        setStatus(tUtils(
+          "Permissão de escrita ausente. Clique em Reconectar (aba Conta) para autorizar edição de playlists.",
+          "Write permission missing. Click Reconnect in Account tab to authorize playlist editing."
+        ), true);
+        return;
+      }
+      setStatus(fmtUtils("{act}: {msg}", "{act}: {msg}", { act: actionLabel, msg: err.message }), true);
+    }
+    async function openPlaylistTracks(playlist) {
+      runtime.selectedPlaylist = playlist;
+      runtime.loadingTracks = true;
+      runtime.playlistTracks = [];
+      runtime.tracksError = "";
+      runtime.editingPlaylistId = "";
+      if (canEditPlaylist(playlist)) {
+        runtime.targetPlaylistId = String(playlist.id);
+      }
+      saveUiState({ tab: "tracks" });
+      renderPanelContent();
+      try {
+        const collected = [];
+        let nextUrl = `/playlists/${encodeURIComponent(playlist.id)}/items?limit=100`;
+        while (nextUrl && collected.length < 300) {
+          const isFirst = nextUrl.startsWith("/playlists/");
+          const page = isFirst ? await playlistItemsRequest(
+            "GET",
+            nextUrl,
+            `/playlists/${encodeURIComponent(playlist.id)}/tracks?limit=100`
+          ) : await spotifyApi("GET", nextUrl);
+          if (Array.isArray(page?.items)) {
+            page.items.forEach((it) => {
+              const media = it?.item || it?.track;
+              if (media && media.uri && media.name) collected.push(media);
+            });
+          }
+          nextUrl = page?.next || null;
+        }
+        runtime.playlistTracks = collected;
+        setStatus("", false);
+      } catch (err) {
+        if (err?.status === 403) {
+          const msg403 = tUtils(
+            'Sem permissão para listar faixas desta playlist no Modo Desenvolvimento do Spotify (funciona em playlists criadas por você/colaborativas; mas "▶ Tocar tudo" funciona normal).',
+            'Spotify Dev Mode restricts listing tracks of playlists you do not own/collaborate on ("▶ Play all" still works).'
+          );
+          runtime.tracksError = msg403;
+          setStatus(msg403, true);
+        } else {
+          const msgErr = fmtUtils("Erro ao ler faixas: {msg}", "Failed to read tracks: {msg}", { msg: err.message });
+          runtime.tracksError = msgErr;
+          setStatus(msgErr, true);
+        }
+      } finally {
+        runtime.loadingTracks = false;
+        renderPanelContent();
+      }
+    }
+    async function createNewPlaylist(name, description = "", isPublic = false) {
+      const cleanName = String(name || "").trim();
+      if (!cleanName) {
+        setStatus(tUtils("Digite um nome para a playlist.", "Enter a playlist name."), true);
+        return;
+      }
+      try {
+        const created = await spotifyApi("POST", "/me/playlists", {
+          name: cleanName,
+          description: String(description || "").trim(),
+          public: Boolean(isPublic),
+          collaborative: false
+        });
+        if (created && created.id) {
+          runtime.playlists.unshift(created);
+          runtime.targetPlaylistId = String(created.id);
+          runtime.selectedPlaylist = created;
+          runtime.playlistTracks = [];
+          runtime.showCreatePlaylist = false;
+          setStatus(fmtUtils('Playlist "{name}" criada!', 'Playlist "{name}" created!', { name: created.name }), false);
+          renderPanelContent();
+        }
+      } catch (err) {
+        handlePlaylistWriteError(err, tUtils("Erro ao criar playlist", "Failed to create playlist"));
+      }
+    }
+    async function updatePlaylistDetails(playlistId, { name, description, isPublic }) {
+      const cleanName = String(name || "").trim();
+      if (!cleanName) {
+        setStatus(tUtils("O nome da playlist não pode ficar vazio.", "Playlist name cannot be empty."), true);
+        return;
+      }
+      try {
+        await spotifyApi("PUT", `/playlists/${encodeURIComponent(playlistId)}`, {
+          name: cleanName,
+          description: String(description || "").trim(),
+          public: Boolean(isPublic)
+        });
+        const applyPatch = (pl) => {
+          if (!pl || String(pl.id) !== String(playlistId)) return;
+          pl.name = cleanName;
+          pl.description = String(description || "").trim();
+          pl.public = Boolean(isPublic);
+        };
+        runtime.playlists.forEach(applyPatch);
+        applyPatch(runtime.selectedPlaylist);
+        runtime.editingPlaylistId = "";
+        setStatus(tUtils("Playlist atualizada!", "Playlist updated!"), false);
+        renderPanelContent();
+      } catch (err) {
+        handlePlaylistWriteError(err, tUtils("Erro ao editar playlist", "Failed to edit playlist"));
+      }
+    }
+    function adjustPlaylistCount(playlistId, delta) {
+      const pl = runtime.playlists.find((p) => String(p.id) === String(playlistId));
+      if (!pl) return;
+      if (pl.items && typeof pl.items.total === "number") {
+        pl.items.total = Math.max(0, pl.items.total + delta);
+      }
+      if (pl.tracks && typeof pl.tracks.total === "number") {
+        pl.tracks.total = Math.max(0, pl.tracks.total + delta);
+      }
+    }
+    async function addTrackToPlaylist(playlistId, trackUri, trackName = "") {
+      if (!playlistId) {
+        setStatus(tUtils("Selecione ou crie uma playlist sua antes de adicionar faixas.", "Select or create one of your playlists first."), true);
+        return;
+      }
+      if (!trackUri) return;
+      try {
+        const pid = encodeURIComponent(playlistId);
+        await playlistItemsRequest(
+          "POST",
+          `/playlists/${pid}/items`,
+          `/playlists/${pid}/tracks`,
+          { uris: [trackUri] }
+        );
+        adjustPlaylistCount(playlistId, 1);
+        const targetPl = runtime.playlists.find((p) => String(p.id) === String(playlistId));
+        const plLabel = targetPl?.name || tUtils("playlist", "playlist");
+        setStatus(fmtUtils('Adicionada em "{pl}"{tr}.', 'Added to "{pl}"{tr}.', {
+          pl: plLabel,
+          tr: trackName ? `: ${trackName}` : ""
+        }), false);
+        if (runtime.selectedPlaylist && String(runtime.selectedPlaylist.id) === String(playlistId)) {
+          await openPlaylistTracks(runtime.selectedPlaylist);
+        } else {
+          renderPanelContent();
+        }
+      } catch (err) {
+        handlePlaylistWriteError(err, tUtils("Erro ao adicionar música", "Failed to add track"));
+      }
+    }
+    async function removeTrackFromPlaylist(playlistId, trackUri) {
+      if (!playlistId || !trackUri) return;
+      try {
+        const pid = encodeURIComponent(playlistId);
+        try {
+          await spotifyApi("DELETE", `/playlists/${pid}/items`, {
+            items: [{ uri: trackUri }]
+          });
+        } catch (err) {
+          if (err?.status === 404 || err?.status === 400) {
+            await spotifyApi("DELETE", `/playlists/${pid}/tracks`, {
+              tracks: [{ uri: trackUri }]
+            });
+          } else {
+            throw err;
+          }
+        }
+        const before = runtime.playlistTracks.length;
+        runtime.playlistTracks = runtime.playlistTracks.filter((tr) => tr.uri !== trackUri);
+        const removed = Math.max(1, before - runtime.playlistTracks.length);
+        adjustPlaylistCount(playlistId, -removed);
+        setStatus(tUtils("Música removida da playlist.", "Track removed from playlist."), false);
+        renderPanelContent();
+      } catch (err) {
+        handlePlaylistWriteError(err, tUtils("Erro ao remover música", "Failed to remove track"));
+      }
+    }
+    async function runSearch(query) {
+      const q = String(query || "").trim();
+      runtime.searchQuery = q;
+      if (!q) {
+        runtime.searchResults = [];
+        renderPanelContent();
+        return;
+      }
+      runtime.loadingSearch = true;
+      renderPanelContent();
+      try {
+        const data = await spotifyApi("GET", `/search?type=track,playlist&limit=10&q=${encodeURIComponent(q)}`);
+        const tracks = (data?.tracks?.items || []).filter(Boolean).map((tr) => ({ kind: "track", item: tr }));
+        const pls = (data?.playlists?.items || []).filter(Boolean).map((pl) => ({ kind: "playlist", item: pl }));
+        runtime.searchResults = [...pls.slice(0, 6), ...tracks.slice(0, 10)];
+      } catch (err) {
+        setStatus(fmtUtils("Erro na busca: {msg}", "Search error: {msg}", { msg: err.message }), true);
+      } finally {
+        runtime.loadingSearch = false;
+        renderPanelContent();
+      }
+    }
+    function getPreferredDeviceId() {
+      const ui = loadUiState();
+      if (runtime.playback?.device?.id) return runtime.playback.device.id;
+      if (ui.selectedDeviceId && runtime.devices.some((d) => d.id === ui.selectedDeviceId)) {
+        return ui.selectedDeviceId;
+      }
+      const active = runtime.devices.find((d) => d.is_active);
+      return active?.id || runtime.devices[0]?.id || "";
+    }
+    async function resolveTargetDeviceId() {
+      let devId = getPreferredDeviceId();
+      if (!devId) {
+        await loadDevices();
+        devId = getPreferredDeviceId();
+      }
+      return devId;
+    }
+    async function playContextOrTrack(payload) {
+      try {
+        const devId = await resolveTargetDeviceId();
+        const qs = devId ? `?device_id=${encodeURIComponent(devId)}` : "";
+        await spotifyApi("PUT", `/me/player/play${qs}`, payload);
+        setStatus(tUtils("Reprodução iniciada!", "Playback started!"), false);
+        setTimeout(syncPlaybackState, 450);
+      } catch (err) {
+        setStatus(err.message, true);
+      }
+    }
+    async function togglePlayPause() {
+      try {
+        const isPlaying = Boolean(runtime.playback?.is_playing);
+        const devId = await resolveTargetDeviceId();
+        const qs = devId ? `?device_id=${encodeURIComponent(devId)}` : "";
+        if (isPlaying) {
+          await spotifyApi("PUT", `/me/player/pause${qs}`, {});
+          if (runtime.playback) runtime.playback.is_playing = false;
+        } else {
+          await spotifyApi("PUT", `/me/player/play${qs}`, {});
+          if (runtime.playback) runtime.playback.is_playing = true;
+        }
+        updatePlaybackAreaOnly();
+        setTimeout(syncPlaybackState, 450);
+      } catch (err) {
+        setStatus(err.message, true);
+      }
+    }
+    async function stepTrack(dir) {
+      try {
+        const devId = await resolveTargetDeviceId();
+        const qs = devId ? `?device_id=${encodeURIComponent(devId)}` : "";
+        await spotifyApi("POST", `/me/player/${dir === "prev" ? "previous" : "next"}${qs}`, {});
+        setTimeout(syncPlaybackState, 450);
+      } catch (err) {
+        setStatus(err.message, true);
+      }
+    }
+    async function toggleShuffle() {
+      try {
+        const nextState = !Boolean(runtime.playback?.shuffle_state);
+        const devId = await resolveTargetDeviceId();
+        const qs = `?state=${nextState ? "true" : "false"}${devId ? `&device_id=${encodeURIComponent(devId)}` : ""}`;
+        await spotifyApi("PUT", `/me/player/shuffle${qs}`, {});
+        if (runtime.playback) runtime.playback.shuffle_state = nextState;
+        updatePlaybackAreaOnly();
+      } catch (err) {
+        setStatus(err.message, true);
+      }
+    }
+    async function cycleRepeat() {
+      try {
+        const cur = ["off", "context", "track"].includes(runtime.playback?.repeat_state) ? runtime.playback.repeat_state : "off";
+        const nextState = cur === "off" ? "context" : cur === "context" ? "track" : "off";
+        const devId = await resolveTargetDeviceId();
+        const qs = `?state=${nextState}${devId ? `&device_id=${encodeURIComponent(devId)}` : ""}`;
+        await spotifyApi("PUT", `/me/player/repeat${qs}`, {});
+        if (runtime.playback) runtime.playback.repeat_state = nextState;
+        updatePlaybackAreaOnly();
+        const msg = nextState === "context" ? tUtils("🔁 Repetir: playlist atual.", "🔁 Repeat: current playlist.") : nextState === "track" ? tUtils("🔁1 Repetir: mesma música sem parar.", "🔁1 Repeat: current track.") : tUtils("Repetição desligada.", "Repeat turned off.");
+        setStatus(msg, false);
+      } catch (err) {
+        setStatus(err.message, true);
+      }
+    }
+    async function changeVolume(volPercent) {
+      const vol = Math.max(0, Math.min(100, Math.round(Number(volPercent) || 0)));
+      try {
+        const devId = await resolveTargetDeviceId();
+        const qs = `?volume_percent=${vol}${devId ? `&device_id=${encodeURIComponent(devId)}` : ""}`;
+        await spotifyApi("PUT", `/me/player/volume${qs}`, {});
+        if (runtime.playback?.device) runtime.playback.device.volume_percent = vol;
+      } catch (err) {
+        setStatus(err.message, true);
+      }
+    }
+    async function selectDevice(deviceId) {
+      if (!deviceId) return;
+      saveUiState({ selectedDeviceId: deviceId });
+      try {
+        await spotifyApi("PUT", "/me/player", {
+          device_ids: [deviceId],
+          play: Boolean(runtime.playback?.is_playing)
+        });
+        setStatus(tUtils("Dispositivo alterado!", "Device switched!"), false);
+        await loadDevices();
+        setTimeout(syncPlaybackState, 500);
+      } catch (err) {
+        setStatus(err.message, true);
+      }
+    }
+    async function bootstrapConnectedData() {
+      const auth = loadAuth();
+      if (!auth?.access_token) return;
+      await Promise.all([loadProfile(), loadDevices(), syncPlaybackState()]);
+      if (!runtime.playlists.length) {
+        await loadAllPlaylists();
+      } else {
+        renderPanelContent();
+      }
+    }
+    function formatDuration(ms) {
+      const totalSec = Math.max(0, Math.floor((Number(ms) || 0) / 1e3));
+      const m = Math.floor(totalSec / 60);
+      const s = totalSec % 60;
+      return `${m}:${String(s).padStart(2, "0")}`;
+    }
+    function getCurrentProgressMs() {
+      const pb = runtime.playback;
+      if (!pb || !pb.item) return 0;
+      const base = Number(pb.progress_ms) || 0;
+      if (!pb.is_playing || !runtime.lastPlaybackSyncAt) return base;
+      const elapsed = Date.now() - runtime.lastPlaybackSyncAt;
+      return Math.min(Number(pb.item.duration_ms) || base, base + Math.max(0, elapsed));
+    }
+    function injectOrUpdateStyles() {
+      const tema = obterTema();
+      const isDark = !tema.isLight;
+      const bgRoot = tema.bg || "#181b22";
+      const hdrBg = tema.headerBg || tema.surface || "#232732";
+      const surface = tema.surface || "#131722";
+      const cardBg = tema.card || "#1e2330";
+      const cardBorder = tema.cardBorder || "#2f364a";
+      const border = tema.border || "#3c4459";
+      const text = tema.text || "#f8fafc";
+      const muted = tema.muted || "#94a3b8";
+      const hdrText = tema.headerText || text;
+      let st = document.getElementById(STYLE_ID);
+      if (!st) {
+        st = document.createElement("style");
+        st.id = STYLE_ID;
+        (document.head || document.documentElement).appendChild(st);
+      }
+      st.textContent = `
+            #${SPOTIFY_WINDOW_ID} {
+                position: fixed;
+                bottom: 16px;
+                right: 16px;
+                z-index: 2147483646;
+                width: 390px;
+                max-width: calc(100vw - 24px);
+                max-height: 82vh;
+                background: ${bgRoot};
+                color: ${text};
+                border: 1px solid ${border};
+                border-radius: 12px;
+                box-shadow: 0 14px 36px rgba(0, 0, 0, 0.58);
+                display: flex;
+                flex-direction: column;
+                overflow: hidden;
+                font-family: "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
+                font-size: 12px;
+                box-sizing: border-box;
+                color-scheme: ${isDark ? "dark" : "light"};
+            }
+            #${SPOTIFY_WINDOW_ID} * { box-sizing: border-box; }
+            .pmsp-hdr {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 8px;
+                padding: 9px 12px;
+                background: ${hdrBg};
+                color: ${hdrText};
+                border-bottom: 1px solid ${cardBorder};
+                cursor: move;
+                user-select: none;
+            }
+            .pmsp-title-wrap {
+                display: flex;
+                align-items: center;
+                gap: 8px;
+                min-width: 0;
+            }
+            .pmsp-badge-dot {
+                width: 22px;
+                height: 22px;
+                border-radius: 999px;
+                background: ${SPOTIFY_GREEN};
+                color: #06210f;
+                font-weight: 800;
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                flex-shrink: 0;
+            }
+            .pmsp-hdr-btns { display: flex; gap: 6px; flex-shrink: 0; }
+            .pmsp-icon-btn {
+                width: 24px;
+                height: 24px;
+                border-radius: 6px;
+                border: 1px solid ${border};
+                background: ${cardBg};
+                color: ${text};
+                font-size: 13px;
+                font-weight: 700;
+                line-height: 1;
+                cursor: pointer;
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+            }
+            #${SPOTIFY_WINDOW_ID} #pmsp-btn-close {
+                background: ${isDark ? "#3a1f24" : "#fee2e2"};
+                color: ${isDark ? "#fecdd3" : "#991b1b"};
+                border-color: ${isDark ? "#7c3541" : "#fca5a5"};
+            }
+            .pmsp-body {
+                padding: 10px 12px;
+                display: flex;
+                flex-direction: column;
+                gap: 8px;
+                overflow-y: auto;
+                max-height: calc(82vh - 76px);
+            }
+            .pmsp-card {
+                background: ${cardBg};
+                border: 1px solid ${cardBorder};
+                border-radius: 8px;
+                padding: 8px 10px;
+                display: flex;
+                flex-direction: column;
+                gap: 6px;
+            }
+            .pmsp-btn-primary {
+                padding: 7px 11px;
+                border-radius: 7px;
+                border: none;
+                background: ${SPOTIFY_GREEN};
+                color: #052e16;
+                font-size: 11.5px;
+                font-weight: 800;
+                cursor: pointer;
+            }
+            .pmsp-btn-sec {
+                padding: 5px 9px;
+                border-radius: 6px;
+                border: 1px solid ${border};
+                background: ${surface};
+                color: ${text};
+                font-size: 11px;
+                font-weight: 700;
+                cursor: pointer;
+            }
+            .pmsp-input {
+                width: 100%;
+                padding: 6px 8px;
+                border-radius: 6px;
+                border: 1px solid ${border};
+                background: ${surface};
+                color: ${text};
+                font-size: 11.5px;
+                color-scheme: ${isDark ? "dark" : "light"};
+            }
+            .pmsp-input::placeholder {
+                color: ${muted};
+                opacity: 1;
+            }
+            #${SPOTIFY_WINDOW_ID} select,
+            #${SPOTIFY_WINDOW_ID} select.pmsp-input {
+                background-color: ${surface} !important;
+                color: ${text} !important;
+                color-scheme: ${isDark ? "dark" : "light"};
+            }
+            #${SPOTIFY_WINDOW_ID} select option {
+                background-color: ${bgRoot} !important;
+                color: ${text} !important;
+            }
+            #${SPOTIFY_WINDOW_ID} select option:checked,
+            #${SPOTIFY_WINDOW_ID} select option:hover {
+                background-color: ${cardBg} !important;
+                color: ${text} !important;
+            }
+            .pmsp-tabs {
+                display: grid;
+                grid-template-columns: repeat(4, 1fr);
+                gap: 4px;
+            }
+            .pmsp-tab {
+                padding: 5px 4px;
+                border-radius: 6px;
+                border: 1px solid ${cardBorder};
+                background: ${surface};
+                color: ${muted};
+                font-size: 10.5px;
+                font-weight: 700;
+                cursor: pointer;
+                text-align: center;
+            }
+            .pmsp-tab.active {
+                background: rgba(29, 185, 84, 0.16);
+                border-color: ${SPOTIFY_GREEN};
+                color: ${isDark ? "#86efac" : "#15803d"};
+            }
+            .pmsp-list {
+                display: flex;
+                flex-direction: column;
+                gap: 5px;
+                max-height: 220px;
+                overflow-y: auto;
+                padding-right: 2px;
+            }
+            .pmsp-row {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 8px;
+                padding: 6px 8px;
+                border-radius: 7px;
+                background: ${surface};
+                border: 1px solid ${cardBorder};
+            }
+            .pmsp-row-info {
+                display: flex;
+                align-items: center;
+                gap: 8px;
+                min-width: 0;
+                flex: 1;
+            }
+            .pmsp-cover {
+                width: 34px;
+                height: 34px;
+                border-radius: 5px;
+                background: ${cardBg};
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                flex-shrink: 0;
+                overflow: hidden;
+                font-size: 14px;
+            }
+            .pmsp-cover img {
+                width: 100%;
+                height: 100%;
+                object-fit: cover;
+            }
+            .pmsp-row-txt {
+                min-width: 0;
+                flex: 1;
+            }
+            .pmsp-row-name {
+                font-size: 11.5px;
+                font-weight: 700;
+                color: ${text};
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+            }
+            .pmsp-row-sub {
+                font-size: 10px;
+                color: ${muted};
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+            }
+            .pmsp-footer {
+                padding: 5px 12px;
+                border-top: 1px solid ${cardBorder};
+                text-align: center;
+                font-size: 10px;
+                font-weight: 600;
+                color: ${muted};
+                background: ${isDark ? bgRoot : surface};
+            }
+        `;
+    }
+    function spotifyLogoSvg(size = 14) {
+      return `<svg viewBox="0 0 24 24" width="${size}" height="${size}" aria-hidden="true" style="display:block;flex-shrink:0;"><circle cx="12" cy="12" r="11" fill="${SPOTIFY_GREEN}"/><path d="M6.8 9.2c3.5-1.1 7.6-.8 10.6.9M7.6 12.2c2.9-.8 6.2-.6 8.8.8M8.3 15c2.2-.6 4.8-.4 6.8.7" fill="none" stroke="#06210f" stroke-width="1.9" stroke-linecap="round"/></svg>`;
+    }
+    function coverHtml(images, altText = "") {
+      const imgUrl = Array.isArray(images) && images.length ? images[images.length - 1]?.url || images[0]?.url || "" : "";
+      if (!imgUrl) {
+        return '<span class="pmsp-cover">🎵</span>';
+      }
+      return `<span class="pmsp-cover"><img src="${escapeHtml(imgUrl)}" alt="${escapeHtml(altText)}" onerror="this.style.display='none';this.parentNode.textContent='🎵';"></span>`;
+    }
+    function updateStatusLineOnly() {
+      const root = document.getElementById(SPOTIFY_WINDOW_ID);
+      const stEl = root?.querySelector("#pmsp-status-line");
+      if (!stEl) return;
+      const tema = obterTema();
+      const isDark = !tema.isLight;
+      stEl.textContent = runtime.statusMsg || "";
+      stEl.style.color = runtime.statusIsErr ? isDark ? "#fca5a5" : "#b91c1c" : isDark ? "#86efac" : "#15803d";
+      stEl.style.display = runtime.statusMsg ? "block" : "none";
+    }
+    function renderNowPlayingHtml() {
+      const tema = obterTema();
+      const isDark = !tema.isLight;
+      const pb = runtime.playback;
+      const item = pb?.item || null;
+      const isPlaying = Boolean(pb?.is_playing);
+      const shuffle = Boolean(pb?.shuffle_state);
+      const repeat = ["context", "track"].includes(pb?.repeat_state) ? pb.repeat_state : "off";
+      const repeatLabelHtml = repeat === "track" ? '🔁<strong style="font-size:10px;margin-left:1px;">1</strong>' : "🔁";
+      const repeatStyle = repeat === "track" ? `background:${SPOTIFY_GREEN};border-color:${SPOTIFY_GREEN};color:#052e16;font-weight:800;` : repeat === "context" ? `border-color:${SPOTIFY_GREEN};color:${isDark ? "#86efac" : "#15803d"};background:rgba(29,185,84,0.18);` : "";
+      const repeatTitle = repeat === "track" ? tUtils("Repetindo música atual (clique para desligar)", "Repeating current track (click to turn off)") : repeat === "context" ? tUtils("Repetindo playlist (clique para repetir a mesma música)", "Repeating playlist (click to repeat current track)") : tUtils("Repetição desligada (clique para repetir playlist)", "Repeat off (click to repeat playlist)");
+      const vol = typeof pb?.device?.volume_percent === "number" ? pb.device.volume_percent : 70;
+      const curMs = getCurrentProgressMs();
+      const durMs = Number(item?.duration_ms) || 0;
+      const pct = durMs > 0 ? Math.min(100, Math.round(curMs / durMs * 100)) : 0;
+      const artists = Array.isArray(item?.artists) ? item.artists.map((a) => a.name).join(", ") : "";
+      const devOpts = runtime.devices.length ? runtime.devices.map((d) => `<option value="${escapeHtml(d.id)}" ${d.id === getPreferredDeviceId() ? "selected" : ""}>${escapeHtml(d.name)} (${escapeHtml(d.type)})</option>`).join("") : `<option value="">${escapeHtml(tUtils("Nenhum dispositivo ativo encontrado", "No active device found"))}</option>`;
+      return `
+            <div class="pmsp-card" style="border-left:3px solid ${SPOTIFY_GREEN};">
+                <div style="display:flex;align-items:center;gap:9px;">
+                    ${coverHtml(item?.album?.images, item?.name || "")}
+                    <div style="min-width:0;flex:1;">
+                        <div class="pmsp-row-name">${escapeHtml(item ? item.name : tUtils("Nada tocando no momento", "Nothing playing right now"))}</div>
+                        <div class="pmsp-row-sub">${escapeHtml(item ? artists : tUtils("Escolha uma playlist abaixo ou inicie no seu app Spotify.", "Pick a playlist below or start your Spotify app."))}</div>
+                    </div>
+                </div>
+                ${item ? `
+                    <div>
+                        <div style="height:4px;border-radius:999px;background:${tema.surface || "#131722"};overflow:hidden;">
+                            <div id="pmsp-prog-fill" style="height:100%;width:${pct}%;background:${SPOTIFY_GREEN};"></div>
+                        </div>
+                        <div style="display:flex;justify-content:space-between;font-size:9.5px;color:${tema.muted || "#94a3b8"};margin-top:2px;">
+                            <span id="pmsp-prog-cur">${formatDuration(curMs)}</span>
+                            <span>${formatDuration(durMs)}</span>
+                        </div>
+                    </div>
+                ` : ""}
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:5px;">
+                    <div style="display:flex;align-items:center;gap:4px;">
+                        <button type="button" class="pmsp-btn-sec" id="pmsp-btn-prev" title="${escapeHtml(tUtils("Anterior", "Previous"))}" style="padding:5px 7px;">⏮</button>
+                        <button type="button" class="pmsp-btn-primary" id="pmsp-btn-play" style="padding:6px 10px;">${isPlaying ? "⏸" : "▶"}</button>
+                        <button type="button" class="pmsp-btn-sec" id="pmsp-btn-next" title="${escapeHtml(tUtils("Próxima", "Next"))}" style="padding:5px 7px;">⏭</button>
+                        <button type="button" class="pmsp-btn-sec" id="pmsp-btn-shuffle" title="${escapeHtml(tUtils("Aleatório", "Shuffle"))}" style="padding:5px 7px;${shuffle ? `border-color:${SPOTIFY_GREEN};color:${isDark ? "#86efac" : "#15803d"};` : ""}">🔀</button>
+                        <button type="button" class="pmsp-btn-sec" id="pmsp-btn-repeat" title="${escapeHtml(repeatTitle)}" style="padding:5px 7px;${repeatStyle}">${repeatLabelHtml}</button>
+                        ${item?.uri ? `<button type="button" class="pmsp-btn-sec" id="pmsp-btn-add-current" title="${escapeHtml(tUtils("Salvar música atual na playlist alvo", "Save current track to target playlist"))}" style="padding:5px 7px;">➕</button>` : ""}
+                    </div>
+                    <div style="display:flex;align-items:center;gap:4px;min-width:80px;">
+                        <span style="font-size:11px;">🔊</span>
+                        <input type="range" id="pmsp-vol-range" min="0" max="100" value="${vol}" style="width:58px;accent-color:${SPOTIFY_GREEN};cursor:pointer;">
+                    </div>
+                </div>
+                <div style="display:flex;align-items:center;gap:5px;">
+                    <select id="pmsp-device-select" class="pmsp-input" style="padding:4px 6px;font-size:10.5px;">${devOpts}</select>
+                    <button type="button" class="pmsp-btn-sec" id="pmsp-btn-refresh-dev" title="${escapeHtml(tUtils("Atualizar dispositivos", "Refresh devices"))}">🔄</button>
+                </div>
+                ${runtime.devices.length === 0 ? `
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:10px;color:${isDark ? "#fcd34d" : "#b45309"};">
+                        <span>${escapeHtml(tUtils("Abra o Spotify no PC, celular ou Web Player.", "Open Spotify on Desktop, Mobile, or Web Player."))}</span>
+                        <a href="https://open.spotify.com" target="_blank" rel="noopener noreferrer" style="color:${isDark ? "#86efac" : "#15803d"};font-weight:700;white-space:nowrap;">open.spotify.com ↗</a>
+                    </div>
+                ` : ""}
+            </div>
+        `;
+    }
+    function updatePlaybackAreaOnly() {
+      const root = document.getElementById(SPOTIFY_WINDOW_ID);
+      const area = root?.querySelector("#pmsp-now-playing-area");
+      if (!area) return;
+      area.innerHTML = renderNowPlayingHtml();
+      bindNowPlayingEvents(area);
+    }
+    function updateProgressTickOnly() {
+      const root = document.getElementById(SPOTIFY_WINDOW_ID);
+      if (!root || !runtime.playback?.is_playing || !runtime.playback?.item) return;
+      const curEl = root.querySelector("#pmsp-prog-cur");
+      const fillEl = root.querySelector("#pmsp-prog-fill");
+      const curMs = getCurrentProgressMs();
+      const durMs = Number(runtime.playback.item.duration_ms) || 0;
+      if (curEl) curEl.textContent = formatDuration(curMs);
+      if (fillEl && durMs > 0) {
+        fillEl.style.width = `${Math.min(100, Math.round(curMs / durMs * 100))}%`;
+      }
+    }
+    function bindNowPlayingEvents(area) {
+      area.querySelector("#pmsp-btn-play")?.addEventListener("click", togglePlayPause);
+      area.querySelector("#pmsp-btn-prev")?.addEventListener("click", () => stepTrack("prev"));
+      area.querySelector("#pmsp-btn-next")?.addEventListener("click", () => stepTrack("next"));
+      area.querySelector("#pmsp-btn-shuffle")?.addEventListener("click", toggleShuffle);
+      area.querySelector("#pmsp-btn-repeat")?.addEventListener("click", cycleRepeat);
+      area.querySelector("#pmsp-btn-add-current")?.addEventListener("click", () => {
+        const tr = runtime.playback?.item;
+        if (!tr?.uri) return;
+        const target = getTargetPlaylist();
+        addTrackToPlaylist(target?.id || "", tr.uri, tr.name);
+      });
+      area.querySelector("#pmsp-btn-refresh-dev")?.addEventListener("click", async () => {
+        await loadDevices();
+        await syncPlaybackState();
+      });
+      area.querySelector("#pmsp-device-select")?.addEventListener("change", (e) => {
+        selectDevice(e.target.value);
+      });
+      area.querySelector("#pmsp-vol-range")?.addEventListener("change", (e) => {
+        changeVolume(e.target.value);
+      });
+    }
+    function renderSetupHtml() {
+      const cfg = loadConfig();
+      const suggestedUri = getDefaultRedirectUri();
+      const tema = obterTema();
+      const isDark = !tema.isLight;
+      return `
+            <div class="pmsp-card" style="border-left:3px solid ${SPOTIFY_GREEN};">
+                <div style="font-weight:800;font-size:12px;color:${isDark ? "#86efac" : "#15803d"};">🎧 ${escapeHtml(tUtils("Conectar sua conta Spotify", "Connect your Spotify account"))}</div>
+                <div style="font-size:10.5px;color:${tema.text || "#cbd5e1"};line-height:1.45;">
+                    ${escapeHtml(tUtils(
+        "Para listar suas playlists reais e controlar o Spotify sem cortar a música ao mudar de página (requer Spotify Premium):",
+        "To load your account playlists and control Spotify without cutting playback across page loads (requires Spotify Premium):"
+      ))}
+                </div>
+                <div style="font-size:10.5px;color:${tema.muted || "#94a3b8"};line-height:1.45;background:${tema.surface || "#131722"};padding:7px 8px;border-radius:6px;border:1px solid ${tema.cardBorder || "#262e42"};">
+                    <div>1. ${escapeHtml(tUtils("Acesse", "Open"))} <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener noreferrer" style="color:${isDark ? "#86efac" : "#15803d"};font-weight:700;">developer.spotify.com/dashboard ↗</a> ${escapeHtml(tUtils("e clique em Create app.", "and click Create app."))}</div>
+                    <div>2. ${escapeHtml(tUtils("Em Redirect URIs, adicione exatamente:", "Under Redirect URIs, add exactly:"))}</div>
+                    <div style="display:flex;gap:4px;margin:4px 0;">
+                        <input type="text" id="pmsp-setup-uri" class="pmsp-input" value="${escapeHtml(cfg.redirectUri || suggestedUri)}" style="font-size:10px;padding:4px 6px;">
+                        <button type="button" class="pmsp-btn-sec" id="pmsp-copy-uri" style="white-space:nowrap;">📋</button>
+                    </div>
+                    <div>3. ${escapeHtml(tUtils('Marque "Web API", copie o Client ID e cole abaixo:', 'Check "Web API", copy the Client ID, and paste below:'))}</div>
+                </div>
+                <label style="display:flex;flex-direction:column;gap:3px;">
+                    <span style="font-size:10.5px;font-weight:700;color:${tema.text || "#cbd5e1"};">Client ID</span>
+                    <input type="text" id="pmsp-setup-clientid" class="pmsp-input" placeholder="Ex: 4f1a2b3c4d5e..." value="${escapeHtml(cfg.clientId)}">
+                </label>
+                <button type="button" class="pmsp-btn-primary" id="pmsp-btn-connect">🔗 ${escapeHtml(tUtils("Conectar ao Spotify", "Connect to Spotify"))}</button>
+            </div>
+        `;
+    }
+    function renderWriteScopeHintHtml() {
+      if (hasPlaylistWriteScope()) return "";
+      const tema = obterTema();
+      const isDark = !tema.isLight;
+      return `
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;background:rgba(245,158,11,0.12);border:1px solid rgba(245,158,11,0.35);border-radius:6px;padding:5px 7px;font-size:10px;color:${isDark ? "#fcd34d" : "#b45309"};">
+                <span>🔒 ${escapeHtml(tUtils("Reconecte 1x para liberar criar/editar playlists.", "Reconnect once to allow playlist editing."))}</span>
+                <button type="button" class="pmsp-btn-sec" data-pmsp-reauth="1" style="padding:3px 7px;font-size:10px;white-space:nowrap;">🔄 ${escapeHtml(tUtils("Reconectar", "Reconnect"))}</button>
+            </div>
+        `;
+    }
+    function renderPlaylistsTabHtml() {
+      const tema = obterTema();
+      const isDark = !tema.isLight;
+      const pinned = loadPinnedIds();
+      const term = runtime.playlistsFilter.trim().toLowerCase();
+      const sorted = [...runtime.playlists].sort((a, b) => {
+        const pa = pinned.includes(String(a.id)) ? 1 : 0;
+        const pb = pinned.includes(String(b.id)) ? 1 : 0;
+        if (pa !== pb) return pb - pa;
+        return 0;
+      });
+      const filtered = term ? sorted.filter((p) => String(p.name || "").toLowerCase().includes(term)) : sorted;
+      const rowsHtml = runtime.loadingPlaylists ? `<div style="text-align:center;color:${tema.muted || "#94a3b8"};padding:14px;">⏳ ${escapeHtml(tUtils("Carregando playlists...", "Loading playlists..."))}</div>` : filtered.length ? filtered.map((pl) => {
+        const isPinned = pinned.includes(String(pl.id));
+        const totalTracks = pl.items?.total ?? pl.tracks?.total ?? 0;
+        const owner = pl.owner?.display_name || "";
+        return `
+                        <div class="pmsp-row">
+                            <div class="pmsp-row-info" data-open-pl="${escapeHtml(pl.id)}" style="cursor:pointer;" title="${escapeHtml(tUtils("Abrir faixas da playlist", "View playlist tracks"))}">
+                                ${coverHtml(pl.images, pl.name)}
+                                <div class="pmsp-row-txt">
+                                    <div class="pmsp-row-name">${isPinned ? "📌 " : ""}${escapeHtml(pl.name)}</div>
+                                    <div class="pmsp-row-sub">${fmtUtils("{n} faixas", "{n} tracks", { n: totalTracks })}${owner ? ` · ${escapeHtml(owner)}` : ""}</div>
+                                </div>
+                            </div>
+                            <div style="display:flex;gap:4px;flex-shrink:0;">
+                                <button type="button" class="pmsp-btn-sec" data-pin-pl="${escapeHtml(pl.id)}" title="${escapeHtml(tUtils("Fixar no topo", "Pin on top"))}">${isPinned ? "★" : "☆"}</button>
+                                <button type="button" class="pmsp-btn-primary" data-play-uri="${escapeHtml(pl.uri)}" style="padding:5px 8px;">▶</button>
+                            </div>
+                        </div>
+                    `;
+      }).join("") : `<div style="text-align:center;color:${tema.muted || "#94a3b8"};padding:12px;">${escapeHtml(tUtils("Nenhuma playlist encontrada.", "No playlists found."))}</div>`;
+      const createFormHtml = runtime.showCreatePlaylist ? `
+            <div style="background:${tema.surface || "#131722"};border:1px solid ${tema.cardBorder || "#2e3548"};border-radius:7px;padding:8px;display:flex;flex-direction:column;gap:6px;">
+                <div style="font-weight:700;font-size:11px;color:${isDark ? "#86efac" : "#15803d"};">➕ ${escapeHtml(tUtils("Nova playlist", "New playlist"))}</div>
+                <input type="text" id="pmsp-new-pl-name" class="pmsp-input" placeholder="${escapeHtml(tUtils("Nome da playlist", "Playlist name"))}" maxlength="100">
+                <input type="text" id="pmsp-new-pl-desc" class="pmsp-input" placeholder="${escapeHtml(tUtils("Descrição (opcional)", "Description (optional)"))}" maxlength="300">
+                <label style="display:flex;align-items:center;gap:6px;font-size:10.5px;color:${tema.text || "#cbd5e1"};cursor:pointer;">
+                    <input type="checkbox" id="pmsp-new-pl-public">
+                    <span>${escapeHtml(tUtils("Playlist pública (desmarcado = privada)", "Public playlist (unchecked = private)"))}</span>
+                </label>
+                <div style="display:flex;gap:6px;">
+                    <button type="button" class="pmsp-btn-primary" id="pmsp-btn-create-pl" style="flex:1;">✓ ${escapeHtml(tUtils("Criar", "Create"))}</button>
+                    <button type="button" class="pmsp-btn-sec" id="pmsp-btn-cancel-create">${escapeHtml(tUtils("Cancelar", "Cancel"))}</button>
+                </div>
+            </div>
+        ` : "";
+      return `
+            <div class="pmsp-card">
+                ${renderWriteScopeHintHtml()}
+                <div style="display:flex;gap:5px;">
+                    <input type="search" id="pmsp-pl-filter" class="pmsp-input" placeholder="🔍 ${escapeHtml(tUtils("Filtrar suas playlists...", "Filter your playlists..."))}" value="${escapeHtml(runtime.playlistsFilter)}">
+                    <button type="button" class="pmsp-btn-sec" id="pmsp-btn-toggle-create" title="${escapeHtml(tUtils("Criar nova playlist", "Create new playlist"))}" style="white-space:nowrap;">➕ ${escapeHtml(tUtils("Nova", "New"))}</button>
+                    <button type="button" class="pmsp-btn-sec" id="pmsp-btn-reload-pl" title="${escapeHtml(tUtils("Recarregar playlists", "Reload playlists"))}">🔄</button>
+                </div>
+                ${createFormHtml}
+                <div class="pmsp-list">${rowsHtml}</div>
+            </div>
+        `;
+    }
+    function renderTracksTabHtml() {
+      const tema = obterTema();
+      const isDark = !tema.isLight;
+      const pl = runtime.selectedPlaylist;
+      if (!pl) {
+        return `<div class="pmsp-card" style="text-align:center;color:${tema.muted || "#94a3b8"};padding:14px;">${escapeHtml(tUtils("Clique no nome de qualquer playlist na aba Playlists para ver, editar ou remover faixas.", "Click any playlist name in Playlists to browse, edit, or remove tracks."))}</div>`;
+      }
+      const editable = canEditPlaylist(pl);
+      const isEditing = editable && runtime.editingPlaylistId === String(pl.id);
+      const rows = runtime.loadingTracks ? `<div style="text-align:center;color:${tema.muted || "#94a3b8"};padding:14px;">⏳ ${escapeHtml(tUtils("Carregando faixas...", "Loading tracks..."))}</div>` : runtime.playlistTracks.length ? runtime.playlistTracks.map((tr, idx) => {
+        const art = Array.isArray(tr.artists) ? tr.artists.map((a) => a.name).join(", ") : tr.show?.publisher || "";
+        const imgs = tr.album?.images || tr.images || tr.show?.images;
+        return `
+                        <div class="pmsp-row">
+                            <div class="pmsp-row-info">
+                                ${coverHtml(imgs, tr.name)}
+                                <div class="pmsp-row-txt">
+                                    <div class="pmsp-row-name">${idx + 1}. ${escapeHtml(tr.name)}</div>
+                                    <div class="pmsp-row-sub">${escapeHtml(art)} · ${formatDuration(tr.duration_ms)}</div>
+                                </div>
+                            </div>
+                            <div style="display:flex;gap:4px;flex-shrink:0;">
+                                <button type="button" class="pmsp-btn-primary" data-play-pl-ctx="${escapeHtml(pl.uri)}" data-play-offset="${idx}" style="padding:5px 8px;">▶</button>
+                                ${editable ? `<button type="button" class="pmsp-btn-sec" data-del-track-uri="${escapeHtml(tr.uri)}" title="${escapeHtml(tUtils("Remover da playlist", "Remove from playlist"))}" style="padding:5px 7px;border-color:#7f1d1d;color:${isDark ? "#fecaca" : "#b91c1c"};">✕</button>` : ""}
+                            </div>
+                        </div>
+                    `;
+      }).join("") : `<div style="text-align:center;color:${runtime.tracksError ? isDark ? "#fca5a5" : "#b91c1c" : tema.muted || "#94a3b8"};padding:12px;line-height:1.4;">${escapeHtml(runtime.tracksError || tUtils("Lista vazia ou indisponível.", "Empty or unavailable track list."))}</div>`;
+      const editFormHtml = isEditing ? `
+            <div style="background:${tema.surface || "#131722"};border:1px solid ${tema.cardBorder || "#2e3548"};border-radius:7px;padding:8px;display:flex;flex-direction:column;gap:6px;">
+                <input type="text" id="pmsp-edit-pl-name" class="pmsp-input" value="${escapeHtml(pl.name || "")}" placeholder="${escapeHtml(tUtils("Nome da playlist", "Playlist name"))}" maxlength="100">
+                <input type="text" id="pmsp-edit-pl-desc" class="pmsp-input" value="${escapeHtml(pl.description || "")}" placeholder="${escapeHtml(tUtils("Descrição (opcional)", "Description (optional)"))}" maxlength="300">
+                <label style="display:flex;align-items:center;gap:6px;font-size:10.5px;color:${tema.text || "#cbd5e1"};cursor:pointer;">
+                    <input type="checkbox" id="pmsp-edit-pl-public" ${pl.public ? "checked" : ""}>
+                    <span>${escapeHtml(tUtils("Playlist pública", "Public playlist"))}</span>
+                </label>
+                <div style="display:flex;gap:6px;">
+                    <button type="button" class="pmsp-btn-primary" id="pmsp-btn-save-pl-edit" style="flex:1;">✓ ${escapeHtml(tUtils("Salvar", "Save"))}</button>
+                    <button type="button" class="pmsp-btn-sec" id="pmsp-btn-cancel-edit-pl">${escapeHtml(tUtils("Cancelar", "Cancel"))}</button>
+                </div>
+            </div>
+        ` : "";
+      return `
+            <div class="pmsp-card">
+                ${editable ? renderWriteScopeHintHtml() : ""}
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+                    <strong style="font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">📀 ${escapeHtml(pl.name)}</strong>
+                    <div style="display:flex;gap:4px;flex-shrink:0;">
+                        ${editable ? `<button type="button" class="pmsp-btn-sec" id="pmsp-btn-toggle-edit-pl" title="${escapeHtml(tUtils("Editar nome/descrição", "Edit details"))}" style="padding:4px 7px;">✏️</button>` : ""}
+                        ${editable ? `<button type="button" class="pmsp-btn-sec" id="pmsp-btn-goto-search" title="${escapeHtml(tUtils("Buscar músicas para adicionar nesta playlist", "Search tracks to add to this playlist"))}" style="padding:4px 7px;">➕</button>` : ""}
+                        <button type="button" class="pmsp-btn-primary" data-play-uri="${escapeHtml(pl.uri)}" style="padding:4px 8px;">▶ ${escapeHtml(tUtils("Tocar tudo", "Play all"))}</button>
+                    </div>
+                </div>
+                ${editFormHtml}
+                <div class="pmsp-list">${rows}</div>
+            </div>
+        `;
+    }
+    function renderSearchTabHtml() {
+      const tema = obterTema();
+      const editable = getEditablePlaylists();
+      const target = getTargetPlaylist();
+      const targetOpts = editable.length ? editable.map((pl) => `<option value="${escapeHtml(pl.id)}" ${target && String(pl.id) === String(target.id) ? "selected" : ""}>${escapeHtml(pl.name)}</option>`).join("") : `<option value="">${escapeHtml(tUtils("Nenhuma playlist editável carregada", "No editable playlists loaded"))}</option>`;
+      const rows = runtime.loadingSearch ? `<div style="text-align:center;color:${tema.muted || "#94a3b8"};padding:14px;">⏳ ${escapeHtml(tUtils("Buscando...", "Searching..."))}</div>` : runtime.searchResults.length ? runtime.searchResults.map((res) => {
+        if (res.kind === "playlist") {
+          const pl = res.item;
+          return `
+                            <div class="pmsp-row">
+                                <div class="pmsp-row-info" data-open-pl="${escapeHtml(pl.id)}" style="cursor:pointer;">
+                                    ${coverHtml(pl.images, pl.name)}
+                                    <div class="pmsp-row-txt">
+                                        <div class="pmsp-row-name">📂 ${escapeHtml(pl.name)}</div>
+                                        <div class="pmsp-row-sub">${escapeHtml(tUtils("Playlist", "Playlist"))} · ${escapeHtml(pl.owner?.display_name || "")}</div>
+                                    </div>
+                                </div>
+                                <button type="button" class="pmsp-btn-primary" data-play-uri="${escapeHtml(pl.uri)}" style="padding:5px 8px;">▶</button>
+                            </div>
+                        `;
+        }
+        const tr = res.item;
+        const art = Array.isArray(tr.artists) ? tr.artists.map((a) => a.name).join(", ") : "";
+        return `
+                        <div class="pmsp-row">
+                            <div class="pmsp-row-info">
+                                ${coverHtml(tr.album?.images, tr.name)}
+                                <div class="pmsp-row-txt">
+                                    <div class="pmsp-row-name">🎵 ${escapeHtml(tr.name)}</div>
+                                    <div class="pmsp-row-sub">${escapeHtml(art)} · ${formatDuration(tr.duration_ms)}</div>
+                                </div>
+                            </div>
+                            <div style="display:flex;gap:4px;flex-shrink:0;">
+                                <button type="button" class="pmsp-btn-sec" data-add-track-uri="${escapeHtml(tr.uri)}" data-add-track-name="${escapeHtml(tr.name)}" title="${escapeHtml(tUtils("Adicionar à playlist selecionada acima", "Add to playlist selected above"))}" style="padding:5px 7px;">➕</button>
+                                <button type="button" class="pmsp-btn-primary" data-play-track="${escapeHtml(tr.uri)}" style="padding:5px 8px;">▶</button>
+                            </div>
+                        </div>
+                    `;
+      }).join("") : `<div style="text-align:center;color:${tema.muted || "#94a3b8"};padding:12px;">${escapeHtml(tUtils("Digite o nome de uma música, artista ou playlist.", "Type a song, artist, or playlist name."))}</div>`;
+      return `
+            <div class="pmsp-card">
+                ${renderWriteScopeHintHtml()}
+                <div style="display:flex;gap:5px;">
+                    <input type="search" id="pmsp-search-input" class="pmsp-input" placeholder="🔍 ${escapeHtml(tUtils("Buscar no Spotify...", "Search Spotify..."))}" value="${escapeHtml(runtime.searchQuery)}">
+                    <button type="button" class="pmsp-btn-primary" id="pmsp-btn-search">${escapeHtml(tUtils("Ir", "Go"))}</button>
+                </div>
+                <div style="display:flex;align-items:center;gap:6px;font-size:10.5px;color:${tema.muted || "#94a3b8"};">
+                    <span style="white-space:nowrap;">➕ ${escapeHtml(tUtils("Salvar em:", "Save to:"))}</span>
+                    <select id="pmsp-target-pl" class="pmsp-input" style="padding:4px 6px;font-size:10.5px;">${targetOpts}</select>
+                </div>
+                <div class="pmsp-list">${rows}</div>
+            </div>
+        `;
+    }
+    function renderConfigTabHtml() {
+      const tema = obterTema();
+      const isDark = !tema.isLight;
+      const cfg = loadConfig();
+      const prof = runtime.profile;
+      const isFree = prof && prof.product && String(prof.product).toLowerCase() !== "premium";
+      const writeOk = hasPlaylistWriteScope();
+      return `
+            <div class="pmsp-card">
+                <div style="font-weight:700;font-size:11.5px;">👤 ${escapeHtml(prof?.display_name || tUtils("Conta conectada", "Connected account"))} ${prof?.product ? `<span style="color:${isFree ? isDark ? "#fca5a5" : "#b91c1c" : isDark ? "#86efac" : "#15803d"};">(${escapeHtml(prof.product)})</span>` : ""}</div>
+                ${isFree ? `<div style="font-size:10px;color:${isDark ? "#fca5a5" : "#b91c1c"};">⚠️ ${escapeHtml(tUtils("Sua conta parece ser Free. O controle remoto via API exige Spotify Premium.", "Your account appears to be Free. Remote playback control requires Spotify Premium."))}</div>` : ""}
+                <div style="font-size:10px;color:${writeOk ? isDark ? "#86efac" : "#15803d" : isDark ? "#fcd34d" : "#b45309"};">${writeOk ? `✓ ${escapeHtml(tUtils("Permissão para criar/editar playlists ativa.", "Playlist write permission active."))}` : `🔒 ${escapeHtml(tUtils("Reconecte para liberar criar/editar playlists.", "Reconnect to authorize playlist editing."))}`}</div>
+                <div style="font-size:10px;color:${tema.muted || "#94a3b8"};word-break:break-all;">Client ID: ${escapeHtml(cfg.clientId || "—")}</div>
+                <div style="font-size:10px;color:${tema.muted || "#94a3b8"};word-break:break-all;">Redirect URI: ${escapeHtml(cfg.redirectUri || "—")}</div>
+                <div style="display:flex;gap:6px;margin-top:4px;">
+                    <button type="button" class="pmsp-btn-sec" id="pmsp-btn-reconnect" style="flex:1;">🔄 ${escapeHtml(tUtils("Reconectar", "Reconnect"))}</button>
+                    <button type="button" class="pmsp-btn-sec" id="pmsp-btn-logout" style="flex:1;border-color:#7f1d1d;color:${isDark ? "#fecaca" : "#b91c1c"};">🔌 ${escapeHtml(tUtils("Desconectar", "Disconnect"))}</button>
+                </div>
+            </div>
+        `;
+    }
+    function bindListButtons(scopeEl) {
+      scopeEl.querySelectorAll("[data-play-uri]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          playContextOrTrack({ context_uri: btn.getAttribute("data-play-uri") });
+        });
+      });
+      scopeEl.querySelectorAll("[data-play-track]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          playContextOrTrack({ uris: [btn.getAttribute("data-play-track")] });
+        });
+      });
+      scopeEl.querySelectorAll("[data-play-pl-ctx]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const uri = btn.getAttribute("data-play-pl-ctx");
+          const offset = parseInt(btn.getAttribute("data-play-offset") || "0", 10) || 0;
+          playContextOrTrack({ context_uri: uri, offset: { position: offset } });
+        });
+      });
+      scopeEl.querySelectorAll("[data-add-track-uri]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const uri = btn.getAttribute("data-add-track-uri");
+          const name = btn.getAttribute("data-add-track-name") || "";
+          const target = getTargetPlaylist();
+          addTrackToPlaylist(target?.id || "", uri, name);
+        });
+      });
+      scopeEl.querySelectorAll("[data-del-track-uri]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const uri = btn.getAttribute("data-del-track-uri");
+          const pid = String(runtime.selectedPlaylist?.id || "");
+          removeTrackFromPlaylist(pid, uri);
+        });
+      });
+      scopeEl.querySelectorAll("[data-pin-pl]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          togglePinnedId(btn.getAttribute("data-pin-pl"));
+          renderPanelContent();
+        });
+      });
+      scopeEl.querySelectorAll("[data-open-pl]").forEach((row) => {
+        row.addEventListener("click", () => {
+          const pid = row.getAttribute("data-open-pl");
+          const pl = runtime.playlists.find((p) => String(p.id) === String(pid)) || runtime.searchResults.find((r) => r.kind === "playlist" && String(r.item.id) === String(pid))?.item;
+          if (pl) openPlaylistTracks(pl);
+        });
+      });
+    }
+    function renderPanelContent() {
+      const root = document.getElementById(SPOTIFY_WINDOW_ID);
+      if (!root) return;
+      const ui = loadUiState();
+      const tema = obterTema();
+      const isDark = !tema.isLight;
+      const bodyEl = root.querySelector(".pmsp-body");
+      if (!bodyEl) return;
+      bodyEl.style.display = ui.minimized ? "none" : "flex";
+      const footerEl = root.querySelector(".pmsp-footer");
+      if (footerEl) footerEl.textContent = tUtils("Criado por Arcilio", "Created by Arcilio");
+      const auth = loadAuth();
+      if (!auth?.access_token) {
+        bodyEl.innerHTML = `
+                ${renderSetupHtml()}
+                <div id="pmsp-status-line" style="font-size:10.5px;display:${runtime.statusMsg ? "block" : "none"};color:${runtime.statusIsErr ? isDark ? "#fca5a5" : "#b91c1c" : isDark ? "#86efac" : "#15803d"};">${escapeHtml(runtime.statusMsg)}</div>
+            `;
+        bodyEl.querySelector("#pmsp-copy-uri")?.addEventListener("click", () => {
+          const inp = bodyEl.querySelector("#pmsp-setup-uri");
+          const val = String(inp?.value || getDefaultRedirectUri()).trim();
+          saveConfig({ redirectUri: val });
+          try {
+            navigator.clipboard?.writeText(val);
+          } catch (_) {
+          }
+          setStatus(tUtils("Redirect URI copiada!", "Redirect URI copied!"), false);
+        });
+        bodyEl.querySelector("#pmsp-btn-connect")?.addEventListener("click", () => {
+          const cid = String(bodyEl.querySelector("#pmsp-setup-clientid")?.value || "").trim();
+          const ruri = String(bodyEl.querySelector("#pmsp-setup-uri")?.value || getDefaultRedirectUri()).trim();
+          saveConfig({ clientId: cid, redirectUri: ruri });
+          startSpotifyLogin();
+        });
+        return;
+      }
+      let tabHtml = "";
+      if (ui.tab === "playlists") tabHtml = renderPlaylistsTabHtml();
+      else if (ui.tab === "tracks") tabHtml = renderTracksTabHtml();
+      else if (ui.tab === "search") tabHtml = renderSearchTabHtml();
+      else tabHtml = renderConfigTabHtml();
+      bodyEl.innerHTML = `
+            <div id="pmsp-now-playing-area">${renderNowPlayingHtml()}</div>
+            <div class="pmsp-tabs">
+                <button type="button" class="pmsp-tab ${ui.tab === "playlists" ? "active" : ""}" data-pmsp-tab="playlists">🎵 ${escapeHtml(tUtils("Playlists", "Playlists"))}</button>
+                <button type="button" class="pmsp-tab ${ui.tab === "tracks" ? "active" : ""}" data-pmsp-tab="tracks">📀 ${escapeHtml(tUtils("Faixas", "Tracks"))}</button>
+                <button type="button" class="pmsp-tab ${ui.tab === "search" ? "active" : ""}" data-pmsp-tab="search">🔍 ${escapeHtml(tUtils("Buscar", "Search"))}</button>
+                <button type="button" class="pmsp-tab ${ui.tab === "config" ? "active" : ""}" data-pmsp-tab="config">⚙️ ${escapeHtml(tUtils("Conta", "Account"))}</button>
+            </div>
+            <div id="pmsp-tab-content">${tabHtml}</div>
+            <div id="pmsp-status-line" style="font-size:10.5px;display:${runtime.statusMsg ? "block" : "none"};color:${runtime.statusIsErr ? isDark ? "#fca5a5" : "#b91c1c" : isDark ? "#86efac" : "#15803d"};">${escapeHtml(runtime.statusMsg)}</div>
+        `;
+      bindNowPlayingEvents(bodyEl.querySelector("#pmsp-now-playing-area"));
+      bodyEl.querySelectorAll("[data-pmsp-tab]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          saveUiState({ tab: btn.getAttribute("data-pmsp-tab") });
+          renderPanelContent();
+        });
+      });
+      bodyEl.querySelector("#pmsp-pl-filter")?.addEventListener("input", (e) => {
+        runtime.playlistsFilter = e.target.value;
+        const listWrap = bodyEl.querySelector("#pmsp-tab-content .pmsp-list");
+        if (!listWrap) return;
+        const tmp = document.createElement("div");
+        tmp.innerHTML = renderPlaylistsTabHtml();
+        const novoList = tmp.querySelector(".pmsp-list");
+        if (novoList) {
+          listWrap.replaceWith(novoList);
+          bindListButtons(bodyEl);
+        }
+      });
+      bodyEl.querySelector("#pmsp-btn-reload-pl")?.addEventListener("click", loadAllPlaylists);
+      bodyEl.querySelector("#pmsp-btn-toggle-create")?.addEventListener("click", () => {
+        runtime.showCreatePlaylist = !runtime.showCreatePlaylist;
+        renderPanelContent();
+      });
+      bodyEl.querySelector("#pmsp-btn-cancel-create")?.addEventListener("click", () => {
+        runtime.showCreatePlaylist = false;
+        renderPanelContent();
+      });
+      bodyEl.querySelector("#pmsp-btn-create-pl")?.addEventListener("click", () => {
+        createNewPlaylist(
+          bodyEl.querySelector("#pmsp-new-pl-name")?.value || "",
+          bodyEl.querySelector("#pmsp-new-pl-desc")?.value || "",
+          Boolean(bodyEl.querySelector("#pmsp-new-pl-public")?.checked)
+        );
+      });
+      bodyEl.querySelector("#pmsp-btn-toggle-edit-pl")?.addEventListener("click", () => {
+        const pid = String(runtime.selectedPlaylist?.id || "");
+        runtime.editingPlaylistId = runtime.editingPlaylistId === pid ? "" : pid;
+        renderPanelContent();
+      });
+      bodyEl.querySelector("#pmsp-btn-cancel-edit-pl")?.addEventListener("click", () => {
+        runtime.editingPlaylistId = "";
+        renderPanelContent();
+      });
+      bodyEl.querySelector("#pmsp-btn-save-pl-edit")?.addEventListener("click", () => {
+        const pid = String(runtime.selectedPlaylist?.id || "");
+        if (!pid) return;
+        updatePlaylistDetails(pid, {
+          name: bodyEl.querySelector("#pmsp-edit-pl-name")?.value || "",
+          description: bodyEl.querySelector("#pmsp-edit-pl-desc")?.value || "",
+          isPublic: Boolean(bodyEl.querySelector("#pmsp-edit-pl-public")?.checked)
+        });
+      });
+      bodyEl.querySelector("#pmsp-btn-goto-search")?.addEventListener("click", () => {
+        if (runtime.selectedPlaylist?.id) {
+          runtime.targetPlaylistId = String(runtime.selectedPlaylist.id);
+        }
+        saveUiState({ tab: "search" });
+        renderPanelContent();
+      });
+      bodyEl.querySelector("#pmsp-target-pl")?.addEventListener("change", (e) => {
+        runtime.targetPlaylistId = String(e.target.value || "");
+      });
+      bodyEl.querySelectorAll("[data-pmsp-reauth]").forEach((btn) => {
+        btn.addEventListener("click", startSpotifyLogin);
+      });
+      bodyEl.querySelector("#pmsp-btn-search")?.addEventListener("click", () => {
+        runSearch(bodyEl.querySelector("#pmsp-search-input")?.value || "");
+      });
+      bodyEl.querySelector("#pmsp-search-input")?.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          runSearch(e.target.value);
+        }
+      });
+      bodyEl.querySelector("#pmsp-btn-reconnect")?.addEventListener("click", startSpotifyLogin);
+      bodyEl.querySelector("#pmsp-btn-logout")?.addEventListener("click", () => {
+        saveAuth(null);
+        runtime.profile = null;
+        runtime.playback = null;
+        runtime.playlists = [];
+        setStatus(tUtils("Conta Spotify desconectada.", "Spotify account disconnected."), false);
+        renderPanelContent();
+      });
+      bindListButtons(bodyEl);
+    }
+    function startPollingTimers() {
+      stopPollingTimers();
+      runtime.tickTimer = setInterval(updateProgressTickOnly, 1e3);
+      runtime.pollTimer = setInterval(() => {
+        if (!document.hidden && estaAberto() && loadAuth()?.access_token) {
+          syncPlaybackState();
+        }
+      }, 8e3);
+    }
+    function stopPollingTimers() {
+      if (runtime.tickTimer) {
+        clearInterval(runtime.tickTimer);
+        runtime.tickTimer = null;
+      }
+      if (runtime.pollTimer) {
+        clearInterval(runtime.pollTimer);
+        runtime.pollTimer = null;
+      }
+    }
+    function mountPanel() {
+      injectOrUpdateStyles();
+      const ui = loadUiState();
+      if (document.getElementById(SPOTIFY_WINDOW_ID)) {
+        renderPanelContent();
+        return;
+      }
+      const root = document.createElement("div");
+      root.id = SPOTIFY_WINDOW_ID;
+      if (typeof ui.posTop === "number" && typeof ui.posLeft === "number") {
+        root.style.bottom = "auto";
+        root.style.right = "auto";
+        root.style.top = `${Math.max(6, Math.min(window.innerHeight - 60, ui.posTop))}px`;
+        root.style.left = `${Math.max(6, Math.min(window.innerWidth - 120, ui.posLeft))}px`;
+      }
+      root.innerHTML = `
+            <div class="pmsp-hdr">
+                <div class="pmsp-title-wrap">
+                    <span class="pmsp-badge-dot">${spotifyLogoSvg(14)}</span>
+                    <strong style="font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Spotify Player</strong>
+                </div>
+                <div class="pmsp-hdr-btns">
+                    <button type="button" class="pmsp-icon-btn" id="pmsp-btn-min">${ui.minimized ? "+" : "−"}</button>
+                    <button type="button" class="pmsp-icon-btn" id="pmsp-btn-close">×</button>
+                </div>
+            </div>
+            <div class="pmsp-body"></div>
+            <div class="pmsp-footer">${escapeHtml(tUtils("Criado por Arcilio", "Created by Arcilio"))}</div>
+        `;
+      (document.body || document.documentElement).appendChild(root);
+      root.querySelector("#pmsp-btn-min")?.addEventListener("click", () => {
+        const cur = loadUiState();
+        const nextMin = !cur.minimized;
+        saveUiState({ minimized: nextMin });
+        const btnM = root.querySelector("#pmsp-btn-min");
+        if (btnM) btnM.textContent = nextMin ? "+" : "−";
+        renderPanelContent();
+      });
+      root.querySelector("#pmsp-btn-close")?.addEventListener("click", () => {
+        fechar();
+      });
+      const hdr = root.querySelector(".pmsp-hdr");
+      if (hdr) {
+        hdr.addEventListener("mousedown", (e) => {
+          if (e.target?.closest?.("button")) return;
+          const rect = root.getBoundingClientRect();
+          root.style.bottom = "auto";
+          root.style.right = "auto";
+          root.style.left = `${rect.left}px`;
+          root.style.top = `${rect.top}px`;
+          const sx = e.clientX;
+          const sy = e.clientY;
+          const ol = rect.left;
+          const ot = rect.top;
+          const onMove = (ev) => {
+            const nl = Math.max(4, Math.min(window.innerWidth - rect.width - 4, ol + ev.clientX - sx));
+            const nt = Math.max(4, Math.min(window.innerHeight - 40, ot + ev.clientY - sy));
+            root.style.left = `${nl}px`;
+            root.style.top = `${nt}px`;
+          };
+          const onUp = () => {
+            document.removeEventListener("mousemove", onMove);
+            document.removeEventListener("mouseup", onUp);
+            const r2 = root.getBoundingClientRect();
+            saveUiState({ posLeft: Math.round(r2.left), posTop: Math.round(r2.top) });
+          };
+          document.addEventListener("mousemove", onMove);
+          document.addEventListener("mouseup", onUp);
+        });
+      }
+      renderPanelContent();
+      startPollingTimers();
+    }
+    function estaAberto() {
+      return Boolean(document.getElementById(SPOTIFY_WINDOW_ID));
+    }
+    function abrir(opts = {}) {
+      if (opts && opts.tema) temaAtual = opts.tema;
+      saveUiState({ open: true, minimized: false });
+      mountPanel();
+      if (loadAuth()?.access_token) {
+        bootstrapConnectedData();
+      }
+    }
+    function fechar() {
+      saveUiState({ open: false });
+      stopPollingTimers();
+      const prev = document.getElementById(SPOTIFY_WINDOW_ID);
+      if (prev && prev.parentNode) {
+        prev.parentNode.removeChild(prev);
+      }
+    }
+    function alternar(opts = {}) {
+      if (estaAberto()) {
+        fechar();
+        return false;
+      }
+      abrir(opts);
+      return true;
+    }
+    function setTema(tema) {
+      if (tema) temaAtual = tema;
+      if (estaAberto()) {
+        injectOrUpdateStyles();
+        renderPanelContent();
+      }
+    }
+    function setIdioma() {
+      if (estaAberto()) {
+        renderPanelContent();
+      }
+    }
+    async function init() {
+      registrarProvedorBackup("spotify-player", {
+        exportData: () => ({
+          config: loadConfig(),
+          pinned: loadPinnedIds()
+        }),
+        importData: (dados) => {
+          if (!dados || typeof dados !== "object") return;
+          if (dados.config && typeof dados.config === "object") {
+            saveConfig(dados.config);
+          }
+          if (Array.isArray(dados.pinned)) {
+            storeSet(KEYS2.PINNED, dados.pinned.map(String));
+          }
+          if (estaAberto()) renderPanelContent();
+        }
+      });
+      await handleOAuthCallbackIfPresent();
+      const ui = loadUiState();
+      if (ui.open) {
+        abrir({ tema: obterTema() });
+      }
+    }
+    return {
+      id: SPOTIFY_WINDOW_ID,
+      init,
+      abrir,
+      fechar,
+      alternar,
+      estaAberto,
+      setTema,
+      setIdioma
+    };
+  })();
+
   // src/main.js
-  var VERSAO_SCRIPT = true ? "1.7.127" : "1.7.125";
+  var VERSAO_SCRIPT = true ? "1.7.132" : "1.7.125";
   var STORAGE_KEY_MODULO_ATIVO = "popmundo_utils_modulo_ativo_v1";
   var STORAGE_KEY_PAINEL_MIN = "popmundo_utils_painel_min_v1";
   var STORAGE_KEY_PAINEL_POS = "popmundo_utils_painel_pos_v1";
@@ -35653,6 +38896,7 @@ ${escaparHtml(tUtils("Teste de conexão Telegram realizado com sucesso!", "Teleg
     ModuloEconomia.init();
     ModuloTempoAtividade.init();
     ModuloMonitor.init();
+    ModuloSpotifyPlayer.init();
     const janela = document.createElement("div");
     janela.id = "popmundo-utils-janela-principal";
     janela.style.cssText = [
@@ -36016,6 +39260,66 @@ ${escaparHtml(tUtils("Teste de conexão Telegram realizado com sucesso!", "Teleg
       btnMonitor.title = tUtils("Abrir ou fechar o Monitor da conta", "Open or close the account Monitor");
     }
     atualizarTextoBtnMonitor();
+    const mediaBtnsRow = document.createElement("div");
+    mediaBtnsRow.id = "pm-utils-media-btns-row";
+    mediaBtnsRow.style.cssText = [
+      "margin-top:6px",
+      "width:100%",
+      "display:grid",
+      "grid-template-columns:1fr 1fr",
+      "gap:6px",
+      "box-sizing:border-box"
+    ].join(";");
+    const btnSpotify = document.createElement("button");
+    btnSpotify.id = "pm-utils-btn-spotify";
+    btnSpotify.type = "button";
+    btnSpotify.style.cssText = [
+      "width:100%",
+      "padding:7px 8px",
+      "background:#1e2330",
+      "border:1px solid #2f364a",
+      "border-radius:7px",
+      "color:#f8fafc",
+      "font-size:11.5px",
+      "font-weight:700",
+      "cursor:pointer",
+      "display:flex",
+      "align-items:center",
+      "justify-content:center",
+      "gap:6px",
+      "box-sizing:border-box",
+      "transition:border-color 0.15s ease,background 0.15s ease"
+    ].join(";");
+    function atualizarTextoBtnSpotify() {
+      btnSpotify.innerHTML = `<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" style="display:block;flex-shrink:0;"><circle cx="12" cy="12" r="11" fill="#1db954"/><path d="M6.8 9.2c3.5-1.1 7.6-.8 10.6.9M7.6 12.2c2.9-.8 6.2-.6 8.8.8M8.3 15c2.2-.6 4.8-.4 6.8.7" fill="none" stroke="#06210f" stroke-width="1.9" stroke-linecap="round"/></svg><span>${tUtils("Spotify", "Spotify")}</span>`;
+      btnSpotify.title = tUtils("Abrir ou fechar o Spotify Player", "Open or close the Spotify Player");
+    }
+    atualizarTextoBtnSpotify();
+    const btnYouTube = document.createElement("button");
+    btnYouTube.id = "pm-utils-btn-youtube";
+    btnYouTube.type = "button";
+    btnYouTube.style.cssText = [
+      "width:100%",
+      "padding:7px 8px",
+      "background:#1e2330",
+      "border:1px solid #2f364a",
+      "border-radius:7px",
+      "color:#f8fafc",
+      "font-size:11.5px",
+      "font-weight:700",
+      "cursor:pointer",
+      "display:flex",
+      "align-items:center",
+      "justify-content:center",
+      "gap:6px",
+      "box-sizing:border-box",
+      "transition:border-color 0.15s ease,background 0.15s ease"
+    ].join(";");
+    function atualizarTextoBtnYouTube() {
+      btnYouTube.innerHTML = `<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" style="display:block;flex-shrink:0;"><rect x="2" y="4.5" width="20" height="15" rx="4.2" fill="#ff0033"/><polygon points="10,8.5 16.5,12 10,15.5" fill="#ffffff"/></svg><span>${tUtils("YouTube", "YouTube")}</span>`;
+      btnYouTube.title = tUtils("Abrir ou fechar o YouTube Player", "Open or close the YouTube Player");
+    }
+    atualizarTextoBtnYouTube();
     function fecharModalConfig() {
       const prev = document.getElementById(MODAL_CONFIG_ID);
       if (prev && prev.parentNode) prev.parentNode.removeChild(prev);
@@ -36052,6 +39356,12 @@ ${escaparHtml(tUtils("Teste de conexão Telegram realizado com sucesso!", "Teleg
       btnMonitor.style.background = tema.card;
       btnMonitor.style.borderColor = tema.cardBorder;
       btnMonitor.style.color = tema.text;
+      btnSpotify.style.background = tema.card;
+      btnSpotify.style.borderColor = tema.cardBorder;
+      btnSpotify.style.color = tema.text;
+      btnYouTube.style.background = tema.card;
+      btnYouTube.style.borderColor = tema.cardBorder;
+      btnYouTube.style.color = tema.text;
       rodape.style.borderTopColor = tema.cardBorder;
       rodape.style.background = tema.isPadrao ? "" : tema.surface;
       rodape.style.color = tema.muted;
@@ -36142,6 +39452,14 @@ ${escaparHtml(tUtils("Teste de conexão Telegram realizado com sucesso!", "Teleg
       } catch (_) {
       }
       try {
+        ModuloSpotifyPlayer.setTema(tema);
+      } catch (_) {
+      }
+      try {
+        ModuloYouTubeMiniPlayer.setTema(tema);
+      } catch (_) {
+      }
+      try {
         document.dispatchEvent(new CustomEvent("popmundo-utils:theme-change", { detail: tema }));
         window.dispatchEvent(new CustomEvent("popmundo-utils:theme-change", { detail: tema }));
         if (host && host !== window && typeof host.dispatchEvent === "function") {
@@ -36189,6 +39507,10 @@ ${escaparHtml(tUtils("Teste de conexão Telegram realizado com sucesso!", "Teleg
       atualizarTextoBtnConfig();
       atualizarTextoBtnMonitor();
       ModuloMonitor.setIdioma(idioma);
+      atualizarTextoBtnSpotify();
+      ModuloSpotifyPlayer.setIdioma(idioma);
+      atualizarTextoBtnYouTube();
+      ModuloYouTubeMiniPlayer.setIdioma(idioma);
       aplicarPosicaoJanela();
       atualizarBotaoMenuTopo();
       const moduloAtualId = idModuloMontadoAtual || selectModulo.value || "";
@@ -36735,6 +40057,14 @@ ${escaparHtml(tUtils("Teste de conexão Telegram realizado com sucesso!", "Teleg
     btnMonitor.onclick = (e) => {
       e.stopPropagation();
       ModuloMonitor.alternar({ tema: temaAtualUtils || lerTemaUtils() });
+    };
+    btnSpotify.onclick = (e) => {
+      e.stopPropagation();
+      ModuloSpotifyPlayer.alternar({ tema: temaAtualUtils || lerTemaUtils() });
+    };
+    btnYouTube.onclick = (e) => {
+      e.stopPropagation();
+      ModuloYouTubeMiniPlayer.alternar({ tema: temaAtualUtils || lerTemaUtils() });
     };
     const rodape = document.createElement("div");
     rodape.textContent = tUtils("Criado por Arcilio", "Created by Arcilio");
@@ -38285,6 +41615,9 @@ ${escaparHtml(tUtils("Teste de conexão Telegram realizado com sucesso!", "Teleg
     corpo.appendChild(caixaDescricao);
     corpo.appendChild(btnConfig);
     corpo.appendChild(btnMonitor);
+    mediaBtnsRow.appendChild(btnSpotify);
+    mediaBtnsRow.appendChild(btnYouTube);
+    corpo.appendChild(mediaBtnsRow);
     corpo.appendChild(rodape);
     aplicarTemaNoLauncher(temaAtualUtils);
     janela.appendChild(cabecalho);

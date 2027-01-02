@@ -15,6 +15,71 @@ const CHAVES_USO_PREVIO_UTILS = [
 
 export const CHANGELOG_RELEASES = [
     {
+        version: '1.7.132',
+        date: '2027-01-01',
+        entries: [
+            {
+                scope: 'basico',
+                modulePt: 'Janela Principal',
+                moduleEn: 'Main Launcher',
+                pt: 'Botões Spotify e YouTube alinhados lado a lado (50% / 50%) na mesma linha logo abaixo do Monitor.',
+                en: 'Placed Spotify and YouTube buttons side by side (50% / 50%) on the same row directly below Monitor.'
+            }
+        ]
+    },
+    {
+        version: '1.7.131',
+        date: '2027-01-01',
+        entries: [
+            {
+                scope: 'basico',
+                modulePt: 'YouTube Player & Mini Player',
+                moduleEn: 'YouTube Player & Mini Player',
+                pt: 'Trocado o modo Pop-out pela reprodução totalmente embutida na própria aba do Popmundo dentro do painel do YouTube, com botão 📺 para mostrar/ocultar a tela do vídeo, troca de abas sem interromper o vídeo e retomada automática do segundo exato ao mudar de página.',
+                en: 'Replaced Pop-out mode with full in-tab playback inside the YouTube panel, including a 📺 show/hide video toggle, seamless tab switching without interrupting the active video, and auto-resume from the exact timestamp across page loads.'
+            }
+        ]
+    },
+    {
+        version: '1.7.130',
+        date: '2027-01-01',
+        entries: [
+            {
+                scope: 'basico',
+                modulePt: 'YouTube Player & Mini Player',
+                moduleEn: 'YouTube Player & Mini Player',
+                pt: 'Adicionado botão com ícone do YouTube abaixo do Spotify para abrir o novo YouTube Player completo: busca de vídeos/músicas, playlists locais, importação de playlists públicas por URL, Aleatório/Repetir (🔁 / 🔁1) e Modo Pop-out em janela separada sem cortar a música ao navegar no Popmundo — mantendo a interceptação de links com botão ▶ no jogo.',
+                en: 'Added a YouTube icon button below Spotify to open the new full YouTube Player: search videos/songs, local playlists, public playlist URL import, Shuffle/Repeat (🔁 / 🔁1), and continuous Pop-out window mode that does not interrupt playback across Popmundo page loads — while keeping ▶ link interception in-game.'
+            }
+        ]
+    },
+    {
+        version: '1.7.129',
+        date: '2027-01-01',
+        entries: [
+            {
+                scope: 'basico',
+                modulePt: 'Spotify Player',
+                moduleEn: 'Spotify Player',
+                pt: 'Corrigido o contraste dos botões minimizar (−) e fechar (×) do Spotify Player para ficarem visíveis em todos os temas (claros e escuros).',
+                en: 'Fixed contrast on the Spotify Player minimize (−) and close (×) header buttons so they remain legible across all light and dark themes.'
+            }
+        ]
+    },
+    {
+        version: '1.7.128',
+        date: '2027-01-01',
+        entries: [
+            {
+                scope: 'basico',
+                modulePt: 'Spotify Player',
+                moduleEn: 'Spotify Player',
+                pt: 'Novo botão com ícone do Spotify abaixo do Monitor para abrir o player integrado (OAuth PKCE + Spotify Connect): controle Play/Pause/Repetir playlist ou música (🔁 / 🔁1), criar e editar playlists, adicionar/remover faixas e escolher dispositivos sem cortar a música ao navegar no jogo.',
+                en: 'New Spotify icon button below Monitor to open the integrated Spotify player (OAuth PKCE + Spotify Connect): Play/Pause/Repeat playlist or single track (🔁 / 🔁1), create/edit playlists, add/remove tracks, and switch devices without interrupting playback across page loads.'
+            }
+        ]
+    },
+    {
         version: '1.7.127',
         date: '2027-01-01',
         entries: [

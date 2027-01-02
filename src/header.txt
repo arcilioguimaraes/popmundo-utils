@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Popmundo Utils
 // @namespace    http://tampermonkey.net/
-// @version      1.7.127
-// @description  Núcleo do Popmundo Utils (PT/EN), temas, visual adaptado, botão Guias, Monitor, BestAppearance, YouTube Mini Player e suporte a Popmundo Utils - Complementos.
+// @version      1.7.132
+// @description  Núcleo do Popmundo Utils (PT/EN), temas, visual adaptado, botão Guias, Monitor, Spotify Player, YouTube Player & Mini Player, BestAppearance e suporte a Popmundo Utils - Complementos.
 // @author       Arcilio Guimarães
 // @match        https://*.popmundo.com/*
 // @match        http://*.popmundo.com/*
@@ -13,6 +13,12 @@
 // @grant        unsafeWindow
 // @connect      t.me
 // @connect      api.telegram.org
+// @connect      accounts.spotify.com
+// @connect      api.spotify.com
+// @connect      youtube.com
+// @connect      www.youtube.com
+// @connect      music.youtube.com
+// @connect      www.googleapis.com
 // @updateURL    https://raw.githubusercontent.com/arcilioguimaraes/popmundo-utils/main/popmundo-utils.user.js
 // @downloadURL  https://raw.githubusercontent.com/arcilioguimaraes/popmundo-utils/main/popmundo-utils.user.js
 // @run-at       document-idle

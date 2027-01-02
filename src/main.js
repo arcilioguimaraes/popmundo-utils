@@ -23,6 +23,7 @@ import { ModuloVeiculos } from './background/veiculos.js';
 import { ModuloEconomia } from './background/economia.js';
 import { ModuloTempoAtividade } from './background/tempo-atividade.js';
 import { ModuloMonitor } from './modules/monitor.js';
+import { ModuloSpotifyPlayer } from './modules/spotify-player.js';
 
 const VERSAO_SCRIPT = typeof __PM_UTILS_VERSION__ !== 'undefined' ? __PM_UTILS_VERSION__ : '1.7.125';
 const STORAGE_KEY_MODULO_ATIVO = 'popmundo_utils_modulo_ativo_v1';
@@ -265,6 +266,7 @@ function montarJanelaPrincipal() {
     ModuloEconomia.init();
     ModuloTempoAtividade.init();
     ModuloMonitor.init();
+    ModuloSpotifyPlayer.init();
 
     const janela = document.createElement('div');
     janela.id = 'popmundo-utils-janela-principal';
@@ -676,6 +678,71 @@ function montarJanelaPrincipal() {
     }
     atualizarTextoBtnMonitor();
 
+    const mediaBtnsRow = document.createElement('div');
+    mediaBtnsRow.id = 'pm-utils-media-btns-row';
+    mediaBtnsRow.style.cssText = [
+        'margin-top:6px',
+        'width:100%',
+        'display:grid',
+        'grid-template-columns:1fr 1fr',
+        'gap:6px',
+        'box-sizing:border-box'
+    ].join(';');
+
+    const btnSpotify = document.createElement('button');
+    btnSpotify.id = 'pm-utils-btn-spotify';
+    btnSpotify.type = 'button';
+    btnSpotify.style.cssText = [
+        'width:100%',
+        'padding:7px 8px',
+        'background:#1e2330',
+        'border:1px solid #2f364a',
+        'border-radius:7px',
+        'color:#f8fafc',
+        'font-size:11.5px',
+        'font-weight:700',
+        'cursor:pointer',
+        'display:flex',
+        'align-items:center',
+        'justify-content:center',
+        'gap:6px',
+        'box-sizing:border-box',
+        'transition:border-color 0.15s ease,background 0.15s ease'
+    ].join(';');
+
+    function atualizarTextoBtnSpotify() {
+        btnSpotify.innerHTML = `<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" style="display:block;flex-shrink:0;"><circle cx="12" cy="12" r="11" fill="#1db954"/><path d="M6.8 9.2c3.5-1.1 7.6-.8 10.6.9M7.6 12.2c2.9-.8 6.2-.6 8.8.8M8.3 15c2.2-.6 4.8-.4 6.8.7" fill="none" stroke="#06210f" stroke-width="1.9" stroke-linecap="round"/></svg><span>${tUtils('Spotify', 'Spotify')}</span>`;
+        btnSpotify.title = tUtils('Abrir ou fechar o Spotify Player', 'Open or close the Spotify Player');
+    }
+    atualizarTextoBtnSpotify();
+
+    const btnYouTube = document.createElement('button');
+    btnYouTube.id = 'pm-utils-btn-youtube';
+    btnYouTube.type = 'button';
+    btnYouTube.style.cssText = [
+        'width:100%',
+        'padding:7px 8px',
+        'background:#1e2330',
+        'border:1px solid #2f364a',
+        'border-radius:7px',
+        'color:#f8fafc',
+        'font-size:11.5px',
+        'font-weight:700',
+        'cursor:pointer',
+        'display:flex',
+        'align-items:center',
+        'justify-content:center',
+        'gap:6px',
+        'box-sizing:border-box',
+        'transition:border-color 0.15s ease,background 0.15s ease'
+    ].join(';');
+
+    function atualizarTextoBtnYouTube() {
+        btnYouTube.innerHTML = `<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" style="display:block;flex-shrink:0;"><rect x="2" y="4.5" width="20" height="15" rx="4.2" fill="#ff0033"/><polygon points="10,8.5 16.5,12 10,15.5" fill="#ffffff"/></svg><span>${tUtils('YouTube', 'YouTube')}</span>`;
+        btnYouTube.title = tUtils('Abrir ou fechar o YouTube Player', 'Open or close the YouTube Player');
+    }
+    atualizarTextoBtnYouTube();
+
     function fecharModalConfig() {
         const prev = document.getElementById(MODAL_CONFIG_ID);
         if (prev && prev.parentNode) prev.parentNode.removeChild(prev);
@@ -713,6 +780,12 @@ function montarJanelaPrincipal() {
         btnMonitor.style.background = tema.card;
         btnMonitor.style.borderColor = tema.cardBorder;
         btnMonitor.style.color = tema.text;
+        btnSpotify.style.background = tema.card;
+        btnSpotify.style.borderColor = tema.cardBorder;
+        btnSpotify.style.color = tema.text;
+        btnYouTube.style.background = tema.card;
+        btnYouTube.style.borderColor = tema.cardBorder;
+        btnYouTube.style.color = tema.text;
         rodape.style.borderTopColor = tema.cardBorder;
         rodape.style.background = tema.isPadrao ? '' : tema.surface;
         rodape.style.color = tema.muted;
@@ -805,6 +878,12 @@ function montarJanelaPrincipal() {
             ModuloMonitor.setTema(tema);
         } catch (_) {}
         try {
+            ModuloSpotifyPlayer.setTema(tema);
+        } catch (_) {}
+        try {
+            ModuloYouTubeMiniPlayer.setTema(tema);
+        } catch (_) {}
+        try {
             document.dispatchEvent(new CustomEvent('popmundo-utils:theme-change', { detail: tema }));
             window.dispatchEvent(new CustomEvent('popmundo-utils:theme-change', { detail: tema }));
             if (host && host !== window && typeof host.dispatchEvent === 'function') {
@@ -854,6 +933,10 @@ function montarJanelaPrincipal() {
         atualizarTextoBtnConfig();
         atualizarTextoBtnMonitor();
         ModuloMonitor.setIdioma(idioma);
+        atualizarTextoBtnSpotify();
+        ModuloSpotifyPlayer.setIdioma(idioma);
+        atualizarTextoBtnYouTube();
+        ModuloYouTubeMiniPlayer.setIdioma(idioma);
         aplicarPosicaoJanela();
         atualizarBotaoMenuTopo();
 
@@ -1444,6 +1527,16 @@ function montarJanelaPrincipal() {
     btnMonitor.onclick = (e) => {
         e.stopPropagation();
         ModuloMonitor.alternar({ tema: temaAtualUtils || lerTemaUtils() });
+    };
+
+    btnSpotify.onclick = (e) => {
+        e.stopPropagation();
+        ModuloSpotifyPlayer.alternar({ tema: temaAtualUtils || lerTemaUtils() });
+    };
+
+    btnYouTube.onclick = (e) => {
+        e.stopPropagation();
+        ModuloYouTubeMiniPlayer.alternar({ tema: temaAtualUtils || lerTemaUtils() });
     };
 
     const rodape = document.createElement('div');
@@ -3164,6 +3257,9 @@ function montarJanelaPrincipal() {
     corpo.appendChild(caixaDescricao);
     corpo.appendChild(btnConfig);
     corpo.appendChild(btnMonitor);
+    mediaBtnsRow.appendChild(btnSpotify);
+    mediaBtnsRow.appendChild(btnYouTube);
+    corpo.appendChild(mediaBtnsRow);
     corpo.appendChild(rodape);
 
     aplicarTemaNoLauncher(temaAtualUtils);

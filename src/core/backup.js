@@ -145,6 +145,8 @@ export function gerarBackupGlobal({ lerVisual, lerIdioma, lerTema }) {
                 }
                 return null;
             })(),
+            spotifyPlayer: exportSafe('spotify-player'),
+            youtubePlayer: exportSafe('youtube-player'),
             cacaBau: bauData,
             cacaBauTotal: bauTotalData,
             complementos: compData
@@ -197,6 +199,8 @@ export function restaurarBackupGlobal(jsonObj, { aplicarVisual, aplicarIdioma, a
 
     aplicarOuEstagiar('guias', data.guias, 'guias');
     aplicarOuEstagiar('monitor-config', data.monitorConfig, 'monitorConfig');
+    aplicarOuEstagiar('spotify-player', data.spotifyPlayer, 'spotifyPlayer');
+    aplicarOuEstagiar('youtube-player', data.youtubePlayer, 'youtubePlayer');
     aplicarOuEstagiar('complementos', data.complementos, 'complementos');
     aplicarOuEstagiar('char-caca-bau', data.cacaBau, 'cacaBau');
     aplicarOuEstagiar('char-caca-bau-total', data.cacaBauTotal, 'cacaBauTotal');
