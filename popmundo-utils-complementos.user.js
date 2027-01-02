@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Popmundo Utils - Complementos
 // @namespace    http://tampermonkey.net/
-// @version      1.7.151
+// @version      1.7.152
 // @description  Módulos complementares do Popmundo Utils (Bandas, Personagem, Companhias, Joystick de Mapas, Skate, Uso de Itens, Pichador, etc.). Requer o script base Popmundo Utils.
 // @author       Arcilio Guimarães
 // @match        https://*.popmundo.com/*
@@ -16272,7 +16272,7 @@ ${escaparHtmlLocal(tUtils("Teste de conexão Telegram realizado com sucesso!", "
       }
     }
     function normalizarNomeContaInteract(str) {
-      return String(str || "").replace(/[\u2605\u2606]/g, "").replace(/\s*\(\d+\s+(?:new|unread|nova|novas)\s+(?:message|messages|mensagem|mensagens)\)\s*$/i, "").replace(/\s+/g, " ").trim();
+      return String(str || "").replace(/[\u2605\u2606]/g, "").replace(/\s*\(\d+\s+(?:(?:new|unread)\s+messages?|novas?\s+mensage(?:m|ns)|mensage(?:m|ns)\s+n[ãa]o\s+lidas?|n[ãa]o\s+lidas?\s+mensage(?:m|ns))\)\s*$/i, "").replace(/\s+/g, " ").trim();
     }
     function normalizarComparacaoContaInteract(str) {
       return normalizarNomeContaInteract(str).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
@@ -26705,8 +26705,11 @@ ${locMode}`;
         extra2: Boolean(modes.extra2)
       });
     }
+    function stripUnreadSuffix(text) {
+      return String(text || "").replace(/[\u2605\u2606]/g, "").replace(/\s*\(\d+\s+(?:(?:new|unread)\s+messages?|novas?\s+mensage(?:m|ns)|mensage(?:m|ns)\s+n[ãa]o\s+lidas?|n[ãa]o\s+lidas?\s+mensage(?:m|ns))\)\s*$/i, "").replace(/\s+/g, " ").trim();
+    }
     function cleanCharacterName(name) {
-      return String(name || "").replace(/\s+/g, " ").trim();
+      return stripUnreadSuffix(name);
     }
     function cleanCharacterId(id) {
       const value = String(id || "").trim();
@@ -26923,7 +26926,7 @@ ${locMode}`;
       await wait(MOBILE_MENU_WAIT_MS);
     }
     function normalizeLabel(text) {
-      return String(text || "").replace(/\s*\(\d+\s+(?:new|unread)\s+message(?:s)?\)\s*$/i, "").replace(/\s+/g, " ").trim();
+      return stripUnreadSuffix(text);
     }
     function namesMatch(first, second) {
       return normalizeLabel(first).toLowerCase() === normalizeLabel(second).toLowerCase();
@@ -26933,7 +26936,7 @@ ${locMode}`;
       const label = normalizeLabel(dropdownLabel).toLowerCase();
       if (!configured || !label) return false;
       if (configured === label) return true;
-      return label.startsWith(`${configured} `);
+      return label.startsWith(`${configured} (`);
     }
     function getCurrentCharName() {
       const dropdown = getDropdown();
@@ -26941,33 +26944,76 @@ ${locMode}`;
       const selected = dropdown.options[dropdown.selectedIndex];
       return selected ? normalizeLabel(selected.text) : null;
     }
+    function ehPaginaDeErroAcesso() {
+      const notif = document.getElementById("ppm-notifications");
+      const txt = String(notif?.textContent || "").replace(/\s+/g, " ").trim();
+      return /voc[êe]\s+n[ãa]o\s+pode\s+fazer\s+isso\s+aqui|you\s+cannot\s+do\s+that\s+here/i.test(txt);
+    }
     function lerIdPersonagemAtivoNaPagina() {
       const sidemenu = document.getElementById("ppm-sidemenu");
-      const escopo = sidemenu || document.body;
-      if (escopo) {
-        const linkItems = escopo.querySelector('a[href*="/Character/Items/"]');
+      if (sidemenu) {
+        const linkItems = sidemenu.querySelector('a[href*="/Character/Items/"]');
         if (linkItems) {
           const m = (linkItems.getAttribute("href") || "").match(/\/Character\/Items\/(\d+)(?:[/?#]|$)/i);
           if (m && m[1]) return m[1];
         }
-        if (sidemenu) {
-          const linksChar = Array.from(sidemenu.querySelectorAll('a[href*="/Character/"]'));
-          for (const a of linksChar) {
-            const m = (a.getAttribute("href") || "").match(/\/Character\/(?:Items\/)?(\d+)(?:[/?#]|$)/i);
-            if (m && m[1]) return m[1];
-          }
+        const linksChar = Array.from(sidemenu.querySelectorAll('a[href*="/Character/"]'));
+        for (const a of linksChar) {
+          const m = (a.getAttribute("href") || "").match(/\/Character\/(?:Items|Diary|Blog|Relations)?\/?(\d+)(?:[/?#]|$)/i);
+          if (m && m[1]) return m[1];
         }
       }
-      const mPath = (window.location.pathname || "").match(/\/Character\/(?:Items\/)?(\d+)(?:\/|$)/i);
-      return mPath && mPath[1] ? mPath[1] : "";
+      const idHolder = document.querySelector("#ppm-content .idHolder, #ppm-sidemenu .idHolder");
+      const idTxt = String(idHolder?.textContent || "").trim();
+      if (/^\d+$/.test(idTxt) && !ehPaginaDeErroAcesso()) {
+        return idTxt;
+      }
+      if (sidemenu && !ehPaginaDeErroAcesso()) {
+        const mPath = (window.location.pathname || "").match(/\/Character\/(?:Items\/)?(\d+)(?:\/|$)/i);
+        if (mPath && mPath[1]) return mPath[1];
+      }
+      return "";
     }
     function lerLinkItensAtivoNaPagina() {
       const sidemenu = document.getElementById("ppm-sidemenu");
       if (sidemenu) {
-        const a = sidemenu.querySelector('a[href*="/Character/Items/"]');
+        const a = sidemenu.querySelector('a[href*="/Character/Items"]');
         if (a && a.getAttribute("href")) return a.getAttribute("href");
       }
       return "";
+    }
+    function ehOpcaoPaginaSelecaoChar(opt) {
+      if (!opt) return false;
+      const txt = String(opt.text || opt.textContent || "").replace(/\s+/g, " ").trim();
+      return /ir\s+para\s+a\s+p[áa]gina|sele[çc][ãa]o\s+de\s+personagem|go\s+to\s+(?:the\s+)?character\s+selection|character\s+selection\s+page|choose\s+(?:a\s+)?character/i.test(txt);
+    }
+    function encontrarOpcaoSelecaoNoDropdown(dropdown) {
+      if (!dropdown || !dropdown.options) return null;
+      return Array.from(dropdown.options).find((opt) => ehOpcaoPaginaSelecaoChar(opt)) || null;
+    }
+    function tentarEscolherNaPaginaSelecao(targetName, targetId = "") {
+      const normAlvo = normalizeLabel(targetName).toLowerCase();
+      const scope = document.getElementById("ppm-content") || document.querySelector("#ctl00_cphLeftColumn") || document.body;
+      if (!scope || typeof scope.querySelectorAll !== "function") return false;
+      const boxes = Array.from(scope.querySelectorAll(".box"));
+      for (const box of boxes) {
+        if (box.closest?.("#ppm-sidemenu, #ctl00_cphRightColumn")) continue;
+        const h2 = box.querySelector?.('h2, h3, a[href*="/Character/"]');
+        const boxName = normalizeLabel(h2?.textContent || "").toLowerCase();
+        const idTxt = String(box.querySelector?.(".idHolder")?.textContent || "").trim();
+        const bateId = targetId && idTxt && String(targetId) === idTxt;
+        const bateNome = normAlvo && boxName === normAlvo;
+        if (!bateId && !bateNome) continue;
+        const btn = Array.from(box.querySelectorAll?.('input[type="submit"], button, input[type="button"]') || []).find((el) => {
+          const v = String(el.value || el.textContent || "").trim();
+          return /^(?:escolher|selecionar|jogar|choose|select|play)\b/i.test(v) || /ChooseCharacter/i.test(`${el.id || ""} ${el.name || ""}`);
+        });
+        if (btn && typeof btn.click === "function") {
+          btn.click();
+          return true;
+        }
+      }
+      return false;
     }
     function captureCurrentCharacterSnapshot() {
       const name = getCurrentCharName();
@@ -27034,12 +27080,25 @@ ${locMode}`;
       }
       return true;
     }
-    function isOnItemsPageFor(character) {
-      if (!character) return false;
+    function isOnItemsPageFor(character, state = null) {
+      if (!character || ehPaginaDeErroAcesso()) return false;
+      const path = location.pathname || "";
+      if (!/\/Character\/Items(?:\/\d+)?\/?$/i.test(path)) return false;
+      const mUrl = path.match(/\/Character\/Items\/(\d+)(?:$|[/?#])/i);
+      const urlId = mUrl && mUrl[1] ? mUrl[1] : "";
       if (character.id) {
-        return location.pathname.includes(`/Character/Items/${character.id}`);
+        if (urlId) return urlId === String(character.id);
+        return personagemAtivoCorrespondeAoAlvo(character);
       }
-      return /\/Character\/Items\/\d+/i.test(location.pathname || "") && personagemAtivoCorrespondeAoAlvo(character);
+      if (urlId) {
+        if (state && state.lastProcessedCharId && urlId === String(state.lastProcessedCharId)) {
+          return false;
+        }
+        if (state && state.originChar && state.originChar.id && urlId === String(state.originChar.id) && !isOnOriginCharacter(state.originChar)) {
+          return false;
+        }
+      }
+      return personagemAtivoCorrespondeAoAlvo(character);
     }
     function trySwitchCharacter(guid) {
       const dropdown = getDropdown();
@@ -27226,21 +27285,33 @@ ${locMode}`;
         agendarTimer(execute, SWITCH_DELAY_MS);
         return;
       }
+      if (/\/ChooseCharacter/i.test(location.pathname || "") && tentarEscolherNaPaginaSelecao(character.name, character.id)) {
+        state.retries = 0;
+        state.awaitingSwitchReload = true;
+        state.step = "switchChar";
+        setState(state);
+        return;
+      }
       if (state.awaitingSwitchReload) {
         state.awaitingSwitchReload = false;
         retryOrSkip(state, t("switchMismatch", { name: character.name }), () => advanceChar(state));
         return;
       }
       const matchResult = findGuidByName(character.name);
-      const guid = matchResult.guid;
+      let guid = matchResult.guid;
       if (!guid) {
-        if (matchResult.ambiguous) {
-          log(t("ambiguousName", { name: character.name, matches: matchResult.matches.join(", ") }));
+        const optSel = !matchResult.ambiguous ? encontrarOpcaoSelecaoNoDropdown(dropdown) : null;
+        if (optSel && optSel.value) {
+          guid = optSel.value;
         } else {
-          log(t("characterNotFound", { name: character.name }));
+          if (matchResult.ambiguous) {
+            log(t("ambiguousName", { name: character.name, matches: matchResult.matches.join(", ") }));
+          } else {
+            log(t("characterNotFound", { name: character.name }));
+          }
+          advanceChar(state);
+          return;
         }
-        advanceChar(state);
-        return;
       }
       const switchButton = await waitForElement(getSwitchButton);
       if (!isRunning()) return;
@@ -27282,7 +27353,7 @@ ${locMode}`;
           character = { name: character.name, id: idDescoberto };
         }
       }
-      if (isOnItemsPageFor(character)) {
+      if (isOnItemsPageFor(character, state)) {
         log(t("onItemsPage", { name: character.name }));
         state.retries = 0;
         state.step = "buildQueue";
@@ -27290,7 +27361,10 @@ ${locMode}`;
         agendarTimer(execute, DELAY_MS);
         return;
       }
-      const targetUrl = character.id ? ITEMS_PAGE_BASE + character.id : lerLinkItensAtivoNaPagina();
+      let targetUrl = character.id ? ITEMS_PAGE_BASE + character.id : lerLinkItensAtivoNaPagina();
+      if (!targetUrl && personagemAtivoCorrespondeAoAlvo(character)) {
+        targetUrl = "/World/Popmundo.aspx/Character/Items";
+      }
       if (!targetUrl) {
         log(t("itemsUrlNotFound", { name: character.name }));
         advanceChar(state);
@@ -27317,7 +27391,7 @@ ${locMode}`;
           character = { name: character.name, id: idDescoberto };
         }
       }
-      if (!isOnItemsPageFor(character)) {
+      if (!isOnItemsPageFor(character, state)) {
         state.step = "goItems";
         setState(state);
         agendarTimer(execute, DELAY_MS);
@@ -27342,7 +27416,7 @@ ${locMode}`;
         finishRun(state);
         return;
       }
-      if (!isOnItemsPageFor(character)) {
+      if (!isOnItemsPageFor(character, state)) {
         state.step = "goItems";
         setState(state);
         agendarTimer(execute, DELAY_MS);
@@ -27429,6 +27503,8 @@ ${locMode}`;
       return true;
     }
     function advanceChar(state) {
+      const atual = getCharacters()[state.charIndex];
+      state.lastProcessedCharId = atual && atual.id || lerIdPersonagemAtivoNaPagina() || state.lastProcessedCharId || "";
       state.retries = 0;
       state.awaitingSwitchReload = false;
       state.pageQueue = [];
@@ -27478,6 +27554,13 @@ ${locMode}`;
         finalizeAndStopRun(state, true);
         return;
       }
+      if (/\/ChooseCharacter/i.test(location.pathname || "") && tentarEscolherNaPaginaSelecao(origin.name || "", origin.id || "")) {
+        state.retries = 0;
+        state.awaitingSwitchReload = true;
+        state.step = "returnOrigin";
+        setState(state);
+        return;
+      }
       if (state.awaitingSwitchReload) {
         state.awaitingSwitchReload = false;
         retryOrSkip(state, t("switchMismatch", { name: label }), () => finalizeAndStopRun(state, false));
@@ -27495,9 +27578,14 @@ ${locMode}`;
         if (matchResult && matchResult.guid) guid = matchResult.guid;
       }
       if (!guid) {
-        log(t("originCharNotFound", { name: label }));
-        finalizeAndStopRun(state, false);
-        return;
+        const optSel = encontrarOpcaoSelecaoNoDropdown(dropdown);
+        if (optSel && optSel.value) {
+          guid = optSel.value;
+        } else {
+          log(t("originCharNotFound", { name: label }));
+          finalizeAndStopRun(state, false);
+          return;
+        }
       }
       const switchButton = await waitForElement(getSwitchButton);
       if (!isRunning()) return;
@@ -47212,7 +47300,7 @@ ${locMode}`;
     const host = obterHostCompartilhado();
     if (host.__pmUtilsComplementosLoaded) return;
     host.__pmUtilsComplementosLoaded = true;
-    const versaoComp = true ? "1.7.151" : "1.7.125";
+    const versaoComp = true ? "1.7.152" : "1.7.125";
     host.__pmUtilsCompVersion = versaoComp;
     try {
       const pendenciaComp = verificarPendenciaAtualizacao("complementos", versaoComp);

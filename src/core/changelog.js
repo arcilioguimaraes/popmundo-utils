@@ -15,6 +15,19 @@ const CHAVES_USO_PREVIO_UTILS = [
 
 export const CHANGELOG_RELEASES = [
     {
+        version: '1.7.152',
+        date: '2027-01-02',
+        entries: [
+            {
+                scope: 'complementos',
+                modulePt: 'Char - Uso de Itens & Char - Interação',
+                moduleEn: 'Char - Item Use & Char - Interaction',
+                pt: 'Corrigido erro em contas com muitos personagens onde o Uso de Itens exibia "Não foi possível localizar a página de itens" ao trocar para os próximos chars (caindo na página Bem-Vindo ou /Character/Items sem ID): agora navega direto para /Character/Items do char ativo, ignora IDs antigos da URL anterior, limpa avisos de mensagens não lidas em PT/EN ("1 nova mensagem", "1 mensagem não lida", etc.) e suporta seleção via página ChooseCharacter.',
+                en: 'Fixed multi-character Item Use skipping characters after switching onto Welcome page or /Character/Items without an ID: navigates directly to the active character\'s /Character/Items, ignores stale previous-character URL IDs, strips both PT and EN unread message suffixes from character names, and supports ChooseCharacter selection fallback for large accounts.'
+            }
+        ]
+    },
+    {
         version: '1.7.151',
         date: '2027-01-02',
         entries: [

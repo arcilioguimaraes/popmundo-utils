@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Popmundo Utils
 // @namespace    http://tampermonkey.net/
-// @version      1.7.151
+// @version      1.7.152
 // @description  Núcleo do Popmundo Utils (PT/EN), temas, visual adaptado, botão Guias, Monitor, Spotify Player, YouTube Player & Mini Player, BestAppearance e suporte a Popmundo Utils - Complementos.
 // @author       Arcilio Guimarães
 // @match        https://*.popmundo.com/*
@@ -1563,6 +1563,19 @@
     "popmundo_tg_quests_v1"
   ];
   var CHANGELOG_RELEASES = [
+    {
+      version: "1.7.152",
+      date: "2027-01-02",
+      entries: [
+        {
+          scope: "complementos",
+          modulePt: "Char - Uso de Itens & Char - Interação",
+          moduleEn: "Char - Item Use & Char - Interaction",
+          pt: 'Corrigido erro em contas com muitos personagens onde o Uso de Itens exibia "Não foi possível localizar a página de itens" ao trocar para os próximos chars (caindo na página Bem-Vindo ou /Character/Items sem ID): agora navega direto para /Character/Items do char ativo, ignora IDs antigos da URL anterior, limpa avisos de mensagens não lidas em PT/EN ("1 nova mensagem", "1 mensagem não lida", etc.) e suporta seleção via página ChooseCharacter.',
+          en: "Fixed multi-character Item Use skipping characters after switching onto Welcome page or /Character/Items without an ID: navigates directly to the active character's /Character/Items, ignores stale previous-character URL IDs, strips both PT and EN unread message suffixes from character names, and supports ChooseCharacter selection fallback for large accounts."
+        }
+      ]
+    },
     {
       version: "1.7.151",
       date: "2027-01-02",
@@ -39368,7 +39381,7 @@ ${escaparHtml(tUtils("Teste de conexão Telegram realizado com sucesso!", "Teleg
   })();
 
   // src/main.js
-  var VERSAO_SCRIPT = true ? "1.7.151" : "1.7.125";
+  var VERSAO_SCRIPT = true ? "1.7.152" : "1.7.125";
   var STORAGE_KEY_MODULO_ATIVO = "popmundo_utils_modulo_ativo_v1";
   var STORAGE_KEY_PAINEL_MIN = "popmundo_utils_painel_min_v1";
   var STORAGE_KEY_PAINEL_POS = "popmundo_utils_painel_pos_v1";

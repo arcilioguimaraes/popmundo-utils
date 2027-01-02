@@ -2664,7 +2664,7 @@ async function executarLoopInteracoesViaFetch() {
 function normalizarNomeContaInteract(str) {
     return String(str || '')
         .replace(/[\u2605\u2606]/g, '')
-        .replace(/\s*\(\d+\s+(?:new|unread|nova|novas)\s+(?:message|messages|mensagem|mensagens)\)\s*$/i, '')
+        .replace(/\s*\(\d+\s+(?:(?:new|unread)\s+messages?|novas?\s+mensage(?:m|ns)|mensage(?:m|ns)\s+n[ãa]o\s+lidas?|n[ãa]o\s+lidas?\s+mensage(?:m|ns))\)\s*$/i, '')
         .replace(/\s+/g, ' ')
         .trim();
 }
