@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Popmundo Utils
 // @namespace    http://tampermonkey.net/
-// @version      1.7.132
+// @version      1.7.133
 // @description  Núcleo do Popmundo Utils (PT/EN), temas, visual adaptado, botão Guias, Monitor, Spotify Player, YouTube Player & Mini Player, BestAppearance e suporte a Popmundo Utils - Complementos.
 // @author       Arcilio Guimarães
 // @match        https://*.popmundo.com/*
@@ -1534,6 +1534,19 @@
     "popmundo_tg_quests_v1"
   ];
   var CHANGELOG_RELEASES = [
+    {
+      version: "1.7.133",
+      date: "2027-01-01",
+      entries: [
+        {
+          scope: "basico",
+          modulePt: "Monitor",
+          moduleEn: "Monitor",
+          pt: "Nova opção nas Configurações do Monitor para escolher onde exibir os avisos consolidados de aniversário: Somente na página do personagem, Página do personagem e Monitor, ou Somente no Monitor.",
+          en: "Added a setting in Monitor Settings to choose where consolidated birthday banners are displayed: Character page only, Character page and Monitor, or Monitor only."
+        }
+      ]
+    },
     {
       version: "1.7.132",
       date: "2027-01-01",
@@ -31429,6 +31442,7 @@
     autoScanEnabled: false,
     autoScanIntervalMin: 30,
     earlyAlertDays: 2,
+    birthdayDisplayMode: "both",
     telegramEnabled: false,
     telegramBotToken: "",
     telegramChatId: "",
@@ -31436,6 +31450,9 @@
     telegramNotifyCalendar: true,
     telegramMinGapMin: 30
   };
+  function normalizarModoExibicaoAniversario(val) {
+    return ["character", "both", "monitor"].includes(val) ? val : "both";
+  }
   function lerConfigMonitor() {
     const salvo = lerStorage(STORAGE_KEY_MONITOR_CONFIG, null);
     if (!salvo || typeof salvo !== "object" || Array.isArray(salvo)) {
@@ -31448,6 +31465,7 @@
       autoScanEnabled: Boolean(salvo.autoScanEnabled),
       autoScanIntervalMin: clampedInterval,
       earlyAlertDays: clampedEarly,
+      birthdayDisplayMode: normalizarModoExibicaoAniversario(salvo.birthdayDisplayMode),
       telegramEnabled: Boolean(salvo.telegramEnabled),
       telegramBotToken: String(salvo.telegramBotToken || "").trim(),
       telegramChatId: String(salvo.telegramChatId || "").trim(),
@@ -33704,6 +33722,22 @@
       temSpouseCompleto: false
     };
   }
+  function filtrarEventoCalendarioPorAniversario(ev, incluirAniversarios) {
+    if (incluirAniversarios || !ev || !Array.isArray(ev.items)) return ev || null;
+    const itemsFiltrados = ev.items.filter((it) => !it?.isSpouseBirthday);
+    if (!itemsFiltrados.length) return null;
+    return { ...ev, items: itemsFiltrados };
+  }
+  function filtrarAlertasAntecipadosPorAniversario(alerts, incluirAniversarios) {
+    if (!Array.isArray(alerts)) return [];
+    if (incluirAniversarios) return alerts;
+    return alerts.reduce((acc, ev) => {
+      const itemsFiltrados = (ev?.items || []).filter((it) => !it?.isSpouseBirthday);
+      if (!itemsFiltrados.length) return acc;
+      acc.push({ ...ev, items: itemsFiltrados, isSpouseBirthday: false });
+      return acc;
+    }, []);
+  }
   function descreverAlerta(alerta) {
     const quando = alerta.date || alerta.time ? ` (${[alerta.date, alerta.time].filter(Boolean).join(" ")})` : "";
     switch (alerta.type) {
@@ -34652,9 +34686,11 @@ ${earlyLines.join("\n")}`);
       const charAtivo = obterCharAtivoEmJogoMonitor(document);
       const spouseAtivo = charAtivo.charId || charAtivo.normName ? obterSpouseParaChar(charAtivo.charId, charAtivo.charName) : null;
       const cfgMon = lerConfigMonitor();
-      const { todayIso, todayEvent } = obterEventoHojeCalendario(cal, document, Date.now(), spouseAtivo);
+      const mostrarAnivPagina = cfgMon.birthdayDisplayMode !== "monitor";
+      const { todayIso, todayEvent: todayEventRaw } = obterEventoHojeCalendario(cal, document, Date.now(), spouseAtivo);
       const earlyInfo = obterAlertasAntecipadosCalendario(cal, document, Date.now(), spouseAtivo, cfgMon.earlyAlertDays);
-      const earlyAlerts = earlyInfo.alerts || [];
+      const todayEvent = filtrarEventoCalendarioPorAniversario(todayEventRaw, mostrarAnivPagina);
+      const earlyAlerts = filtrarAlertasAntecipadosPorAniversario(earlyInfo.alerts || [], mostrarAnivPagina);
       const temHoje = Boolean(todayEvent && Array.isArray(todayEvent.items) && todayEvent.items.length);
       const dismissScope = temHoje ? spouseAtivo && todayEvent.items.some((it) => it.isSpouseBirthday) ? `${charAtivo.charId || charAtivo.normName || "char"}:${todayEvent.dateIso}` : String(todayEvent.dateIso || "") : "";
       const dismissedIso = String(lerStorage(STORAGE_KEY_MONITOR_CALENDAR_DISMISSED, "") || "");
@@ -36302,9 +36338,12 @@ ${linhasEnviar.join("\n\n")}`;
       }
       const todayBannerMonitorHtml = (() => {
         if (filtroAtivo === "calendar") return "";
+        const mostrarAnivMonitor = cfgMonRender.birthdayDisplayMode !== "character";
+        const evHojeMonitor = filtrarEventoCalendarioPorAniversario(calResumo?.todayEvent, mostrarAnivMonitor);
+        const alertasEarlyMonitor = filtrarAlertasAntecipadosPorAniversario(calEarlyAtivo?.alerts || [], mostrarAnivMonitor);
         const parts = [];
-        if (calResumo?.todayEvent?.items?.length) {
-          const ev = calResumo.todayEvent;
+        if (evHojeMonitor?.items?.length) {
+          const ev = evHojeMonitor;
           const temF = ev.items.some((it) => it.isFrankDay);
           const temS = ev.items.some((it) => it.isSpouseBirthday);
           const estCal = corAlerta(temF ? "warn" : "info", tema.isLight);
@@ -36318,9 +36357,9 @@ ${linhasEnviar.join("\n\n")}`;
                     ${dicasMonHtml}
                 </div>`);
         }
-        if (calEarlyAtivo?.alerts?.length) {
+        if (alertasEarlyMonitor.length) {
           const estEarly = corAlerta("warn", tema.isLight);
-          const linhas = calEarlyAtivo.alerts.map((e) => {
+          const linhas = alertasEarlyMonitor.map((e) => {
             const infoEv = formatarTextoAntecipadoCalendario(e, true, true);
             if (infoEv.spFrases && infoEv.spFrases.length > 0) {
               const itensHtml = infoEv.spFrases.map(
@@ -36362,6 +36401,14 @@ ${linhasEnviar.join("\n\n")}`;
                         <input type="number" id="pm-mon-cfg-early" min="0" max="15" value="${cfgMonRender.earlyAlertDays}" style="width:100%;padding:3px 6px;border-radius:5px;border:1px solid ${tema.border};background:${tema.inputBg};color:${tema.text};font-size:11px;">
                     </label>
                 </div>
+                <label style="display:flex;flex-direction:column;gap:2px;">
+                    <span style="color:${tema.muted};font-size:10px;">🎂 ${escaparHtml(tUtils("Exibição das mensagens de aniversário", "Birthday messages display"))}</span>
+                    <select id="pm-mon-cfg-bday-mode" style="width:100%;padding:3px 6px;border-radius:5px;border:1px solid ${tema.border};background:${tema.inputBg};color:${tema.text};font-size:10.5px;color-scheme:${tema.isLight ? "light" : "dark"};">
+                        <option value="character" style="background:${tema.inputBg};color:${tema.text};" ${cfgMonRender.birthdayDisplayMode === "character" ? "selected" : ""}>${escaparHtml(tUtils("Somente na página do personagem", "Character page only"))}</option>
+                        <option value="both" style="background:${tema.inputBg};color:${tema.text};" ${cfgMonRender.birthdayDisplayMode === "both" ? "selected" : ""}>${escaparHtml(tUtils("Página do personagem e Monitor", "Character page and Monitor"))}</option>
+                        <option value="monitor" style="background:${tema.inputBg};color:${tema.text};" ${cfgMonRender.birthdayDisplayMode === "monitor" ? "selected" : ""}>${escaparHtml(tUtils("Somente no Monitor", "Monitor only"))}</option>
+                    </select>
+                </label>
                 <div style="border-top:1px dashed ${tema.cardBorder};padding-top:5px;display:flex;flex-direction:column;gap:5px;">
                     <label style="display:flex;align-items:center;justify-content:space-between;gap:6px;cursor:pointer;">
                         <span>📢 ${escaparHtml(tUtils("Notificações via Telegram", "Telegram notifications"))}</span>
@@ -36473,6 +36520,7 @@ ${linhasEnviar.join("\n\n")}`;
         const elAuto = body.querySelector("#pm-mon-cfg-autoscan");
         const elInt = body.querySelector("#pm-mon-cfg-interval");
         const elEarly = body.querySelector("#pm-mon-cfg-early");
+        const elBdayMode = body.querySelector("#pm-mon-cfg-bday-mode");
         const elTgEn = body.querySelector("#pm-mon-cfg-tg-en");
         const elTgTok = body.querySelector("#pm-mon-cfg-tg-token");
         const elTgChat = body.querySelector("#pm-mon-cfg-tg-chat");
@@ -36483,6 +36531,7 @@ ${linhasEnviar.join("\n\n")}`;
           autoScanEnabled: Boolean(elAuto?.checked),
           autoScanIntervalMin: parseInt(elInt?.value || "30", 10) || 30,
           earlyAlertDays: elEarly ? parseInt(elEarly.value || "0", 10) : 2,
+          birthdayDisplayMode: normalizarModoExibicaoAniversario(elBdayMode?.value),
           telegramEnabled: Boolean(elTgEn?.checked),
           telegramBotToken: String(elTgTok?.value || "").trim(),
           telegramChatId: String(elTgChat?.value || "").trim(),
@@ -36494,10 +36543,10 @@ ${linhasEnviar.join("\n\n")}`;
         if (rerender) renderizarMonitor();
       };
       if (mostrarConfig) {
-        ["#pm-mon-cfg-autoscan", "#pm-mon-cfg-interval", "#pm-mon-cfg-early", "#pm-mon-cfg-tg-en", "#pm-mon-cfg-tg-token", "#pm-mon-cfg-tg-chat", "#pm-mon-cfg-tg-alerts", "#pm-mon-cfg-tg-cal", "#pm-mon-cfg-tg-gap"].forEach((sel) => {
+        ["#pm-mon-cfg-autoscan", "#pm-mon-cfg-interval", "#pm-mon-cfg-early", "#pm-mon-cfg-bday-mode", "#pm-mon-cfg-tg-en", "#pm-mon-cfg-tg-token", "#pm-mon-cfg-tg-chat", "#pm-mon-cfg-tg-alerts", "#pm-mon-cfg-tg-cal", "#pm-mon-cfg-tg-gap"].forEach((sel) => {
           const el = body.querySelector(sel);
           if (!el) return;
-          el.onchange = () => salvarCfgPanel(sel === "#pm-mon-cfg-early" || sel === "#pm-mon-cfg-autoscan" || sel === "#pm-mon-cfg-interval" || sel === "#pm-mon-cfg-tg-en");
+          el.onchange = () => salvarCfgPanel(sel === "#pm-mon-cfg-early" || sel === "#pm-mon-cfg-bday-mode" || sel === "#pm-mon-cfg-autoscan" || sel === "#pm-mon-cfg-interval" || sel === "#pm-mon-cfg-tg-en");
           if (sel === "#pm-mon-cfg-tg-token" || sel === "#pm-mon-cfg-tg-chat" || sel === "#pm-mon-cfg-interval" || sel === "#pm-mon-cfg-early" || sel === "#pm-mon-cfg-tg-gap") {
             el.oninput = () => salvarCfgPanel(false);
           }
@@ -38682,7 +38731,7 @@ ${escaparHtml(tUtils("Teste de conexão Telegram realizado com sucesso!", "Teleg
   })();
 
   // src/main.js
-  var VERSAO_SCRIPT = true ? "1.7.132" : "1.7.125";
+  var VERSAO_SCRIPT = true ? "1.7.133" : "1.7.125";
   var STORAGE_KEY_MODULO_ATIVO = "popmundo_utils_modulo_ativo_v1";
   var STORAGE_KEY_PAINEL_MIN = "popmundo_utils_painel_min_v1";
   var STORAGE_KEY_PAINEL_POS = "popmundo_utils_painel_pos_v1";

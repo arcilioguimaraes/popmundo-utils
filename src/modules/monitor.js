@@ -21,6 +21,7 @@ const MONITOR_CONFIG_PADRAO = {
     autoScanEnabled: false,
     autoScanIntervalMin: 30,
     earlyAlertDays: 2,
+    birthdayDisplayMode: 'both',
     telegramEnabled: false,
     telegramBotToken: '',
     telegramChatId: '',
@@ -28,6 +29,10 @@ const MONITOR_CONFIG_PADRAO = {
     telegramNotifyCalendar: true,
     telegramMinGapMin: 30
 };
+
+function normalizarModoExibicaoAniversario(val) {
+    return ['character', 'both', 'monitor'].includes(val) ? val : 'both';
+}
 
 export function lerConfigMonitor() {
     const salvo = lerStorage(STORAGE_KEY_MONITOR_CONFIG, null);
@@ -41,6 +46,7 @@ export function lerConfigMonitor() {
         autoScanEnabled: Boolean(salvo.autoScanEnabled),
         autoScanIntervalMin: clampedInterval,
         earlyAlertDays: clampedEarly,
+        birthdayDisplayMode: normalizarModoExibicaoAniversario(salvo.birthdayDisplayMode),
         telegramEnabled: Boolean(salvo.telegramEnabled),
         telegramBotToken: String(salvo.telegramBotToken || '').trim(),
         telegramChatId: String(salvo.telegramChatId || '').trim(),
@@ -2735,6 +2741,24 @@ function formatarTextoAntecipadoCalendario(ev, compactDays = false, incluirDono 
     };
 }
 
+function filtrarEventoCalendarioPorAniversario(ev, incluirAniversarios) {
+    if (incluirAniversarios || !ev || !Array.isArray(ev.items)) return ev || null;
+    const itemsFiltrados = ev.items.filter(it => !it?.isSpouseBirthday);
+    if (!itemsFiltrados.length) return null;
+    return { ...ev, items: itemsFiltrados };
+}
+
+function filtrarAlertasAntecipadosPorAniversario(alerts, incluirAniversarios) {
+    if (!Array.isArray(alerts)) return [];
+    if (incluirAniversarios) return alerts;
+    return alerts.reduce((acc, ev) => {
+        const itemsFiltrados = (ev?.items || []).filter(it => !it?.isSpouseBirthday);
+        if (!itemsFiltrados.length) return acc;
+        acc.push({ ...ev, items: itemsFiltrados, isSpouseBirthday: false });
+        return acc;
+    }, []);
+}
+
 /**
  * Formata texto e ícone amigáveis para um alerta de personagem do Monitor.
  */
@@ -3808,10 +3832,12 @@ export const ModuloMonitor = (() => {
             ? obterSpouseParaChar(charAtivo.charId, charAtivo.charName)
             : null;
         const cfgMon = lerConfigMonitor();
+        const mostrarAnivPagina = cfgMon.birthdayDisplayMode !== 'monitor';
 
-        const { todayIso, todayEvent } = obterEventoHojeCalendario(cal, document, Date.now(), spouseAtivo);
+        const { todayIso, todayEvent: todayEventRaw } = obterEventoHojeCalendario(cal, document, Date.now(), spouseAtivo);
         const earlyInfo = obterAlertasAntecipadosCalendario(cal, document, Date.now(), spouseAtivo, cfgMon.earlyAlertDays);
-        const earlyAlerts = earlyInfo.alerts || [];
+        const todayEvent = filtrarEventoCalendarioPorAniversario(todayEventRaw, mostrarAnivPagina);
+        const earlyAlerts = filtrarAlertasAntecipadosPorAniversario(earlyInfo.alerts || [], mostrarAnivPagina);
 
         const temHoje = Boolean(todayEvent && Array.isArray(todayEvent.items) && todayEvent.items.length);
         const dismissScope = temHoje
@@ -5740,9 +5766,12 @@ export const ModuloMonitor = (() => {
 
         const todayBannerMonitorHtml = (() => {
             if (filtroAtivo === 'calendar') return '';
+            const mostrarAnivMonitor = cfgMonRender.birthdayDisplayMode !== 'character';
+            const evHojeMonitor = filtrarEventoCalendarioPorAniversario(calResumo?.todayEvent, mostrarAnivMonitor);
+            const alertasEarlyMonitor = filtrarAlertasAntecipadosPorAniversario(calEarlyAtivo?.alerts || [], mostrarAnivMonitor);
             const parts = [];
-            if (calResumo?.todayEvent?.items?.length) {
-                const ev = calResumo.todayEvent;
+            if (evHojeMonitor?.items?.length) {
+                const ev = evHojeMonitor;
                 const temF = ev.items.some(it => it.isFrankDay);
                 const temS = ev.items.some(it => it.isSpouseBirthday);
                 const estCal = corAlerta(temF ? 'warn' : 'info', tema.isLight);
@@ -5756,9 +5785,9 @@ export const ModuloMonitor = (() => {
                     ${dicasMonHtml}
                 </div>`);
             }
-            if (calEarlyAtivo?.alerts?.length) {
+            if (alertasEarlyMonitor.length) {
                 const estEarly = corAlerta('warn', tema.isLight);
-                const linhas = calEarlyAtivo.alerts.map(e => {
+                const linhas = alertasEarlyMonitor.map(e => {
                     const infoEv = formatarTextoAntecipadoCalendario(e, true, true);
                     if (infoEv.spFrases && infoEv.spFrases.length > 0) {
                         const itensHtml = infoEv.spFrases.map(fr =>
@@ -5801,6 +5830,14 @@ export const ModuloMonitor = (() => {
                         <input type="number" id="pm-mon-cfg-early" min="0" max="15" value="${cfgMonRender.earlyAlertDays}" style="width:100%;padding:3px 6px;border-radius:5px;border:1px solid ${tema.border};background:${tema.inputBg};color:${tema.text};font-size:11px;">
                     </label>
                 </div>
+                <label style="display:flex;flex-direction:column;gap:2px;">
+                    <span style="color:${tema.muted};font-size:10px;">🎂 ${escaparHtml(tUtils('Exibição das mensagens de aniversário', 'Birthday messages display'))}</span>
+                    <select id="pm-mon-cfg-bday-mode" style="width:100%;padding:3px 6px;border-radius:5px;border:1px solid ${tema.border};background:${tema.inputBg};color:${tema.text};font-size:10.5px;color-scheme:${tema.isLight ? 'light' : 'dark'};">
+                        <option value="character" style="background:${tema.inputBg};color:${tema.text};" ${cfgMonRender.birthdayDisplayMode === 'character' ? 'selected' : ''}>${escaparHtml(tUtils('Somente na página do personagem', 'Character page only'))}</option>
+                        <option value="both" style="background:${tema.inputBg};color:${tema.text};" ${cfgMonRender.birthdayDisplayMode === 'both' ? 'selected' : ''}>${escaparHtml(tUtils('Página do personagem e Monitor', 'Character page and Monitor'))}</option>
+                        <option value="monitor" style="background:${tema.inputBg};color:${tema.text};" ${cfgMonRender.birthdayDisplayMode === 'monitor' ? 'selected' : ''}>${escaparHtml(tUtils('Somente no Monitor', 'Monitor only'))}</option>
+                    </select>
+                </label>
                 <div style="border-top:1px dashed ${tema.cardBorder};padding-top:5px;display:flex;flex-direction:column;gap:5px;">
                     <label style="display:flex;align-items:center;justify-content:space-between;gap:6px;cursor:pointer;">
                         <span>📢 ${escaparHtml(tUtils('Notificações via Telegram', 'Telegram notifications'))}</span>
@@ -5918,6 +5955,7 @@ export const ModuloMonitor = (() => {
             const elAuto = body.querySelector('#pm-mon-cfg-autoscan');
             const elInt = body.querySelector('#pm-mon-cfg-interval');
             const elEarly = body.querySelector('#pm-mon-cfg-early');
+            const elBdayMode = body.querySelector('#pm-mon-cfg-bday-mode');
             const elTgEn = body.querySelector('#pm-mon-cfg-tg-en');
             const elTgTok = body.querySelector('#pm-mon-cfg-tg-token');
             const elTgChat = body.querySelector('#pm-mon-cfg-tg-chat');
@@ -5928,6 +5966,7 @@ export const ModuloMonitor = (() => {
                 autoScanEnabled: Boolean(elAuto?.checked),
                 autoScanIntervalMin: parseInt(elInt?.value || '30', 10) || 30,
                 earlyAlertDays: elEarly ? parseInt(elEarly.value || '0', 10) : 2,
+                birthdayDisplayMode: normalizarModoExibicaoAniversario(elBdayMode?.value),
                 telegramEnabled: Boolean(elTgEn?.checked),
                 telegramBotToken: String(elTgTok?.value || '').trim(),
                 telegramChatId: String(elTgChat?.value || '').trim(),
@@ -5939,10 +5978,10 @@ export const ModuloMonitor = (() => {
             if (rerender) renderizarMonitor();
         };
         if (mostrarConfig) {
-            ['#pm-mon-cfg-autoscan', '#pm-mon-cfg-interval', '#pm-mon-cfg-early', '#pm-mon-cfg-tg-en', '#pm-mon-cfg-tg-token', '#pm-mon-cfg-tg-chat', '#pm-mon-cfg-tg-alerts', '#pm-mon-cfg-tg-cal', '#pm-mon-cfg-tg-gap'].forEach(sel => {
+            ['#pm-mon-cfg-autoscan', '#pm-mon-cfg-interval', '#pm-mon-cfg-early', '#pm-mon-cfg-bday-mode', '#pm-mon-cfg-tg-en', '#pm-mon-cfg-tg-token', '#pm-mon-cfg-tg-chat', '#pm-mon-cfg-tg-alerts', '#pm-mon-cfg-tg-cal', '#pm-mon-cfg-tg-gap'].forEach(sel => {
                 const el = body.querySelector(sel);
                 if (!el) return;
-                el.onchange = () => salvarCfgPanel(sel === '#pm-mon-cfg-early' || sel === '#pm-mon-cfg-autoscan' || sel === '#pm-mon-cfg-interval' || sel === '#pm-mon-cfg-tg-en');
+                el.onchange = () => salvarCfgPanel(sel === '#pm-mon-cfg-early' || sel === '#pm-mon-cfg-bday-mode' || sel === '#pm-mon-cfg-autoscan' || sel === '#pm-mon-cfg-interval' || sel === '#pm-mon-cfg-tg-en');
                 if (sel === '#pm-mon-cfg-tg-token' || sel === '#pm-mon-cfg-tg-chat' || sel === '#pm-mon-cfg-interval' || sel === '#pm-mon-cfg-early' || sel === '#pm-mon-cfg-tg-gap') {
                     el.oninput = () => salvarCfgPanel(false);
                 }

@@ -15,6 +15,19 @@ const CHAVES_USO_PREVIO_UTILS = [
 
 export const CHANGELOG_RELEASES = [
     {
+        version: '1.7.133',
+        date: '2027-01-01',
+        entries: [
+            {
+                scope: 'basico',
+                modulePt: 'Monitor',
+                moduleEn: 'Monitor',
+                pt: 'Nova opção nas Configurações do Monitor para escolher onde exibir os avisos consolidados de aniversário: Somente na página do personagem, Página do personagem e Monitor, ou Somente no Monitor.',
+                en: 'Added a setting in Monitor Settings to choose where consolidated birthday banners are displayed: Character page only, Character page and Monitor, or Monitor only.'
+            }
+        ]
+    },
+    {
         version: '1.7.132',
         date: '2027-01-01',
         entries: [
