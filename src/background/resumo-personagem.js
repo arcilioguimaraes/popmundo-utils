@@ -3583,6 +3583,10 @@ export const ModuloResumoPersonagem = (() => {
 
     function calibrarCalendarioSeNecessario(dateKeyCidade) {
         if (!dateKeyCidade) return Promise.resolve(null);
+        const pathAtual = String(window.location?.pathname || '');
+        if (/\/(?:login|default|portal|register|choosecharacter)\.aspx|\/choosecharacter\b|\/login\b/i.test(pathAtual) || document.querySelector?.('input[type="password"]')) {
+            return Promise.resolve(null);
+        }
         if (/^\/World\/Popmundo\.aspx\/City\/Calendar(?:\/\d+)?(?:\/)?$/i.test(window.location.pathname || '')) {
             const localDoc = parsearCalendarioCidadeDoc(document);
             if (localDoc) {

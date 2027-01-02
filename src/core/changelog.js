@@ -15,6 +15,26 @@ const CHAVES_USO_PREVIO_UTILS = [
 
 export const CHANGELOG_RELEASES = [
     {
+        version: '1.7.155',
+        date: '2027-01-02',
+        entries: [
+            {
+                scope: 'base',
+                modulePt: 'Monitor & Resumo',
+                moduleEn: 'Monitor & Overview',
+                pt: 'Corrigido bug ao fazer login e entrar na tela "Escolher personagem" (ChooseCharacter), onde requisições automáticas em segundo plano sem personagem ativo faziam o Popmundo exibir "Você foi desconectado do jogo.": agora nenhuma busca de calendário, cônjuge ou visão geral dispara nas telas de Login e ChooseCharacter.',
+                en: 'Fixed "You have been logged out" session alert when landing on the Choose Character screen after login by blocking background calendar, spouse, and overview requests until a character is active.'
+            },
+            {
+                scope: 'complementos',
+                modulePt: 'Banda - Manutenção da banda',
+                moduleEn: 'Band - Band maintenance',
+                pt: 'Bloqueada a coleta automática em segundo plano nas telas de Login e ChooseCharacter antes de selecionar um personagem.',
+                en: 'Blocked automatic background band lookup on Login and ChooseCharacter screens before a character is selected.'
+            }
+        ]
+    },
+    {
         version: '1.7.154',
         date: '2027-01-02',
         entries: [

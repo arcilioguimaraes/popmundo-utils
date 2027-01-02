@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Popmundo Utils
 // @namespace    http://tampermonkey.net/
-// @version      1.7.154
+// @version      1.7.155
 // @description  Núcleo do Popmundo Utils (PT/EN), temas, visual adaptado, botão Guias, Monitor, Spotify Player, YouTube Player & Mini Player, BestAppearance e suporte a Popmundo Utils - Complementos.
 // @author       Arcilio Guimarães
 // @match        https://*.popmundo.com/*
@@ -1563,6 +1563,26 @@
     "popmundo_tg_quests_v1"
   ];
   var CHANGELOG_RELEASES = [
+    {
+      version: "1.7.155",
+      date: "2027-01-02",
+      entries: [
+        {
+          scope: "base",
+          modulePt: "Monitor & Resumo",
+          moduleEn: "Monitor & Overview",
+          pt: 'Corrigido bug ao fazer login e entrar na tela "Escolher personagem" (ChooseCharacter), onde requisições automáticas em segundo plano sem personagem ativo faziam o Popmundo exibir "Você foi desconectado do jogo.": agora nenhuma busca de calendário, cônjuge ou visão geral dispara nas telas de Login e ChooseCharacter.',
+          en: 'Fixed "You have been logged out" session alert when landing on the Choose Character screen after login by blocking background calendar, spouse, and overview requests until a character is active.'
+        },
+        {
+          scope: "complementos",
+          modulePt: "Banda - Manutenção da banda",
+          moduleEn: "Band - Band maintenance",
+          pt: "Bloqueada a coleta automática em segundo plano nas telas de Login e ChooseCharacter antes de selecionar um personagem.",
+          en: "Blocked automatic background band lookup on Login and ChooseCharacter screens before a character is selected."
+        }
+      ]
+    },
     {
       version: "1.7.154",
       date: "2027-01-02",
@@ -13235,6 +13255,10 @@
     }
     function calibrarCalendarioSeNecessario(dateKeyCidade) {
       if (!dateKeyCidade) return Promise.resolve(null);
+      const pathAtual = String(window.location?.pathname || "");
+      if (/\/(?:login|default|portal|register|choosecharacter)\.aspx|\/choosecharacter\b|\/login\b/i.test(pathAtual) || document.querySelector?.('input[type="password"]')) {
+        return Promise.resolve(null);
+      }
       if (/^\/World\/Popmundo\.aspx\/City\/Calendar(?:\/\d+)?(?:\/)?$/i.test(window.location.pathname || "")) {
         const localDoc = parsearCalendarioCidadeDoc(document);
         if (localDoc) {
@@ -35018,6 +35042,7 @@ ${earlyLines.join("\n")}`);
     async function sincronizarConjugeAtivoBackground(forcar = false) {
       if (spouseFetchPromise) return spouseFetchPromise;
       if (typeof fetch !== "function" || typeof document === "undefined") return null;
+      if (!forcar && estaNaTelaLoginOuSemCharAtivo(document)) return null;
       const ativo = obterCharAtivoEmJogoMonitor(document);
       const { cityTodayIso } = obterInfoRelogioPopmundoAtual(document);
       const cacheKey = ativo.charId || ativo.normName || "active";
@@ -35067,6 +35092,9 @@ ${earlyLines.join("\n")}`);
       if (calendarFetchPromise) return calendarFetchPromise;
       const atual = carregarCalendarioCache();
       if (!calendarioPrecisaAtualizar(atual, forcar)) {
+        return atual;
+      }
+      if (!forcar && estaNaTelaLoginOuSemCharAtivo(document)) {
         return atual;
       }
       if (/^\/World\/Popmundo\.aspx\/City\/Calendar(?:\/\d+)?(?:\/)?$/i.test(location.pathname || "")) {
@@ -37550,6 +37578,9 @@ ${escaparHtml(tUtils("Teste de conexão Telegram realizado com sucesso!", "Teleg
       if (estaAberto()) renderizarMonitor();
     }
     function atualizarCalendarioAoMudarDia() {
+      if (estaNaTelaLoginOuSemCharAtivo(document)) {
+        return;
+      }
       const cal = carregarCalendarioCache();
       if (cal) {
         renderizarAvisoCalendarioNoJogo();
@@ -37570,11 +37601,20 @@ ${escaparHtml(tUtils("Teste de conexão Telegram realizado com sucesso!", "Teleg
           }
         }
       });
-      capturarFamiliaPassivaSeNaPagina();
+      const pathBoot = String(typeof location !== "undefined" && location.pathname || "");
+      const emRotaAuthOuEscolha = /\/(?:login|default|portal|register|choosecharacter)\.aspx|\/choosecharacter\b|\/login\b/i.test(pathBoot) || Boolean(document.querySelector?.('input[type="password"]'));
+      const semCharAtivo = emRotaAuthOuEscolha || estaNaTelaLoginOuSemCharAtivo(document);
+      if (!semCharAtivo) {
+        capturarFamiliaPassivaSeNaPagina();
+      }
       restaurarSeAberto({ tema: obterTema() });
-      renderizarAvisoCalendarioNoJogo();
-      descobrirEBuscarCalendario(false);
-      sincronizarConjugeAtivoBackground(false);
+      if (!emRotaAuthOuEscolha) {
+        renderizarAvisoCalendarioNoJogo();
+      }
+      if (!semCharAtivo) {
+        descobrirEBuscarCalendario(false);
+        sincronizarConjugeAtivoBackground(false);
+      }
       const bootTimer = setTimeout(verificarAutoVarreduraAgendada, AUTO_SCAN_BOOT_DELAY_MS);
       if (bootTimer && typeof bootTimer.unref === "function") bootTimer.unref();
       if (!calendarHooksInstalled && typeof document !== "undefined") {
@@ -39549,7 +39589,7 @@ ${escaparHtml(tUtils("Teste de conexão Telegram realizado com sucesso!", "Teleg
   })();
 
   // src/main.js
-  var VERSAO_SCRIPT = true ? "1.7.154" : "1.7.125";
+  var VERSAO_SCRIPT = true ? "1.7.155" : "1.7.125";
   var STORAGE_KEY_MODULO_ATIVO = "popmundo_utils_modulo_ativo_v1";
   var STORAGE_KEY_PAINEL_MIN = "popmundo_utils_painel_min_v1";
   var STORAGE_KEY_PAINEL_POS = "popmundo_utils_painel_pos_v1";

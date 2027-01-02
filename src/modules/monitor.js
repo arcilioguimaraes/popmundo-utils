@@ -3571,6 +3571,7 @@ export const ModuloMonitor = (() => {
     async function sincronizarConjugeAtivoBackground(forcar = false) {
         if (spouseFetchPromise) return spouseFetchPromise;
         if (typeof fetch !== 'function' || typeof document === 'undefined') return null;
+        if (!forcar && estaNaTelaLoginOuSemCharAtivo(document)) return null;
 
         const ativo = obterCharAtivoEmJogoMonitor(document);
         const { cityTodayIso } = obterInfoRelogioPopmundoAtual(document);
@@ -3627,6 +3628,9 @@ export const ModuloMonitor = (() => {
         if (calendarFetchPromise) return calendarFetchPromise;
         const atual = carregarCalendarioCache();
         if (!calendarioPrecisaAtualizar(atual, forcar)) {
+            return atual;
+        }
+        if (!forcar && estaNaTelaLoginOuSemCharAtivo(document)) {
             return atual;
         }
 
@@ -6470,6 +6474,9 @@ export const ModuloMonitor = (() => {
     }
 
     function atualizarCalendarioAoMudarDia() {
+        if (estaNaTelaLoginOuSemCharAtivo(document)) {
+            return;
+        }
         const cal = carregarCalendarioCache();
         if (cal) {
             renderizarAvisoCalendarioNoJogo();
@@ -6491,11 +6498,21 @@ export const ModuloMonitor = (() => {
                 }
             }
         });
-        capturarFamiliaPassivaSeNaPagina();
+        const pathBoot = String((typeof location !== 'undefined' && location.pathname) || '');
+        const emRotaAuthOuEscolha = /\/(?:login|default|portal|register|choosecharacter)\.aspx|\/choosecharacter\b|\/login\b/i.test(pathBoot)
+            || Boolean(document.querySelector?.('input[type="password"]'));
+        const semCharAtivo = emRotaAuthOuEscolha || estaNaTelaLoginOuSemCharAtivo(document);
+        if (!semCharAtivo) {
+            capturarFamiliaPassivaSeNaPagina();
+        }
         restaurarSeAberto({ tema: obterTema() });
-        renderizarAvisoCalendarioNoJogo();
-        descobrirEBuscarCalendario(false);
-        sincronizarConjugeAtivoBackground(false);
+        if (!emRotaAuthOuEscolha) {
+            renderizarAvisoCalendarioNoJogo();
+        }
+        if (!semCharAtivo) {
+            descobrirEBuscarCalendario(false);
+            sincronizarConjugeAtivoBackground(false);
+        }
         const bootTimer = setTimeout(verificarAutoVarreduraAgendada, AUTO_SCAN_BOOT_DELAY_MS);
         if (bootTimer && typeof bootTimer.unref === 'function') bootTimer.unref();
         if (!calendarHooksInstalled && typeof document !== 'undefined') {

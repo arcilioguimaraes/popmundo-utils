@@ -220,7 +220,22 @@ export function criarModuloManutencaoBanda() {
         return `${charId || 'proprio-char'}:${artistIdDireto || 'via-char'}`;
     }
 
+    function estaNaTelaLoginOuEscolhaPersonagem() {
+        const path = String(window.location?.pathname || '').toLowerCase();
+        if (
+            /\/(?:login|default|portal|register|choosecharacter)\.aspx/i.test(path) ||
+            /\/choosecharacter\b|\/login\b/i.test(path)
+        ) {
+            return true;
+        }
+        if (typeof document !== 'undefined' && document.querySelector?.('input[type="password"]')) {
+            return true;
+        }
+        return false;
+    }
+
     async function resolverIdArtistaPersonagemAtual() {
+        if (estaNaTelaLoginOuEscolhaPersonagem()) return '';
         const artistIdDireto = extrairIdArtistaDeDocumento(document, window.location.pathname, false);
         if (artistIdDireto) return artistIdDireto;
 
@@ -1397,6 +1412,10 @@ export function criarModuloManutencaoBanda() {
         }
 
         async function carregarInfoBandaNaAbertura() {
+            if (estaNaTelaLoginOuEscolhaPersonagem()) {
+                aplicarInfoBanda({ dinheiro: null, genero: null, ranking: null, powerBoost: null, urlPowerBoost: '', artistId: null, urlFundos: '', equipStatus: null, contexto: 'login' });
+                return;
+            }
             const contextoAtual = obterChaveContextoAtual();
             const naPaginaArtista = /^\/World\/Popmundo\.aspx\/Artist\/\d+(?:$|[?#])/i.test(window.location.pathname);
             if (infoBandaSalva && infoBandaSalva.contexto === contextoAtual) {
